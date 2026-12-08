@@ -7,7 +7,7 @@ import { MindMapView, VIEW_ICON, VIEW_TYPE } from "./view";
 /** 折りたたみ状態を覚えておくファイル数の上限。 */
 const FOLD_FILE_LIMIT = 300;
 
-export default class HeadingMindmapPlugin extends Plugin {
+export default class MindSweeperPlugin extends Plugin {
   data: PluginData = { ...DEFAULT_DATA, folds: {} };
   t: (key: StringKey) => string = translator("en");
 

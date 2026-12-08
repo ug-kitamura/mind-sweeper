@@ -1,5 +1,5 @@
 {
-  "name": "heading-mindmap",
+  "name": "mind-sweeper",
   "version": "0.1.0",
   "private": true,
   "description": "Obsidian plugin: view and edit a Markdown note as a mind map built from its headings.",

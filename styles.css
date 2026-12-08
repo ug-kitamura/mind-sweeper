@@ -1,6 +1,6 @@
-/* Heading Mindmap — 色や文字サイズは Obsidian のテーマ変数に合わせる */
+/* Mind Sweeper — 色や文字サイズは Obsidian のテーマ変数に合わせる */
 
-.workspace-leaf-content[data-type="heading-mindmap"] .view-content,
+.workspace-leaf-content[data-type="mind-sweeper"] .view-content,
 .hmm-view {
   padding: 0;
   overflow: hidden;

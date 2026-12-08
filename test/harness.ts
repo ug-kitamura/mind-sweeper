@@ -1,6 +1,6 @@
 // プラグインをブラウザ上で動かすためのテスト用の土台。Obsidian の代わりに obsidian-mock.ts を使う。
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import HeadingMindmapPlugin from "../src/main";
+import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/view";
 import { log } from "./obsidian-mock";
 
@@ -75,7 +75,7 @@ async function start() {
     },
   };
   const leaf: any = { app, containerEl };
-  const plugin: any = new (HeadingMindmapPlugin as any)(app, { id: "heading-mindmap" });
+  const plugin: any = new (MindSweeperPlugin as any)(app, { id: "mind-sweeper" });
   await plugin.onload();
   const view: any = plugin.views[VIEW_TYPE](leaf);
   leaf.view = view;

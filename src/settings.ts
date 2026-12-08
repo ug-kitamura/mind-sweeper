@@ -1,6 +1,6 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import type { CanvasOptions } from "./core/canvas";
-import type HeadingMindmapPlugin from "./main";
+import type MindSweeperPlugin from "./main";
 
 export interface PluginData extends CanvasOptions {
   /** ファイルごとの、折りたたんでいるノードの一覧。 */
@@ -18,7 +18,7 @@ export const DEFAULT_DATA: PluginData = {
 export class MindmapSettingTab extends PluginSettingTab {
   constructor(
     app: App,
-    private plugin: HeadingMindmapPlugin,
+    private plugin: MindSweeperPlugin,
   ) {
     super(app, plugin);
   }

@@ -1,4 +1,4 @@
-# Heading Mindmap（Obsidian プラグイン）
+# Mind Sweeper（Obsidian プラグイン）
 
 Markdown ノートを、見出しをノードとするマインドマップとして表示・編集する Obsidian プラグイン。
 マップ上の編集は `.md` にそのまま書き戻す。使い方は `README.md` を参照。

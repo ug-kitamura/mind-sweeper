@@ -1,4 +1,4 @@
-# Heading Mindmap
+# Mind Sweeper
 
 Markdown ノートを、見出しをノードとするマインドマップとして表示・編集する Obsidian プラグインです。
 マップ上の編集はそのまま `.md` ファイルに書き戻されます。専用のファイル形式は使いません。
@@ -28,8 +28,8 @@ Markdown ノートを、見出しをノードとするマインドマップと�
 
 ## インストール
 
-1. Vault の `.obsidian/plugins/heading-mindmap/` フォルダを作り、`main.js`・`manifest.json`・`styles.css` を入れます。
-2. Obsidian の「設定 → コミュニティプラグイン」で Heading Mindmap を有効にします。
+1. Vault の `.obsidian/plugins/mind-sweeper/` フォルダを作り、`main.js`・`manifest.json`・`styles.css` を入れます。
+2. Obsidian の「設定 → コミュニティプラグイン」で Mind Sweeper を有効にします。
 
 ## 開き方
 

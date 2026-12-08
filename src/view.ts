@@ -13,9 +13,9 @@ import {
 } from "obsidian";
 import { CanvasHost, MindMapCanvas } from "./core/canvas";
 import type { MapNode } from "./core/model";
-import type HeadingMindmapPlugin from "./main";
+import type MindSweeperPlugin from "./main";
 
-export const VIEW_TYPE = "heading-mindmap";
+export const VIEW_TYPE = "mind-sweeper";
 export const VIEW_ICON = "network";
 
 /** マップが使うキー。Obsidian 側の同じキーのホットキー（F2 = 名前の変更など）より優先させる。 */
@@ -47,7 +47,7 @@ export class MindMapView extends TextFileView {
 
   constructor(
     leaf: WorkspaceLeaf,
-    private plugin: HeadingMindmapPlugin,
+    private plugin: MindSweeperPlugin,
   ) {
     super(leaf);
     this.scope = new Scope(this.app.scope);

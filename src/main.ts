@@ -1,0 +1,130 @@
+import { MarkdownView, Plugin, TFile, WorkspaceLeaf, debounce } from "obsidian";
+import * as obsidian from "obsidian";
+import { StringKey, translator } from "./i18n";
+import { DEFAULT_DATA, MindmapSettingTab, PluginData } from "./settings";
+import { MindMapView, VIEW_ICON, VIEW_TYPE } from "./view";
+
+/** 折りたたみ状態を覚えておくファイル数の上限。 */
+const FOLD_FILE_LIMIT = 300;
+
+export default class HeadingMindmapPlugin extends Plugin {
+  data: PluginData = { ...DEFAULT_DATA, folds: {} };
+  t: (key: StringKey) => string = translator("en");
+
+  private saveSoon = debounce(() => void this.saveData(this.data), 1000, true);
+
+  async onload(): Promise<void> {
+    this.t = translator(currentLanguage());
+    const stored = ((await this.loadData()) ?? {}) as Partial<PluginData>;
+    this.data = { ...DEFAULT_DATA, ...stored, folds: { ...(stored.folds ?? {}) } };
+
+    this.registerView(VIEW_TYPE, (leaf) => new MindMapView(leaf, this));
+    this.addSettingTab(new MindmapSettingTab(this.app, this));
+
+    this.addRibbonIcon(VIEW_ICON, this.t("toggleView"), () => void this.toggleActive());
+
+    this.addCommand({
+      id: "toggle-view",
+      name: this.t("toggleView"),
+      checkCallback: (checking) => {
+        const target = this.activeTarget();
+        if (!target) return false;
+        if (!checking) void this.toggleActive();
+        return true;
+      },
+    });
+    const viewCommand = (id: string, key: StringKey, run: (view: MindMapView) => void) =>
+      this.addCommand({
+        id,
+        name: this.t(key),
+        checkCallback: (checking) => {
+          const view = this.app.workspace.getActiveViewOfType(MindMapView);
+          if (!view) return false;
+          if (!checking) run(view);
+          return true;
+        },
+      });
+    viewCommand("fit", "fit", (view) => view.canvas?.fit());
+    viewCommand("expand-all", "expandAll", (view) => view.canvas?.expandAll());
+    viewCommand("collapse-all", "collapseAll", (view) => view.canvas?.collapseAll());
+
+    // ファイルのメニューと、Markdown 表示の「その他のオプション」に項目を足す
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu, file, _source, leaf) => {
+        if (!(file instanceof TFile) || file.extension !== "md") return;
+        if (leaf?.view instanceof MindMapView) return;
+        menu.addItem((item) =>
+          item
+            .setTitle(this.t("openAsMindmap"))
+            .setIcon(VIEW_ICON)
+            .onClick(() => void this.showMindmap(leaf ?? this.app.workspace.getLeaf(false), file)),
+        );
+      }),
+    );
+
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        const folds = this.data.folds[oldPath];
+        if (!folds) return;
+        delete this.data.folds[oldPath];
+        this.data.folds[file.path] = folds;
+        this.saveSoon();
+      }),
+    );
+    this.registerEvent(
+      this.app.vault.on("delete", (file) => {
+        if (!this.data.folds[file.path]) return;
+        delete this.data.folds[file.path];
+        this.saveSoon();
+      }),
+    );
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.data);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      if (leaf.view instanceof MindMapView) leaf.view.canvas?.setOptions(this.data);
+    }
+  }
+
+  setFolds(path: string, folds: string[]): void {
+    delete this.data.folds[path];
+    if (folds.length) this.data.folds[path] = folds;
+    const paths = Object.keys(this.data.folds);
+    for (const old of paths.slice(0, Math.max(0, paths.length - FOLD_FILE_LIMIT))) delete this.data.folds[old];
+    this.saveSoon();
+  }
+
+  async showMindmap(leaf: WorkspaceLeaf, file: TFile): Promise<void> {
+    await leaf.setViewState({ type: VIEW_TYPE, state: { file: file.path }, active: true });
+  }
+
+  async showMarkdown(leaf: WorkspaceLeaf): Promise<void> {
+    const file = leaf.view instanceof MindMapView ? leaf.view.file : null;
+    if (!file) return;
+    await leaf.setViewState({ type: "markdown", state: { file: file.path }, active: true });
+  }
+
+  private activeTarget(): { leaf: WorkspaceLeaf; file: TFile; mindmap: boolean } | null {
+    const { workspace } = this.app;
+    const map = workspace.getActiveViewOfType(MindMapView);
+    if (map?.file) return { leaf: map.leaf, file: map.file, mindmap: true };
+    const md = workspace.getActiveViewOfType(MarkdownView);
+    if (md?.file && md.file.extension === "md") return { leaf: md.leaf, file: md.file, mindmap: false };
+    return null;
+  }
+
+  private async toggleActive(): Promise<void> {
+    const target = this.activeTarget();
+    if (!target) return;
+    if (target.mindmap) await this.showMarkdown(target.leaf);
+    else await this.showMindmap(target.leaf, target.file);
+  }
+}
+
+function currentLanguage(): string {
+  // getLanguage は Obsidian 1.8 以降。それより前は保存されている言語設定を読む
+  const getLanguage = (obsidian as { getLanguage?: () => string }).getLanguage;
+  if (typeof getLanguage === "function") return getLanguage();
+  return window.localStorage.getItem("language") ?? "en";
+}

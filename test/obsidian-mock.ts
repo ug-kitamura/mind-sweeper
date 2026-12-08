@@ -1,0 +1,217 @@
+// ブラウザ上のテスト用に、プラグインが使う範囲だけを真似た Obsidian API の代用品。
+// 本物の Obsidian の挙動を保証するものではない。
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export const log = {
+  notices: [] as string[],
+  saves: 0,
+  menus: [] as Menu[],
+  opened: [] as string[],
+};
+
+export class Component {
+  private kids: Component[] = [];
+  addChild<T extends Component>(child: T): T {
+    this.kids.push(child);
+    return child;
+  }
+  removeChild<T extends Component>(child: T): T {
+    this.kids = this.kids.filter((k) => k !== child);
+    return child;
+  }
+  register(): void {}
+  registerEvent(): void {}
+  registerDomEvent(el: HTMLElement, type: string, cb: (e: any) => void): void {
+    el.addEventListener(type, cb);
+  }
+}
+
+export class Plugin extends Component {
+  views: Record<string, (leaf: any) => any> = {};
+  commands: any[] = [];
+  stored: any = null;
+  constructor(
+    public app: any,
+    public manifest: any,
+  ) {
+    super();
+  }
+  registerView(type: string, creator: (leaf: any) => any): void {
+    this.views[type] = creator;
+  }
+  addCommand(command: any): void {
+    this.commands.push(command);
+  }
+  addRibbonIcon(): void {}
+  addSettingTab(): void {}
+  async loadData(): Promise<any> {
+    return this.stored;
+  }
+  async saveData(data: any): Promise<void> {
+    this.stored = JSON.parse(JSON.stringify(data));
+  }
+}
+
+export class Scope {
+  keys: any[] = [];
+  constructor(public parent?: Scope) {}
+  register(modifiers: string[], key: string, func: (e: KeyboardEvent) => any): void {
+    this.keys.push({ modifiers, key, func });
+  }
+}
+
+export class TextFileView extends Component {
+  app: any;
+  file: any = null;
+  data = "";
+  scope: Scope | null = null;
+  containerEl: HTMLElement;
+  contentEl: HTMLElement;
+  requestSave = (): void => {
+    log.saves++;
+  };
+  constructor(public leaf: any) {
+    super();
+    this.app = leaf.app;
+    this.containerEl = leaf.containerEl;
+    this.contentEl = leaf.containerEl.querySelector(".view-content");
+  }
+  addAction(_icon: string, title: string, cb: (e: MouseEvent) => void): HTMLElement {
+    const button = document.createElement("button");
+    button.textContent = title;
+    button.className = "mock-action";
+    button.addEventListener("click", cb);
+    this.containerEl.querySelector(".view-actions")!.appendChild(button);
+    return button;
+  }
+  onPaneMenu(): void {}
+  async onRename(_file: any): Promise<void> {}
+  protected async onOpen(): Promise<void> {}
+  protected async onClose(): Promise<void> {}
+}
+
+class MenuItem {
+  title = "";
+  run: () => void = () => {};
+  setTitle(title: string): this {
+    this.title = title;
+    return this;
+  }
+  setIcon(): this {
+    return this;
+  }
+  setSection(): this {
+    return this;
+  }
+  onClick(run: () => void): this {
+    this.run = run;
+    return this;
+  }
+}
+
+export class Menu {
+  items: MenuItem[] = [];
+  addItem(cb: (item: MenuItem) => void): this {
+    const item = new MenuItem();
+    cb(item);
+    this.items.push(item);
+    return this;
+  }
+  addSeparator(): this {
+    return this;
+  }
+  showAtMouseEvent(): this {
+    log.menus.push(this);
+    return this;
+  }
+}
+
+export class Notice {
+  constructor(message: string) {
+    log.notices.push(message);
+  }
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function inline(s: string): string {
+  return escapeHtml(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[\[([^\]]+)\]\]/g, '<a class="internal-link" data-href="$1">$1</a>');
+}
+
+/** 見出し・箇条書き・コードブロック・段落だけを扱う簡易的な描画。 */
+function miniMarkdown(md: string): string {
+  const out: string[] = [];
+  const lines = md.split("\n");
+  const stack: number[] = [];
+  const closeLists = (to = 0) => {
+    while (stack.length > to) {
+      out.push("</li></ul>");
+      stack.pop();
+    }
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^```/.test(line)) {
+      closeLists();
+      const code: string[] = [];
+      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
+      out.push("<pre><code>" + escapeHtml(code.join("\n")) + "</code></pre>");
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    const item = /^(\s*)[-*+]\s+(.*)$/.exec(line);
+    if (heading) {
+      closeLists();
+      out.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`);
+    } else if (item) {
+      const depth = Math.floor(item[1].length / 2) + 1;
+      if (depth > stack.length) {
+        out.push("<ul><li>");
+        stack.push(depth);
+      } else {
+        closeLists(depth);
+        out.push("</li><li>");
+      }
+      out.push(inline(item[2]));
+    } else if (line.trim() === "") {
+      closeLists();
+    } else {
+      closeLists();
+      out.push("<p>" + inline(line) + "</p>");
+    }
+  }
+  closeLists();
+  return out.join("");
+}
+
+export const MarkdownRenderer = {
+  // 本物と同じく非同期に描画する
+  async render(_app: any, markdown: string, el: HTMLElement): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    el.innerHTML = miniMarkdown(markdown);
+  },
+};
+
+export const Keymap = { isModEvent: () => false };
+export class TFile {}
+export class MarkdownView {}
+export class WorkspaceLeaf {}
+export class PluginSettingTab {
+  constructor(
+    public app: any,
+    public plugin: any,
+  ) {}
+}
+export class Setting {}
+export function debounce<T extends (...args: any[]) => any>(fn: T): T {
+  return fn;
+}
+export function normalizePath(path: string): string {
+  return path;
+}
+export function getLanguage(): string {
+  return new URLSearchParams(location.search).get("lang") ?? "ja";
+}

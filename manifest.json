@@ -1,0 +1,9 @@
+{
+  "id": "heading-mindmap",
+  "name": "Heading Mindmap",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Markdown の見出し (#, ##, ###...) をツリーとして、ノートをマインドマップで表示・編集します。",
+  "author": "",
+  "isDesktopOnly": false
+}

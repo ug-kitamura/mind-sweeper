@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Heading Mindmap テスト</title>
+<style>
+  /* Obsidian の標準テーマに近い値。実際の Obsidian ではテーマ側の変数が使われる */
+  body {
+    --background-primary: #ffffff;
+    --background-secondary: #f6f6f6;
+    --background-modifier-border: #e0e0e0;
+    --background-modifier-border-hover: #c9c9c9;
+    --text-normal: #222222;
+    --text-muted: #5c5c5c;
+    --text-faint: #ababab;
+    --text-on-accent: #ffffff;
+    --interactive-accent: #7852ee;
+    --color-red: #e93147; --color-orange: #ec7500; --color-yellow: #e0ac00; --color-green: #08b94e;
+    --color-cyan: #00bfbc; --color-blue: #086ddd; --color-purple: #7852ee; --color-pink: #d53984;
+    --font-ui-medium: 15px; --font-ui-small: 13px; --font-ui-smaller: 12px;
+    --shadow-s: 0 1px 4px rgba(0, 0, 0, 0.15);
+    margin: 0; height: 100vh; display: flex; flex-direction: column;
+    background: var(--background-primary); color: var(--text-normal);
+    font-family: system-ui, "Noto Sans CJK JP", "Hiragino Sans", sans-serif;
+  }
+  body.theme-dark {
+    --background-primary: #1e1e1e;
+    --background-secondary: #262626;
+    --background-modifier-border: #363636;
+    --background-modifier-border-hover: #4a4a4a;
+    --text-normal: #dadada;
+    --text-muted: #b3b3b3;
+    --text-faint: #666666;
+    --interactive-accent: #8a5cf5;
+    --color-red: #fb464c; --color-orange: #e9973f; --color-yellow: #e0de71; --color-green: #44cf6e;
+    --color-cyan: #53dfdd; --color-blue: #027aff; --color-purple: #a882ff; --color-pink: #fa99cd;
+  }
+  .workspace-leaf-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .view-header { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--background-modifier-border); font-size: 13px; }
+  .view-actions { margin-left: auto; display: flex; gap: 6px; }
+  .mock-action { font: inherit; }
+  .view-content { flex: 1; min-height: 0; }
+  code { background: var(--background-secondary); padding: 0 3px; border-radius: 3px; }
+  pre { background: var(--background-primary); border-radius: 4px; }
+  a { color: var(--interactive-accent); }
+</style>
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<div class="workspace-leaf-content" data-type="heading-mindmap">
+  <div class="view-header"><span>検討メモ</span><div class="view-actions"></div></div>
+  <div class="view-content"></div>
+</div>
+<script src=".out/harness.js"></script>
+</body>
+</html>

@@ -8,7 +8,6 @@ export interface PluginData extends CanvasOptions {
 }
 
 export const DEFAULT_DATA: PluginData = {
-  layout: "both",
   nodeMaxWidth: 300,
   bodyMaxHeight: 220,
   animate: true,
@@ -27,20 +26,6 @@ export class MindmapSettingTab extends PluginSettingTab {
     const { containerEl, plugin } = this;
     const t = plugin.t;
     containerEl.empty();
-
-    new Setting(containerEl)
-      .setName(t("settingLayout"))
-      .setDesc(t("settingLayoutDesc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("both", t("layoutBoth"))
-          .addOption("right", t("layoutRight"))
-          .setValue(plugin.data.layout)
-          .onChange(async (value) => {
-            plugin.data.layout = value === "right" ? "right" : "both";
-            await plugin.saveSettings();
-          }),
-      );
 
     const numberSetting = (
       name: string,

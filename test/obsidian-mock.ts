@@ -161,6 +161,30 @@ function miniMarkdown(md: string): string {
       out.push("<pre><code>" + escapeHtml(code.join("\n")) + "</code></pre>");
       continue;
     }
+    if (/^\s*\|/.test(line)) {
+      closeLists();
+      const rows: string[] = [];
+      for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(lines[i]);
+      i--;
+      const cells = (row: string) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const body = rows.filter((_, n) => n !== 1);
+      out.push(
+        "<table>" +
+          body
+            .map((row, n) => "<tr>" + cells(row).map((c) => (n ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`)).join("") + "</tr>")
+            .join("") +
+          "</table>",
+      );
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      closeLists();
+      const quote: string[] = [];
+      for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*>\s?/, ""));
+      i--;
+      out.push("<blockquote>" + quote.map((q) => "<p>" + inline(q) + "</p>").join("") + "</blockquote>");
+      continue;
+    }
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     const item = /^(\s*)[-*+]\s+(.*)$/.exec(line);
     if (heading) {
@@ -214,4 +238,12 @@ export function normalizePath(path: string): string {
 }
 export function getLanguage(): string {
   return new URLSearchParams(location.search).get("lang") ?? "ja";
+}
+
+/** アイコンの代用品。名前だけを持つ小さな SVG を置く。 */
+export function setIcon(el: HTMLElement, name: string): void {
+  if (name === "no-such-icon") return;
+  el.innerHTML =
+    `<svg class="svg-icon" data-icon="${name}" width="14" height="14" viewBox="0 0 24 24" fill="none" ` +
+    `stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`;
 }

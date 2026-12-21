@@ -22,16 +22,19 @@ Markdown ノートを、見出し・箇条書き・文をノードとする左�
 - 折りたたみ状態は `.md` に書かず、プラグインの `data.json` にファイルごとに保存する。
 - 入力中の新規ノード（draft）は、確定するまでファイルに書き出さない。空のまま確定したら無かったことにする。
 - 日本語入力の変換確定の Enter（`isComposing` / keyCode 229）では確定しない。選んだまま日本語入力で打ち始めたら、空の入力欄で編集に入る（keydown の既定の動作は止めない）。
+- 選択は「最後に選んだ 1 つ」（`selectedId`、キーの操作の相手）と、複数選んでいる間だけ持つ「選んだ順の並び」（`picked`、末尾が `selectedId`）。複数選んでいるときにできるのはコピー・カット・`Delete`・ドラッグだけで、ほかのキーは 1 つに戻してから働く。対象は、ほかの選んだノードの子孫を除いて文書の順に並べたもの。ルートは複数の選択に入れない。`Shift+→` `Shift+←` は何もしない。
+- コピー・カット・貼り付けは、キーではなく DOM の `copy` `cut` `paste` のイベントで扱う（`Scope` に `Ctrl+C` などを登録しない。登録して既定の動作を止めるとイベントが出ない）。編集中は何もしない。
+- クリップボードの文字は、対象のノードだけを書き出した Markdown（`serializeNodes`。見出しは `#` の数のまま、ほかは先頭の字下げを無くす）。貼り付けは「右半分に落とす」を順に繰り返したのと同じ結果（`ops.pasteNodes`）。このマップでコピーした物は、文字を読み直さず、コピーした時の木を使う（`lastCopy`）。記号の無い字下げだけの文字はバレットの入れ子にする（`outlineToMarkdown`。本人が FreeMind からの貼り付けの決まりを変えるかもしれないので、この関数だけ切り離してある）。
 - キーとマウスの割り当ては `openspec/specs/keyboard-operations` と `pointer-operations` のとおり。クリックは「選ぶ / 選択中なら開閉」、右端の丸のクリックは開閉、四角のクリックはチェック、ダブルクリックでは編集しない、`Delete` は削除、`Backspace` は中身を消して編集。コード・引用・表の編集は `Enter` で確定、`Alt+Enter` で改行（`Ctrl+Enter` は使わない）。
 
 ## 構成
 
 - `src/core/` — Obsidian に依存しないマップ本体。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。
   - `model.ts` ツリーの型、種類の決まり（`normalizeKinds`、`adaptKind`、`renumberAround`）
-  - `markdown.ts` 行単位の解析と書き戻し。ノードごとに元の行（`RawInfo`）を持つ。入力欄の 1 行の読み分け（`parseLine`、`linePrefix`）
-  - `ops.ts` 追加・削除・移動・記号の書き換え（`applyLine`）・チェックの切り替えと `settle`
+  - `markdown.ts` 行単位の解析と書き戻し。ノードごとに元の行（`RawInfo`）を持つ。入力欄の 1 行の読み分け（`parseLine`、`linePrefix`）。クリップボードの文字（`serializeNodes`、`parseClipboard`、`outlineToMarkdown`）
+  - `ops.ts` 追加・削除・移動・貼り付け（`pasteNodes`）・記号の書き換え（`applyLine`）・チェックの切り替えと `settle`
   - `layout.ts` 右側だけのレイアウト
-  - `canvas.ts` 描画・キーボード・マウス・Undo/Redo・入力欄。外側とは `CanvasHost` 経由でやり取りする
+  - `canvas.ts` 描画・キーボード・マウス・選択・クリップボード・Undo/Redo・入力欄。外側とは `CanvasHost` 経由でやり取りする
 - `src/view.ts` — `TextFileView` を継承したビュー。`CanvasHost` の実装（アイコンは `setIcon`）、メニュー、キーのスコープ登録
 - `src/main.ts` — プラグイン本体（ビュー登録、コマンド、表示の切り替え、折りたたみ状態の保存）
 - `src/settings.ts` / `src/i18n.ts` — 設定画面、日本語・英語の文言
@@ -56,8 +59,9 @@ npm run test:e2e   # ブラウザでの操作テスト。初回だけ npx playwr
 
 - 単体テスト（ランダムテストを含む）と、Obsidian API の代用品（`test/obsidian-mock.ts`）を使ったブラウザ上の操作テストは通っている。
 - Lain と ai-driven-school-pro の実際のノート 231 ファイルで、無変更の読み書きが完全一致することを確かめた（2026-12-21）。
-- 2 回目の変更（`refine-editing-and-appearance`: 記号つきの編集、チェック、ラベルと文字の大きさ、ルートの見た目、右端の丸、`Ctrl+Home` `Ctrl+End`、アプリケーションキー、下線と枝の描き方）は、単体テストとブラウザ上の操作テストまで。Obsidian の実物ではまだ確かめていない。
+- 2 回目の変更（`refine-editing-and-appearance`: 記号つきの編集、チェック、ラベルと文字の大きさ、ルートの見た目、右端の丸、`Ctrl+Home` `Ctrl+End`、アプリケーションキー、下線と枝の描き方）は、本人が Obsidian の実物で確かめてマージした（2026-12-22）。
 - 以下は 1 回目の変更について、Obsidian 1.15.1（Windows）の上で確かめたこと（2026-12-21。`Alt+↓` は 2 回目でなくした）: マップへの切り替え、ラベルのアイコン、矢印での移動、`Enter` `Tab` での追加、`F2`（カーソル末尾）、打ち始めての置き換え、`Backspace`、`Esc`、`Ctrl+矢印`、`Alt+↓`、`Delete` と `Ctrl+Z`、ドラッグ（右半分と左半分、途中の色）、クリックでの開閉、表の `Alt+Enter`、編集のファイルへの保存、全部元に戻したあとのファイルが元と完全に一致すること。
+- 3 回目の変更（`add-clipboard-and-multi-select`: コピー・カット・貼り付け、複数選択）も、単体テストとブラウザ上の操作テストまで。Obsidian の実物ではまだ確かめていない。
 - 下の一覧のうち 1・3（再起動後の復元、閉じるときの保存）は、まだ確かめていない。7 の「最初の 1 文字が欠けないこと」は本人が実機で確かめた（2026-12-22）。
 
 実機で確かめること:
@@ -69,10 +73,10 @@ npm run test:e2e   # ブラウザでの操作テスト。初回だけ npx playwr
 5. ラベルとチェックのアイコン（`setIcon` の `heading-1`〜`heading-6`、`dot`、`square`、`square-check`）が出ること。出ないアイコンは文字のラベルに代わる
 6. コード・引用・表の `MarkdownRenderer.render` の見た目、リンク、埋め込み画像
 7. 日本語入力: 選んだまま打ち始めたときに最初の 1 文字が欠けないこと、変換確定の Enter で確定しないこと。ポップアウトウィンドウでの動作
+8. `Ctrl+C` `Ctrl+X` `Ctrl+V` で `copy` `cut` `paste` のイベントがマップに届くこと（Obsidian の「編集」メニューに取られないこと）。`Shift+矢印` と `Ctrl+クリック` `Shift+クリック` が効くこと。`Esc` がほかの場面の邪魔をしないこと
 
 ## 改善の候補（`openspec/changes/archive/2026-12-20-add-freemind-style-editing/design.md` の「後続の変更」に、聞き取りで決まった内容がある）
 
-- 次の変更: 切り取り・コピー・貼り付け（Markdown 形式。字下げテキストの貼り付けは Markdown にして取り込む）、複数選択（Shift+↑↓、Ctrl+クリック、Shift+クリック）。聞き取りで決まった内容は本人とのスレッドとプロジェクトのメモにある
 - 3 段目: ノードのアイコン（行頭の絵文字）、太字・イタリック・インラインコード・濃い赤、リンク、画像のサムネイル、前回マップで開いたノートはマップで開く
 - 4 段目: 検索、PNG・PDF への書き出し（マップ全体とブランチ）
 - タッチ操作（ピンチでの拡大縮小、長押しでのドラッグ）

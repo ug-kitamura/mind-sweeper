@@ -100,11 +100,14 @@
   font-weight: var(--font-bold, 700);
 }
 
-.hmm-node.is-selected {
+/* 複数選んでいるとき（is-picked）も、同じ色にする */
+.hmm-node.is-selected,
+.hmm-node.is-picked {
   background: var(--hmm-selected);
 }
 
-.hmm-root:not(:focus-within) .hmm-node.is-selected {
+.hmm-root:not(:focus-within) .hmm-node.is-selected,
+.hmm-root:not(:focus-within) .hmm-node.is-picked {
   background: var(--background-modifier-hover);
 }
 

@@ -3,6 +3,7 @@ import {
   Keymap,
   MarkdownRenderer,
   Menu,
+  setIcon,
   Modifier,
   Notice,
   Scope,
@@ -12,7 +13,7 @@ import {
   normalizePath,
 } from "obsidian";
 import { CanvasHost, MindMapCanvas } from "./core/canvas";
-import type { MapNode } from "./core/model";
+import type { MapNode, NodeKind } from "./core/model";
 import type MindSweeperPlugin from "./main";
 
 export const VIEW_TYPE = "mind-sweeper";
@@ -37,6 +38,8 @@ const KEYS: [Modifier[], string][] = [
   [["Mod"], "ArrowRight"],
   [["Mod"], "ArrowUp"],
   [["Mod"], "ArrowDown"],
+  [["Alt"], "ArrowUp"],
+  [["Alt"], "ArrowDown"],
   [["Mod"], "z"],
   [["Mod", "Shift"], "z"],
   [["Mod"], "y"],
@@ -156,6 +159,10 @@ export class MindMapView extends TextFileView {
         syncFolds();
       },
       onFoldChange: syncFolds,
+      icon: (name, el) => {
+        setIcon(el, name);
+        return el.childElementCount > 0;
+      },
       notify: (message) => void new Notice(message),
       showNodeMenu: (node, evt) => this.showNodeMenu(node, evt),
       renameRoot: (title) => void this.renameFile(title),
@@ -174,8 +181,18 @@ export class MindMapView extends TextFileView {
     add(t("addChild"), "plus", () => canvas.addChild(node));
     if (node.parent) add(t("addSibling"), "list-plus", () => canvas.addSibling(node));
     menu.addSeparator();
-    add(t("editTitle"), "pencil", () => canvas.editTitle(node));
-    add(t("editBody"), "list", () => canvas.editBody(node));
+    add(t("edit"), "pencil", () => canvas.edit(node));
+    const kinds: [NodeKind, "toHeading" | "toBullet" | "toOrdered" | "toText", string][] = [
+      ["heading", "toHeading", "heading"],
+      ["bullet", "toBullet", "list"],
+      ["ordered", "toOrdered", "list-ordered"],
+      ["text", "toText", "pilcrow"],
+    ];
+    const available = canvas.availableKinds(node);
+    if (available.length) menu.addSeparator();
+    for (const [kind, key, icon] of kinds) {
+      if (available.includes(kind)) add(t(key), icon, () => canvas.setKind(node, kind));
+    }
     if (node.parent && node.children.length) {
       add(t(node.collapsed ? "unfold" : "fold"), node.collapsed ? "chevrons-up-down" : "chevrons-down-up", () =>
         canvas.toggleFold(node),

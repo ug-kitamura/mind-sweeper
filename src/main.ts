@@ -17,6 +17,8 @@ export default class MindSweeperPlugin extends Plugin {
     this.t = translator(currentLanguage());
     const stored = ((await this.loadData()) ?? {}) as Partial<PluginData>;
     this.data = { ...DEFAULT_DATA, ...stored, folds: { ...(stored.folds ?? {}) } };
+    // 以前の版の「ノードの展開方向」は使わない（右側だけに並べる）
+    delete (this.data as { layout?: unknown }).layout;
 
     this.registerView(VIEW_TYPE, (leaf) => new MindMapView(leaf, this));
     this.addSettingTab(new MindmapSettingTab(this.app, this));

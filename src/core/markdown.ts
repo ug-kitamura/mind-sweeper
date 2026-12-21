@@ -1,4 +1,4 @@
-import { MapDoc, MapNode, createNode } from "./model";
+import { MapDoc, MapNode, NodeKind, RawInfo, createNode, isBlock, isListItem } from "./model";
 
 /**
  * ATX 見出し（# 〜 ######）だけを見出しとして扱う。
@@ -13,24 +13,120 @@ export function matchHeading(line: string): { level: number; title: string } | n
   return { level: m[1].length, title: title.trim() };
 }
 
-/** 入力されたタイトルを、見出しとして書き出して読み直したときと同じ形にそろえる。 */
-export function normalizeTitle(input: string): string {
+/** 入力された 1 行の文字を、書き出して読み直したときと同じ形にそろえる。 */
+export function normalizeTitle(input: string, kind: NodeKind = "heading"): string {
   const oneLine = input.replace(/\s*[\r\n]+\s*/g, " ").trim();
+  if (kind !== "heading") return oneLine;
   return matchHeading("# " + oneLine)?.title ?? oneLine;
 }
 
-/** 本文の改行をそろえ、前後の空行を取り除く。 */
-export function normalizeBody(input: string): string {
-  return trimBlankEdges(input.replace(/\r/g, "").split("\n")).join("\n");
-}
-
-function trimBlankEdges(lines: string[]): string[] {
+/** ブロックの改行をそろえ、前後の空行を取り除く。 */
+export function normalizeBlock(input: string): string {
+  const lines = input.replace(/\r/g, "").split("\n");
   let start = 0;
   let end = lines.length;
   while (start < end && lines[start].trim() === "") start++;
   while (end > start && lines[end - 1].trim() === "") end--;
-  return lines.slice(start, end);
+  return lines
+    .slice(start, end)
+    .map((l) => l.trimEnd())
+    .join("\n");
 }
+
+// ---------------------------------------------------------------- 行の読み方
+
+const TAB = 4;
+
+/** 桁 start から空白の並び ws を進めた先の桁。タブは 4 桁ごとの位置まで進む。 */
+function advance(start: number, ws: string): number {
+  let col = start;
+  for (const ch of ws) col = ch === "\t" ? col + TAB - (col % TAB) : col + 1;
+  return col;
+}
+
+export function colsOf(indent: string): number {
+  return advance(0, indent);
+}
+
+function indentOf(line: string): string {
+  return /^[ \t]*/.exec(line)![0];
+}
+
+/** 行頭の空白を、最大 n 桁ぶんだけ取り除く。 */
+function stripCols(line: string, n: number): string {
+  let col = 0;
+  let i = 0;
+  while (i < line.length && col < n) {
+    const ch = line[i];
+    if (ch === " ") col++;
+    else if (ch === "\t") col = col + TAB - (col % TAB);
+    else break;
+    i++;
+  }
+  return line.slice(i);
+}
+
+const THEMATIC = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
+const FENCE_CLOSE = /^(`{3,}|~{3,})[ \t]*$/;
+const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+interface Item {
+  ordered: boolean;
+  marker: string;
+  number: number;
+  text: string;
+  /** 項目の文字が始まる桁。これ以上に字下げされた行は、この項目の子になる。 */
+  contentCols: number;
+}
+
+/** 字下げを除いた行 rest（桁 cols から始まる）を、リストの項目として読む。 */
+function parseItem(rest: string, cols: number): Item | null {
+  if (THEMATIC.test(rest)) return null;
+  let width: number;
+  let marker: string;
+  let number = 1;
+  let ordered = false;
+  let spaces: string | undefined;
+  let content: string | undefined;
+  const bullet = /^([-*+])(?:([ \t]+)(.*))?$/.exec(rest);
+  if (bullet) {
+    marker = bullet[1];
+    width = 1;
+    spaces = bullet[2];
+    content = bullet[3];
+  } else {
+    const num = /^(\d{1,9})([.)])(?:([ \t]+)(.*))?$/.exec(rest);
+    if (!num) return null;
+    ordered = true;
+    number = Number(num[1]);
+    marker = num[2];
+    width = num[1].length + 1;
+    spaces = num[3];
+    content = num[4];
+  }
+  let contentCols = cols + width + 1;
+  if (content) {
+    const at = advance(cols + width, spaces ?? " ");
+    if (at - (cols + width) <= 4) contentCols = at;
+  }
+  return { ordered, marker, number, text: (content ?? "").trimEnd(), contentCols };
+}
+
+function isFenceOpen(rest: string): RegExpExecArray | null {
+  const m = FENCE_OPEN.exec(rest);
+  return m && !(m[1][0] === "`" && m[2].includes("`")) ? m : null;
+}
+
+/** リストの中で、字下げが足りなくても直前の項目の続きとして読む行かどうか。 */
+function isPlain(line: string, rest: string, cols: number): boolean {
+  if (cols < 4 && matchHeading(line)) return false;
+  if (isFenceOpen(rest) || rest.startsWith(">")) return false;
+  if (THEMATIC.test(rest) || parseItem(rest, cols)) return false;
+  return true;
+}
+
+// ---------------------------------------------------------------- 解析
 
 export function parseMarkdown(text: string, rootTitle: string): MapDoc {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
@@ -48,107 +144,280 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
     }
   }
 
-  const root = createNode(rootTitle);
-  const stack: { node: MapNode; level: number }[] = [{ node: root, level: 0 }];
-  let current = root;
-  let currentLevel = 0;
-  let headingLine = "";
-  let bodyLines: string[] = [];
-  let fence: { char: string; length: number } | null = null;
+  let keyCounter = 0;
+  const makeRaw = (node: MapNode, parent: MapNode | null, fields: Partial<RawInfo>): RawInfo => ({
+    key: keyCounter++,
+    kind: node.kind,
+    text: node.text,
+    lines: [],
+    blanks: [],
+    level: 0,
+    indent: "",
+    parentCols: 0,
+    marker: node.marker,
+    number: node.number,
+    parentKey: parent?.raw ? parent.raw.key : -1,
+    nextKey: -1,
+    childKeys: [],
+    ...fields,
+  });
 
-  const finish = () => {
-    const body = trimBlankEdges(bodyLines).join("\n");
-    current.body = body;
-    current.raw = { headingLine, title: current.title, level: currentLevel, bodyLines, body };
+  const root = createNode(rootTitle, "heading");
+  root.raw = makeRaw(root, null, {});
+  const headings: { node: MapNode; level: number }[] = [{ node: root, level: 0 }];
+  let lists: { node: MapNode; cols: number }[] = [];
+  let last = root;
+  let prevLine: "blank" | "item" | "para" | "other" = "other";
+  let useTab = false;
+
+  const add = (node: MapNode, parent: MapNode, fields: Partial<RawInfo>) => {
+    node.parent = parent;
+    node.raw = makeRaw(node, parent, fields);
+    parent.children.push(node);
+    parent.raw!.childKeys.push(node.raw.key);
+    last.raw!.nextKey = node.raw.key;
+    last = node;
+    if (node.raw.parentCols > 0 && node.raw.indent.includes("\t")) useTab = true;
   };
 
   for (; i < lines.length; i++) {
     const line = lines[i];
+    if (line.trim() === "") {
+      last.raw!.blanks.push(line);
+      prevLine = "blank";
+      continue;
+    }
+    const indent = indentOf(line);
+    const cols = colsOf(indent);
+    const rest = line.slice(indent.length);
 
-    // コードブロック内の「# ...」は見出しではない
+    const top = () => lists[lists.length - 1];
+    const lazy =
+      lists.length > 0 && (prevLine === "item" || prevLine === "para") && cols < top().cols && isPlain(line, rest, cols);
+    if (!lazy) while (lists.length && cols < top().cols) lists.pop();
+
+    if (!lists.length) {
+      const heading = matchHeading(line);
+      if (heading) {
+        while (headings[headings.length - 1].level >= heading.level) headings.pop();
+        const parent = headings[headings.length - 1];
+        const node = createNode(heading.title, "heading");
+        node.skip = heading.level - parent.level - 1;
+        add(node, parent.node, { lines: [line], level: heading.level });
+        headings.push({ node, level: heading.level });
+        lists = [];
+        prevLine = "other";
+        continue;
+      }
+    }
+
+    const parent = lists.length ? top().node : headings[headings.length - 1].node;
+    const parentCols = lists.length ? top().cols : 0;
+    const inList = lists.length > 0;
+
+    const block = (kind: NodeKind, end: number) => {
+      const own = lines.slice(i, end);
+      const node = createNode(own.map((l) => stripCols(l, cols).trimEnd()).join("\n"), kind);
+      add(node, parent, { lines: own, indent, parentCols });
+      i = end - 1;
+      prevLine = "other";
+    };
+
+    // コードブロック。中の「# ...」や「- ...」は見出しや項目にしない
+    const fence = isFenceOpen(rest);
     if (fence) {
-      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-      if (close && close[1][0] === fence.char && close[1].length >= fence.length) fence = null;
-      bodyLines.push(line);
-      continue;
-    }
-    const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
-      fence = { char: open[1][0], length: open[1].length };
-      bodyLines.push(line);
-      continue;
-    }
-
-    const heading = matchHeading(line);
-    if (!heading) {
-      bodyLines.push(line);
+      let end = i + 1;
+      for (; end < lines.length; end++) {
+        const close = FENCE_CLOSE.exec(lines[end].trimStart());
+        if (close && close[1][0] === fence[1][0] && close[1].length >= fence[1].length) {
+          end++;
+          break;
+        }
+      }
+      block("code", end);
       continue;
     }
 
-    finish();
-    while (stack[stack.length - 1].level >= heading.level) stack.pop();
-    const parent = stack[stack.length - 1];
-    const node = createNode(heading.title, parent.node);
-    node.skip = heading.level - parent.level - 1;
-    parent.node.children.push(node);
-    stack.push({ node, level: heading.level });
+    if (rest.startsWith(">")) {
+      let end = i + 1;
+      while (end < lines.length && lines[end].trimStart().startsWith(">") && colsOf(indentOf(lines[end])) >= parentCols) end++;
+      block("quote", end);
+      continue;
+    }
 
-    current = node;
-    currentLevel = heading.level;
-    headingLine = line;
-    bodyLines = [];
+    if (rest.includes("|") && i + 1 < lines.length && lines[i + 1].includes("|") && TABLE_DELIMITER.test(lines[i + 1])) {
+      let end = i + 2;
+      while (
+        end < lines.length &&
+        lines[end].trim() !== "" &&
+        lines[end].includes("|") &&
+        colsOf(indentOf(lines[end])) >= parentCols
+      ) {
+        end++;
+      }
+      block("table", end);
+      continue;
+    }
+
+    const item = parseItem(rest, cols);
+    if (item) {
+      const node = createNode(item.text, item.ordered ? "ordered" : "bullet");
+      node.marker = item.marker;
+      node.number = item.number;
+      add(node, parent, { lines: [line], indent, parentCols });
+      lists.push({ node, cols: item.contentCols });
+      prevLine = "item";
+      continue;
+    }
+
+    const node = createNode(rest.trimEnd(), "text");
+    add(node, parent, { lines: [line], indent, parentCols });
+    prevLine = inList ? "para" : "other";
   }
-  finish();
 
-  return { root, frontMatter, eol, endsWithNewline: text === "" || text.endsWith("\n") };
+  return { root, frontMatter, eol, endsWithNewline: text === "" || text.endsWith("\n"), useTab };
+}
+
+// ---------------------------------------------------------------- 書き戻し
+
+function isContainer(node: MapNode): boolean {
+  return !node.parent || node.kind === "heading";
+}
+
+/** 兄弟の項目どうしが空行で区切られているリストかどうか。 */
+function isLoose(parent: MapNode): boolean {
+  const kids = parent.children;
+  for (let i = 0; i + 1 < kids.length; i++) {
+    const a = kids[i];
+    const b = kids[i + 1];
+    const wasItem = (n: MapNode) => n.raw !== null && (n.raw.kind === "bullet" || n.raw.kind === "ordered");
+    if (wasItem(a) && wasItem(b) && a.raw!.kind === b.raw!.kind && isListItem(a) && isListItem(b) && a.raw!.nextKey === b.raw!.key && a.raw!.blanks.length) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
  * ツリーを Markdown に書き出す。
- * タイトルもレベルも本文も変わっていないノードは元の行をそのまま出力するので、
+ * 文字も種類も位置も変わっていないノードは元の行をそのまま出力するので、
  * 編集していない部分の書式は変わらない。
  */
-export function serializeMarkdown(doc: MapDoc, skipId?: number): string {
+export function serializeMarkdown(doc: MapDoc): string {
   const out: string[] = [...doc.frontMatter];
-  const { root } = doc;
+  let prev: MapNode = doc.root;
 
-  if (root.raw && root.body === root.raw.body) {
-    out.push(...root.raw.bodyLines);
-  } else if (root.body === "") {
-    if (doc.frontMatter.length) out.push("");
-  } else {
-    if (doc.frontMatter.length) out.push("");
-    out.push(...root.body.split("\n"), "");
-  }
-
-  const emit = (node: MapNode, level: number) => {
-    if (node.id === skipId) return;
-    const raw = node.raw;
-    if (raw && raw.title === node.title && raw.level === level) {
-      out.push(raw.headingLine);
-    } else {
-      out.push("#".repeat(level) + (node.title ? " " + node.title : ""));
+  /** 文書の順で a の次に b を書くとき、間に空行が必要かどうか。 */
+  const needBlank = (a: MapNode, b: MapNode): boolean => {
+    if (!a.parent) return doc.frontMatter.length > 0;
+    if (b.parent === a) {
+      if (isBlock(b)) return true;
+      if (a.kind !== "heading") return false;
+      // 見出しのすぐ下に空行なしで中身を書いているノートでは、それに合わせる
+      const raw = a.raw;
+      if (raw && raw.kind === "heading" && !raw.blanks.length) {
+        const first = a.children.find((c) => c.raw !== null && c.raw.key === raw.nextKey);
+        if (first && first.raw!.parentKey === raw.key && first.raw!.kind !== "heading") return false;
+      }
+      return true;
     }
-    if (raw && raw.body === node.body) {
-      out.push(...raw.bodyLines);
-    } else if (node.body === "") {
-      out.push("");
-    } else {
-      out.push("", ...node.body.split("\n"), "");
-    }
-    for (const child of node.children) emit(child, level + 1 + child.skip);
+    if (b.kind === "heading") return true;
+    let s = a;
+    while (s.parent && s.parent !== b.parent) s = s.parent;
+    if (isBlock(a) || isBlock(b)) return true;
+    if (b.kind === "text") return !(a.kind === "text" && s === a);
+    if (s.kind !== b.kind) return true;
+    return b.parent ? isLoose(b.parent) : false;
   };
-  for (const child of root.children) emit(child, 1 + child.skip);
 
+  /** 種類も親も、読み込んだときのままかどうか。 */
+  const inPlace = (n: MapNode): boolean => {
+    if (!n.raw || n.kind !== n.raw.kind) return false;
+    const p = n.parent;
+    if (!p) return true;
+    return p.raw !== null && n.raw.parentKey === p.raw.key && p.kind === p.raw.kind;
+  };
+
+  const separator = (b: MapNode): string[] => {
+    const a = prev;
+    if (a.raw && b.raw && a.raw.nextKey === b.raw.key && inPlace(a) && inPlace(b)) return a.raw.blanks;
+    return needBlank(a, b) ? [""] : [];
+  };
+
+  const ownLines = (k: MapNode, indent: string): string[] => {
+    const raw = k.raw;
+    const same = raw !== null && raw.kind === k.kind && raw.text === k.text;
+    if (same) {
+      const markerSame = !isListItem(k) || (raw.marker === k.marker && (k.kind !== "ordered" || raw.number === k.number));
+      if (raw.indent === indent && markerSame) return raw.lines;
+      if (isBlock(k)) {
+        const n = colsOf(raw.indent);
+        return raw.lines.map((l) => (l.trim() === "" ? l : indent + stripCols(l, n)));
+      }
+      let rest = raw.lines[0].slice(raw.indent.length);
+      if (k.kind === "ordered") rest = rest.replace(/^\d+[.)]/, String(k.number) + k.marker);
+      else if (k.kind === "bullet") rest = k.marker + rest.slice(1);
+      return [indent + rest];
+    }
+    if (isBlock(k)) return k.text.split("\n").map((l) => (l === "" ? "" : indent + l));
+    if (k.kind === "bullet") return [indent + k.marker + (k.text ? " " + k.text : "")];
+    if (k.kind === "ordered") return [indent + String(k.number) + k.marker + (k.text ? " " + k.text : "")];
+    return [indent + k.text];
+  };
+
+  const emitKids = (parent: MapNode, level: number, ctx: { cols: number; indent: string }) => {
+    const kids = parent.children;
+    const praw = parent.raw;
+    const container = isContainer(parent);
+    const valid = (k: MapNode): boolean =>
+      praw !== null && k.raw !== null && k.raw.parentKey === praw.key && k.raw.parentCols === ctx.cols;
+
+    // 兄弟の字下げの基準。そろっていない兄弟を動かすと、読み直したときに親子が変わるので、
+    // 基準と違う字下げは「直前の行とのつながりが元のまま」のときだけ残す
+    let base = ctx.indent;
+    if (!container) {
+      const lead = kids.find((k) => valid(k) && colsOf(k.raw!.indent) >= ctx.cols);
+      if (lead) base = lead.raw!.indent;
+    }
+
+    for (const k of kids) {
+      if (k.kind === "heading") {
+        const lv = level + 1 + k.skip;
+        const raw = k.raw;
+        const line =
+          raw && raw.kind === "heading" && raw.text === k.text && raw.level === lv
+            ? raw.lines[0]
+            : "#".repeat(lv) + (k.text ? " " + k.text : "");
+        out.push(...separator(k), line);
+        prev = k;
+        emitKids(k, lv, { cols: 0, indent: "" });
+        continue;
+      }
+      let indent = base;
+      if (valid(k) && k.raw!.indent !== base) {
+        const a = prev;
+        if (a.raw !== null && a.raw.nextKey === k.raw!.key && inPlace(a) && inPlace(k)) indent = k.raw!.indent;
+      }
+      const lines = ownLines(k, indent);
+      out.push(...separator(k), ...lines);
+      prev = k;
+      if (k.children.length) {
+        const item = parseItem(lines[0].slice(indent.length), colsOf(indent));
+        const cols = item ? item.contentCols : colsOf(indent) + 2;
+        const width = k.kind === "ordered" ? String(k.number).length + 2 : 2;
+        let childIndent = indent + (doc.useTab ? "\t" : " ".repeat(width));
+        while (colsOf(childIndent) < cols) childIndent += doc.useTab ? "\t" : " ";
+        emitKids(k, 0, { cols, indent: childIndent });
+      }
+    }
+  };
+
+  emitKids(doc.root, 0, { cols: 0, indent: "" });
+
+  const tail = prev;
+  if (tail.raw && tail.raw.nextKey === -1 && inPlace(tail)) out.push(...tail.raw.blanks);
   // ノードの移動で末尾の改行がなくならないようにする
   if (doc.endsWithNewline && out.length && out[out.length - 1] !== "") out.push("");
 
   return out.join(doc.eol);
-}
-
-/** 2 つのツリーが同じ構造・同じ内容かどうか。 */
-export function sameTree(a: MapNode, b: MapNode, isRoot = true): boolean {
-  if (!isRoot && (a.title !== b.title || a.skip !== b.skip)) return false;
-  if (a.body !== b.body || a.children.length !== b.children.length) return false;
-  return a.children.every((child, i) => sameTree(child, b.children[i], false));
 }

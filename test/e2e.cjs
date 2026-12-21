@@ -1214,6 +1214,328 @@ const step = async (name, fn) => {
     assert.ok(saved.endsWith("- ねらい\n  - 理由\n  - 閉じる直前\n"), saved);
   });
 
+  // ---------- 複数選択とコピー・カット・貼り付け ----------
+  await open();
+  /** 選んでいるノード（複数のときは全部）の文字。画面の上からの順。 */
+  const picked = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".hmm-node.is-selected, .hmm-node.is-picked")]
+        .sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y)
+        .map((n) => n.children[2].textContent.trim().split("\n")[0]),
+    );
+  /** 直前のコピー・カットでクリップボードに入った文字。 */
+  const clip = () => page.evaluate(() => window.clip);
+  const watchClip = () =>
+    page.evaluate(() => {
+      window.clip = null;
+      for (const type of ["copy", "cut"]) {
+        document.addEventListener(type, (e) => {
+          window.clip = e.clipboardData.getData("text/plain");
+          // マップがノードのコピーとして処理したか（していなければ、ブラウザが選んだ文字をコピーする）
+          window.clipByMap = e.defaultPrevented;
+        });
+      }
+    });
+  /** ほかのアプリでコピーした文字を貼り付ける。 */
+  const pasteText = async (value) => {
+    await page.evaluate((v) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", v);
+      const el = document.activeElement;
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, value);
+    await settle();
+  };
+  const modClick = async (title, modifier) => {
+    const b = await need(title);
+    await page.keyboard.down(modifier);
+    await page.mouse.click(b.x + Math.min(30, b.w / 2), b.y + b.h / 2);
+    await page.keyboard.up(modifier);
+    await settle();
+  };
+  await watchClip();
+
+  await step("Shift+↑↓ で選択を広げる。戻ると外れ、Shift+←→ は何もしない", async () => {
+    await select("Tab: 子ノード");
+    await key("Shift+ArrowDown");
+    await key("Shift+ArrowDown");
+    assert.deepEqual(await picked(), ["Tab: 子ノード", "Enter: 兄弟ノード", "F2: 編集"]);
+    assert.equal(await selected(), "F2: 編集");
+    await key("Shift+ArrowUp");
+    assert.deepEqual(await picked(), ["Tab: 子ノード", "Enter: 兄弟ノード"]);
+    await key("Shift+ArrowRight");
+    await key("Shift+ArrowLeft");
+    assert.deepEqual(await picked(), ["Tab: 子ノード", "Enter: 兄弟ノード"]);
+    // 選んだ全部に同じ背景色が付く
+    const colors = await page.evaluate(() =>
+      [...document.querySelectorAll(".hmm-node.is-selected, .hmm-node.is-picked")].map((n) => getComputedStyle(n).backgroundColor),
+    );
+    assert.equal(colors.length, 2);
+    assert.equal(colors[0], colors[1]);
+    assert.notEqual(colors[0], "rgba(0, 0, 0, 0)");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("複数選んでいるときにほかのキーを押すと、最後に選んだ 1 つに戻る", async () => {
+    await key("ArrowDown");
+    assert.deepEqual(await picked(), ["F2: 編集"]);
+    await key("Shift+ArrowUp");
+    assert.deepEqual(await picked(), ["Enter: 兄弟ノード", "F2: 編集"]);
+    await key("Escape");
+    assert.deepEqual(await picked(), ["Enter: 兄弟ノード"]);
+    // 上に広げてから、上の端では何も起きない
+    await select("Tab: 子ノード");
+    const before = await pan();
+    await key("Shift+ArrowUp");
+    await key("Shift+ArrowUp");
+    assert.ok((await picked()).includes("Tab: 子ノード"));
+    await key("Escape");
+    assert.equal(await text(), SAMPLE);
+    assert.ok(before);
+  });
+
+  await step("Ctrl+クリックで 1 つずつ足す・外す", async () => {
+    await select("Tab: 子ノード");
+    await modClick("ドラッグで移動", "Control");
+    assert.deepEqual(await picked(), ["Tab: 子ノード", "ドラッグで移動"]);
+    assert.equal(await selected(), "ドラッグで移動");
+    await modClick("Tab: 子ノード", "Control");
+    assert.deepEqual(await picked(), ["ドラッグで移動"]);
+    await modClick("ドラッグで移動", "Control");
+    assert.deepEqual(await picked(), ["ドラッグで移動"], "最後の 1 つは外れない");
+    // 子のあるノードを Ctrl+クリックしても、開閉はしない
+    await modClick("キーボード", "Control");
+    await modClick("キーボード", "Control");
+    assert.ok(await box("Tab: 子ノード"), "折りたたまれていない");
+  });
+
+  await step("Shift+クリックで間をまとめて選び、その中の 1 つをクリックすると 1 つに戻る", async () => {
+    await select("Tab: 子ノード");
+    await modClick("F2: 編集", "Shift");
+    assert.deepEqual(await picked(), ["Tab: 子ノード", "Enter: 兄弟ノード", "Shift+Enter: 上に足す", "F2: 編集"]);
+    assert.equal(await selected(), "F2: 編集");
+    await page.screenshot({ path: path.join(shots, "08-multi-select.png") });
+    // 下から上へも選べる（選んでいる中の 1 つをクリックして、1 つに戻してから）
+    await click("F2: 編集");
+    assert.deepEqual(await picked(), ["F2: 編集"]);
+    await modClick("Enter: 兄弟ノード", "Shift");
+    assert.deepEqual(await picked(), ["Enter: 兄弟ノード", "Shift+Enter: 上に足す", "F2: 編集"]);
+    assert.equal(await selected(), "Enter: 兄弟ノード");
+    await click("Enter: 兄弟ノード");
+    assert.deepEqual(await picked(), ["Enter: 兄弟ノード"]);
+    assert.ok(await box("Shift+Enter: 上に足す"), "折りたたみは変わらない");
+  });
+
+  await step("Ctrl+C は子ごと Markdown でコピーし、Ctrl+V は選んでいるノードの子の末尾に貼る", async () => {
+    await select("キーボード");
+    await key("Control+c");
+    assert.equal(await clip(), "## キーボード\n- Tab: 子ノード\n- Enter: 兄弟ノード\n  - Shift+Enter: 上に足す\n- F2: 編集");
+    assert.equal(await text(), SAMPLE, "コピーではファイルは変わらない");
+    await select("マウス");
+    await key("Control+v");
+    // 見出しの下に貼った見出しは、相手の 1 段下になる
+    assert.ok(
+      (await text()).includes(
+        "## マウス\n- ドラッグで移動\n- ホイールでスクロール\n\n### キーボード\n\n- Tab: 子ノード\n- Enter: 兄弟ノード\n  - Shift+Enter: 上に足す\n- F2: 編集\n\n# 今後",
+      ),
+      await text(),
+    );
+    assert.equal(await selected(), "マウス", "貼ったあとも相手を選んだまま");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("字下げされた項目は、左の字下げだけ詰めてコピーする", async () => {
+    await select("Shift+Enter: 上に足す");
+    await key("Control+c");
+    assert.equal(await clip(), "- Shift+Enter: 上に足す");
+    // バレットの下に貼ると、その子になる。折りたたまれていれば開く
+    await select("Enter: 兄弟ノード");
+    await key("Space");
+    assert.equal(await box("Shift+Enter: 上に足す"), null);
+    await key("Control+v");
+    assert.ok((await text()).includes("- Enter: 兄弟ノード\n  - Shift+Enter: 上に足す\n  - Shift+Enter: 上に足す\n- F2: 編集"), await text());
+    assert.ok(await box("Shift+Enter: 上に足す"), "貼った相手が開く");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // 元に戻すと折りたたみも貼る前に戻るので、開き直しておく
+    await select("Enter: 兄弟ノード");
+    await key("Space");
+    assert.ok(await box("Shift+Enter: 上に足す"));
+  });
+
+  await step("Ctrl+X はコピーして削除し、Ctrl+Z で戻せる。貼れば移動になる", async () => {
+    await select("Git の差分を小さく保つ");
+    await key("Control+x");
+    assert.equal(await clip(), "- Git の差分を小さく保つ");
+    assert.equal(await box("Git の差分を小さく保つ"), null);
+    assert.equal(await selected(), "Markdown をそのままマップで編集する");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    await select("Git の差分を小さく保つ");
+    await key("Control+x");
+    await select("ドラッグで移動");
+    await key("Control+v");
+    assert.ok((await text()).includes("- ドラッグで移動\n  - Git の差分を小さく保つ\n- ホイールでスクロール"), await text());
+    assert.ok(!(await text()).includes("編集する\n- Git"));
+    await key("Control+z");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("複数選んでコピーすると、子は親に含めて 1 回だけ。文書の順に並ぶ", async () => {
+    await select("Tab: 子ノード");
+    await modClick("Shift+Enter: 上に足す", "Shift");
+    assert.deepEqual(await picked(), ["Tab: 子ノード", "Enter: 兄弟ノード", "Shift+Enter: 上に足す"]);
+    await key("Control+c");
+    assert.equal(await clip(), "- Tab: 子ノード\n- Enter: 兄弟ノード\n  - Shift+Enter: 上に足す");
+    assert.equal((await picked()).length, 3, "コピーでは選択は変わらない");
+    // 後から選んだ順ではなく、文書の順
+    await select("ホイールでスクロール");
+    await modClick("Markdown をそのままマップで編集する", "Control");
+    await key("Control+c");
+    assert.equal(await clip(), "- Markdown をそのままマップで編集する\n- ホイールでスクロール");
+    await select("モバイル対応");
+    await key("Control+v");
+    assert.ok(
+      (await text()).includes("## モバイル対応\n\n- Markdown をそのままマップで編集する\n- ホイールでスクロール\n\n## [[関連ノート]]"),
+      await text(),
+    );
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("離れた場所から選んだ見出しとバレットは、貼ると兄弟として並ぶ", async () => {
+    // 文字にすると「見出しの下のバレット」に読める並びでも、このマップで貼るときは選んだ形のまま
+    await select("書き戻し");
+    await modClick("F2: 編集", "Control");
+    await key("Control+c");
+    assert.equal(await clip(), "## 書き戻し\n\n変更のない部分は **元のまま** 出力する。\n\n- F2: 編集");
+    await select("ホイールでスクロール");
+    await key("Control+v");
+    assert.ok(
+      (await text()).includes("- ホイールでスクロール\n  - 書き戻し\n    変更のない部分は **元のまま** 出力する。\n  - F2: 編集\n"),
+      await text(),
+    );
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("複数のノードを Delete で削除し、1 回の Ctrl+Z で戻す。選択も戻る", async () => {
+    await select("Tab: 子ノード");
+    await key("Shift+ArrowDown");
+    await key("Delete");
+    assert.equal(await box("Tab: 子ノード"), null);
+    assert.equal(await box("Enter: 兄弟ノード"), null);
+    assert.equal(await box("Shift+Enter: 上に足す"), null);
+    assert.deepEqual(await picked(), ["F2: 編集"]);
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    assert.deepEqual(await picked(), ["Tab: 子ノード", "Enter: 兄弟ノード"]);
+    // カットも同じ
+    await key("Control+x");
+    assert.equal(await clip(), "- Tab: 子ノード\n- Enter: 兄弟ノード\n  - Shift+Enter: 上に足す");
+    assert.deepEqual(await picked(), ["F2: 編集"]);
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    await key("Escape");
+  });
+
+  await step("表の上では貼れず、通知が出る。ルートはカットできない", async () => {
+    await select("F2: 編集");
+    await key("Control+c");
+    await select("種類単位見出し1 行");
+    const n = await notices();
+    await key("Control+v");
+    assert.equal(await notices(), n + 1);
+    assert.equal(await text(), SAMPLE);
+    await select("検討メモ");
+    await key("Control+x");
+    assert.equal(await text(), SAMPLE);
+    // ルートのコピーは、全部のノード
+    await key("Control+c");
+    assert.equal(await clip(), SAMPLE.replace(/^---\n[\s\S]*?\n---\n\n/, "").trimEnd());
+  });
+
+  await step("ほかのアプリの Markdown と、字下げだけの文字を貼れる", async () => {
+    await select("モバイル対応");
+    await pasteText("- A\n  - B\n- C\n");
+    assert.ok((await text()).includes("## モバイル対応\n\n- A\n  - B\n- C\n\n## [[関連ノート]]"), await text());
+    await key("Control+z");
+    await pasteText("企画\r\n    背景\r\n        理由\r\n    方針\r\n");
+    assert.ok((await text()).includes("## モバイル対応\n\n- 企画\n  - 背景\n    - 理由\n  - 方針\n\n## [[関連ノート]]"), await text());
+    await key("Control+z");
+    // 記号も字下げも無い行は、文のノードになる
+    await pasteText("一行目\n二行目");
+    assert.ok((await text()).includes("## モバイル対応\n\n一行目\n二行目\n\n## [[関連ノート]]"), await text());
+    await key("Control+z");
+    // 見出しの後ろに来るコードは置けない
+    await select("今後");
+    const n = await notices();
+    await pasteText("```\ncode\n```");
+    assert.equal(await notices(), n + 1);
+    await pasteText("   \n");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("編集中の Ctrl+C と Ctrl+V は、入力欄の文字の操作のまま", async () => {
+    await select("F2: 編集");
+    await key("Control+c");
+    const count = await page.locator(".hmm-node").count();
+    await select("ドラッグで移動");
+    await key("F2");
+    await key("Control+v");
+    assert.equal(await fieldText(), "- ドラッグで移動- F2: 編集");
+    // 入力欄の文字を選んでコピーしても、ノードのコピーにはならない
+    await page.keyboard.press("Control+a");
+    await key("Control+c");
+    assert.equal(await page.evaluate(() => window.clipByMap), false);
+    assert.equal(await page.evaluate(() => window.getSelection().toString()), "- ドラッグで移動- F2: 編集");
+    await key("Escape");
+    assert.equal(await page.locator(".hmm-node").count(), count);
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("複数のノードをドラッグでまとめて動かす。並びは保たれ、1 回の Ctrl+Z で戻る", async () => {
+    await select("ドラッグで移動");
+    await key("Shift+ArrowDown");
+    await drag("ドラッグで移動", "F2: 編集", "right", async () => {
+      const state = await page.evaluate(() => ({
+        dragging: document.querySelectorAll(".hmm-node.is-dragging").length,
+        ghost: document.querySelector(".hmm-ghost").textContent,
+      }));
+      assert.equal(state.dragging, 2);
+      assert.ok(state.ghost.endsWith("+1"), state.ghost);
+    });
+    assert.ok((await text()).includes("- F2: 編集\n  - ドラッグで移動\n  - ホイールでスクロール\n\n## マウス\n"), await text());
+    assert.deepEqual(await picked(), ["ドラッグで移動", "ホイールでスクロール"], "動かした全部を選んだまま");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // 左半分に落とすと、相手の 1 つ上に、元の順で並ぶ
+    await select("ドラッグで移動");
+    await key("Shift+ArrowDown");
+    await drag("ホイールでスクロール", "Tab: 子ノード", "left");
+    assert.ok((await text()).includes("## キーボード\n- ドラッグで移動\n- ホイールでスクロール\n- Tab: 子ノード\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    await key("Escape");
+  });
+
+  await step("選んでいるノードやその子孫の上には落とせない。同じ並びになる移動は変更にしない", async () => {
+    await select("Tab: 子ノード");
+    await key("Shift+ArrowDown");
+    const n = await saves();
+    await drag("Tab: 子ノード", "Shift+Enter: 上に足す", "right", async () => {
+      assert.equal(await page.locator(".hmm-drop-child, .hmm-drop-before").count(), 0);
+    });
+    assert.equal(await text(), SAMPLE);
+    // すぐ下の兄弟の左半分へ 2 つを落としても、並びは同じ
+    await drag("Tab: 子ノード", "F2: 編集", "left");
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await saves(), n);
+    await key("Escape");
+  });
+
   // ---------- 大きなノート ----------
   await open("?big=1300");
   await step("1000 ノードを超えるノートでも、キー操作にすぐ反応する", async () => {

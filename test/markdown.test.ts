@@ -1,7 +1,18 @@
 import { strict as assert } from "node:assert";
-import { linePrefix, matchHeading, normalizeBlock, normalizeTitle, parseLine, parseMarkdown, serializeMarkdown } from "../src/core/markdown";
+import {
+  linePrefix,
+  matchHeading,
+  normalizeBlock,
+  normalizeTitle,
+  outlineToMarkdown,
+  parseClipboard,
+  parseLine,
+  parseMarkdown,
+  serializeMarkdown,
+  serializeNodes,
+} from "../src/core/markdown";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/core/model";
-import { applyLine, insertChild, insertSibling, moveNode, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
+import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -551,6 +562,148 @@ test("文の中身が別の記法として読めるときは、読み直した�
   assert.equal(serializeMarkdown(doc), "- 項目になる\n");
 });
 
+
+// ---- コピーと貼り付け ----
+/** text のノードを src から選んでコピーしたときの文字。 */
+const copy = (doc: MapDoc, ...texts: string[]): string => serializeNodes(doc, texts.map((t) => find(doc, t)));
+/** 文字を、text のノードの子の末尾に貼り付ける。 */
+const paste = (doc: MapDoc, target: string, text: string): MapDoc => {
+  assert.ok(pasteNodes(doc.root, target ? find(doc, target) : doc.root, parseClipboard(text)), "貼り付けられない");
+  return commit(doc);
+};
+
+test("コピーした文字の形", () => {
+  const src = [
+    "# 企画",
+    "",
+    "## 背景",
+    "",
+    "- 理由",
+    "    * 案 A",
+    "        * 詳細",
+    "    * 案 B",
+    "- [x] 済み",
+    "",
+    "1. 一",
+    "2. 二",
+    "   ```js",
+    "   code",
+    "   ```",
+    "",
+    "### 補足",
+    "",
+    "文",
+    "",
+  ].join("\n");
+  const doc = parseMarkdown(src, "t");
+  // 見出しは # の数のまま。下の中身も付いてくる
+  assert.equal(copy(doc, "補足"), "### 補足\n\n文");
+  assert.equal(copy(doc, "背景").split("\n")[0], "## 背景");
+  assert.ok(copy(doc, "背景").includes("    * 案 A\n        * 詳細"), "触っていない子孫は元の行のまま");
+  // 字下げされた項目は、左の字下げだけ詰める。記号は元のまま
+  assert.equal(copy(doc, "案 A"), "* 案 A\n  * 詳細");
+  assert.equal(copy(doc, "済み"), "- [x] 済み");
+  // ブロックを持つ番号つき
+  assert.equal(copy(doc, "二"), "2. 二\n   ```js\n   code\n   ```");
+  assert.equal(copy(doc, "```js"), "```js\ncode\n```");
+  // 複数のノードは文書の順に並べる
+  assert.equal(copy(doc, "案 A", "案 B"), "* 案 A\n  * 詳細\n* 案 B");
+  assert.equal(copy(doc, "済み", "補足"), "- [x] 済み\n\n### 補足\n\n文");
+  // コピーしても元の木と文字は変わらない
+  assert.equal(serializeMarkdown(doc), src);
+  // CRLF のノートは CRLF で出す
+  const crlf = parseMarkdown("- a\r\n  - b\r\n", "t");
+  assert.equal(copy(crlf, "a"), "- a\r\n  - b");
+});
+
+test("字下げだけの文字はバレットの入れ子にする", () => {
+  assert.equal(outlineToMarkdown("企画\n    背景\n        理由\n    方針\n次"), "- 企画\n  - 背景\n    - 理由\n  - 方針\n- 次");
+  assert.equal(outlineToMarkdown("a\r\n\tb\r\n\t\tc\r\n"), "- a\n  - b\n    - c");
+  // 字下げが無い、1 行だけ、Markdown の記号がある、というときは変換しない
+  assert.equal(outlineToMarkdown("a\nb"), null);
+  assert.equal(outlineToMarkdown("  a"), null);
+  assert.equal(outlineToMarkdown("a\n  - b"), null);
+  assert.equal(outlineToMarkdown("# a\n  b"), null);
+  assert.equal(outlineToMarkdown("a\n  > b"), null);
+  assert.equal(outlineToMarkdown("a\n  1. b"), null);
+  assert.equal(outline(parseMarkdown("", "t").root), "");
+  const nodes = parseClipboard("企画\n    背景\n        理由");
+  assert.equal(nodes.length, 1);
+  assert.equal(nodes[0].children[0].children[0].text, "理由");
+  // 記号も字下げも無い行は、文のノードになる
+  assert.deepEqual(parseClipboard("一行目\n二行目").map((n) => n.kind + ":" + n.text), ["text:一行目", "text:二行目"]);
+});
+
+test("貼り付けは右半分に落としたときと同じ結果になる", () => {
+  const src = "# 企画\n\n## 案\n\n- 詳細\n\n### 検討\n\n- メモ\n\n## 表\n\n| a |\n| - |\n";
+  // 見出しの下に見出しを貼ると、相手の 1 段下の見出しになる
+  let doc = parseMarkdown(src, "t");
+  doc = paste(doc, "検討", "## 貼る\n\n- 中身");
+  assert.ok(serializeMarkdown(doc).includes("### 検討\n\n- メモ\n\n#### 貼る\n\n- 中身\n"), serializeMarkdown(doc));
+
+  // バレットの下に見出しを貼ると、子ごとバレットになる
+  doc = parseMarkdown(src, "t");
+  doc = paste(doc, "メモ", "## 貼る\n\n- 中身\n\n### 下");
+  assert.ok(serializeMarkdown(doc).includes("- メモ\n  - 貼る\n    - 中身\n    - 下\n"), serializeMarkdown(doc));
+
+  // 入れ子のバレットを、見出しの下に貼る（見出しより前の、見出し以外の並びの後ろ… ではなく子の末尾。見出しの後ろなので見出しになる）
+  doc = parseMarkdown(src, "t");
+  doc = paste(doc, "案", "- A\n  - B");
+  assert.equal(
+    outline(find(doc, "案")),
+    "- 詳細\nH 検討\n  - メモ\nH A\n  - B\n",
+  );
+
+  // 子の無い見出しの下に、記号の無い 2 行を貼ると文のノードが 2 つ
+  doc = parseMarkdown("# 空\n", "t");
+  doc = paste(doc, "空", "一行目\n二行目");
+  assert.equal(serializeMarkdown(doc), "# 空\n\n一行目\n二行目\n");
+
+  // 番号つきの並びの下に貼ると、続きの番号になる
+  doc = parseMarkdown("- 親\n  1. 一\n  2. 二\n", "t");
+  doc = paste(doc, "親", "5. 五\n6. 六");
+  assert.equal(serializeMarkdown(doc), "- 親\n  1. 一\n  2. 二\n  3. 五\n  4. 六\n");
+
+  // バレットの並びの下に文を貼ると、バレットになる
+  doc = parseMarkdown("- 親\n  - 子\n", "t");
+  doc = paste(doc, "親", "文字");
+  assert.equal(serializeMarkdown(doc), "- 親\n  - 子\n  - 文字\n");
+
+  // ルートに貼る
+  doc = parseMarkdown("# A\n", "t");
+  doc = paste(doc, "", "# B\n\n- b");
+  assert.equal(serializeMarkdown(doc), "# A\n\n# B\n\n- b\n");
+
+  // 表・コード・引用の下には貼れない。見出しの後ろに来るブロックも置けない
+  doc = parseMarkdown(src, "t");
+  assert.equal(pasteNodes(doc.root, find(doc, "| a |"), parseClipboard("- x")), null);
+  doc = parseMarkdown(src, "t");
+  assert.equal(pasteNodes(doc.root, find(doc, "企画"), parseClipboard("```\ncode\n```")), null);
+
+  // 貼り付けたノードは新しい id になり、元の行は引き継がない
+  doc = parseMarkdown("- a\n  - b\n", "t");
+  const source = [find(doc, "a")];
+  const added = pasteNodes(doc.root, find(doc, "b"), source)!;
+  assert.equal(added.length, 1);
+  assert.notEqual(added[0].id, source[0].id);
+  assert.equal(added[0].raw, null);
+  assert.equal(serializeMarkdown(commit(doc)), "- a\n  - b\n    - a\n      - b\n");
+});
+
+test("コピーした文字を貼ると、同じ形の枝になる", () => {
+  const src = "# 企画\n\n## 背景\n\n- 理由\n    * 案 A\n        * 詳細\n    * 案 B\n- [x] 済み\n\n1. 一\n2. 二\n\n## 先\n";
+  for (const title of ["背景", "理由", "案 A", "済み", "二"]) {
+    let doc = parseMarkdown(src, "t");
+    const text = copy(doc, title);
+    const shape = (n: MapNode): string => label(n).replace(/^\d+/, "") + " " + n.text + "\n" + outline(n, 1).replace(/^(\s*)\d+/gm, "$1");
+    const before = shape(find(doc, title));
+    doc = paste(doc, "先", text);
+    const pasted = find(doc, "先").children[find(doc, "先").children.length - 1];
+    // 見出しは相手の下の段になるので、種類の印だけ比べる
+    assert.equal(shape(pasted), before, title);
+  }
+});
+
 // ---- ランダムテスト ----
 let seed = 12345;
 const rand = () => {
@@ -617,13 +770,18 @@ function randomSource(): string {
 test("ランダムな編集後も、書き出して読み直すと同じ木になる", () => {
   let moves = 0;
   let rewrites = 0;
+  let pastes = 0;
+  const isUnder = (a: MapNode, x: MapNode): boolean => {
+    for (let p = x.parent; p; p = p.parent) if (p === a) return true;
+    return false;
+  };
   for (let n = 0; n < 3000; n++) {
     let doc = parseMarkdown(randomSource(), "t");
     for (let step = 0; step < 8; step++) {
       const all: MapNode[] = [];
       walk(doc.root, (x) => all.push(x));
       const node = pick(all);
-      const op = Math.floor(rand() * 6);
+      const op = Math.floor(rand() * 7);
       const snapshot = serializeMarkdown(doc);
       let ok = true;
       if (op === 0) {
@@ -650,6 +808,18 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
         }
       } else if (op === 5 && node.parent) {
         ok = reorder(doc.root, node, rand() < 0.5 ? 1 : -1);
+      } else if (op === 6) {
+        // コピーして別のノードに貼る。文字を読み直して貼る場合と、木のまま貼る場合の両方
+        const sources = [node, pick(all)].filter((x, i, xs) => x.parent && xs.indexOf(x) === i);
+        const tops = sources.filter((x) => !sources.some((y) => y !== x && isUnder(y, x)));
+        const target = pick(all);
+        if (!tops.length) ok = false;
+        else {
+          const copied = serializeNodes(doc, tops);
+          assert.equal(serializeMarkdown(doc), snapshot, "コピーで文書が変わった");
+          ok = pasteNodes(doc.root, target, rand() < 0.5 ? tops : parseClipboard(copied)) !== null;
+          if (ok) pastes++;
+        }
       }
       // できない操作のあとは、元のテキストから読み直して続ける
       try {
@@ -666,6 +836,7 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
   }
   assert.ok(moves > 1000, "移動が十分に試されていない: " + moves);
   assert.ok(rewrites > 1000, "記号の書き換えが十分に試されていない: " + rewrites);
+  assert.ok(pastes > 1000, "貼り付けが十分に試されていない: " + pastes);
 });
 
 console.log(`markdown: ${passed} tests passed`);

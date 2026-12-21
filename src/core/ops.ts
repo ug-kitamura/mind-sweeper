@@ -7,6 +7,7 @@ import {
   adoptIds,
   borrowMarker,
   createNode,
+  freshCopy,
   isAncestorOrSelf,
   isBlock,
   isListItem,
@@ -95,6 +96,14 @@ export function moveNode(root: MapNode, node: MapNode, target: MapNode, zone: Zo
   if (zone === "child" && isBlock(target)) return false;
   const from = detach(node);
   renumberAround(from.parent, from.index, null, from.lead);
+  return attach(root, node, target, zone);
+}
+
+/**
+ * 木から外してあるノードを、target に対して「前」「後ろ」「子の末尾」に入れ、種類と番号を置き場所に合わせる。
+ * 移動と貼り付けで同じ決まりを使う。
+ */
+function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): boolean {
   const parent = zone === "child" ? target : target.parent!;
   const index = zone === "child" ? parent.children.length : parent.children.indexOf(target) + (zone === "after" ? 1 : 0);
   parent.children.splice(index, 0, node);
@@ -108,6 +117,21 @@ export function moveNode(root: MapNode, node: MapNode, target: MapNode, zone: Zo
   if (!normalizeKinds(root, node)) return false;
   renumberAround(parent, parent.children.indexOf(node), node);
   return true;
+}
+
+/**
+ * ノードの並びの複製を、target の子の末尾に順に足す（貼り付け）。結果は、1 つずつ右半分に落としたときと同じ。
+ * 足したノードを返す。置けないノードがあるときは null（木は途中まで変わっているので、呼び出し側で戻すこと）。
+ */
+export function pasteNodes(root: MapNode, target: MapNode, nodes: MapNode[]): MapNode[] | null {
+  if (isBlock(target)) return null;
+  const added: MapNode[] = [];
+  for (const source of nodes) {
+    const node = freshCopy(source);
+    if (!attach(root, node, target, "child")) return null;
+    added.push(node);
+  }
+  return added;
 }
 
 /** 兄弟の中で 1 つ上（delta = -1）・下（delta = 1）へ動かす。 */

@@ -122,6 +122,13 @@ export function cloneTree(node: MapNode): MapNode {
   return copy;
 }
 
+/** 新しい id を付けた複製を作る（貼り付け用）。元の行（raw）は引き継がない。 */
+export function freshCopy(node: MapNode): MapNode {
+  const copy: MapNode = { ...node, id: newId(), parent: null, raw: null, children: node.children.map(freshCopy) };
+  for (const child of copy.children) child.parent = copy;
+  return copy;
+}
+
 export function isAncestorOrSelf(ancestor: MapNode, node: MapNode): boolean {
   for (let n: MapNode | null = node; n; n = n.parent) if (n === ancestor) return true;
   return false;

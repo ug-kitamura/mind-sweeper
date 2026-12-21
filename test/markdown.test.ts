@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
-import { matchHeading, normalizeBlock, normalizeTitle, parseMarkdown, serializeMarkdown } from "../src/core/markdown";
+import { linePrefix, matchHeading, normalizeBlock, normalizeTitle, parseLine, parseMarkdown, serializeMarkdown } from "../src/core/markdown";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/core/model";
-import { changeKind, insertChild, insertSibling, moveNode, nextKind, removeNode, reorder, settle } from "../src/core/ops";
+import { applyLine, insertChild, insertSibling, moveNode, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -23,7 +23,10 @@ const SHORT: Record<NodeKind, string> = {
   quote: "Q",
   table: "B",
 };
-const label = (c: MapNode) => (c.kind === "ordered" ? String(c.number) + c.marker : SHORT[c.kind]);
+const label = (c: MapNode) =>
+  (c.kind === "ordered" ? String(c.number) + c.marker : SHORT[c.kind]) + (c.checked === null ? "" : c.checked ? "[x]" : "[ ]");
+/** 編集で 1 行を書き換えたのと同じ操作。 */
+const rewrite = (doc: MapDoc, text: string, line: string): boolean => applyLine(doc.root, find(doc, text), parseLine(line));
 const outline = (n: MapNode, depth = 0): string =>
   n.children
     .map((c) => "  ".repeat(depth) + label(c) + " " + c.text.split("\n")[0] + "\n" + outline(c, depth + 1))
@@ -147,9 +150,9 @@ test("親子の決まり方", () => {
   const tabs = parseMarkdown("* a\n\t* b\n\t\t1) c\n* d\n", "t");
   assert.equal(outline(tabs.root), "- a\n  - b\n    1) c\n- d\n");
   assert.equal(tabs.useTab, true);
-  // チェックボックスはこの段階ではバレットとして読む
+  // チェックつきの項目は、チェックの状態を持つバレットとして読む
   const task = parseMarkdown("- [ ] やること\n- [x] 済み\n", "t");
-  assert.equal(outline(task.root), "- [ ] やること\n- [x] 済み\n");
+  assert.equal(outline(task.root), "-[ ] やること\n-[x] 済み\n");
   // 区切り線と「#タグ」は文
   const misc = parseMarkdown("---\n#tag\n* * *\n-ではない\n", "t");
   assert.equal(outline(misc.root), "T ---\nT #tag\nT * * *\nT -ではない\n");
@@ -362,35 +365,161 @@ test("番号の振り直し", () => {
   assert.equal(serializeMarkdown(doc), "8. a\n9. 新\n10. b\n    - 子\n");
 });
 
-test("種類の切り替え", () => {
+test("チェックつきの項目", () => {
+  const src = "- [ ] 資料を読む\n  - 子\n* [X] 返信する\n1. [ ] 下書き\n- [/] 途中\n- [ ]\n- [x]続き\n";
+  let doc = parseMarkdown(src, "t");
+  assert.equal(outline(doc.root), "-[ ] 資料を読む\n  - 子\n-[x] 返信する\n1.[ ] 下書き\n- [/] 途中\n-[ ] \n- [x]続き\n");
+  assert.equal(serializeMarkdown(doc), src);
+  // 状態だけを変えると、その行の 1 文字だけが変わる（記号 * と大文字の X があった行でも）
+  assert.ok(toggleCheck(find(doc, "資料を読む")));
+  assert.ok(toggleCheck(find(doc, "返信する")));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), src.replace("- [ ] 資料", "- [x] 資料").replace("* [X] 返信", "* [ ] 返信"));
+  // チェックの無いバレットは未チェックのチェックつきになる。見出しと文では何もしない
+  doc = parseMarkdown("# 章\n\n文\n\n- a\n", "t");
+  assert.ok(toggleCheck(find(doc, "a")));
+  assert.ok(!toggleCheck(find(doc, "章")));
+  assert.ok(!toggleCheck(find(doc, "文")));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n文\n\n- [ ] a\n");
+  // 新しいノードは、チェックつきの隣に合わせて未チェックになる
+  doc = parseMarkdown("- [x] a\n  - [x] 子\n- b\n", "t");
+  fill(insertSibling(doc.root, find(doc, "a"), false), "新");
+  fill(insertChild(doc.root, find(doc, "a")), "孫");
+  fill(insertSibling(doc.root, find(doc, "b"), false), "c");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "- [x] a\n  - [x] 子\n  - [ ] 孫\n- [ ] 新\n- b\n- c\n");
+  // 見出しの並びへ動かして見出しになったら、チェックは外れる
+  doc = parseMarkdown("# 章\n\n- [x] a\n\n## 節\n", "t");
+  assert.ok(moveNode(doc.root, find(doc, "a"), find(doc, "節"), "after"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 節\n\n## a\n");
+});
+
+test("入力欄の 1 行の読み分け", () => {
+  assert.deepEqual(parseLine("## 背景"), { kind: "heading", level: 2, marker: "", number: 1, checked: null, text: "背景" });
+  assert.deepEqual(parseLine("* 項目 "), { kind: "bullet", level: 0, marker: "*", number: 1, checked: null, text: "項目" });
+  assert.deepEqual(parseLine("3) 手順"), { kind: "ordered", level: 0, marker: ")", number: 3, checked: null, text: "手順" });
+  assert.deepEqual(parseLine("- [x] 済み"), { kind: "bullet", level: 0, marker: "-", number: 1, checked: true, text: "済み" });
+  assert.deepEqual(parseLine("1. [ ] 下書き"), { kind: "ordered", level: 0, marker: ".", number: 1, checked: false, text: "下書き" });
+  assert.deepEqual(parseLine("ただの文"), { kind: "text", level: 0, marker: "", number: 1, checked: null, text: "ただの文" });
+  assert.equal(parseLine("- ").text, "");
+  assert.equal(parseLine("## ").text, "");
+  assert.equal(parseLine("- [ ] ").text, "");
+  assert.equal(parseLine("#タグ").kind, "text");
+  assert.equal(parseLine("####### 7 個").kind, "text");
+  // 入力欄に出す記号は、読み直すと同じ種類になる
+  const doc = parseMarkdown("# 章\n\n### 飛び\n\n- a\n* [x] b\n\n7. c\n\n文\n", "t");
+  const shown = (text: string) => linePrefix(find(doc, text)) + text;
+  assert.equal(shown("章"), "# 章");
+  assert.equal(shown("飛び"), "### 飛び");
+  assert.equal(shown("a"), "- a");
+  assert.equal(shown("b"), "* [x] b");
+  assert.equal(shown("c"), "7. c");
+  assert.equal(shown("文"), "文");
+  assert.equal(linePrefix(doc.root), "");
+});
+
+test("記号の書き換えで種類と置き場所が変わる", () => {
+  // バレット・番号・文どうしは、その場で種類だけが変わる。子は付いてくる
   let doc = parseMarkdown("# 章\n\n- a\n- b\n  - 子\n\n## 節\n", "t");
-  const a = find(doc, "a");
-  assert.equal(nextKind(a, 1), "ordered");
-  assert.ok(changeKind(doc.root, a, "ordered"));
+  assert.ok(rewrite(doc, "a", "1. a"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n1. a\n\n- b\n  - 子\n\n## 節\n");
-  // 文は子を持てないので、子のいるノードでは飛ばす。見出しは後ろが見出しだけのときに取れる
-  assert.equal(nextKind(find(doc, "b"), 1), "ordered");
-  assert.equal(nextKind(find(doc, "b"), -1), "heading");
-  assert.equal(nextKind(find(doc, "a"), 1), "text");
-  assert.equal(nextKind(find(doc, "子"), 1), "ordered");
-  assert.equal(nextKind(find(doc, "子"), -1), "text");
-  assert.ok(changeKind(doc.root, find(doc, "b"), "heading"));
+  assert.ok(rewrite(doc, "b", "5. b2"));
   doc = commit(doc);
-  assert.equal(serializeMarkdown(doc), "# 章\n\n1. a\n\n## b\n\n- 子\n\n## 節\n");
-  // 見出しをやめると、子の見出しもバレットになる
-  doc = parseMarkdown("# 章\n\n## 節\n\n### 小節\n\n## 次\n", "t");
-  assert.equal(nextKind(find(doc, "次"), 1), null);
-  assert.ok(changeKind(doc.root, find(doc, "節"), "bullet"));
+  assert.equal(serializeMarkdown(doc), "# 章\n\n1. a\n2. b2\n   - 子\n\n## 節\n");
+  // 同じ番号つきのまま番号を書き換えても、並びの順のまま
+  assert.ok(rewrite(doc, "b2", "7. b2"));
   doc = commit(doc);
-  assert.equal(serializeMarkdown(doc), "# 章\n\n- 節\n  - 小節\n\n## 次\n");
+  assert.equal(serializeMarkdown(doc), "# 章\n\n1. a\n2. b2\n   - 子\n\n## 節\n");
+  // 並びの先頭が番号つきをやめると、後ろの並びが先頭の番号を引き継ぐ
+  assert.ok(rewrite(doc, "a", "a"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\na\n\n1. b2\n   - 子\n\n## 節\n");
+  // 隣に番号つきが無ければ、打った番号から始める
+  doc = parseMarkdown("- a\n- b\n", "t");
+  assert.ok(rewrite(doc, "b", "3. b"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "- a\n\n3. b\n");
+  // 子のいるバレットの記号を消しても、文は子を持てないのでバレットのまま
+  doc = parseMarkdown("- a\n  - 子\n", "t");
+  assert.ok(rewrite(doc, "a", "a2"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "- a2\n  - 子\n");
+  // チェックの付け外しと、記号の打ち替え
+  doc = parseMarkdown("- a\n- [ ] b\n", "t");
+  assert.ok(rewrite(doc, "a", "* [x] a"));
+  assert.ok(rewrite(doc, "b", "- b"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "* [x] a\n- b\n");
+
+  // # を 1 つ増やす: すぐ上の兄弟の見出しの子の末尾へ（チャンクダウンと同じ）
+  const H = "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n## 課題\n\n### 詳細\n\n## 対策\n";
+  doc = parseMarkdown(H, "t");
+  assert.ok(rewrite(doc, "課題", "### 課題"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n### 課題\n\n#### 詳細\n\n## 対策\n");
+  // # を 1 つ減らす: 親のすぐ下の兄弟へ（チャンクアップと同じ）
+  assert.ok(rewrite(doc, "課題", "## 課題"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), H);
+  // 2 つ増やす: 上の枝の、打ったレベルより浅いいちばん深い見出しの子になる
+  assert.ok(rewrite(doc, "課題", "#### 課題"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n#### 課題\n\n##### 詳細\n\n## 対策\n");
+  // いちばん浅くする: ルートの子になり、元の枝のすぐ下に置かれる
+  assert.ok(rewrite(doc, "課題", "# 課題"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n## 対策\n\n# 課題\n\n## 詳細\n");
+  // すぐ上に見出しの兄弟がいなければ、その場でレベルだけが深くなる（飛び階層）
+  doc = parseMarkdown("# 章\n\n- a\n\n## 節\n\n## 次\n", "t");
+  assert.ok(rewrite(doc, "節", "### 節"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n- a\n\n### 節\n\n## 次\n");
+
+  // 後ろに飛び階層の見出しが続くときは、その後ろに置く（ほかの見出しのレベルを変えない）
+  doc = parseMarkdown("## A\n\n### A1\n\n## B\n", "t");
+  assert.ok(rewrite(doc, "A1", "# A1"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "## A\n\n## B\n\n# A1\n");
+
+  // 見出し以外を見出しにする: 動くのはそのノードだけで、見出し以外の並びの後ろに置かれる
+  doc = parseMarkdown("# 目的\n\n- a\n- b\n  - 子\n- c\n\n## 節\n", "t");
+  assert.ok(rewrite(doc, "b", "## b"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 目的\n\n- a\n- c\n\n## b\n\n- 子\n\n## 節\n");
+  // 入れ子の中のバレットを見出しにすると、打ったレベルの先祖の下へ出る
+  doc = parseMarkdown("# 目的\n\n## 節\n\n- a\n  - b\n    - 孫\n- c\n\n## 次\n", "t");
+  assert.ok(rewrite(doc, "b", "## b"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 目的\n\n## 節\n\n- a\n- c\n\n## b\n\n- 孫\n\n## 次\n");
+  assert.ok(rewrite(doc, "c", "### c"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 目的\n\n## 節\n\n- a\n\n### c\n\n## b\n\n- 孫\n\n## 次\n");
+
+  // 見出しを見出し以外にする: すぐ上の兄弟の枝の末尾へ。子の見出しもバレットになる
+  doc = parseMarkdown(H, "t");
+  assert.ok(rewrite(doc, "課題", "- 課題"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n- 課題\n  - 詳細\n\n## 対策\n");
+  // すぐ上に見出しがいなければ、その場で種類だけが変わる
+  doc = parseMarkdown(H, "t");
+  assert.ok(rewrite(doc, "背景", "背景"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n- 背景\n  - 理由\n  - 経緯\n\n## 課題\n\n### 詳細\n\n## 対策\n");
+  // 文字だけの書き換えは 1 行だけ変わる
+  doc = parseMarkdown(H, "t");
+  assert.ok(rewrite(doc, "経緯", "### 経緯と背景"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), H.replace("### 経緯", "### 経緯と背景"));
 });
 
 test("空行の入れ方", () => {
   // 箇条書きの後ろの文は、空行で区切らないと直前の項目の続きになる
   let doc = parseMarkdown("- a\n- b\n", "t");
-  const t = fill(insertSibling(doc.root, find(doc, "b"), false), "文");
-  assert.ok(changeKind(doc.root, t, "text"));
+  fill(insertSibling(doc.root, find(doc, "b"), false), "x");
+  assert.ok(rewrite(doc, "x", "文"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "- a\n- b\n\n文\n");
   // 空行で区切られたリストでは、足した項目も区切る
@@ -487,6 +616,7 @@ function randomSource(): string {
 
 test("ランダムな編集後も、書き出して読み直すと同じ木になる", () => {
   let moves = 0;
+  let rewrites = 0;
   for (let n = 0; n < 3000; n++) {
     let doc = parseMarkdown(randomSource(), "t");
     for (let step = 0; step < 8; step++) {
@@ -511,8 +641,13 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
         ok = moveNode(doc.root, node, target, pick(["before", "after", "child"] as const));
         if (ok) moves++;
       } else if (op === 4 && node.parent) {
-        const kind = nextKind(node, rand() < 0.5 ? 1 : -1);
-        ok = kind !== null && changeKind(doc.root, node, kind);
+        if (isBlock(node)) ok = false;
+        else if (rand() < 0.2) ok = toggleCheck(node);
+        else {
+          const prefix = pick(["", "- ", "* [ ] ", "1. ", "4) [x] ", "# ", "## ", "### ", "#### ", "###### "]);
+          ok = applyLine(doc.root, node, parseLine(prefix + "re" + step));
+          if (ok) rewrites++;
+        }
       } else if (op === 5 && node.parent) {
         ok = reorder(doc.root, node, rand() < 0.5 ? 1 : -1);
       }
@@ -530,6 +665,7 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
     }
   }
   assert.ok(moves > 1000, "移動が十分に試されていない: " + moves);
+  assert.ok(rewrites > 1000, "記号の書き換えが十分に試されていない: " + rewrites);
 });
 
 console.log(`markdown: ${passed} tests passed`);

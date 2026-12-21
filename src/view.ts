@@ -13,7 +13,7 @@ import {
   normalizePath,
 } from "obsidian";
 import { CanvasHost, MindMapCanvas } from "./core/canvas";
-import type { MapNode, NodeKind } from "./core/model";
+import type { MapNode } from "./core/model";
 import type MindSweeperPlugin from "./main";
 
 export const VIEW_TYPE = "mind-sweeper";
@@ -38,8 +38,11 @@ const KEYS: [Modifier[], string][] = [
   [["Mod"], "ArrowRight"],
   [["Mod"], "ArrowUp"],
   [["Mod"], "ArrowDown"],
-  [["Alt"], "ArrowUp"],
-  [["Alt"], "ArrowDown"],
+  [["Mod"], "Home"],
+  [["Mod"], "End"],
+  [["Mod"], "l"],
+  [[], "ContextMenu"],
+  [["Shift"], "F10"],
   [["Mod"], "z"],
   [["Mod", "Shift"], "z"],
   [["Mod"], "y"],
@@ -164,13 +167,13 @@ export class MindMapView extends TextFileView {
         return el.childElementCount > 0;
       },
       notify: (message) => void new Notice(message),
-      showNodeMenu: (node, evt) => this.showNodeMenu(node, evt),
+      showNodeMenu: (node, at) => this.showNodeMenu(node, at),
       renameRoot: (title) => void this.renameFile(title),
       t: this.plugin.t,
     };
   }
 
-  private showNodeMenu(node: MapNode, evt: MouseEvent): void {
+  private showNodeMenu(node: MapNode, at: { x: number; y: number }): void {
     const canvas = this.canvas;
     if (!canvas) return;
     const t = this.plugin.t;
@@ -182,17 +185,6 @@ export class MindMapView extends TextFileView {
     if (node.parent) add(t("addSibling"), "list-plus", () => canvas.addSibling(node));
     menu.addSeparator();
     add(t("edit"), "pencil", () => canvas.edit(node));
-    const kinds: [NodeKind, "toHeading" | "toBullet" | "toOrdered" | "toText", string][] = [
-      ["heading", "toHeading", "heading"],
-      ["bullet", "toBullet", "list"],
-      ["ordered", "toOrdered", "list-ordered"],
-      ["text", "toText", "pilcrow"],
-    ];
-    const available = canvas.availableKinds(node);
-    if (available.length) menu.addSeparator();
-    for (const [kind, key, icon] of kinds) {
-      if (available.includes(kind)) add(t(key), icon, () => canvas.setKind(node, kind));
-    }
     if (node.parent && node.children.length) {
       add(t(node.collapsed ? "unfold" : "fold"), node.collapsed ? "chevrons-up-down" : "chevrons-down-up", () =>
         canvas.toggleFold(node),
@@ -202,7 +194,7 @@ export class MindMapView extends TextFileView {
       menu.addSeparator();
       add(t("remove"), "trash-2", () => canvas.deleteNode(node));
     }
-    menu.showAtMouseEvent(evt);
+    menu.showAtPosition(at);
   }
 
   /** ルートのタイトルはファイル名なので、編集されたらファイル名を変更する。 */

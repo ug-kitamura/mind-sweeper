@@ -1,18 +1,18 @@
-import { parseMarkdown, serializeMarkdown } from "./markdown";
+import { LineInfo, parseMarkdown, serializeMarkdown } from "./markdown";
 import {
-  LINE_KINDS,
   MapDoc,
   MapNode,
   NodeKind,
   adaptKind,
   adoptIds,
   borrowMarker,
-  canSetKind,
   createNode,
   isAncestorOrSelf,
   isBlock,
+  isListItem,
   kindForChild,
   kindForSibling,
+  levelOf,
   normalizeKinds,
   reconcile,
   relink,
@@ -41,8 +41,17 @@ function detach(node: MapNode): { parent: MapNode; index: number; lead: number |
   return { parent, index, lead };
 }
 
-/** 空のノードを足す。子を持てない親（コード・引用・表）には足せず、null を返す。 */
-export function insertNew(root: MapNode, parent: MapNode, index: number, kind: NodeKind): MapNode | null {
+/**
+ * 空のノードを足す。子を持てない親（コード・引用・表）には足せず、null を返す。
+ * like は種類を合わせた相手。チェックつきなら、新しいノードも未チェックのチェックつきにする。
+ */
+export function insertNew(
+  root: MapNode,
+  parent: MapNode,
+  index: number,
+  kind: NodeKind,
+  like: MapNode | null = null,
+): MapNode | null {
   if (isBlock(parent)) return null;
   const node = createNode("", kind, parent);
   const neighbour = parent.children[index - 1] ?? parent.children[index];
@@ -52,19 +61,21 @@ export function insertNew(root: MapNode, parent: MapNode, index: number, kind: N
   relink(root);
   if (!normalizeKinds(root, node)) return null;
   renumberAround(parent, parent.children.indexOf(node), node);
+  if (like && like.checked !== null && isListItem(like) && isListItem(node)) node.checked = false;
   return node;
 }
 
 export function insertChild(root: MapNode, parent: MapNode): MapNode | null {
   if (isBlock(parent)) return null;
-  return insertNew(root, parent, parent.children.length, kindForChild(parent));
+  const last = parent.children[parent.children.length - 1] ?? null;
+  return insertNew(root, parent, parent.children.length, kindForChild(parent), last);
 }
 
 export function insertSibling(root: MapNode, node: MapNode, before: boolean): MapNode | null {
   const parent = node.parent;
   if (!parent) return insertChild(root, node);
   const index = parent.children.indexOf(node) + (before ? 0 : 1);
-  return insertNew(root, parent, index, kindForSibling(node));
+  return insertNew(root, parent, index, kindForSibling(node), node);
 }
 
 export function removeNode(node: MapNode): void {
@@ -110,31 +121,115 @@ export function reorder(root: MapNode, node: MapNode, delta: -1 | 1): boolean {
   return moveNode(root, node, other, delta < 0 ? "before" : "after");
 }
 
-export function changeKind(root: MapNode, node: MapNode, kind: NodeKind): boolean {
-  if (!node.parent || !canSetKind(node, kind) || node.kind === kind) return false;
+/** チェックを切り替える。チェックの無いバレット・番号は、未チェックのチェックつきにする。 */
+export function toggleCheck(node: MapNode): boolean {
+  if (!node.parent || !isListItem(node)) return false;
+  node.checked = node.checked === null ? false : !node.checked;
+  return true;
+}
+
+function isContainer(node: MapNode): boolean {
+  return !node.parent || node.kind === "heading";
+}
+
+/** すぐ上の兄弟が見出しのとき、その見出しと、末尾の見出しをたどった連なり（浅い順）。 */
+function headingChainAbove(node: MapNode): MapNode[] {
+  const sibs = node.parent?.children ?? [];
+  const chain: MapNode[] = [];
+  let s: MapNode | undefined = sibs[sibs.indexOf(node) - 1];
+  while (s && s.kind === "heading") {
+    chain.push(s);
+    s = s.children[s.children.length - 1];
+  }
+  return chain;
+}
+
+/**
+ * ノードを level の見出しにして、その位置で開いている見出しのうち level より浅いいちばん深い見出しの子にする。
+ * 動くのはこのノードと子孫だけ。
+ */
+function placeHeading(node: MapNode, level: number): void {
+  const path: MapNode[] = [];
+  for (let p = node.parent; p; p = p.parent) path.unshift(p);
+  let cut = path.findIndex((p) => !isContainer(p));
+  if (cut < 0) cut = path.length;
+  const containers = path.slice(0, cut);
+  // containers の末尾の子のうち、このノードへ続く枝（このノード自身のこともある）
+  const branch = cut < path.length ? path[cut] : node;
+  const chain = branch === node ? headingChainAbove(node) : [];
+
+  const open = [...containers, ...chain];
+  let at = 0;
+  for (let i = 0; i < open.length; i++) if (levelOf(open[i]) < level) at = i;
+  const target = open[at];
+  const below = at + 1 < containers.length ? containers[at + 1] : branch;
+
+  const from = detach(node);
+  renumberAround(from.parent, from.index, null, from.lead);
+  setKind(node, "heading");
+  const kids = target.children;
+  const contents = kids.filter((k) => k.kind !== "heading").length;
+  let index: number;
+  if (at >= containers.length) index = kids.length;
+  else if (below === node) index = Math.max(from.index, contents);
+  else index = Math.max(kids.indexOf(below) + 1, contents);
+  // 後ろに、より深い飛び階層の見出しが続くときは、その後ろに置く（前に置くと、それらのレベルが変わってしまう）
+  const skip = level - levelOf(target) - 1;
+  while (index < kids.length && kids[index].kind === "heading" && kids[index].skip > skip) index++;
+  kids.splice(index, 0, node);
+  node.parent = target;
+  node.skip = skip;
+}
+
+/**
+ * 編集で書き換えた 1 行を、ノードに反映する。記号が変わっていれば種類が変わり、置き場所もそれに合わせる。
+ * 動くのはこのノードと子孫だけで、ほかのノードの親は変えない。
+ * Markdown として書けない形になるときは false を返す（木は途中まで変わっているので、呼び出し側で戻すこと）。
+ */
+export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean {
+  if (!node.parent || isBlock(node)) return false;
+  node.text = line.text;
+
+  if (line.kind === "heading") {
+    if (node.kind !== "heading" || levelOf(node) !== line.level) placeHeading(node, line.level);
+    relink(root);
+    return normalizeKinds(root, node);
+  }
+
+  const wasOrdered = node.kind === "ordered";
+  if (node.kind === "heading") {
+    // Markdown でこの行が属する見出し（すぐ上の兄弟の枝のいちばん深い見出し）の子の末尾へ
+    const chain = headingChainAbove(node);
+    if (chain.length) {
+      const from = detach(node);
+      const target = chain[chain.length - 1];
+      target.children.push(node);
+      node.parent = target;
+      renumberAround(from.parent, from.index, null, from.lead);
+    }
+  }
+  const lead = leadNumber(node);
+  node.kind = line.kind;
+  node.skip = 0;
+  node.marker = line.marker;
+  node.checked = line.checked;
+  // 同じ番号つきのまま番号を書き換えても、並びの順のままにする
+  if (line.kind === "ordered" && !wasOrdered) node.number = line.number;
+  relink(root);
+  if (!normalizeKinds(root, node)) return false;
+
   const parent = node.parent;
   const index = parent.children.indexOf(node);
-  const lead = leadNumber(node);
-  setKind(node, kind);
-  if (!normalizeKinds(root, null)) return false;
-  if (node.kind === "ordered") renumberAround(parent, index, node);
-  else {
+  if (node.kind === "ordered" && !wasOrdered) {
+    const sibs = parent.children;
+    const joins = sibs[index - 1]?.kind === "ordered" || sibs[index + 1]?.kind === "ordered";
+    // 隣に番号つきが無ければ、打った番号から始める
+    renumberAround(parent, index, node, joins ? undefined : node.number);
+  } else if (node.kind !== "ordered" && wasOrdered) {
     renumberAround(parent, index);
     renumberAround(parent, index + 1, null, lead);
   }
   return true;
-}
-
-/** 種類の切り替えで次に取れる種類。取れない種類は飛ばす。無ければ null。 */
-export function nextKind(node: MapNode, delta: -1 | 1): NodeKind | null {
-  const at = LINE_KINDS.indexOf(node.kind);
-  if (at < 0 || !node.parent) return null;
-  for (let step = 1; step < LINE_KINDS.length; step++) {
-    const n = LINE_KINDS.length;
-    const kind = LINE_KINDS[(((at + delta * step) % n) + n) % n];
-    if (canSetKind(node, kind)) return kind;
-  }
-  return null;
 }
 
 /**

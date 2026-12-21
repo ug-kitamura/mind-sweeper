@@ -7,8 +7,6 @@ export const MAX_LEVEL = 6;
  */
 export type NodeKind = "heading" | "bullet" | "ordered" | "text" | "code" | "quote" | "table";
 
-export const LINE_KINDS: readonly NodeKind[] = ["heading", "bullet", "ordered", "text"];
-
 /** ファイルから読み込んだ時点の元の行。変更のない部分をそのまま書き戻すために保持する。書き換えない。 */
 export interface RawInfo {
   /** 同じ解析の中で一意な番号。id と違い、Undo や再読み込みで付け替えない。 */
@@ -27,6 +25,7 @@ export interface RawInfo {
   parentCols: number;
   marker: string;
   number: number;
+  checked: boolean | null;
   parentKey: number;
   /** 文書の順で次に来るノード。最後のノードは -1。 */
   nextKey: number;
@@ -44,6 +43,8 @@ export interface MapNode {
   marker: string;
   /** 番号つきの項目の番号。 */
   number: number;
+  /** チェックつきの項目（- [ ] / - [x]）の状態。チェックの無いノードは null。 */
+  checked: boolean | null;
   collapsed: boolean;
   children: MapNode[];
   parent: MapNode | null;
@@ -75,6 +76,7 @@ export function createNode(text: string, kind: NodeKind = "heading", parent: Map
     skip: 0,
     marker: kind === "ordered" ? "." : kind === "bullet" ? "-" : "",
     number: 1,
+    checked: null,
     collapsed: false,
     children: [],
     parent,
@@ -144,6 +146,7 @@ export function sameTree(a: MapNode, b: MapNode, isRoot = true): boolean {
     if (a.kind !== b.kind || a.text !== b.text) return false;
     if (a.kind === "heading" && a.skip !== b.skip) return false;
     if (a.kind === "ordered" && a.number !== b.number) return false;
+    if (a.checked !== b.checked) return false;
   }
   if (a.children.length !== b.children.length) return false;
   return a.children.every((child, i) => sameTree(child, b.children[i], false));
@@ -207,7 +210,10 @@ export function borrowMarker(node: MapNode, kind: "bullet" | "ordered"): string 
 export function setKind(node: MapNode, kind: NodeKind): void {
   if (node.kind === kind) return;
   if (kind === "bullet" || kind === "ordered") node.marker = borrowMarker(node, kind);
-  else node.marker = "";
+  else {
+    node.marker = "";
+    node.checked = null;
+  }
   node.kind = kind;
   if (kind === "heading") {
     const sibs = node.parent?.children ?? [];
@@ -305,6 +311,7 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
         const prev = kids[lastContent - 1];
         k.kind = "heading";
         k.marker = "";
+        k.checked = null;
         k.skip = prev && prev.kind === "heading" ? prev.skip : 0;
         if (level + 1 + k.skip > MAX_LEVEL) k.skip = 0;
       }
@@ -351,23 +358,4 @@ export function renumberAround(
       if (!k.marker || k === skip) k.marker = like ? like.marker : k.marker || ".";
     }
   }
-}
-
-/** 種類の切り替えで取れる種類かどうか。 */
-export function canSetKind(node: MapNode, kind: NodeKind): boolean {
-  const parent = node.parent;
-  if (!parent || isBlock(node) || !LINE_KINDS.includes(kind)) return false;
-  if (kind === node.kind) return true;
-  const sibs = parent.children;
-  const i = sibs.indexOf(node);
-  if (kind === "heading") {
-    if (!isContainer(parent)) return false;
-    if (levelOf(parent) + 1 > MAX_LEVEL) return false;
-    // 後ろの兄弟がすべて見出しでないと、見出しより後ろに見出し以外が残る
-    return sibs.slice(i + 1).every((s) => s.kind === "heading");
-  }
-  if (kind === "text" && node.children.length) return false;
-  // 見出しをやめるときは、前の兄弟に見出しがあると順番が崩れる
-  if (node.kind === "heading") return sibs.slice(0, i).every((s) => s.kind !== "heading");
-  return true;
 }

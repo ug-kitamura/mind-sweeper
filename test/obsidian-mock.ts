@@ -120,7 +120,13 @@ export class Menu {
   addSeparator(): this {
     return this;
   }
+  at: { x: number; y: number } | null = null;
   showAtMouseEvent(): this {
+    log.menus.push(this);
+    return this;
+  }
+  showAtPosition(at: { x: number; y: number }): this {
+    this.at = at;
     log.menus.push(this);
     return this;
   }

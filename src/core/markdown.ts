@@ -1,4 +1,4 @@
-import { MapDoc, MapNode, NodeKind, RawInfo, createNode, isBlock, isListItem } from "./model";
+import { MapDoc, MapNode, NodeKind, RawInfo, createNode, isBlock, isListItem, levelOf } from "./model";
 
 /**
  * ATX 見出し（# 〜 ######）だけを見出しとして扱う。
@@ -69,12 +69,16 @@ function stripCols(line: string, n: number): string {
 const THEMATIC = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
 const FENCE_CLOSE = /^(`{3,}|~{3,})[ \t]*$/;
+/** 項目の文字の頭にあるチェック。[ ] [x] [X] だけを読む。 */
+const CHECKBOX = /^\[([ xX])\](?:[ \t]+(.*))?$/;
 const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 
 interface Item {
   ordered: boolean;
   marker: string;
   number: number;
+  /** チェックつきの項目（[ ] / [x]）の状態。チェックが無ければ null。 */
+  checked: boolean | null;
   text: string;
   /** 項目の文字が始まる桁。これ以上に字下げされた行は、この項目の子になる。 */
   contentCols: number;
@@ -110,7 +114,54 @@ function parseItem(rest: string, cols: number): Item | null {
     const at = advance(cols + width, spaces ?? " ");
     if (at - (cols + width) <= 4) contentCols = at;
   }
-  return { ordered, marker, number, text: (content ?? "").trimEnd(), contentCols };
+  let text = (content ?? "").trimEnd();
+  let checked: boolean | null = null;
+  const box = CHECKBOX.exec(text);
+  if (box) {
+    checked = box[1] !== " ";
+    text = box[2] ?? "";
+  }
+  return { ordered, marker, number, checked, text, contentCols };
+}
+
+/** 入力欄の 1 行を読み分けた結果。 */
+export interface LineInfo {
+  kind: "heading" | "bullet" | "ordered" | "text";
+  /** 見出しのレベル。見出し以外は 0。 */
+  level: number;
+  marker: string;
+  number: number;
+  checked: boolean | null;
+  text: string;
+}
+
+/** 入力欄の 1 行を、ファイルを読むときと同じ決まりで「種類・記号・文字」に読み分ける。 */
+export function parseLine(input: string): LineInfo {
+  const line = input.replace(/\s*[\r\n]+\s*/g, " ").trim();
+  const heading = matchHeading(line);
+  if (heading) return { kind: "heading", level: heading.level, marker: "", number: 1, checked: null, text: heading.title };
+  const item = parseItem(line, 0);
+  if (item) {
+    return {
+      kind: item.ordered ? "ordered" : "bullet",
+      level: 0,
+      marker: item.marker,
+      number: item.number,
+      checked: item.checked,
+      text: item.text,
+    };
+  }
+  return { kind: "text", level: 0, marker: "", number: 1, checked: null, text: line };
+}
+
+/** 編集中の入力欄で、文字の前に見せる記号（「## 」「- 」「3. 」「- [ ] 」）。文とルートには無い。 */
+export function linePrefix(node: MapNode): string {
+  if (!node.parent) return "";
+  if (node.kind === "heading") return "#".repeat(levelOf(node)) + " ";
+  const box = node.checked === null ? "" : node.checked ? "[x] " : "[ ] ";
+  if (node.kind === "bullet") return node.marker + " " + box;
+  if (node.kind === "ordered") return String(node.number) + node.marker + " " + box;
+  return "";
 }
 
 function isFenceOpen(rest: string): RegExpExecArray | null {
@@ -156,6 +207,7 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
     parentCols: 0,
     marker: node.marker,
     number: node.number,
+    checked: node.checked,
     parentKey: parent?.raw ? parent.raw.key : -1,
     nextKey: -1,
     childKeys: [],
@@ -264,6 +316,7 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
       const node = createNode(item.text, item.ordered ? "ordered" : "bullet");
       node.marker = item.marker;
       node.number = item.number;
+      node.checked = item.checked;
       add(node, parent, { lines: [line], indent, parentCols });
       lists.push({ node, cols: item.contentCols });
       prevLine = "item";
@@ -306,6 +359,8 @@ function isLoose(parent: MapNode): boolean {
 export function serializeMarkdown(doc: MapDoc): string {
   const out: string[] = [...doc.frontMatter];
   let prev: MapNode = doc.root;
+  /** 直前に書いたノードの字下げが、元の行のままだったか。 */
+  let prevKept = true;
 
   /** 文書の順で a の次に b を書くとき、間に空行が必要かどうか。 */
   const needBlank = (a: MapNode, b: MapNode): boolean => {
@@ -346,10 +401,12 @@ export function serializeMarkdown(doc: MapDoc): string {
 
   const ownLines = (k: MapNode, indent: string): string[] => {
     const raw = k.raw;
-    const same = raw !== null && raw.kind === k.kind && raw.text === k.text;
+    // チェックの有無が変わったときは行を作り直す。状態だけ変わったときは、元の行の 1 文字だけを書き換える
+    const same =
+      raw !== null && raw.kind === k.kind && raw.text === k.text && (raw.checked === null) === (k.checked === null);
     if (same) {
       const markerSame = !isListItem(k) || (raw.marker === k.marker && (k.kind !== "ordered" || raw.number === k.number));
-      if (raw.indent === indent && markerSame) return raw.lines;
+      if (raw.indent === indent && markerSame && raw.checked === k.checked) return raw.lines;
       if (isBlock(k)) {
         const n = colsOf(raw.indent);
         return raw.lines.map((l) => (l.trim() === "" ? l : indent + stripCols(l, n)));
@@ -357,11 +414,15 @@ export function serializeMarkdown(doc: MapDoc): string {
       let rest = raw.lines[0].slice(raw.indent.length);
       if (k.kind === "ordered") rest = rest.replace(/^\d+[.)]/, String(k.number) + k.marker);
       else if (k.kind === "bullet") rest = k.marker + rest.slice(1);
+      if (raw.checked !== k.checked) {
+        rest = rest.replace(/^((?:[-*+]|\d+[.)])[ \t]+\[)[ xX]\]/, "$1" + (k.checked ? "x" : " ") + "]");
+      }
       return [indent + rest];
     }
     if (isBlock(k)) return k.text.split("\n").map((l) => (l === "" ? "" : indent + l));
-    if (k.kind === "bullet") return [indent + k.marker + (k.text ? " " + k.text : "")];
-    if (k.kind === "ordered") return [indent + String(k.number) + k.marker + (k.text ? " " + k.text : "")];
+    const box = k.checked === null ? "" : k.checked ? " [x]" : " [ ]";
+    if (k.kind === "bullet") return [indent + k.marker + box + (k.text ? " " + k.text : "")];
+    if (k.kind === "ordered") return [indent + String(k.number) + k.marker + box + (k.text ? " " + k.text : "")];
     return [indent + k.text];
   };
 
@@ -390,17 +451,20 @@ export function serializeMarkdown(doc: MapDoc): string {
             : "#".repeat(lv) + (k.text ? " " + k.text : "");
         out.push(...separator(k), line);
         prev = k;
+        prevKept = true;
         emitKids(k, lv, { cols: 0, indent: "" });
         continue;
       }
       let indent = base;
       if (valid(k) && k.raw!.indent !== base) {
         const a = prev;
-        if (a.raw !== null && a.raw.nextKey === k.raw!.key && inPlace(a) && inPlace(k)) indent = k.raw!.indent;
+        // 直前の行の字下げを直したときは、この行だけ元の字下げを残すと親子が変わるので、基準にそろえる
+        if (a.raw !== null && a.raw.nextKey === k.raw!.key && inPlace(a) && inPlace(k) && prevKept) indent = k.raw!.indent;
       }
       const lines = ownLines(k, indent);
       out.push(...separator(k), ...lines);
       prev = k;
+      prevKept = k.raw !== null && k.raw.indent === indent;
       if (k.children.length) {
         const item = parseItem(lines[0].slice(indent.length), colsOf(indent));
         const cols = item ? item.contentCols : colsOf(indent) + 2;

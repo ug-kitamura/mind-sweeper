@@ -77,19 +77,39 @@ function bigSample(count: number): string {
   return lines.join("\n") + "\n";
 }
 
+/** 保管庫にあるノート（「[[」の候補になる）。 */
+const NOTES = ["関連ノート.md", "検討メモ.md", "議事録/2026-12-01 定例.md", "議事録/2026-12-08 定例.md", "設計/関連する調査.md", "README.md"].map(
+  (path, i) => {
+    const name = path.replace(/^.*\//, "");
+    const folder = path.includes("/") ? path.replace(/\/[^/]*$/, "") : "/";
+    return {
+      path,
+      basename: name.replace(/\.md$/, ""),
+      extension: "md",
+      stat: { mtime: 1000 - i },
+      parent: { isRoot: () => folder === "/", path: folder },
+    };
+  },
+);
+
 async function start() {
   const containerEl = document.querySelector<HTMLElement>(".workspace-leaf-content")!;
+  /** サイドバーを触ったあとのように、操作中のペーンがノートでない状態にする。 */
+  const state = { sidebar: false, viewStates: [] as any[] };
   const app: any = {
     scope: {},
     workspace: {
       on: () => ({}),
       getLeavesOfType: () => [leaf],
-      getActiveViewOfType: () => view,
+      getActiveViewOfType: (type: any) => (!state.sidebar && leaf.view instanceof type ? leaf.view : null),
+      getMostRecentLeaf: () => leaf,
+      getLastOpenFiles: () => ["議事録/2026-12-08 定例.md"],
       getLeaf: () => leaf,
       openLinkText: async (href: string) => void log.opened.push(href),
     },
-    vault: { on: () => ({}), getAbstractFileByPath: () => null },
+    vault: { on: () => ({}), getAbstractFileByPath: () => null, getMarkdownFiles: () => NOTES },
     fileManager: {
+      generateMarkdownLink: (file: any) => "[[" + file.basename + "]]",
       renameFile: async (file: any, path: string) => {
         file.path = path;
         file.basename = path.replace(/^.*\//, "").replace(/\.md$/, "");
@@ -97,7 +117,11 @@ async function start() {
       },
     },
   };
-  const leaf: any = { app, containerEl };
+  const leaf: any = {
+    app,
+    containerEl,
+    setViewState: async (viewState: any) => void state.viewStates.push(viewState),
+  };
   const params = new URLSearchParams(location.search);
   const plugin: any = new (MindSweeperPlugin as any)(app, { id: "mind-sweeper" });
   // 以前の版の設定ファイルが残っている場合
@@ -112,7 +136,7 @@ async function start() {
   view.setViewData(initial, true);
   view.canvas.focus();
 
-  (window as any).h = { plugin, view, log, SAMPLE, text: () => view.getViewData() };
+  (window as any).h = { plugin, view, log, state, SAMPLE, text: () => view.getViewData() };
 }
 
 void start();

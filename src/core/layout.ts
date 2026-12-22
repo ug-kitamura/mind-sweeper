@@ -18,7 +18,8 @@ export interface LayoutOptions {
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
-  hgap: 26,
+  // 枝の角を丸く描けるだけの幅を取る
+  hgap: 36,
   vgap: 2,
   groupPad: 3,
 };

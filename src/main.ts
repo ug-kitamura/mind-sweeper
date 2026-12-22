@@ -17,8 +17,9 @@ export default class MindSweeperPlugin extends Plugin {
     this.t = translator(currentLanguage());
     const stored = ((await this.loadData()) ?? {}) as Partial<PluginData>;
     this.data = { ...DEFAULT_DATA, ...stored, folds: { ...(stored.folds ?? {}) } };
-    // 以前の版の「ノードの展開方向」は使わない（右側だけに並べる）
+    // 以前の版の「ノードの展開方向」は使わない（右側だけに並べる）。最大幅は px から文字数に変えた
     delete (this.data as { layout?: unknown }).layout;
+    delete (this.data as { nodeMaxWidth?: unknown }).nodeMaxWidth;
 
     this.registerView(VIEW_TYPE, (leaf) => new MindMapView(leaf, this));
     this.addSettingTab(new MindmapSettingTab(this.app, this));
@@ -107,12 +108,21 @@ export default class MindSweeperPlugin extends Plugin {
     await leaf.setViewState({ type: "markdown", state: { file: file.path }, active: true });
   }
 
+  /**
+   * 切り替える相手。操作中のペーンがノートならそれ。
+   * サイドバー（ファイルの一覧など）を触ったあとは操作中のペーンがノートでなくなるので、
+   * そのときは、ノートを並べる領域で最後に使っていたペーンを相手にする。
+   */
   private activeTarget(): { leaf: WorkspaceLeaf; file: TFile; mindmap: boolean } | null {
     const { workspace } = this.app;
-    const map = workspace.getActiveViewOfType(MindMapView);
-    if (map?.file) return { leaf: map.leaf, file: map.file, mindmap: true };
-    const md = workspace.getActiveViewOfType(MarkdownView);
-    if (md?.file && md.file.extension === "md") return { leaf: md.leaf, file: md.file, mindmap: false };
+    const view =
+      workspace.getActiveViewOfType(MindMapView) ??
+      workspace.getActiveViewOfType(MarkdownView) ??
+      workspace.getMostRecentLeaf()?.view;
+    if (view instanceof MindMapView && view.file) return { leaf: view.leaf, file: view.file, mindmap: true };
+    if (view instanceof MarkdownView && view.file?.extension === "md") {
+      return { leaf: view.leaf, file: view.file, mindmap: false };
+    }
     return null;
   }
 

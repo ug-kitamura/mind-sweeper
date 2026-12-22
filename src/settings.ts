@@ -8,7 +8,7 @@ export interface PluginData extends CanvasOptions {
 }
 
 export const DEFAULT_DATA: PluginData = {
-  nodeMaxWidth: 300,
+  nodeMaxChars: 50,
   bodyMaxHeight: 220,
   animate: true,
   folds: {},
@@ -30,7 +30,7 @@ export class MindmapSettingTab extends PluginSettingTab {
     const numberSetting = (
       name: string,
       desc: string,
-      key: "nodeMaxWidth" | "bodyMaxHeight",
+      key: "nodeMaxChars" | "bodyMaxHeight",
       min: number,
       max: number,
     ) =>
@@ -47,7 +47,7 @@ export class MindmapSettingTab extends PluginSettingTab {
           });
         });
 
-    numberSetting(t("settingWidth"), t("settingWidthDesc"), "nodeMaxWidth", 120, 800);
+    numberSetting(t("settingWidth"), t("settingWidthDesc"), "nodeMaxChars", 10, 200);
     numberSetting(t("settingBodyHeight"), t("settingBodyHeightDesc"), "bodyMaxHeight", 0, 2000);
 
     new Setting(containerEl)

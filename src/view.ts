@@ -3,7 +3,6 @@ import {
   Keymap,
   MarkdownRenderer,
   Menu,
-  setIcon,
   Modifier,
   Notice,
   Scope,
@@ -11,8 +10,10 @@ import {
   TextFileView,
   WorkspaceLeaf,
   normalizePath,
+  prepareFuzzySearch,
 } from "obsidian";
-import { CanvasHost, MindMapCanvas } from "./core/canvas";
+import { CanvasHost, LinkSuggestion, MindMapCanvas } from "./core/canvas";
+import { isBlock } from "./core/model";
 import type { MapNode } from "./core/model";
 import type MindSweeperPlugin from "./main";
 
@@ -45,6 +46,8 @@ const KEYS: [Modifier[], string][] = [
   [["Mod"], "ArrowDown"],
   [["Mod"], "Home"],
   [["Mod"], "End"],
+  [[], "Home"],
+  [[], "End"],
   [["Mod"], "l"],
   [[], "ContextMenu"],
   [["Shift"], "F10"],
@@ -167,10 +170,7 @@ export class MindMapView extends TextFileView {
         syncFolds();
       },
       onFoldChange: syncFolds,
-      icon: (name, el) => {
-        setIcon(el, name);
-        return el.childElementCount > 0;
-      },
+      suggestLinks: (query) => this.suggestLinks(query),
       notify: (message) => void new Notice(message),
       showNodeMenu: (node, at) => this.showNodeMenu(node, at),
       renameRoot: (title) => void this.renameFile(title),
@@ -185,21 +185,87 @@ export class MindMapView extends TextFileView {
     const menu = new Menu();
     const add = (title: string, icon: string, run: () => void) =>
       menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(run));
+    // 複数選んでいるときは、まとめてできること（切り取り・コピー・削除）だけを出す
+    const many = canvas.selection().length > 1;
+    const clipboard = (this.contentEl.ownerDocument.defaultView ?? window).navigator.clipboard;
+    const failed = () => void new Notice(t("clipboardFailed"));
+    // メニューの相手は、選んでいるノード（複数なら全部）。キーの Ctrl+C / Ctrl+X / Ctrl+V と同じ結果にする
+    const copy = async (cut: boolean) => {
+      const text = canvas.copyText();
+      if (!text) return;
+      try {
+        await clipboard.writeText(text);
+      } catch {
+        return failed();
+      }
+      if (cut) canvas.cutText();
+    };
+    const paste = async () => {
+      let text: string;
+      try {
+        text = await clipboard.readText();
+      } catch {
+        return failed();
+      }
+      canvas.pasteText(text, node);
+    };
 
-    add(t("addChild"), "plus", () => canvas.addChild(node));
-    if (node.parent) add(t("addSibling"), "list-plus", () => canvas.addSibling(node));
-    menu.addSeparator();
-    add(t("edit"), "pencil", () => canvas.edit(node));
-    if (node.parent && node.children.length) {
-      add(t(node.collapsed ? "unfold" : "fold"), node.collapsed ? "chevrons-up-down" : "chevrons-down-up", () =>
-        canvas.toggleFold(node),
-      );
+    if (!many) {
+      add(t("addChild"), "plus", () => canvas.addChild(node));
+      if (node.parent) add(t("addSibling"), "list-plus", () => canvas.addSibling(node));
+      menu.addSeparator();
+      add(t("edit"), "pencil", () => canvas.edit(node));
+      if (node.children.length) {
+        add(t(node.collapsed ? "unfold" : "fold"), node.collapsed ? "chevrons-up-down" : "chevrons-down-up", () =>
+          canvas.toggleFold(node),
+        );
+      }
+      menu.addSeparator();
     }
+    if (node.parent) add(t("cut"), "scissors", () => void copy(true));
+    add(t("copy"), "copy", () => void copy(false));
+    if (!many && !isBlock(node)) add(t("paste"), "clipboard-paste", () => void paste());
     if (node.parent) {
       menu.addSeparator();
-      add(t("remove"), "trash-2", () => canvas.deleteNode(node));
+      add(t("remove"), "trash-2", () => canvas.deleteSelection());
     }
     menu.showAtPosition(at);
+  }
+
+  /** 「[[」の候補。ノートの名前を、打った文字に合う順に返す。何も打っていなければ、最近開いた順。 */
+  private suggestLinks(query: string): LinkSuggestion[] {
+    const source = this.file?.path ?? "";
+    const files = this.app.vault.getMarkdownFiles();
+    const limit = 20;
+    let hits: TFile[];
+    const text = query.trim();
+    if (!text) {
+      const recent = this.app.workspace.getLastOpenFiles();
+      const order = new Map(recent.map((path, i) => [path, i]));
+      hits = files
+        .filter((f) => f.path !== source)
+        .sort((a, b) => (order.get(a.path) ?? Infinity) - (order.get(b.path) ?? Infinity) || b.stat.mtime - a.stat.mtime)
+        .slice(0, limit);
+    } else {
+      const search = prepareFuzzySearch(text);
+      // フォルダを含めて打ったとき（「/」がある）は、パス全体と比べる
+      const byPath = text.includes("/");
+      const scored: { file: TFile; score: number }[] = [];
+      for (const file of files) {
+        const hit = search(byPath ? file.path : file.basename);
+        if (hit) scored.push({ file, score: hit.score });
+      }
+      hits = scored
+        .sort((a, b) => b.score - a.score || a.file.basename.length - b.file.basename.length)
+        .slice(0, limit)
+        .map((s) => s.file);
+    }
+    return hits.map((file) => ({
+      title: file.basename,
+      note: file.parent && !file.parent.isRoot() ? file.parent.path : "",
+      // リンクの書き方（[[名前]] か [名前](パス)）は、Obsidian の設定に従う
+      insert: this.app.fileManager.generateMarkdownLink(file, source),
+    }));
   }
 
   /** ルートのタイトルはファイル名なので、編集されたらファイル名を変更する。 */

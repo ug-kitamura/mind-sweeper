@@ -232,14 +232,22 @@ export function setKind(node: MapNode, kind: NodeKind): void {
   }
 }
 
+/**
+ * 合わせる相手がいないときの、新しいノードの種類。ルートと見出しの下では文、項目の下ではバレット。
+ * （項目の下の字下げした文は、Markdown では親の文の続きとして読まれるので、子の既定にはしない）
+ */
+function defaultKind(parent: MapNode | null): NodeKind {
+  return !parent || isContainer(parent) ? "text" : "bullet";
+}
+
 /** 新しく足すノードの種類: 兄弟として足すときは元のノードに、子として足すときは末尾の子に合わせる。 */
 export function kindForSibling(node: MapNode): NodeKind {
-  return isBlock(node) ? "bullet" : node.kind;
+  return isBlock(node) ? defaultKind(node.parent) : node.kind;
 }
 
 export function kindForChild(parent: MapNode): NodeKind {
   const last = parent.children[parent.children.length - 1];
-  if (!last || isBlock(last)) return "bullet";
+  if (!last || isBlock(last)) return defaultKind(parent);
   if (last.kind === "heading") {
     return levelOf(parent) + 1 + last.skip > MAX_LEVEL ? "bullet" : "heading";
   }

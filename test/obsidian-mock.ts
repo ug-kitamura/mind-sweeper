@@ -227,7 +227,10 @@ export const MarkdownRenderer = {
 
 export const Keymap = { isModEvent: () => false };
 export class TFile {}
-export class MarkdownView {}
+export class MarkdownView {
+  file: any = null;
+  constructor(public leaf: any) {}
+}
 export class WorkspaceLeaf {}
 export class PluginSettingTab {
   constructor(
@@ -239,6 +242,14 @@ export class Setting {}
 export function debounce<T extends (...args: any[]) => any>(fn: T): T {
   return fn;
 }
+/** 打った文字を含む名前だけを残す、簡単な検索。前のほうで合うほど点が高い。 */
+export function prepareFuzzySearch(query: string): (text: string) => { score: number } | null {
+  const q = query.toLowerCase();
+  return (text) => {
+    const at = text.toLowerCase().indexOf(q);
+    return at < 0 ? null : { score: -at };
+  };
+}
 export function normalizePath(path: string): string {
   return path;
 }
@@ -246,10 +257,3 @@ export function getLanguage(): string {
   return new URLSearchParams(location.search).get("lang") ?? "ja";
 }
 
-/** アイコンの代用品。名前だけを持つ小さな SVG を置く。 */
-export function setIcon(el: HTMLElement, name: string): void {
-  if (name === "no-such-icon") return;
-  el.innerHTML =
-    `<svg class="svg-icon" data-icon="${name}" width="14" height="14" viewBox="0 0 24 24" fill="none" ` +
-    `stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`;
-}

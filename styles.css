@@ -7,7 +7,8 @@
 }
 
 .hmm-root {
-  --hmm-node-max-width: 300px;
+  /* 1 行に収める幅。em はノードの文字の大きさが基準（全角 1 文字が 1em）。設定から上書きする */
+  --hmm-node-max-width: 50em;
   --hmm-body-max-height: 220px;
   --hmm-line: var(--text-faint);
   --hmm-selected: var(--background-modifier-border);
@@ -67,10 +68,9 @@
   top: 0;
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 4px;
   box-sizing: border-box;
   width: max-content;
-  max-width: var(--hmm-node-max-width);
   padding: 1px 6px 1px 3px;
   border-bottom: 1px solid transparent;
   background-clip: padding-box;
@@ -80,14 +80,15 @@
   cursor: default;
 }
 
-/* 見出しは文字を大きくする。## は一回り、# とルートはさらに一回り */
-.hmm-node.hmm-level-2 {
-  font-size: calc(var(--font-ui-medium) * 1.15);
-}
+/* 文字の大きさは、ルートも見出しも文も同じにする */
 
-.hmm-node.hmm-level-1,
-.hmm-root-node {
-  font-size: calc(var(--font-ui-medium) * 1.3);
+/* 見出し: ラベルを付けず、角の丸い枠で囲む。枠はアクセント色、中は背景の色。# の数によらず同じ見た目 */
+.hmm-node[data-kind="heading"] {
+  padding: 1px 8px;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 6px;
+  background-color: var(--background-primary);
+  background-clip: border-box;
 }
 
 /* ルート（ファイル名）: アクセント色の楕円に白抜きの太字。枠線も下線も付けない */
@@ -134,11 +135,16 @@
   background-image: linear-gradient(to bottom, var(--hmm-drop) 35%, transparent 65%);
 }
 
+/* 枠のあるノードは、枠が編集中の目印を兼ねる */
+.hmm-root .hmm-node[data-kind="heading"].is-editing {
+  box-shadow: none;
+}
+
 .hmm-root .hmm-root-node.hmm-drop-child {
   background-image: linear-gradient(to right, transparent 35%, rgba(255, 255, 255, 0.45) 65%);
 }
 
-/* ---- 種類のラベル ---- */
+/* ---- 種類のラベル。バレットの丸と、番号 ---- */
 
 .hmm-label {
   flex: none;
@@ -146,24 +152,26 @@
   align-items: center;
   align-self: flex-start;
   min-height: 1.35em;
-  color: var(--text-faint);
-  font-size: 0.8em;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   pointer-events: none;
 }
 
-.hmm-label:empty {
+.hmm-label[data-label=""] {
   display: none;
 }
 
-.hmm-label .svg-icon {
-  width: 1.05em;
-  height: 1.05em;
-  stroke-width: 1.75px;
+.hmm-label[data-label="bullet"]::before {
+  content: "";
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 1px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
-/* ---- チェックつきの項目。未チェックは薄い四角、チェック済みはアクセント色のチェック入りの四角 ---- */
+/* ---- チェックつきの項目。未チェックは薄い四角、チェック済みはアクセント色で塗った四角に白抜きのチェック ---- */
 
 .hmm-check {
   flex: none;
@@ -180,17 +188,33 @@
   display: none;
 }
 
+.hmm-check-icon {
+  width: 1.05em;
+  height: 1.05em;
+}
+
+.hmm-check-mark {
+  display: none;
+}
+
 .hmm-check.is-on {
   color: var(--interactive-accent);
 }
 
-.hmm-check .svg-icon {
-  width: 1.05em;
-  height: 1.05em;
-  stroke-width: 2px;
+.hmm-check.is-on .hmm-check-icon {
+  fill: var(--interactive-accent);
 }
 
-.hmm-node.is-checked > .hmm-title {
+.hmm-check.is-on .hmm-check-mark {
+  display: inline;
+  fill: none;
+  stroke: var(--text-on-accent, #fff);
+  stroke-width: 2.5px;
+}
+
+/* チェック済みは、文字をやや薄くして取り消し線を引く。編集中は、どちらも付けない */
+.hmm-node.is-checked:not(.is-editing) > .hmm-title {
+  color: var(--text-muted);
   text-decoration: line-through;
 }
 
@@ -204,13 +228,9 @@
 
 .hmm-title {
   min-width: 1em;
+  max-width: var(--hmm-node-max-width);
   min-height: 1.35em;
   overflow-wrap: anywhere;
-}
-
-.hmm-title:empty::before {
-  content: attr(data-placeholder);
-  color: var(--text-faint);
 }
 
 /* 文字は見出しとして描画されるので、見出しの装飾を打ち消す */
@@ -223,7 +243,9 @@
   display: none;
 }
 
+/* 見出しとして描画すると、リンクが見出しの太さを引き継いで太字になる。周りの文字と同じ太さにする */
 .hmm-node a {
+  font-weight: inherit;
   cursor: pointer;
 }
 
@@ -231,9 +253,9 @@
 
 .hmm-block {
   min-width: 2em;
+  max-width: var(--hmm-node-max-width);
   max-height: var(--hmm-body-max-height);
   overflow: hidden;
-  font-size: var(--font-ui-small);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -255,7 +277,11 @@
   margin: 0;
   padding: 4px 6px;
   white-space: pre-wrap;
-  font-size: var(--font-ui-smaller);
+}
+
+/* 文字の大きさは周りのノードと同じにする。Obsidian やテーマが表や段落に付ける大きさは使わない */
+.hmm-root .hmm-block :is(p, li, blockquote, table, thead, tbody, tr, th, td, pre, code) {
+  font-size: inherit;
 }
 
 .hmm-block blockquote {
@@ -306,7 +332,7 @@
 }
 
 .hmm-node.is-editing-block {
-  width: var(--hmm-node-max-width);
+  width: min(var(--hmm-node-max-width), 40em);
 }
 
 textarea.hmm-block-field {
@@ -324,7 +350,7 @@ textarea.hmm-block-field {
   background: var(--background-primary);
   color: var(--text-normal);
   font-family: var(--font-monospace, monospace);
-  font-size: var(--font-ui-smaller);
+  font-size: inherit;
   line-height: 1.5;
 }
 
@@ -354,7 +380,6 @@ textarea.hmm-block-field:focus {
   display: block;
 }
 
-.hmm-node.hmm-root-node .hmm-fold,
 .hmm-node.is-editing .hmm-fold,
 .hmm-root.is-dragging .hmm-fold {
   display: none;
@@ -378,6 +403,21 @@ textarea.hmm-block-field:focus {
     width 0.5s ease-out,
     height 0.5s ease-out,
     opacity 0.5s ease-out;
+}
+
+/* 枠のあるノード（ルートと見出し）は、枝が枠の右の中央から出るので、丸もそこに置く */
+.hmm-node:is(.hmm-root-node, [data-kind="heading"]) .hmm-fold {
+  top: calc(50% - 7.5px);
+  bottom: auto;
+}
+
+.hmm-node:is(.hmm-root-node, [data-kind="heading"]) .hmm-fold::before {
+  bottom: 7.5px;
+}
+
+/* 見出しは枠線の 1px ぶん外へ */
+.hmm-node[data-kind="heading"] .hmm-fold {
+  right: -14px;
 }
 
 .hmm-node.is-collapsed .hmm-fold::before {
@@ -412,4 +452,42 @@ textarea.hmm-block-field:focus {
   text-overflow: ellipsis;
   pointer-events: none;
   box-shadow: var(--shadow-s);
+}
+
+/* ---- 「[[」で出すリンク先の候補 ---- */
+
+.hmm-suggest {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  min-width: 12em;
+  max-width: min(28em, calc(100% - 8px));
+  padding: 4px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  cursor: default;
+}
+
+.hmm-suggest-item {
+  overflow: hidden;
+  padding: 3px 8px;
+  border-radius: 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hmm-suggest-item.is-selected {
+  background: var(--background-modifier-hover);
+}
+
+.hmm-suggest-note {
+  margin-left: 8px;
+  color: var(--text-faint);
+  font-size: 0.9em;
 }

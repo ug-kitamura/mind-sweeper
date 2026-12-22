@@ -45,6 +45,15 @@
   code { background: var(--background-secondary); padding: 0 3px; border-radius: 3px; }
   pre { background: var(--background-primary); border-radius: 4px; }
   a { color: var(--interactive-accent); }
+  /* Obsidian は、見出しの中のリンクを見出しの太さにし、表や段落に独自の文字の大きさを付ける。それを真似る */
+  body { --font-weight: 400; }
+  h1, h2, h3, h4, h5, h6 { --font-weight: 700; font-size: 1.6em; font-weight: var(--font-weight); }
+  a { font-weight: var(--font-weight); }
+  .markdown-rendered { font-size: 17px; font-family: serif; line-height: 1.7; }
+  .markdown-rendered table, .markdown-rendered p { font-size: 18px; }
+  .markdown-rendered blockquote { font-size: 17px; font-style: italic; }
+  .markdown-rendered code { font-size: 20px; }
+  textarea { font-size: 19px; font-family: serif; line-height: 2; }
 </style>
 <link rel="stylesheet" href="../styles.css">
 </head>

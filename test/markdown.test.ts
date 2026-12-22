@@ -255,7 +255,8 @@ test("新しいノードの種類は隣に合わせる", () => {
   assert.ok(serializeMarkdown(doc).includes("## 対策\n文 1\n文 1.5\n文 2\n"));
   fill(insertChild(doc.root, find(doc, "背景")), "理由");
   doc = commit(doc);
-  assert.ok(serializeMarkdown(doc).includes("## 背景\n\n- 理由\n\n## 課題"), serializeMarkdown(doc));
+  // 見出しの下に合わせる相手がいなければ、文になる
+  assert.ok(serializeMarkdown(doc).includes("## 背景\n\n理由\n\n## 課題"), serializeMarkdown(doc));
   fill(insertSibling(doc.root, find(doc, "二"), false), "二の次");
   doc = commit(doc);
   assert.ok(serializeMarkdown(doc).endsWith("1. 一\n2. 二\n3. 二の次\n4. 三\n"), serializeMarkdown(doc));
@@ -270,11 +271,66 @@ test("新しいノードの種類は隣に合わせる", () => {
   assert.ok(serializeMarkdown(doc).includes("1. 零\n2. 一\n3. 二\n4. 二の次\n5. 三\n"), serializeMarkdown(doc));
 });
 
+test("合わせる相手がいないときは、ルートと見出しの下では文、項目の下ではバレット", () => {
+  // 項目の下の最初の子はバレット（字下げした文は、Markdown では親の文の続きとして読まれるため）
+  let doc = parseMarkdown("# A\n\n- a\n\n1. 一\n", "t");
+  fill(insertChild(doc.root, find(doc, "a")), "子");
+  fill(insertChild(doc.root, find(doc, "一")), "孫");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# A\n\n- a\n  - 子\n\n1. 一\n   - 孫\n");
+  // 文に子を足すと、文はバレットになり、子もバレット
+  doc = parseMarkdown("# A\n\n文\n", "t");
+  fill(insertChild(doc.root, find(doc, "文")), "子");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# A\n\n- 文\n  - 子\n");
+  // コード・表の隣: 見出しの下なら文、項目の下ならバレット
+  doc = parseMarkdown("# A\n\n```\ncode\n```\n\n- a\n\n  ```\n  inner\n  ```\n", "t");
+  const blocks: MapNode[] = [];
+  walk(doc.root, (n) => void (isBlock(n) && blocks.push(n)));
+  assert.equal(blocks.length, 2);
+  fill(insertSibling(doc.root, blocks[0], true), "前");
+  fill(insertSibling(doc.root, blocks[1], false), "後");
+  doc = commit(doc);
+  assert.equal(find(doc, "前").kind, "text");
+  assert.equal(find(doc, "後").kind, "bullet");
+  // ルートの下に見出ししか無ければ、見出しに合わせる
+  doc = parseMarkdown("# A\n", "t");
+  fill(insertChild(doc.root, doc.root), "B");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# A\n\n# B\n");
+});
+
+test("記号だけの空のノードを読み書きできる", () => {
+  const src = "#\n\n-\n- a\n  -\n  - [ ]\n\n1.\n2. 二\n\n##\n\n- [x]\n";
+  let doc = parseMarkdown(src, "t");
+  assert.equal(serializeMarkdown(doc), src);
+  const kinds: string[] = [];
+  walk(doc.root, (n) => void (n.parent && kinds.push(n.kind + ":" + n.text)));
+  assert.deepEqual(kinds, ["heading:", "bullet:", "bullet:a", "bullet:", "bullet:", "ordered:", "ordered:二", "heading:", "bullet:"]);
+  // 中身を消して空にする
+  doc = parseMarkdown("# A\n\n- a\n- b\n  - c\n\n1. 一\n2. 二\n\n## B\n\n- [x] 済み\n", "t");
+  for (const [title, line] of [["a", "- "], ["c", "-"], ["一", "1. "], ["B", "##"], ["済み", "- [x] "]]) {
+    assert.ok(applyLine(doc.root, find(doc, title), parseLine(line)), title);
+    doc = commit(doc);
+  }
+  assert.equal(serializeMarkdown(doc), "# A\n\n-\n- b\n  -\n\n1.\n2. 二\n\n##\n\n- [x]\n");
+  // 文に「-」だけを書くと、空のバレットになる
+  doc = parseMarkdown("# A\n\n文\n次\n", "t");
+  assert.ok(applyLine(doc.root, find(doc, "文"), parseLine("-")));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# A\n\n-\n\n次\n");
+  // 空のノードの下にも足せる
+  fill(insertChild(doc.root, find(doc, "")), "子");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# A\n\n-\n  - 子\n\n次\n");
+});
+
 test("6 段を超える深さ", () => {
   let doc = parseMarkdown("# 1\n## 2\n### 3\n#### 4\n##### 5\n###### 6\n", "t");
   fill(insertChild(doc.root, find(doc, "6")), "七");
   doc = commit(doc);
-  assert.equal(find(doc, "七").kind, "bullet");
+  // 6 段目の見出しの下に足すと、見出しにはならず文になる。子を足すとバレットになる
+  assert.equal(find(doc, "七").kind, "text");
   fill(insertChild(doc.root, find(doc, "七")), "八");
   fill(insertChild(doc.root, find(doc, "八")), "九");
   doc = commit(doc);
@@ -547,11 +603,11 @@ test("空行の入れ方", () => {
   doc = parseMarkdown("", "t");
   fill(insertChild(doc.root, doc.root), "最初");
   doc = commit(doc);
-  assert.equal(serializeMarkdown(doc), "- 最初\n");
+  assert.equal(serializeMarkdown(doc), "最初\n");
   doc = parseMarkdown("---\nx: 1\n---\n", "t");
   fill(insertChild(doc.root, doc.root), "最初");
   doc = commit(doc);
-  assert.equal(serializeMarkdown(doc), "---\nx: 1\n---\n\n- 最初\n");
+  assert.equal(serializeMarkdown(doc), "---\nx: 1\n---\n\n最初\n");
 });
 
 test("文の中身が別の記法として読めるときは、読み直した形になる", () => {

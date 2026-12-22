@@ -233,42 +233,59 @@ export function setKind(node: MapNode, kind: NodeKind): void {
 }
 
 /**
- * 新しく足すノードの種類: 兄弟として足すときは元のノードに、子として足すときは末尾の子に合わせる。
- * 合わせる相手がいないとき（子がいない、相手がコード・引用・表）は文。
+ * 合わせる相手がいないときの、新しいノードの種類。ルートと見出しの下では文、項目の下ではバレット。
+ * （項目の下の字下げした文は、Markdown では親の文の続きとして読まれるので、子の既定にはしない）
  */
+function defaultKind(parent: MapNode | null): NodeKind {
+  return !parent || isContainer(parent) ? "text" : "bullet";
+}
+
+/** 新しく足すノードの種類: 兄弟として足すときは元のノードに、子として足すときは末尾の子に合わせる。 */
 export function kindForSibling(node: MapNode): NodeKind {
-  return isBlock(node) ? "text" : node.kind;
+  return isBlock(node) ? defaultKind(node.parent) : node.kind;
 }
 
 export function kindForChild(parent: MapNode): NodeKind {
   const last = parent.children[parent.children.length - 1];
-  if (!last || isBlock(last)) return "text";
+  if (!last || isBlock(last)) return defaultKind(parent);
   if (last.kind === "heading") {
-    return levelOf(parent) + 1 + last.skip > MAX_LEVEL ? "text" : "heading";
+    return levelOf(parent) + 1 + last.skip > MAX_LEVEL ? "bullet" : "heading";
   }
   return last.kind;
 }
 
 /**
  * 木を Markdown として書ける形に整える。木を変える操作のあとに必ず通す。
- * 動かしたノードや貼り付けたノードの種類は、書ける限り元のまま保つ。変えるのは次のときだけ。
- * - 見出しはルートか見出しの子にしかなれず、7 段目以降にもなれない。なれない見出しは文にする
+ * 動かしたノードや貼り付けたノードの種類は、書ける限り元のまま保つ（隣の兄弟には合わせない）。変えるのは次のときだけ。
+ * - 見出しはルートか見出しの子にしかなれず、7 段目以降にもなれない。なれない見出しはバレットにする
  * - 見出しの子の並びは「見出し以外が先、見出しが後」。崩れた所は moved（今動かしたノード）の種類を変えて直す
- * 文・バレット・番号は、たがいに親にも子にも兄弟にもなれる（階層は字下げで表す）。
+ * - 文は子を持てない。子ができたらバレットにする
+ * - 項目や文の子になるよう動かした文（moved）は、項目にする
  * 直せない形（ブロックが見出しの後ろにある、ブロックに子がある）が残ったら false を返す。
  */
 export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boolean {
   let ok = true;
+  if (moved && moved.kind === "text" && moved.parent && !isContainer(moved.parent)) {
+    // 動かした文が、項目や文の子になった。そこに文のまま置くと、Markdown では親の文の続きとして読まれるので、項目にする。
+    // すでに文が並んでいる所（項目の続きの行）に入れたときは、そのまま
+    const sibs = moved.parent.children;
+    const i = sibs.indexOf(moved);
+    const near = [sibs[i - 1], sibs[i + 1]].filter((s): s is MapNode => !!s);
+    if (!near.some((s) => s.kind === "text")) setKind(moved, near.find(isListItem)?.kind ?? "bullet");
+  }
   const visit = (parent: MapNode, level: number) => {
     const kids = parent.children;
-    if (kids.length && isBlock(parent)) ok = false;
+    if (kids.length) {
+      if (isBlock(parent)) ok = false;
+      else if (parent.kind === "text" && parent.parent) setKind(parent, "bullet");
+    }
     const container = isContainer(parent);
     for (const k of kids) {
       if (k.kind !== "heading") continue;
       if (!container || level + 1 + k.skip > MAX_LEVEL) {
         // 飛び階層を詰めれば 6 段に収まるなら見出しのまま残す
         if (container && level + 1 <= MAX_LEVEL) k.skip = MAX_LEVEL - level - 1;
-        else setKind(k, "text");
+        else setKind(k, "bullet");
       }
     }
     if (container) {
@@ -286,8 +303,12 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
         if (lastContent < 0) break;
         const movedIndex = moved ? kids.indexOf(moved) : -1;
         if (moved && movedIndex >= 0 && moved.kind === "heading" && movedIndex < lastContent) {
-          // 動かした見出しが、見出し以外より前に入った。そこでは見出しのままでいられないので、文にする
-          setKind(moved, "text");
+          // 動かした見出しが、見出し以外より前に入った。隣の種類に合わせる
+          const neighbour = [kids[movedIndex - 1], kids[movedIndex + 1]].find(
+            (s) => s && s.kind !== "heading" && !isBlock(s),
+          );
+          const kind = neighbour ? neighbour.kind : "bullet";
+          setKind(moved, kind === "text" && moved.children.length ? "bullet" : kind);
           continue;
         }
         // 見出しの後ろにある見出し以外を、見出しにする

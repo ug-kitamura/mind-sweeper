@@ -11,8 +11,12 @@
   --hmm-node-max-width: 50em;
   --hmm-body-max-height: 220px;
   --hmm-line: var(--text-faint);
-  /* 選んでいるノードの色。編集中に文字を選んだときと同じ、薄いアクセント色 */
-  --hmm-selected: var(--text-selection, color-mix(in srgb, var(--interactive-accent) 22%, transparent));
+  /* 選んでいるノードの色。テーマの文字の選択の色（薄いアクセント色）を、さらに 6 割に薄める（表の線が埋もれないように） */
+  --hmm-selected: color-mix(
+    in srgb,
+    var(--text-selection, color-mix(in srgb, var(--interactive-accent) 20%, transparent)) 60%,
+    transparent
+  );
   --hmm-drop: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
   position: relative;
   width: 100%;
@@ -90,15 +94,6 @@
   border-radius: 6px;
   background-color: var(--background-primary);
   background-clip: border-box;
-}
-
-/* # と ## の見出しは、枠線をほんの少し太く見せる（大きさと線のつなぎは変えないように、外側の影で足す） */
-.hmm-node[data-kind="heading"][data-level="1"] {
-  box-shadow: 0 0 0 1px var(--interactive-accent);
-}
-
-.hmm-node[data-kind="heading"][data-level="2"] {
-  box-shadow: 0 0 0 0.5px var(--interactive-accent);
 }
 
 /* ルート（ファイル名）: アクセント色の楕円に白抜きの太字。枠線も下線も付けない */
@@ -259,18 +254,21 @@
   cursor: pointer;
 }
 
-/* 文字の中のコード（`xxx`）は、どのノードでも薄い色の四角で囲む。選んでいるノードの中では、背景の色（白）の四角にする */
+/* 文字の中のコード（`xxx`）は、どのノードでも同じ薄い四角で囲む。色は半透明にして下の色を透かす。
+   白い所では薄いグレー、選んでいるノードの中ではやや濃い紫、ハイライトの中ではやや濃い黄色に見える（Obsidian の編集画面と同じ） */
 .hmm-root .hmm-node :is(.hmm-title, .hmm-block) :not(pre) > code {
   padding: 0.05em 0.3em;
   border-radius: 4px;
-  background-color: var(--code-background, var(--background-secondary));
+  background-color: color-mix(in srgb, var(--text-normal) 6%, transparent);
   color: var(--code-normal, inherit);
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
 }
 
-.hmm-root .hmm-node:is(.is-selected, .is-picked) :is(.hmm-title, .hmm-block) :not(pre) > code {
-  background-color: var(--background-primary);
+/* ハイライト（==文字==）は、Obsidian と同じ控えめな黄色（ブラウザの既定の濃い黄色にしない） */
+.hmm-root .hmm-node mark {
+  background-color: var(--text-highlight-bg, rgba(255, 208, 0, 0.4));
+  color: inherit;
 }
 
 /* ---- コード・引用・表 ---- */

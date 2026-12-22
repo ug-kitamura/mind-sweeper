@@ -1951,7 +1951,7 @@ type Direction = "Left" | "Right" | "Up" | "Down";
 function curve(x1: number, y1: number, x2: number, y2: number): string {
   const w = x2 - x1;
   const steep = Math.abs(y2 - y1) / Math.max(1, Math.abs(w));
-  const k = 0.5 + 0.4 * Math.min(1, Math.max(0, (steep - 0.5) / 2.5));
+  const k = 0.5 + 0.28 * Math.min(1, Math.max(0, (steep - 0.5) / 2.5));
   const dx = w * k;
   return `M${r(x1)},${r(y1)} C${r(x1 + dx)},${r(y1)} ${r(x2 - dx)},${r(y2)} ${r(x2)},${r(y2)}`;
 }

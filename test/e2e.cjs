@@ -205,7 +205,7 @@ const step = async (name, fn) => {
         gap: node.children[2].getBoundingClientRect().left - bullet.getBoundingClientRect().right,
       };
     });
-    assert.ok(Math.abs(look.dot - look.base * 0.4) < 0.01, "丸の大きさ: " + look.dot);
+    assert.ok(Math.abs(look.dot - look.base * 0.34) < 0.01, "丸の大きさ: " + look.dot);
     assert.equal(look.dotColor, look.muted);
     assert.equal(look.numberSize, look.base);
     assert.equal(look.numberColor, look.muted);
@@ -260,12 +260,26 @@ const step = async (name, fn) => {
     for (const t of ["見出しと箇条書きと文。", "書き戻し", "仕様", "検討メモ", "種類単位見出し1 行", "# これはコメント", "引用はまとめて 1 つ"]) {
       assert.equal((await need(t)).fontSize, base, t);
     }
-    // コード・引用・表の中の文字も同じ大きさ（Obsidian やテーマが表に付ける大きさは使わない）
-    const inner = await page.evaluate(() =>
-      [...document.querySelectorAll(".hmm-block :is(td, th, p, pre, code)")].map((el) => parseFloat(getComputedStyle(el).fontSize)),
-    );
-    assert.ok(inner.length >= 5);
-    assert.deepEqual([...new Set(inner)], [base]);
+    // コード・引用・表の中の文字も、同じ大きさ・同じ書体・同じ行の高さ（Obsidian やテーマが付ける指定は使わない）
+    const inner = await page.evaluate(() => {
+      const look = (el) => {
+        const s = getComputedStyle(el);
+        return [parseFloat(s.fontSize), s.fontFamily, s.lineHeight, s.fontStyle].join(" / ");
+      };
+      const node = document.querySelector(".hmm-kind-text");
+      return {
+        node: look(node),
+        blocks: [...document.querySelectorAll(".hmm-block, .hmm-block :is(td, th, p, blockquote, pre)")].map(look),
+        code: [...document.querySelectorAll(".hmm-block code")].map((el) => parseFloat(getComputedStyle(el).fontSize)),
+        codeFont: [...document.querySelectorAll(".hmm-block code")].map((el) => getComputedStyle(el).fontFamily),
+      };
+    });
+    assert.ok(inner.blocks.length >= 8);
+    assert.deepEqual([...new Set(inner.blocks)], [inner.node]);
+    // コードだけは等幅で、少し小さい（等幅の文字は同じ大きさでも大きく見えるため）
+    assert.ok(inner.code.length >= 1);
+    for (const size of inner.code) assert.ok(Math.abs(size - base * 0.9) < 0.01, "コードの文字: " + size);
+    for (const font of inner.codeFont) assert.ok(/mono/i.test(font), font);
     const style = await page.evaluate(() => {
       const probe = document.createElement("div");
       probe.style.color = "var(--interactive-accent)";
@@ -365,7 +379,7 @@ const step = async (name, fn) => {
         // 枝は両端で水平になる（下線となめらかにつながる）。制御点は、端から幅の 5〜9 割の所で、上下に離れた相手ほど遠い
         const k = (c1x - x1) / (x2 - x1);
         if (Math.abs(c1y - y1) > 0.001 || Math.abs(c2y - y2) > 0.001 || Math.abs(x2 - c2x - (c1x - x1)) > 0.02) bend = false;
-        if (k < 0.49 || k > 0.91) bend = false;
+        if (k < 0.49 || k > 0.79) bend = false;
         curves.push([Math.abs(y2 - y1) / (x2 - x1), k]);
         const len = path.getTotalLength();
         const from = path.getPointAtLength(0);
@@ -392,7 +406,7 @@ const step = async (name, fn) => {
     assert.ok(j.worst < 0.02, "つなぎ目のずれ: " + j.worst);
     // 枝は下線と水平につながり、近い相手にはゆるい S 字、上下に離れた相手には角の丸い線になる
     assert.ok(j.bend, "枝の曲げ方");
-    assert.ok(j.minK < 0.55 && j.maxK > 0.85, `制御点の位置: ${j.minK} 〜 ${j.maxK}`);
+    assert.ok(j.minK < 0.55 && j.maxK > 0.74 && j.maxK < 0.79, `制御点の位置: ${j.minK} 〜 ${j.maxK}`);
     assert.equal(j.scale, 1);
     assert.ok(j.grid < 0.01, "ピクセルの境目からのずれ: " + j.grid);
     assert.equal(j.tx, Math.round(j.tx));
@@ -771,6 +785,15 @@ const step = async (name, fn) => {
     });
     assert.equal(frame.area, "0px none none");
     assert.notEqual(frame.node, "none");
+    // 入力欄の文字は、周りのノードと同じ大きさ・同じ書体
+    const fonts = await page.evaluate(() => {
+      const look = (el) => {
+        const s = getComputedStyle(el);
+        return [parseFloat(s.fontSize), s.fontFamily, s.lineHeight].join(" / ");
+      };
+      return [look(document.querySelector("textarea.hmm-block-field")), look(document.querySelector(".hmm-kind-text"))];
+    });
+    assert.equal(fonts[0], fonts[1]);
     await page.screenshot({ path: path.join(shots, "05-block-edit.png") });
     await key("Enter");
     assert.deepEqual(diff(SAMPLE, await text()), [["| 見出し | 1 行 |", "| 見出し | 一行 |"]]);
@@ -791,6 +814,13 @@ const step = async (name, fn) => {
     await select("# これはコメント");
     await key("F2");
     assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    // コードの入力欄は、表示と同じ等幅の少し小さい文字
+    const code = await page.evaluate(() => {
+      const s = getComputedStyle(document.querySelector("textarea.hmm-block-field"));
+      return { size: parseFloat(s.fontSize), font: s.fontFamily, base: parseFloat(getComputedStyle(document.querySelector(".hmm-kind-text")).fontSize) };
+    });
+    assert.ok(Math.abs(code.size - code.base * 0.9) < 0.01, "コードの入力欄: " + code.size);
+    assert.ok(/mono/i.test(code.font), code.font);
     await page.keyboard.type("x");
     await key("Escape");
     assert.equal(await text(), SAMPLE);

@@ -164,8 +164,8 @@
 
 .hmm-label[data-label="bullet"]::before {
   content: "";
-  width: 0.4em;
-  height: 0.4em;
+  width: 0.34em;
+  height: 0.34em;
   margin: 0 1px;
   border-radius: 50%;
   background: currentColor;
@@ -256,8 +256,24 @@
   max-width: var(--hmm-node-max-width);
   max-height: var(--hmm-body-max-height);
   overflow: hidden;
-  line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+/* 文字の大きさ・書体・行の高さは周りのノードと同じにする。
+   Obsidian やテーマが、描いた Markdown（.markdown-rendered）や表・段落・引用に付ける指定は使わない */
+.hmm-root .hmm-block,
+.hmm-root .hmm-block :is(p, li, blockquote, table, thead, tbody, tr, th, td, pre) {
+  font-family: inherit;
+  font-size: inherit;
+  font-style: inherit;
+  line-height: inherit;
+}
+
+/* 等幅の文字は同じ大きさでも大きく見えるので、コードだけ少し小さくする */
+.hmm-root .hmm-block code {
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.9em;
+  line-height: inherit;
 }
 
 .hmm-block.is-clamped {
@@ -277,11 +293,6 @@
   margin: 0;
   padding: 4px 6px;
   white-space: pre-wrap;
-}
-
-/* 文字の大きさは周りのノードと同じにする。Obsidian やテーマが表や段落に付ける大きさは使わない */
-.hmm-root .hmm-block :is(p, li, blockquote, table, thead, tbody, tr, th, td, pre, code) {
-  font-size: inherit;
 }
 
 .hmm-block blockquote {
@@ -335,6 +346,18 @@
   width: min(var(--hmm-node-max-width), 40em);
 }
 
+/* 入力欄の文字も、周りのノードと同じ書体と大きさにする（表と引用）。コードだけは、表示と同じ等幅の少し小さい文字 */
+.hmm-root textarea.hmm-block-field {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.hmm-root .hmm-node[data-kind="code"] textarea.hmm-block-field {
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.9em;
+}
+
 textarea.hmm-block-field {
   display: block;
   flex: 1;
@@ -349,9 +372,6 @@ textarea.hmm-block-field {
   border-radius: 0;
   background: var(--background-primary);
   color: var(--text-normal);
-  font-family: var(--font-monospace, monospace);
-  font-size: inherit;
-  line-height: 1.5;
 }
 
 textarea.hmm-block-field,

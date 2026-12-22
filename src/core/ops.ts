@@ -3,7 +3,6 @@ import {
   MapDoc,
   MapNode,
   NodeKind,
-  adaptKind,
   adoptIds,
   borrowMarker,
   createNode,
@@ -100,19 +99,23 @@ export function moveNode(root: MapNode, node: MapNode, target: MapNode, zone: Zo
 }
 
 /**
- * 木から外してあるノードを、target に対して「前」「後ろ」「子の末尾」に入れ、種類と番号を置き場所に合わせる。
+ * 木から外してあるノードを、target に対して「前」「後ろ」「子の末尾」に入れる。種類は、書ける限り元のまま保つ。
  * 移動と貼り付けで同じ決まりを使う。
  */
 function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): boolean {
   const parent = zone === "child" ? target : target.parent!;
-  const index = zone === "child" ? parent.children.length : parent.children.indexOf(target) + (zone === "after" ? 1 : 0);
+  let index = zone === "child" ? parent.children.length : parent.children.indexOf(target) + (zone === "after" ? 1 : 0);
+  if (zone === "child" && node.kind !== "heading") {
+    // 見出しの子の並びは「見出し以外が先」。見出し以外は、子の見出しの手前（見出し以外の並びの末尾）に入れて、種類を保つ
+    const firstHeading = parent.children.findIndex((k) => k.kind === "heading");
+    if (firstHeading >= 0) index = firstHeading;
+  }
   parent.children.splice(index, 0, node);
   node.parent = parent;
   if (node.kind === "heading") {
     const neighbour = [parent.children[index - 1], parent.children[index + 1]].find((s) => s && s.kind === "heading");
     node.skip = neighbour ? neighbour.skip : 0;
   }
-  adaptKind(node);
   relink(root);
   if (!normalizeKinds(root, node)) return false;
   renumberAround(parent, parent.children.indexOf(node), node);

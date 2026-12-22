@@ -177,6 +177,65 @@ function isPlain(line: string, rest: string, cols: number): boolean {
   return true;
 }
 
+/** 空のまま確定した文に入れる、仮の文字。特別扱いはしない、ふつうの文。 */
+export const EMPTY_TEXT = "...";
+
+// ---------------------------------------------------------------- 文字全体の書式
+
+export type Mark = "bold" | "italic" | "highlight";
+
+/** 文字全体を囲んでいる書式を外側から順にはがす。 */
+function peelMarks(input: string): { core: string; marks: Set<Mark> } {
+  let core = input;
+  const marks = new Set<Mark>();
+  for (;;) {
+    const wrapped = (open: string, close = open) =>
+      core.length > open.length + close.length && core.startsWith(open) && core.endsWith(close);
+    const inner = (n: number) => core.slice(n, core.length - n);
+    if (!marks.has("highlight") && wrapped("==") && !inner(2).includes("==")) {
+      marks.add("highlight");
+      core = inner(2);
+    } else if (!marks.has("bold") && (wrapped("**") || wrapped("__")) && !inner(2).includes(core.slice(0, 2))) {
+      marks.add("bold");
+      core = inner(2);
+    } else if (!marks.has("italic") && (wrapped("*") || wrapped("_")) && !inner(1).includes(core[0]) && !/^\s|\s$/.test(inner(1))) {
+      marks.add("italic");
+      core = inner(1);
+    } else break;
+  }
+  return { core, marks };
+}
+
+/** 文字全体が、その書式で囲まれているか。 */
+export function hasMark(text: string, mark: Mark): boolean {
+  return peelMarks(text.trim()).marks.has(mark);
+}
+
+/**
+ * 文字全体の太字・斜体・ハイライトを切り替える。全体がその書式で囲まれていれば外し、そうでなければ全体を囲む。
+ * 囲むときは、中に同じ書式の記号があれば取り除く（二重にすると崩れるため）。文字が無ければ何もしない。
+ */
+export function toggleMark(text: string, mark: Mark): string {
+  const lead = /^\s*/.exec(text)![0];
+  const body = text.slice(lead.length).trimEnd();
+  if (!body) return text;
+  const { core: peeled, marks } = peelMarks(body);
+  let core = peeled;
+  if (marks.has(mark)) marks.delete(mark);
+  else {
+    marks.add(mark);
+    if (mark === "bold") core = core.replace(/\*\*|__/g, "");
+    if (mark === "highlight") core = core.replace(/==/g, "");
+  }
+  if (!core.trim()) return text;
+  let out = core;
+  // 斜体の記号は、中に * があれば _ を使う（太字の ** と混ざらないように）
+  if (marks.has("italic")) out = core.includes("*") && !core.includes("_") ? "_" + out + "_" : "*" + out + "*";
+  if (marks.has("bold")) out = "**" + out + "**";
+  if (marks.has("highlight")) out = "==" + out + "==";
+  return lead + out;
+}
+
 // ---------------------------------------------------------------- 解析
 
 export function parseMarkdown(text: string, rootTitle: string): MapDoc {
@@ -217,10 +276,15 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
   const root = createNode(rootTitle, "heading");
   root.raw = makeRaw(root, null, {});
   const headings: { node: MapNode; level: number }[] = [{ node: root, level: 0 }];
-  let lists: { node: MapNode; cols: number }[] = [];
+  /**
+   * 今の行までに開いている、子を持てる行（項目と文）。cols は「子が始まる桁」で、これ以上に字下げされた行が子になる。
+   * 項目は文字が始まる桁、文は自分の字下げより 2 桁深い所から。
+   */
+  let lists: { node: MapNode; cols: number; text: boolean }[] = [];
   let last = root;
   let prevLine: "blank" | "item" | "para" | "other" = "other";
-  let useTab = false;
+  let sawTab = false;
+  let sawSpace = false;
 
   const add = (node: MapNode, parent: MapNode, fields: Partial<RawInfo>) => {
     node.parent = parent;
@@ -229,26 +293,38 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
     parent.raw!.childKeys.push(node.raw.key);
     last.raw!.nextKey = node.raw.key;
     last = node;
-    if (node.raw.parentCols > 0 && node.raw.indent.includes("\t")) useTab = true;
+    if (node.raw.parentCols > 0 && node.raw.indent) {
+      if (node.raw.indent.includes("\t")) sawTab = true;
+      else sawSpace = true;
+    }
   };
 
   for (; i < lines.length; i++) {
     const line = lines[i];
+    // 空白だけの行は、ノードにしない（ほかの道具が残した字下げだけの行で、空のノードが並ばないように）
     if (line.trim() === "") {
       last.raw!.blanks.push(line);
       prevLine = "blank";
       continue;
     }
+    const top = () => lists[lists.length - 1];
     const indent = indentOf(line);
     const cols = colsOf(indent);
     const rest = line.slice(indent.length);
 
-    const top = () => lists[lists.length - 1];
+    // 文の子になれない桁まで戻った行は、その文の外に出る（項目と違い、字下げが足りない行を続きとして読まない）
+    while (lists.length && top().text && cols < top().cols) lists.pop();
+    // 項目のすぐ後ろの、字下げが足りない行は、その項目の続きとして読む（Markdown の決まり）。
+    // ただし、字下げが外側の行の子の桁に届いているときは、字下げのとおり、その外側の行の子にする
     const lazy =
-      lists.length > 0 && (prevLine === "item" || prevLine === "para") && cols < top().cols && isPlain(line, rest, cols);
+      lists.length > 0 &&
+      (prevLine === "item" || prevLine === "para") &&
+      cols < top().cols &&
+      !lists.some((l) => l.cols <= cols) &&
+      isPlain(line, rest, cols);
     if (!lazy) while (lists.length && cols < top().cols) lists.pop();
 
-    if (!lists.length) {
+    if (!lists.some((l) => !l.text)) {
       const heading = matchHeading(line);
       if (heading) {
         while (headings[headings.length - 1].level >= heading.level) headings.pop();
@@ -265,7 +341,7 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
 
     const parent = lists.length ? top().node : headings[headings.length - 1].node;
     const parentCols = lists.length ? top().cols : 0;
-    const inList = lists.length > 0;
+    const inList = lists.some((l) => !l.text);
 
     const block = (kind: NodeKind, end: number) => {
       const own = lines.slice(i, end);
@@ -318,16 +394,20 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
       node.number = item.number;
       node.checked = item.checked;
       add(node, parent, { lines: [line], indent, parentCols });
-      lists.push({ node, cols: item.contentCols });
+      lists.push({ node, cols: item.contentCols, text: false });
       prevLine = "item";
       continue;
     }
 
     const node = createNode(rest.trimEnd(), "text");
     add(node, parent, { lines: [line], indent, parentCols });
+    // 項目の続きとして読んだ、字下げの足りない行は、子を持たない（後ろの行は項目の子になる）
+    if (!lazy) lists.push({ node, cols: cols + 2, text: true });
     prevLine = inList ? "para" : "other";
   }
 
+  // 新しく書く入れ子の字下げはタブ。空白で字下げしているノートでは、それに合わせる
+  const useTab = sawTab || !sawSpace;
   return { root, frontMatter, eol, endsWithNewline: text === "" || text.endsWith("\n"), useTab };
 }
 
@@ -379,10 +459,18 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
     }
     if (b.kind === "heading") return true;
     let s = a;
-    while (s.parent && s.parent !== b.parent) s = s.parent;
+    /** a から、b の兄弟である先祖までの間に、項目があるか。 */
+    let throughItem = isListItem(a);
+    while (s.parent && s.parent !== b.parent) {
+      s = s.parent;
+      if (isListItem(s)) throughItem = true;
+    }
     if (isBlock(a) || isBlock(b)) return true;
-    if (b.kind === "text") return !(a.kind === "text" && s === a);
-    if (s.kind !== b.kind) return true;
+    // 項目の後ろに続く、字下げの無い文は、空行が無いと、読み直したときに直前の項目の続きになる。
+    // 字下げした並びの中では、字下げで親が決まるので空行は要らない
+    if (b.kind === "text") return throughItem && isContainer(b.parent!);
+    // 字下げした並びの中では、種類が変わっても空行を入れない
+    if (s.kind !== b.kind && isContainer(b.parent!)) return true;
     return b.parent ? isLoose(b.parent) : false;
   };
 
@@ -394,9 +482,24 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
     return p.raw !== null && n.raw.parentKey === p.raw.key && p.kind === p.raw.kind;
   };
 
+  /**
+   * a のすぐ後ろに、字下げの無い文 b を空行なしで書くと、読み直したときに b が直前の項目の続きになるかどうか。
+   * 元の行のままでも、上の行が項目に変わると起きる。
+   */
+  const captured = (a: MapNode, b: MapNode): boolean => {
+    if (b.kind !== "text" || !b.parent || !isContainer(b.parent)) return false;
+    // 続きとして読まれるのは、項目の行か、項目の中の文の行のすぐ後ろだけ
+    if (isBlock(a) || a.kind === "heading") return false;
+    let through = false;
+    for (let s: MapNode = a; s.parent && s !== b.parent; s = s.parent) if (isListItem(s)) through = true;
+    return through && isPlain(b.text, b.text, 0);
+  };
+
   const separator = (b: MapNode): string[] => {
     const a = prev;
-    if (a.raw && b.raw && a.raw.nextKey === b.raw.key && inPlace(a) && inPlace(b)) return a.raw.blanks;
+    if (a.raw && b.raw && a.raw.nextKey === b.raw.key && inPlace(a) && inPlace(b)) {
+      return a.raw.blanks.length === 0 && captured(a, b) ? [""] : a.raw.blanks;
+    }
     return needBlank(a, b) ? [""] : [];
   };
 
@@ -424,7 +527,8 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
     const box = k.checked === null ? "" : k.checked ? " [x]" : " [ ]";
     if (k.kind === "bullet") return [indent + k.marker + box + (k.text ? " " + k.text : "")];
     if (k.kind === "ordered") return [indent + String(k.number) + k.marker + box + (k.text ? " " + k.text : "")];
-    return [indent + k.text];
+    // 文字の無い文は行として残せない（空白だけの行は空行として読む）ので、仮の文字にする
+    return [indent + (k.text || EMPTY_TEXT)];
   };
 
   const emitKids = (parent: MapNode, level: number, ctx: { cols: number; indent: string }) => {
@@ -438,7 +542,12 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
     // 基準と違う字下げは「直前の行とのつながりが元のまま」のときだけ残す
     let base = ctx.indent;
     if (!container) {
-      const lead = kids.find((k) => valid(k) && colsOf(k.raw!.indent) >= ctx.cols);
+      // そろっていないときは、いちばん浅い字下げを基準にする（深い方に合わせると、足した行が上の兄弟の子になる）
+      let lead: MapNode | null = null;
+      for (const k of kids) {
+        if (!valid(k) || colsOf(k.raw!.indent) < ctx.cols) continue;
+        if (!lead || colsOf(k.raw!.indent) < colsOf(lead.raw!.indent)) lead = k;
+      }
       if (lead) base = lead.raw!.indent;
     }
 
@@ -460,7 +569,9 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
       if (valid(k) && k.raw!.indent !== base) {
         const a = prev;
         // 直前の行の字下げを直したときは、この行だけ元の字下げを残すと親子が変わるので、基準にそろえる
-        if (a.raw !== null && a.raw.nextKey === k.raw!.key && inPlace(a) && inPlace(k) && prevKept) indent = k.raw!.indent;
+        // 字下げの足りない行に子ができたときも、基準にそろえる（そのままでは子を持てない）
+        const under = k.children.length > 0 && colsOf(k.raw!.indent) < ctx.cols;
+        if (a.raw !== null && a.raw.nextKey === k.raw!.key && inPlace(a) && inPlace(k) && prevKept && !under) indent = k.raw!.indent;
       }
       const lines = ownLines(k, indent);
       out.push(...separator(k), ...lines);
@@ -506,7 +617,7 @@ export function serializeNodes(doc: MapDoc, nodes: MapNode[]): string {
 }
 
 /**
- * 記号の無い、字下げだけで階層を表した文字（FreeMind からのコピーなど）を、バレットの入れ子の Markdown にする。
+ * 記号の無い、字下げだけで階層を表した文字（FreeMind からのコピーなど）を、タブで字下げした文の入れ子にそろえる。
  * 2 行以上あり、字下げのある行を含み、どの行にも Markdown の記号が無いときだけ変換する。それ以外は null。
  */
 export function outlineToMarkdown(text: string): string | null {
@@ -528,7 +639,7 @@ export function outlineToMarkdown(text: string): string | null {
     const indent = indentOf(line);
     const cols = colsOf(indent);
     while (open.length && cols <= open[open.length - 1]) open.pop();
-    out.push("  ".repeat(open.length) + "- " + line.slice(indent.length).trimEnd());
+    out.push("\t".repeat(open.length) + line.slice(indent.length).trimEnd());
     open.push(cols);
   }
   return out.join("\n");

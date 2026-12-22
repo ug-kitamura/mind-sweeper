@@ -11,7 +11,8 @@
   --hmm-node-max-width: 50em;
   --hmm-body-max-height: 220px;
   --hmm-line: var(--text-faint);
-  --hmm-selected: var(--background-modifier-border);
+  /* 選んでいるノードの色。編集中に文字を選んだときと同じ、薄いアクセント色 */
+  --hmm-selected: var(--text-selection, color-mix(in srgb, var(--interactive-accent) 22%, transparent));
   --hmm-drop: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
   position: relative;
   width: 100%;
@@ -89,6 +90,15 @@
   border-radius: 6px;
   background-color: var(--background-primary);
   background-clip: border-box;
+}
+
+/* # と ## の見出しは、枠線をほんの少し太く見せる（大きさと線のつなぎは変えないように、外側の影で足す） */
+.hmm-node[data-kind="heading"][data-level="1"] {
+  box-shadow: 0 0 0 1px var(--interactive-accent);
+}
+
+.hmm-node[data-kind="heading"][data-level="2"] {
+  box-shadow: 0 0 0 0.5px var(--interactive-accent);
 }
 
 /* ルート（ファイル名）: アクセント色の楕円に白抜きの太字。枠線も下線も付けない */
@@ -249,6 +259,20 @@
   cursor: pointer;
 }
 
+/* 文字の中のコード（`xxx`）は、どのノードでも薄い色の四角で囲む。選んでいるノードの中では、背景の色（白）の四角にする */
+.hmm-root .hmm-node :is(.hmm-title, .hmm-block) :not(pre) > code {
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+  background-color: var(--code-background, var(--background-secondary));
+  color: var(--code-normal, inherit);
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.9em;
+}
+
+.hmm-root .hmm-node:is(.is-selected, .is-picked) :is(.hmm-title, .hmm-block) :not(pre) > code {
+  background-color: var(--background-primary);
+}
+
 /* ---- コード・引用・表 ---- */
 
 .hmm-block {
@@ -317,9 +341,60 @@
   max-width: 100%;
 }
 
-.hmm-block .copy-code-button,
+/* Obsidian がコードに付けるコピーのボタンは、マップでは使わない */
+.hmm-block .copy-code-button {
+  display: none;
+}
+
 .hmm-block input {
   pointer-events: none;
+}
+
+/* 縦に長いコード・引用・表は最大の高さで切り、下の中央に開閉の印を出す。開いたら全体を見せる */
+.hmm-node.is-expanded > .hmm-block {
+  max-height: none;
+}
+
+.hmm-more {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 24px;
+  height: 13px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--hmm-line);
+  border-radius: 7px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.hmm-more svg {
+  width: 11px;
+  height: 11px;
+}
+
+.hmm-node.is-long > .hmm-more {
+  display: flex;
+}
+
+.hmm-node.is-expanded > .hmm-more svg {
+  transform: rotate(180deg);
+}
+
+.hmm-root .hmm-node .hmm-more:hover {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+.hmm-node.is-editing > .hmm-more,
+.hmm-root.is-dragging .hmm-more {
+  display: none;
 }
 
 /* ---- 入力欄 ---- */

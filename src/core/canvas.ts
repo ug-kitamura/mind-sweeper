@@ -1,6 +1,9 @@
 import type { StringKey } from "../i18n";
 import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "./layout";
 import {
+  Mark,
+  EMPTY_TEXT,
+  hasMark,
   linePrefix,
   normalizeBlock,
   normalizeTitle,
@@ -9,6 +12,7 @@ import {
   parseMarkdown,
   serializeMarkdown,
   serializeNodes,
+  toggleMark,
 } from "./markdown";
 import {
   MapDoc,
@@ -86,6 +90,8 @@ interface NodeView {
 
 interface Snapshot {
   root: MapNode;
+  /** 字下げにタブを使うか。入れ子の行が無くなると変わるので、木と一緒に戻す。 */
+  useTab: boolean;
   selectedId: number;
   picked: number[];
 }
@@ -160,6 +166,11 @@ const CHECK_SVG =
   'stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/>' +
   '<path class="hmm-check-mark" d="m8 12 3 3 5-6"/></svg>';
 
+/** 縦に長いコード・引用・表の開閉の印（下向きの山形。開いているときは CSS で上向きにする）。 */
+const MORE_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
+  'stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+
 /**
  * 最後にコピー・カットした文字と、その時の木。同じ文字を貼り付けるときは、読み直さずにこの木を使う
  * （離れた場所から選んだノードが、文字にすると親子に読める並びになることがあるため）。
@@ -196,6 +207,8 @@ export class MindMapCanvas {
   private menuKey: { opened: boolean; stop: () => void } | null = null;
   /** 「[[」の候補の一覧。出ていなければ null。 */
   private suggest: Suggest | null = null;
+  /** 全体を見せている、縦に長いコード・引用・表。開いている間だけ覚える。 */
+  private expanded = new Set<number>();
 
   private pending = 0;
   private needsFit = true;
@@ -346,7 +359,6 @@ export class MindMapCanvas {
 
   addChild(parent: MapNode = this.selected): void {
     if (isBlock(parent)) {
-      this.host.notify(this.host.t("noChildren"));
       return;
     }
     this.insertNew((root) => ops.insertChild(root, parent), parent);
@@ -375,6 +387,21 @@ export class MindMapCanvas {
   deleteSelection(): void {
     this.endEditing(true);
     this.removeNodes(this.selection());
+  }
+
+  /**
+   * 選んでいるノード（複数なら全部）の文字全体の、太字・斜体・ハイライトを切り替える。
+   * 全部がその書式なら外し、そうでなければ付いていないノードに付ける。ルート、コード・引用・表、文字の無いノードは変えない。
+   */
+  toggleFormat(mark: Mark): void {
+    this.endEditing(true);
+    const picked = this.picked.length > 1 ? this.picked.map((id) => this.nodes.get(id)) : [this.selected];
+    const list = picked.filter((n): n is MapNode => !!n && !!n.parent && !isBlock(n) && n.text.trim() !== "");
+    if (!list.length) return;
+    const all = list.every((n) => hasMark(n.text, mark));
+    this.mutate(() => {
+      for (const n of list) if (all || !hasMark(n.text, mark)) n.text = toggleMark(n.text, mark);
+    });
   }
 
   /** 選んでいるノード。複数選んでいるときは、ほかの選んだノードの子孫を除いて、文書の順に並べる。 */
@@ -414,7 +441,6 @@ export class MindMapCanvas {
     const target = this.nodes.get(node.id);
     if (!target || !text.trim()) return;
     if (isBlock(target)) {
-      this.host.notify(this.host.t("noChildren"));
       return;
     }
     // このマップでコピーした物は、コピーした時の木のまま貼る
@@ -438,8 +464,30 @@ export class MindMapCanvas {
     this.mutate(() => ops.toggleCheck(current));
   }
 
+  /** 縦に長いコード・引用・表（最大の高さを超える物）かどうか。 */
+  private isLong(node: MapNode): boolean {
+    return isBlock(node) && this.views.get(node.id)?.el.classList.contains("is-long") === true;
+  }
+
+  /** 開いているか。子のあるノードは折りたたんでいないとき、縦に長いコード・引用・表は全体を見せているとき。 */
+  private isOpen(node: MapNode): boolean {
+    if (node.children.length) return !node.collapsed;
+    return this.isLong(node) && this.expanded.has(node.id);
+  }
+
+  /**
+   * 開閉を切り替える。子のあるノードは折りたたみ、縦に長いコード・引用・表は、全体を見せるか最大の高さで切るか。
+   * コード・引用・表の開閉は、開いている間だけ覚える（ファイルにもプラグインのデータにも残さない）。
+   */
   toggleFold(node: MapNode = this.selected): void {
-    if (!node.children.length) return;
+    if (!node.children.length) {
+      if (!this.isLong(node)) return;
+      this.endEditing(true);
+      if (!this.expanded.delete(node.id)) this.expanded.add(node.id);
+      this.refresh();
+      this.revealId = node.id;
+      return;
+    }
     this.endEditing(true);
     node.collapsed = !node.collapsed;
     if (node.collapsed && isAncestorOrSelf(node, this.selected)) this.selectedId = node.id;
@@ -484,7 +532,6 @@ export class MindMapCanvas {
     if (!node.parent || isAncestorOrSelf(node, target)) return false;
     if (zone !== "child" && !target.parent) return false;
     if (zone === "child" && isBlock(target)) {
-      this.host.notify(this.host.t("noChildren"));
       return false;
     }
     if (this.isSamePlace(node, target, zone)) return false;
@@ -503,7 +550,6 @@ export class MindMapCanvas {
     if (nodes.some((n) => !n.parent || isAncestorOrSelf(n, target))) return false;
     if (zone !== "child" && !target.parent) return false;
     if (zone === "child" && isBlock(target)) {
-      this.host.notify(this.host.t("noChildren"));
       return false;
     }
     const before = serializeMarkdown(this.doc);
@@ -580,7 +626,9 @@ export class MindMapCanvas {
       this.removeNodes(this.selection());
     } else if (e.key === "Escape" && plain && this.picked.length) this.clearPicked();
     else if (e.key === "Backspace" && plain) {
-      if (line && node.parent) this.edit(node, "");
+      // 開いていれば閉じる。閉じていれば（子がいなければ）親へ移る
+      if (this.isOpen(node)) this.toggleFold(node);
+      else if (node.parent) this.navigate("Left");
     } else if (e.key.startsWith("Arrow") && plain) this.navigate(e.key.slice(5) as Direction);
     else if (e.key.startsWith("Arrow") && shiftOnly) {
       // Shift+↑↓ は選択を広げる。Shift+←→ は何もしない
@@ -647,11 +695,12 @@ export class MindMapCanvas {
   }
 
   private snapshot(): Snapshot {
-    return { root: cloneTree(this.doc.root), selectedId: this.selectedId, picked: [...this.picked] };
+    return { root: cloneTree(this.doc.root), useTab: this.doc.useTab, selectedId: this.selectedId, picked: [...this.picked] };
   }
 
   private restore(snap: Snapshot): void {
     this.doc.root = cloneTree(snap.root);
+    this.doc.useTab = snap.useTab;
     relink(this.doc.root);
     this.nodes = indexNodes(this.doc.root);
     this.selectedId = this.nodes.has(snap.selectedId) ? snap.selectedId : this.doc.root.id;
@@ -847,8 +896,8 @@ export class MindMapCanvas {
     let next: MapNode | null = null;
 
     if (dir === "Right") {
-      if (node.collapsed && node.children.length) {
-        // 折りたたまれていれば、開くだけで選択は動かさない
+      if ((node.collapsed && node.children.length) || (this.isLong(node) && !this.isOpen(node))) {
+        // 折りたたまれていれば、開くだけで選択は動かさない。最大の高さで切っているコード・引用・表は、全体を見せる
         this.toggleFold(node);
         return;
       }
@@ -1077,14 +1126,16 @@ export class MindMapCanvas {
         const line = parseLine(input);
         // 文のノードの中身が別の記法に読める（リストの中の「# 」など）ときは、記号として扱わず文字だけを直す
         const literal = !draft && before.kind !== node.kind;
+        // 文は空の行として残せないので、空のまま Enter か Tab で確定した文は、仮の文字「...」にする
+        if (explicit && !literal && line.kind === "text" && line.text === "") line.text = EMPTY_TEXT;
+        const text = literal ? normalizeTitle(input, "text") || (explicit ? EMPTY_TEXT : "") : line.text;
         const apply = (): boolean | void => {
-          if (literal) node.text = normalizeTitle(input, "text");
+          if (literal) node.text = text;
           else if (!ops.applyLine(this.doc.root, node, line)) return false;
           for (let p = node.parent; p; p = p.parent) p.collapsed = false;
         };
-        const text = literal ? normalizeTitle(input, "text") : line.text;
-        // 記号のあるノード（「-」「1.」「#」「- [ ]」）は、文字が空でもファイルに残せる。文は、空だと残す行が無い
-        const filled = text !== "" || (explicit && !literal && line.kind !== "text");
+        // 記号だけの行（「- 」「# 」）は、文字が空でもファイルに残せる。空のノードは、Enter か Tab で確定したときだけ作る
+        const filled = text !== "" || (explicit && !literal);
         const changed =
           text !== node.text ||
           (!literal &&
@@ -1407,7 +1458,11 @@ export class MindMapCanvas {
       titleEl.dataset.placeholder = this.host.t("untitled");
       const foldEl = doc.createElement("div");
       foldEl.className = "hmm-fold";
-      el.append(labelEl, checkEl, titleEl, foldEl);
+      // 縦に長いコード・引用・表の、下の中央に出す開閉の印
+      const moreEl = doc.createElement("div");
+      moreEl.className = "hmm-more";
+      moreEl.innerHTML = MORE_SVG;
+      el.append(labelEl, checkEl, titleEl, foldEl, moreEl);
       this.world.appendChild(el);
       this.nodeObserver.observe(el);
       view = {
@@ -1426,6 +1481,8 @@ export class MindMapCanvas {
       (node.id === this.selectedId ? " is-selected" : this.picked.includes(node.id) ? " is-picked" : "") +
       (node.children.length ? " has-children" : "") +
       (node.collapsed ? " is-collapsed" : "") +
+      (block && this.expanded.has(node.id) ? " is-expanded" : "") +
+      (el.classList.contains("is-long") ? " is-long" : "") +
       (editing ? " is-editing" : "") +
       (editing === "block" ? " is-editing-block" : "") +
       (el.classList.contains("is-dragging") ? " is-dragging" : "") +
@@ -1522,7 +1579,11 @@ export class MindMapCanvas {
       view.w = Math.round((rect.width * 1000) / this.scale) / 1000 || view.el.offsetWidth;
       view.h = Math.round((rect.height * 1000) / this.scale) / 1000 || view.el.offsetHeight;
       if (view.kind && view.kind !== "heading" && view.titleEl.classList.contains("hmm-block")) {
-        view.titleEl.classList.toggle("is-clamped", view.titleEl.scrollHeight > view.titleEl.clientHeight + 1);
+        const max = this.options.bodyMaxHeight;
+        const long = max > 0 && view.titleEl.scrollHeight > max + 1;
+        // is-long は、開閉の印を出すかどうか。大きさは変えないので、測ったあとに付けてよい
+        view.el.classList.toggle("is-long", long);
+        view.titleEl.classList.toggle("is-clamped", long && view.titleEl.scrollHeight > view.titleEl.clientHeight + 1);
       }
     }
 
@@ -1775,7 +1836,7 @@ export class MindMapCanvas {
       const group = this.picked.includes(current.id);
       const wasSelected = !group && current.id === this.selectedId;
       if (!group) this.select(current);
-      const zone = target.closest(".hmm-fold") ? "fold" : target.closest(".hmm-check") ? "check" : "node";
+      const zone = target.closest(".hmm-fold, .hmm-more") ? "fold" : target.closest(".hmm-check") ? "check" : "node";
       this.press = {
         kind: "node", pointerId: e.pointerId, id: current.id, ids: [current.id], x: e.clientX, y: e.clientY,
         dragging: false, wasSelected, group, zone, onLink, ghost: null, target: null,
@@ -1878,9 +1939,14 @@ export class MindMapCanvas {
       const node = this.nodes.get(clicked.id);
       if (!node) return;
       if (clicked.group) this.select(node);
-      // 四角のクリックはチェック、右端の丸と、選んでいるノードのクリックは、折りたたみの切り替え
+      // 四角のクリックはチェック、右端の丸と下の印のクリックは開閉。
+      // 選んでいるノードのクリックは、子がいれば折りたたみの切り替え、いなければ編集（ルートは F2 だけ）
       if (clicked.zone === "check") this.toggleCheck(node);
-      else if (clicked.zone === "fold" || (clicked.wasSelected && !clicked.onLink)) this.toggleFold(node);
+      else if (clicked.zone === "fold") this.toggleFold(node);
+      else if (clicked.wasSelected && !clicked.onLink) {
+        if (node.children.length) this.toggleFold(node);
+        else if (node.parent) this.edit(node);
+      }
     }
   }
 

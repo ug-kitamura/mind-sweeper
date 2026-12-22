@@ -211,7 +211,8 @@ export class MindMapView extends TextFileView {
     };
 
     if (!many) {
-      add(t("addChild"), "plus", () => canvas.addChild(node));
+      // コード・引用・表は子を持てないので、足す項目も出さない
+      if (!isBlock(node)) add(t("addChild"), "plus", () => canvas.addChild(node));
       if (node.parent) add(t("addSibling"), "list-plus", () => canvas.addSibling(node));
       menu.addSeparator();
       add(t("edit"), "pencil", () => canvas.edit(node));
@@ -225,6 +226,13 @@ export class MindMapView extends TextFileView {
     if (node.parent) add(t("cut"), "scissors", () => void copy(true));
     add(t("copy"), "copy", () => void copy(false));
     if (!many && !isBlock(node)) add(t("paste"), "clipboard-paste", () => void paste());
+    // 文字全体の書式。見出し・バレット・番号・文だけ（ルートはファイル名、コード・引用・表は中身が Markdown）
+    if (many || (node.parent && !isBlock(node))) {
+      menu.addSeparator();
+      add(t("bold"), "bold", () => canvas.toggleFormat("bold"));
+      add(t("italic"), "italic", () => canvas.toggleFormat("italic"));
+      add(t("highlight"), "highlighter", () => canvas.toggleFormat("highlight"));
+    }
     if (node.parent) {
       menu.addSeparator();
       add(t("remove"), "trash-2", () => canvas.deleteSelection());

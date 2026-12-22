@@ -40,6 +40,19 @@ export interface CanvasOptions {
   animate: boolean;
 }
 
+/** ファイルごとに覚えておく、表示の状態。 */
+export interface ViewState {
+  scale: number;
+  /** 画面の中央に見えている、マップ上の点。 */
+  x: number;
+  y: number;
+  /** 選んでいるノード。ルートからの、子の番号の並び。 */
+  selected: number[];
+}
+
+/** 表示の状態が変わってから、外側に知らせるまでの待ち時間。 */
+const VIEW_NOTIFY_MS = 400;
+
 /** マップ本体が外側（Obsidian のビュー）に頼む処理。 */
 export interface CanvasHost {
   /** Markdown を el の中に描画する。done は描画完了、dispose は後始末。 */
@@ -47,6 +60,8 @@ export interface CanvasHost {
   /** 文書の内容が変わった（保存が必要）。 */
   onChange(): void;
   onFoldChange(): void;
+  /** 倍率・位置・選択が変わった（少し待ってから、まとめて 1 回）。 */
+  onViewChange(): void;
   notify(message: string): void;
   /** ノードのメニューを、画面上の位置 at に開く。 */
   showNodeMenu(node: MapNode, at: { x: number; y: number }): void;
@@ -213,6 +228,11 @@ export class MindMapCanvas {
   private pending = 0;
   private needsFit = true;
   private fitDeadline = 0;
+  /** 読み込んだあとの最初のレイアウトで当てる、前回の表示の状態。 */
+  private pendingView: ViewState | null = null;
+  /** 外側に知らせてある表示の状態。null は、開いた直後でまだ基準が無い。 */
+  private viewKey: string | null = null;
+  private viewTimer = 0;
   private revealId: number | null = null;
   private layoutQueued = false;
   private tickQueued = false;
@@ -270,7 +290,11 @@ export class MindMapCanvas {
    * Markdown を読み込む。reset が false のときは、同じファイルが外部で書き換えられた場合の再読み込みとして、
    * 選択・折りたたみ・表示位置をできるだけ保つ。
    */
-  load(text: string, rootTitle: string, opts: { reset?: boolean; folded?: string[] } = {}): void {
+  load(
+    text: string,
+    rootTitle: string,
+    opts: { reset?: boolean; folded?: string[]; view?: ViewState } = {},
+  ): void {
     const reset = opts.reset ?? true;
     // 入力中の内容は、再読み込み後に同じノードで続けられるよう退避する
     const resume = !reset && this.editing ? this.captureEditing() : null;
@@ -287,6 +311,11 @@ export class MindMapCanvas {
       }
       this.needsFit = true;
       this.fitDeadline = this.now() + 600;
+      // 前のファイルの状態を、新しいファイルのものとして知らせない
+      this.win.clearTimeout(this.viewTimer);
+      this.viewTimer = 0;
+      this.viewKey = null;
+      this.pendingView = opts.view ?? null;
       this.win.setTimeout(() => this.scheduleLayout(), 650);
       this.root.classList.add("is-loading");
     } else {
@@ -299,6 +328,12 @@ export class MindMapCanvas {
     this.draft = null;
     if (reset) this.picked = [];
     if (reset || !this.nodes.has(this.selectedId)) this.selectedId = next.root.id;
+    if (reset && this.pendingView) {
+      // 前回選んでいたノード。折りたたみの中にあれば、いちばん上の折りたたんだ先祖にする
+      let node = this.nodeAt(this.pendingView.selected) ?? next.root;
+      for (let n = node.parent; n; n = n.parent) if (n.collapsed) node = n;
+      this.selectedId = node.id;
+    }
     this.refresh();
 
     if (resume) {
@@ -330,6 +365,46 @@ export class MindMapCanvas {
       if (n.collapsed && n.children.length) paths.push(foldKey(n));
     });
     return paths;
+  }
+
+  /** 今の倍率・位置・選択。画面に出ていないときは null。 */
+  getViewState(): ViewState | null {
+    const width = this.root.clientWidth;
+    const height = this.root.clientHeight;
+    if (!width || !height || this.needsFit) return null;
+    const tx = this.panAnimation?.toX ?? this.tx;
+    const ty = this.panAnimation?.toY ?? this.ty;
+    return {
+      scale: Math.round(this.scale * 1000) / 1000,
+      x: Math.round(((width / 2 - tx) / this.scale) * 10) / 10,
+      y: Math.round(((height / 2 - ty) / this.scale) * 10) / 10,
+      selected: this.pathOf(this.selected),
+    };
+  }
+
+  /** 待っている表示の状態の知らせを、今すぐ行う（閉じる前、別のファイルに切り替わる前）。 */
+  flushView(): void {
+    if (!this.viewTimer) return;
+    this.win.clearTimeout(this.viewTimer);
+    this.viewTimer = 0;
+    this.host.onViewChange();
+  }
+
+  /** 表示の状態が、前に知らせたものから変わっていれば、少し待ってから外側に知らせる。 */
+  private noteView(): void {
+    if (this.viewKey === null || this.destroyed) return;
+    const key = this.currentViewKey();
+    if (key === this.viewKey) return;
+    this.viewKey = key;
+    this.win.clearTimeout(this.viewTimer);
+    this.viewTimer = this.win.setTimeout(() => {
+      this.viewTimer = 0;
+      this.host.onViewChange();
+    }, VIEW_NOTIFY_MS);
+  }
+
+  private currentViewKey(): string {
+    return `${this.scale}|${this.tx}|${this.ty}|${this.selectedId}`;
   }
 
   get selected(): MapNode {
@@ -446,13 +521,13 @@ export class MindMapCanvas {
     // このマップでコピーした物は、コピーした時の木のまま貼る
     const nodes = lastCopy && sameText(lastCopy.text, text) ? lastCopy.nodes : parseClipboard(text);
     if (!nodes.length) return;
-    const done = this.mutate(() => {
+    // 置けない物（子の見出しを持つ見出しに貼るコード・引用・表）があれば、何も貼らない。知らせもしない
+    this.mutate(() => {
       if (!ops.pasteNodes(this.doc.root, target, nodes)) return false;
       target.collapsed = false;
       this.selectedId = target.id;
       return true;
     });
-    if (!done) this.host.notify(this.host.t("cannotPlace"));
     this.revealId = this.selectedId;
   }
 
@@ -527,8 +602,11 @@ export class MindMapCanvas {
     this.host.onChange();
   }
 
-  /** ノードを別の位置へ移す。zone は target に対して「前」「後ろ」「子の末尾」。 */
-  moveNode(node: MapNode, target: MapNode, zone: ops.Zone): boolean {
+  /**
+   * ノードを別の位置へ移す。zone は target に対して「前」「後ろ」「子の末尾」。
+   * 置けないときは何もしない。notify は、そのときに知らせるかどうか（ドラッグでは知らせない。キーでの移動は知らせる）。
+   */
+  moveNode(node: MapNode, target: MapNode, zone: ops.Zone, notify = false): boolean {
     if (!node.parent || isAncestorOrSelf(node, target)) return false;
     if (zone !== "child" && !target.parent) return false;
     if (zone === "child" && isBlock(target)) {
@@ -540,7 +618,7 @@ export class MindMapCanvas {
       if (zone === "child") target.collapsed = false;
       return true;
     });
-    if (!done) this.host.notify(this.host.t("cannotPlace"));
+    if (!done && notify) this.host.notify(this.host.t("cannotPlace"));
     return done;
   }
 
@@ -553,18 +631,14 @@ export class MindMapCanvas {
       return false;
     }
     const before = serializeMarkdown(this.doc);
-    let failed = false;
     const done = this.mutate(() => {
       for (const node of nodes) {
-        if (ops.moveNode(this.doc.root, node, target, zone)) continue;
-        failed = true;
-        return false;
+        if (!ops.moveNode(this.doc.root, node, target, zone)) return false;
       }
       if (zone === "child") target.collapsed = false;
       // 動かしても同じ並びになるときは、変更として残さない
       return serializeMarkdown(this.doc) !== before;
     });
-    if (failed) this.host.notify(this.host.t("cannotPlace"));
     return done;
   }
 
@@ -664,6 +738,7 @@ export class MindMapCanvas {
   destroy(): void {
     if (this.destroyed) return;
     this.endEditing(true); // 入力中の内容は確定してから閉じる
+    this.flushView();
     this.destroyed = true;
     this.cancelPress();
     this.menuKey?.stop();
@@ -725,6 +800,7 @@ export class MindMapCanvas {
       el?.classList.toggle("is-selected", id === primary);
       el?.classList.toggle("is-picked", id !== primary);
     }
+    this.noteView();
   }
 
   /** 複数選んでいれば、最後に選んだ 1 つだけを選んだ状態に戻す。 */
@@ -978,10 +1054,10 @@ export class MindMapCanvas {
       // 1 つ上の兄弟の子の末尾にする
       const prev = sibs[i - 1];
       if (!prev) return;
-      this.moveNode(node, prev, "child");
+      this.moveNode(node, prev, "child", true);
     } else if (parent.parent) {
       // 親のすぐ下の兄弟にする
-      this.moveNode(node, parent, "after");
+      this.moveNode(node, parent, "after", true);
     }
     this.selectedId = this.nodes.has(id) ? id : this.selectedId;
     this.revealId = this.selectedId;
@@ -1605,7 +1681,17 @@ export class MindMapCanvas {
     const first = this.needsFit;
     if (first) {
       this.needsFit = false;
-      this.fitView(0.5);
+      const view = this.pendingView;
+      this.pendingView = null;
+      if (view) {
+        // 前回の倍率と位置に戻す。画面の中央に見えていた点を、今の画面の中央に置く
+        this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));
+        this.panAnimation = null;
+        this.tx = width / 2 - view.x * this.scale;
+        this.ty = height / 2 - view.y * this.scale;
+      } else {
+        this.fitView(0.5);
+      }
       this.root.classList.remove("is-loading");
     }
 
@@ -1625,6 +1711,8 @@ export class MindMapCanvas {
       this.revealId = null;
     }
     this.applyTransform();
+    // 開いた直後の表示は、基準にするだけで知らせない（開いただけのノートは保存しない）
+    if (this.viewKey === null) this.viewKey = this.currentViewKey();
   }
 
   private place(animate: boolean): void {
@@ -1748,6 +1836,7 @@ export class MindMapCanvas {
     const grid = 24 * this.scale;
     this.root.style.backgroundSize = `${grid}px ${grid}px`;
     this.root.style.backgroundPosition = `${snap(this.tx)}px ${snap(this.ty)}px`;
+    this.noteView();
   }
 
   /** 全体が収まるように表示位置と倍率を決める。収まらない場合はルートを中央に置く。 */

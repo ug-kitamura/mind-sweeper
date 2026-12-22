@@ -198,10 +198,10 @@ const step = async (name, fn) => {
     assert.equal(await page.locator(".hmm-kind-table table tr").count(), 2);
   });
 
-  await step("バレットの丸と番号は、文字と同じ大きさの濃いめの色で、文字との間を詰める", async () => {
+  await step("バレットの丸と番号は、文字より少し小さく、少し薄いグレーで、文字との間を詰める", async () => {
     const look = await page.evaluate(() => {
       const probe = document.createElement("div");
-      probe.style.color = "var(--text-muted)";
+      probe.style.color = "color-mix(in srgb, var(--text-muted) 65%, var(--text-faint))";
       document.body.appendChild(probe);
       const muted = getComputedStyle(probe).color;
       probe.remove();
@@ -216,14 +216,32 @@ const step = async (name, fn) => {
         dotColor: dot.backgroundColor,
         numberSize: parseFloat(getComputedStyle(number).fontSize),
         numberColor: getComputedStyle(number).color,
+        // 番号と、その右の文字の 1 行目の、上下の中央のずれ
+        numberOffset: (() => {
+          const a = number.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(number.parentElement.children[2]);
+          const b = range.getClientRects()[0];
+          return a.top + a.height / 2 - (b.top + b.height / 2);
+        })(),
+        text: (() => {
+          const probe = document.createElement("div");
+          probe.style.color = "var(--text-normal)";
+          document.body.appendChild(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return c;
+        })(),
         // 丸の右端から文字の左端まで
         gap: node.children[2].getBoundingClientRect().left - bullet.getBoundingClientRect().right,
       };
     });
-    assert.ok(Math.abs(look.dot - look.base * 0.34) < 0.01, "丸の大きさ: " + look.dot);
+    assert.ok(Math.abs(look.dot - look.base * 0.3) < 0.01, "丸の大きさ: " + look.dot);
     assert.equal(look.dotColor, look.muted);
-    assert.equal(look.numberSize, look.base);
+    assert.ok(Math.abs(look.numberSize - look.base * 0.92) < 0.01, "番号の大きさ: " + look.numberSize);
     assert.equal(look.numberColor, look.muted);
+    assert.notEqual(look.numberColor, look.text);
+    assert.ok(Math.abs(look.numberOffset) < 1.5, "番号と文字の高さのずれ: " + look.numberOffset);
     assert.ok(look.gap <= 4.01, "文字との間: " + look.gap);
   });
 
@@ -2286,13 +2304,19 @@ const step = async (name, fn) => {
     await pasteText("一行目\n二行目");
     assert.ok((await text()).includes("## モバイル対応\n\n一行目\n二行目\n\n## [[関連ノート]]"), await text());
     await key("Control+z");
-    // 子の見出しがある見出しに貼ったコードは、種類を保ったまま、子の見出しの前に入る
+    // 子の見出しがある見出しに貼ったバレットは、子のいちばん下に入り、見出しになる
+    await select("今後");
+    const before = await text();
+    await pasteText("- 末尾");
+    assert.ok((await text()).endsWith("\n## 末尾\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), before);
+    // コードは見出しにできないので、貼り付けない。知らせもしない
     await select("今後");
     const n = await notices();
     await pasteText("```\ncode\n```");
     assert.equal(await notices(), n);
-    assert.ok((await text()).includes("# 今後\n\n```\ncode\n```\n\n## 自動で開く設定\n"), await text());
-    await key("Control+z");
+    assert.equal(await text(), before);
     await pasteText("   \n");
     assert.equal(await text(), SAMPLE);
   });
@@ -2353,6 +2377,89 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
     assert.equal(await saves(), n);
     await key("Escape");
+  });
+
+  await step("右半分に落としたノードは、必ず子のいちばん下に入る。置けないコードは動かさず、知らせもしない", async () => {
+    await key("Escape");
+    assert.equal(await text(), SAMPLE);
+    // 子の見出しを持つ見出しに落としたバレットは、子の見出しの下に入り、見出しになる
+    await drag("F2: 編集", "操作", "right");
+    const moved = await text();
+    assert.ok(!moved.includes("- F2: 編集"), moved);
+    assert.ok(moved.indexOf("## マウス") < moved.indexOf("## F2: 編集"), moved);
+    assert.ok(moved.indexOf("## F2: 編集") < moved.indexOf("# 今後"), moved);
+    assert.equal(await selected(), "F2: 編集");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // コードは見出しにできない。動かさず、知らせもしない
+    const n = await notices();
+    await drag("# これはコメント", "仕様", "right");
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await notices(), n);
+    await key("Escape");
+  });
+
+  await step("倍率・位置・選択をファイルごとに覚え、開き直すと元に戻す。開いただけでは保存しない", async () => {
+    const path = "検討メモ.md";
+    const reopen = async () => {
+      await page.evaluate(() => window.h.view.setViewData(window.h.text(), true));
+      await page.waitForTimeout(900);
+    };
+    const scale = () =>
+      page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform).a);
+    const stored = () => page.evaluate((p) => window.h.plugin.data.views[p] ?? null, path);
+    // 保存が無ければ、全体が収まるように表示し、ルートを選ぶ。開いただけでは保存しない
+    await page.evaluate((p) => delete window.h.plugin.data.views[p], path);
+    await reopen();
+    assert.equal(await selected(), "検討メモ");
+    const fitted = { ...(await pan()), scale: await scale() };
+    await page.getByRole("button", { name: "全体を表示" }).click();
+    await settle();
+    const again = await pan();
+    assert.ok(Math.abs(fitted.x - again.x) < 1 && Math.abs(fitted.y - again.y) < 1, "保存が無いときは全体表示");
+    await page.waitForTimeout(500);
+    assert.equal(await stored(), null);
+    // 拡大し、ずらし、ノードを選ぶ
+    await select("マウス");
+    await page.mouse.move(700, 400);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -300);
+    await page.keyboard.up("Control");
+    await page.mouse.wheel(0, 90);
+    await page.waitForTimeout(600);
+    const before = { ...(await pan()), scale: await scale() };
+    assert.ok(before.scale > fitted.scale * 1.2, "拡大されている");
+    const saved = await stored();
+    assert.ok(saved && Math.abs(saved.scale - before.scale) < 0.001, JSON.stringify(saved));
+    // 選択は、ルートからの子の番号の並び。ノートの文字は入れない
+    assert.ok(Array.isArray(saved.selected) && saved.selected.every((i) => Number.isInteger(i)), JSON.stringify(saved));
+    const source = await text();
+    await reopen();
+    const after = { ...(await pan()), scale: await scale() };
+    assert.ok(Math.abs(after.scale - before.scale) < 0.001, "倍率: " + JSON.stringify([before, after]));
+    assert.ok(Math.abs(after.x - before.x) < 1 && Math.abs(after.y - before.y) < 1, "位置: " + JSON.stringify([before, after]));
+    assert.equal(await selected(), "マウス");
+    assert.equal(await text(), source);
+    // 折りたたみの中のノードを選んでいた場合は、折りたたんだ先祖を選ぶ
+    await page.evaluate((p) => {
+      const data = window.h.plugin.data;
+      data.views[p] = { ...data.views[p], selected: [3, 0, 1] };
+      data.folds[p] = ["操作"];
+    }, path);
+    await reopen();
+    assert.equal(await selected(), "操作");
+    await page.evaluate((p) => delete window.h.plugin.data.folds[p], path);
+    // ファイルの名前を変えると引き継ぎ、消すと捨てる
+    const renamed = await page.evaluate((p) => {
+      const { plugin, state } = window.h;
+      state.vaultHandlers.rename({ path: "新しい名前.md" }, p);
+      const moved = !plugin.data.views[p] && !!plugin.data.views["新しい名前.md"];
+      state.vaultHandlers.delete({ path: "新しい名前.md" });
+      return moved && !plugin.data.views["新しい名前.md"];
+    }, path);
+    assert.ok(renamed);
+    await reopen();
+    await page.evaluate(() => window.h.view.canvas.focus());
   });
 
   // ---------- 大きなノート ----------

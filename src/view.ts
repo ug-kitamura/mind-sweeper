@@ -113,6 +113,12 @@ export class MindMapView extends TextFileView {
     await super.onClose();
   }
 
+  async onUnloadFile(file: TFile): Promise<void> {
+    // 別のファイルに切り替わる前に、待っている表示の状態を、今のファイルの名前で残す
+    this.canvas?.flushView();
+    await super.onUnloadFile(file);
+  }
+
   getViewData(): string {
     return this.canvas ? this.canvas.getText() : this.data;
   }
@@ -124,6 +130,7 @@ export class MindMapView extends TextFileView {
     canvas.load(data, this.file?.basename ?? "", {
       reset: clear,
       folded: clear && this.file ? this.plugin.data.folds[this.file.path] : undefined,
+      view: clear && this.file ? this.plugin.data.views[this.file.path] : undefined,
     });
   }
 
@@ -170,6 +177,10 @@ export class MindMapView extends TextFileView {
         syncFolds();
       },
       onFoldChange: syncFolds,
+      onViewChange: () => {
+        const view = this.file && this.canvas?.getViewState();
+        if (this.file && view) this.plugin.setView(this.file.path, view);
+      },
       suggestLinks: (query) => this.suggestLinks(query),
       notify: (message) => void new Notice(message),
       showNodeMenu: (node, at) => this.showNodeMenu(node, at),

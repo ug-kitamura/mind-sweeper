@@ -440,13 +440,18 @@ test("動かしたノードの種類は保つ。書けない形になるとき�
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n- a\n  - 文 1\n- b\n  1. 一\n  2. 文 2\n");
 
-  // 見出し以外を、子の見出しを持つ見出しの子の末尾へ入れると、子の見出しの手前に入り、種類はそのまま
+  // 子として足すノードは、必ず子の末尾に置く。子の見出しの後ろに来たバレットは、見出しになる（置く場所が種類より先）
   doc = parseMarkdown("# 章\n\n- a\n\n## 背景\n\n文\n\n### 子\n\n## 対策\n\n- x\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "x"), find(doc, "背景"), "child"));
   doc = commit(doc);
   assert.ok(moveNode(doc.root, find(doc, "a"), find(doc, "章"), "child"));
   doc = commit(doc);
-  assert.equal(serializeMarkdown(doc), "# 章\n\n- a\n\n## 背景\n\n文\n\n- x\n\n### 子\n\n## 対策\n");
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n文\n\n### 子\n\n### x\n\n## 対策\n\n## a\n");
+  // 子の見出しが無ければ、種類はそのまま末尾に入る
+  doc = parseMarkdown("# 章\n\n## 背景\n\n文\n\n## 対策\n\n- x\n", "t");
+  assert.ok(moveNode(doc.root, find(doc, "x"), find(doc, "背景"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n文\n\n- x\n\n## 対策\n");
 
   // 表には子を足せず、見出しの後ろにも置けない
   doc = parseMarkdown("# 章\n\n| a |\n| - |\n\n## 背景\n\n## 対策\n", "t");
@@ -760,12 +765,12 @@ test("貼り付けは右半分に落としたときと同じ結果になる", ()
   doc = paste(doc, "メモ", "## 貼る\n\n- 中身\n\n### 下");
   assert.ok(serializeMarkdown(doc).includes("- メモ\n  - 貼る\n    - 中身\n    - 下\n"), serializeMarkdown(doc));
 
-  // 入れ子のバレットを、子の見出しを持つ見出しに貼ると、子の見出しの手前（見出し以外の並びの末尾）に入り、バレットのまま
+  // 入れ子のバレットを、子の見出しを持つ見出しに貼ると、子の末尾に入る。見出しの後ろなので見出しになり、その子はバレットのまま
   doc = parseMarkdown(src, "t");
   doc = paste(doc, "案", "- A\n  - B");
   assert.equal(
     outline(find(doc, "案")),
-    "- 詳細\n- A\n  - B\nH 検討\n  - メモ\n",
+    "- 詳細\nH 検討\n  - メモ\nH A\n  - B\n",
   );
 
   // 子の無い見出しの下に、記号の無い 2 行を貼ると文のノードが 2 つ
@@ -791,10 +796,9 @@ test("貼り付けは右半分に落としたときと同じ結果になる", ()
   // 表・コード・引用の下には貼れない
   doc = parseMarkdown(src, "t");
   assert.equal(pasteNodes(doc.root, find(doc, "| a |"), parseClipboard("- x")), null);
-  // コードも、子の見出しの手前に入る
+  // コードは見出しにできないので、子の見出しを持つ見出しには貼れない
   doc = parseMarkdown(src, "t");
-  doc = paste(doc, "企画", "```\ncode\n```");
-  assert.ok(serializeMarkdown(doc).startsWith("# 企画\n\n```\ncode\n```\n\n## 案\n"), serializeMarkdown(doc));
+  assert.equal(pasteNodes(doc.root, find(doc, "企画"), parseClipboard("```\ncode\n```")), null);
 
   // 貼り付けたノードは新しい id になり、元の行は引き継がない
   doc = parseMarkdown("- a\n  - b\n", "t");

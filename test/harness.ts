@@ -95,7 +95,7 @@ const NOTES = ["関連ノート.md", "検討メモ.md", "議事録/2026-12-01 �
 async function start() {
   const containerEl = document.querySelector<HTMLElement>(".workspace-leaf-content")!;
   /** サイドバーを触ったあとのように、操作中のペーンがノートでない状態にする。 */
-  const state = { sidebar: false, viewStates: [] as any[] };
+  const state = { sidebar: false, viewStates: [] as any[], vaultHandlers: {} as Record<string, (...args: any[]) => void> };
   const app: any = {
     scope: {},
     workspace: {
@@ -107,7 +107,13 @@ async function start() {
       getLeaf: () => leaf,
       openLinkText: async (href: string) => void log.opened.push(href),
     },
-    vault: { on: () => ({}), getAbstractFileByPath: () => null, getMarkdownFiles: () => NOTES },
+    vault: {
+      on: (name: string, fn: (...args: any[]) => void) => {
+        state.vaultHandlers[name] = fn;
+        return {};
+      },
+      getAbstractFileByPath: () => null, getMarkdownFiles: () => NOTES,
+    },
     fileManager: {
       generateMarkdownLink: (file: any) => "[[" + file.basename + "]]",
       renameFile: async (file: any, path: string) => {

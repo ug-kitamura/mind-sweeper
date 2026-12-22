@@ -86,6 +86,7 @@ export class TextFileView extends Component {
   }
   onPaneMenu(): void {}
   async onRename(_file: any): Promise<void> {}
+  async onUnloadFile(_file: any): Promise<void> {}
   protected async onOpen(): Promise<void> {}
   protected async onClose(): Promise<void> {}
 }

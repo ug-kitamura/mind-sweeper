@@ -157,10 +157,18 @@
   align-items: center;
   align-self: flex-start;
   min-height: 1.35em;
-  color: var(--text-muted);
+  /* 文字より控えめに。--text-muted と --text-faint の間で、--text-muted 寄り */
+  color: color-mix(in srgb, var(--text-muted) 65%, var(--text-faint));
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   pointer-events: none;
+}
+
+/* 番号は文字より少し小さく。行の高さは元の文字の大きさで測り、文字の 1 行目と中央をそろえる */
+.hmm-kind-ordered > .hmm-label {
+  font-size: 0.92em;
+  min-height: calc(1.35em / 0.92);
+  line-height: calc(1.35 / 0.92);
 }
 
 .hmm-label[data-label=""] {
@@ -169,8 +177,8 @@
 
 .hmm-label[data-label="bullet"]::before {
   content: "";
-  width: 0.34em;
-  height: 0.34em;
+  width: 0.3em;
+  height: 0.3em;
   margin: 0 1px;
   border-radius: 50%;
   background: currentColor;

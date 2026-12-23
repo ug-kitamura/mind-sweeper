@@ -113,6 +113,12 @@ export class MindMapView extends TextFileView {
     await super.onClose();
   }
 
+  async onUnloadFile(file: TFile): Promise<void> {
+    // 別のファイルに切り替わる前に、待っている表示の状態を、今のファイルの名前で残す
+    this.canvas?.flushView();
+    await super.onUnloadFile(file);
+  }
+
   getViewData(): string {
     return this.canvas ? this.canvas.getText() : this.data;
   }
@@ -124,6 +130,7 @@ export class MindMapView extends TextFileView {
     canvas.load(data, this.file?.basename ?? "", {
       reset: clear,
       folded: clear && this.file ? this.plugin.data.folds[this.file.path] : undefined,
+      view: clear && this.file ? this.plugin.data.views[this.file.path] : undefined,
     });
   }
 
@@ -170,6 +177,10 @@ export class MindMapView extends TextFileView {
         syncFolds();
       },
       onFoldChange: syncFolds,
+      onViewChange: () => {
+        const view = this.file && this.canvas?.getViewState();
+        if (this.file && view) this.plugin.setView(this.file.path, view);
+      },
       suggestLinks: (query) => this.suggestLinks(query),
       notify: (message) => void new Notice(message),
       showNodeMenu: (node, at) => this.showNodeMenu(node, at),
@@ -211,7 +222,8 @@ export class MindMapView extends TextFileView {
     };
 
     if (!many) {
-      add(t("addChild"), "plus", () => canvas.addChild(node));
+      // コード・引用・表は子を持てないので、足す項目も出さない
+      if (!isBlock(node)) add(t("addChild"), "plus", () => canvas.addChild(node));
       if (node.parent) add(t("addSibling"), "list-plus", () => canvas.addSibling(node));
       menu.addSeparator();
       add(t("edit"), "pencil", () => canvas.edit(node));
@@ -225,6 +237,13 @@ export class MindMapView extends TextFileView {
     if (node.parent) add(t("cut"), "scissors", () => void copy(true));
     add(t("copy"), "copy", () => void copy(false));
     if (!many && !isBlock(node)) add(t("paste"), "clipboard-paste", () => void paste());
+    // 文字全体の書式。見出し・バレット・番号・文だけ（ルートはファイル名、コード・引用・表は中身が Markdown）
+    if (many || (node.parent && !isBlock(node))) {
+      menu.addSeparator();
+      add(t("bold"), "bold", () => canvas.toggleFormat("bold"));
+      add(t("italic"), "italic", () => canvas.toggleFormat("italic"));
+      add(t("highlight"), "highlighter", () => canvas.toggleFormat("highlight"));
+    }
     if (node.parent) {
       menu.addSeparator();
       add(t("remove"), "trash-2", () => canvas.deleteSelection());

@@ -1,10 +1,12 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
-import type { CanvasOptions } from "./core/canvas";
+import type { CanvasOptions, ViewState } from "./core/canvas";
 import type MindSweeperPlugin from "./main";
 
 export interface PluginData extends CanvasOptions {
   /** ファイルごとの、折りたたんでいるノードの一覧。 */
   folds: Record<string, string[]>;
+  /** ファイルごとの、倍率・位置・選んでいるノード。 */
+  views: Record<string, ViewState>;
 }
 
 export const DEFAULT_DATA: PluginData = {
@@ -12,6 +14,7 @@ export const DEFAULT_DATA: PluginData = {
   bodyMaxHeight: 220,
   animate: true,
   folds: {},
+  views: {},
 };
 
 export class MindmapSettingTab extends PluginSettingTab {

@@ -1,14 +1,21 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf, debounce } from "obsidian";
 import * as obsidian from "obsidian";
 import { StringKey, translator } from "./i18n";
+import type { ViewState } from "./core/canvas";
 import { DEFAULT_DATA, MindmapSettingTab, PluginData } from "./settings";
 import { MindMapView, VIEW_ICON, VIEW_TYPE } from "./view";
 
-/** 折りたたみ状態を覚えておくファイル数の上限。 */
+/** 折りたたみ状態と表示の状態を覚えておくファイル数の上限。 */
 const FOLD_FILE_LIMIT = 300;
 
+/** いちばん古いものから捨てて、上限に収める。 */
+function trim(record: Record<string, unknown>): void {
+  const paths = Object.keys(record);
+  for (const old of paths.slice(0, Math.max(0, paths.length - FOLD_FILE_LIMIT))) delete record[old];
+}
+
 export default class MindSweeperPlugin extends Plugin {
-  data: PluginData = { ...DEFAULT_DATA, folds: {} };
+  data: PluginData = { ...DEFAULT_DATA, folds: {}, views: {} };
   t: (key: StringKey) => string = translator("en");
 
   private saveSoon = debounce(() => void this.saveData(this.data), 1000, true);
@@ -16,7 +23,12 @@ export default class MindSweeperPlugin extends Plugin {
   async onload(): Promise<void> {
     this.t = translator(currentLanguage());
     const stored = ((await this.loadData()) ?? {}) as Partial<PluginData>;
-    this.data = { ...DEFAULT_DATA, ...stored, folds: { ...(stored.folds ?? {}) } };
+    this.data = {
+      ...DEFAULT_DATA,
+      ...stored,
+      folds: { ...(stored.folds ?? {}) },
+      views: { ...(stored.views ?? {}) },
+    };
     // 以前の版の「ノードの展開方向」は使わない（右側だけに並べる）。最大幅は px から文字数に変えた
     delete (this.data as { layout?: unknown }).layout;
     delete (this.data as { nodeMaxWidth?: unknown }).nodeMaxWidth;
@@ -68,16 +80,20 @@ export default class MindSweeperPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         const folds = this.data.folds[oldPath];
-        if (!folds) return;
+        const view = this.data.views[oldPath];
+        if (!folds && !view) return;
         delete this.data.folds[oldPath];
-        this.data.folds[file.path] = folds;
+        delete this.data.views[oldPath];
+        if (folds) this.data.folds[file.path] = folds;
+        if (view) this.data.views[file.path] = view;
         this.saveSoon();
       }),
     );
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
-        if (!this.data.folds[file.path]) return;
+        if (!this.data.folds[file.path] && !this.data.views[file.path]) return;
         delete this.data.folds[file.path];
+        delete this.data.views[file.path];
         this.saveSoon();
       }),
     );
@@ -93,8 +109,14 @@ export default class MindSweeperPlugin extends Plugin {
   setFolds(path: string, folds: string[]): void {
     delete this.data.folds[path];
     if (folds.length) this.data.folds[path] = folds;
-    const paths = Object.keys(this.data.folds);
-    for (const old of paths.slice(0, Math.max(0, paths.length - FOLD_FILE_LIMIT))) delete this.data.folds[old];
+    trim(this.data.folds);
+    this.saveSoon();
+  }
+
+  setView(path: string, view: ViewState): void {
+    delete this.data.views[path];
+    this.data.views[path] = view;
+    trim(this.data.views);
     this.saveSoon();
   }
 

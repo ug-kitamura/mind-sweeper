@@ -12,14 +12,23 @@ const url = "file://" + path.join(__dirname, "harness.html");
 
 let checks = 0;
 let dump = null;
+/** E2E_KEEP_GOING=1 のときは、失敗しても先へ進み、最後にまとめて失敗にする（直す所を一度に洗い出すため）。 */
+const keepGoing = process.env.E2E_KEEP_GOING === "1";
+const failures = [];
+let recover = null;
 const step = async (name, fn) => {
   try {
     await fn();
     checks++;
   } catch (e) {
     console.error("FAIL: " + name);
-    if (dump) console.error(await dump());
-    throw e;
+    if (!keepGoing) {
+      if (dump) console.error(await dump());
+      throw e;
+    }
+    failures.push(name);
+    console.error(String(e && e.stack ? e.stack : e).slice(0, 3500));
+    if (recover) await recover().catch(() => {});
   }
 };
 
@@ -149,6 +158,12 @@ const step = async (name, fn) => {
     for (let i = 0; i < 40 && (await text()) !== SAMPLE; i++) await key("Control+z");
     assert.equal(await text(), SAMPLE);
   };
+  // 失敗のあとに続けるとき（E2E_KEEP_GOING=1）は、入力や選択を片付けて、元のテキストまで戻す
+  recover = async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    for (let i = 0; i < 60 && (await text()) !== SAMPLE; i++) await page.keyboard.press("Control+z");
+  };
 
   // ---------- markdown-node-mapping / map-appearance ----------
   await step("読み込んだ直後は元のテキストと完全に同じで、保存も要求しない", async () => {
@@ -183,32 +198,71 @@ const step = async (name, fn) => {
     assert.equal(await page.locator(".hmm-kind-table table tr").count(), 2);
   });
 
-  await step("バレットの丸と番号は、文字と同じ大きさの濃いめの色で、文字との間を詰める", async () => {
+  await step("バレットの丸と番号は、文字より少し小さく、少し薄いグレーで、文字との間を詰める", async () => {
     const look = await page.evaluate(() => {
       const probe = document.createElement("div");
-      probe.style.color = "var(--text-muted)";
+      probe.style.color = "color-mix(in srgb, var(--text-muted) 65%, var(--text-faint))";
       document.body.appendChild(probe);
       const muted = getComputedStyle(probe).color;
       probe.remove();
       const bullet = document.querySelector('.hmm-label[data-label="bullet"]');
-      const dot = getComputedStyle(bullet, "::before");
+      const dotEl = bullet.querySelector("svg.hmm-dot");
+      const dot = getComputedStyle(dotEl);
+      const dotBox = dotEl.getBoundingClientRect();
+      // 丸の右の文字の、1 行目の並ぶ線（ベースライン）の高さ
+      const baseline = (() => {
+        const probe = document.createElement("span");
+        probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+        const first = bullet.parentElement.children[2].querySelector("p") ?? bullet.parentElement.children[2];
+        first.prepend(probe);
+        const y = probe.getBoundingClientRect().bottom;
+        probe.remove();
+        return y;
+      })();
       const number = [...document.querySelectorAll(".hmm-kind-ordered .hmm-label")][0];
       const node = bullet.parentElement;
       return {
         muted,
         base: parseFloat(getComputedStyle(node).fontSize),
         dot: parseFloat(dot.width),
-        dotColor: dot.backgroundColor,
+        dotHeight: parseFloat(dot.height),
+        dotShape: dotEl.querySelector("circle") ? [dotBox.width, dotBox.height] : null,
+        dotColor: dot.fill,
+        // 丸の中心が、ベースラインからどれだけ上にあるか
+        dotRise: baseline - (dotBox.top + dotBox.height / 2),
         numberSize: parseFloat(getComputedStyle(number).fontSize),
         numberColor: getComputedStyle(number).color,
+        // 番号と、その右の文字の 1 行目の、上下の中央のずれ
+        numberOffset: (() => {
+          const a = number.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(number.parentElement.children[2]);
+          const b = range.getClientRects()[0];
+          return a.top + a.height / 2 - (b.top + b.height / 2);
+        })(),
+        text: (() => {
+          const probe = document.createElement("div");
+          probe.style.color = "var(--text-normal)";
+          document.body.appendChild(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return c;
+        })(),
         // 丸の右端から文字の左端まで
         gap: node.children[2].getBoundingClientRect().left - bullet.getBoundingClientRect().right,
       };
     });
-    assert.ok(Math.abs(look.dot - look.base * 0.34) < 0.01, "丸の大きさ: " + look.dot);
+    assert.ok(Math.abs(look.dot - look.base * 0.3) < 0.01, "丸の大きさ: " + look.dot);
+    // 丸は SVG の円で、縦と横が同じ長さ（CSS の角丸の四角は、端数の大きさで楕円になる）
+    assert.ok(look.dotShape && Math.abs(look.dotShape[0] - look.dotShape[1]) < 0.01, "丸の形: " + look.dotShape);
+    assert.ok(Math.abs(look.dotHeight - look.dot) < 0.01);
+    // 丸の中心は、文字の並ぶ線から 0.38em ほど上（行の箱の中央ではなく、文字に合わせる）
+    assert.ok(Math.abs(look.dotRise - look.base * 0.38) < 0.6, "丸の高さ: " + look.dotRise + " / " + look.base);
     assert.equal(look.dotColor, look.muted);
-    assert.equal(look.numberSize, look.base);
+    assert.ok(Math.abs(look.numberSize - look.base * 0.92) < 0.01, "番号の大きさ: " + look.numberSize);
     assert.equal(look.numberColor, look.muted);
+    assert.notEqual(look.numberColor, look.text);
+    assert.ok(Math.abs(look.numberOffset) < 1.5, "番号と文字の高さのずれ: " + look.numberOffset);
     assert.ok(look.gap <= 4.01, "文字との間: " + look.gap);
   });
 
@@ -577,20 +631,22 @@ const step = async (name, fn) => {
     assert.ok((await text()).includes("## モバイル対応\n\n## 親になる\n\nその子\n\n## [[関連ノート]]"), (await text()).slice(-160));
   });
 
-  await step("Esc や、文を空のまま確定したときは、新しいノードは作られなかったことになる", async () => {
+  await step("Esc や、ほかの場所のクリックでは、空のノードは作られない", async () => {
     const before = await text();
     const n = await saves();
     await key("Enter");
     await type("やめる", "Escape");
     assert.equal(await text(), before);
     assert.equal(await selected(), "その子");
+    // 空の入力欄でも、記号だけの入力欄でも、Esc と、ほかの場所のクリックでは作らない
     await key("Enter");
     assert.equal(await fieldText(), "");
-    await key("Enter"); // 文は、空のままでは残せない
-    assert.equal(await text(), before);
-    assert.equal(await saves(), n);
-    assert.equal(await selected(), "その子");
-    // 記号だけの入力欄でも、Esc と、ほかの場所のクリックでは作らない
+    await key("Escape");
+    await key("Enter");
+    await page.mouse.click(700, 12);
+    await settle();
+    assert.equal(await editing(), 0);
+    await select("その子");
     await key("Tab");
     assert.equal(await fieldText(), "- ");
     await key("Escape");
@@ -598,11 +654,56 @@ const step = async (name, fn) => {
     await page.mouse.click(700, 12);
     await settle();
     assert.equal(await editing(), 0);
+    await select("Tab: 子ノード");
+    await key("Enter");
+    assert.equal(await fieldText(), "- ");
+    await key("Escape");
+    await key("Enter");
+    await page.mouse.click(700, 12);
+    await settle();
+    assert.equal(await editing(), 0);
     assert.equal(await text(), before);
     assert.equal(await saves(), n);
   });
 
-  await step("記号だけの入力欄を Enter で確定すると、空のノードになる。文は空にできない", async () => {
+  await step("空の文を Enter で確定すると、「...」という文になる", async () => {
+    const before = await text();
+    await select("その子");
+    await key("Enter");
+    assert.equal(await fieldText(), "");
+    await key("Enter");
+    assert.equal(await editing(), 0);
+    assert.ok((await text()).includes("## 親になる\n\nその子\n...\n\n## [[関連ノート]]"), (await text()).slice(-120));
+    assert.equal(await selected(), "...");
+    assert.equal((await need("...")).kind, "text");
+    // 続けて足しても同じ
+    await key("Enter");
+    await key("Enter");
+    assert.ok((await text()).includes("その子\n...\n...\n\n## [[関連ノート]]"), JSON.stringify((await text()).slice(-120)));
+    // ふつうの文なので、打ち始めれば中身が置き換わる
+    assert.equal(await selected(), "...");
+    await page.keyboard.type("a");
+    assert.equal(await fieldText(), "a");
+    await key("Escape");
+    for (let i = 0; i < 2; i++) await key("Control+z");
+    assert.equal(await text(), before);
+    // 既にある文も、中身を消して Enter で確定すると「...」になる。Esc では元のまま
+    await select("その子");
+    await key("F2");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Delete");
+    await key("Escape");
+    assert.equal(await text(), before);
+    await key("F2");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Delete");
+    await key("Enter");
+    assert.ok((await text()).includes("## 親になる\n\n...\n\n## [[関連ノート]]"), JSON.stringify((await text()).slice(-120)));
+    await key("Control+z");
+    assert.equal(await text(), before);
+  });
+
+  await step("記号だけの入力欄を Enter で確定すると、空のノードになる", async () => {
     const before = await text();
     await select("Tab: 子ノード");
     await key("Enter");
@@ -625,15 +726,18 @@ const step = async (name, fn) => {
     assert.equal(await text(), before);
     // 見出しと番号も、中身を消して空にできる
     await select("キーボード");
-    await key("Backspace");
+    await key("F2");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("## ");
     assert.equal(await fieldText(), "## ");
     await key("Enter");
     assert.ok((await text()).includes("# 操作\n\n##\n- Tab: 子ノード\n"), await text());
     assert.equal((await need("")).level, "2");
     await key("Control+z");
     await select("箇条書き");
-    await key("Backspace");
-    await key("Enter");
+    await key("F2");
+    await page.keyboard.press("Control+a");
+    await type("2. ");
     assert.ok((await text()).includes("1. 見出し\n2.\n3. 足した番号\n"), await text());
     await key("Control+z");
     // 文に「-」だけを書くと、空のバレットになる
@@ -644,13 +748,12 @@ const step = async (name, fn) => {
     assert.ok((await text()).includes("## ノードになるもの\n\n-\n\n足した文\nコードと表はまとめて 1 つ。\n"), await text());
     await key("Control+z");
     assert.equal(await text(), before);
-    // 文は、中身を消して確定しても元のまま。記号のあるノードも、ほかの場所のクリックでは空にしない
+    // 記号だけにしても、ほかの場所のクリックでは空にしない
     const n = await saves();
-    await select("見出しと箇条書きと文。");
-    await key("Backspace");
-    await key("Enter");
     await select("Tab: 子ノード");
-    await key("Backspace");
+    await key("F2");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("- ");
     await page.mouse.click(700, 12);
     await settle();
     assert.equal(await editing(), 0);
@@ -660,7 +763,7 @@ const step = async (name, fn) => {
 
   await step("入力中のノードはファイルに書き出されない", async () => {
     const before = await text();
-    await select("見出しと箇条書きと文。"); // 文に子を足すと文はバレットになるが、確定するまでは書き出さない
+    await select("見出しと箇条書きと文。");
     await key("Tab");
     await page.keyboard.type("途中");
     assert.equal(await text(), before);
@@ -747,26 +850,50 @@ const step = async (name, fn) => {
     assert.equal(await saves(), n);
   });
 
-  await step("Backspace は記号を残して中身を消し、Esc で元に戻る", async () => {
-    await select("書き戻し");
+  await step("Backspace: 開いているノードは閉じ、閉じているノードと子のいないノードでは親へ移る", async () => {
+    const n = await saves();
+    await select("キーボード");
     await key("Backspace");
-    assert.equal(await editing(), 1);
-    assert.equal(await fieldText(), "## ");
-    await key("Escape");
+    assert.equal(await editing(), 0);
+    assert.equal(await box("Tab: 子ノード"), null, "開いていたので閉じる");
+    assert.equal(await selected(), "キーボード");
+    await key("Backspace");
+    assert.equal(await selected(), "操作", "閉じているので親へ");
+    await select("キーボード");
+    await key("Space");
+    assert.ok(await box("Tab: 子ノード"));
+    await select("Tab: 子ノード");
+    await key("Backspace");
+    assert.equal(await selected(), "キーボード", "子のいないノードでは親へ");
+    // ルートは、開いていれば閉じ、閉じていれば何もしない
+    await select("検討メモ");
+    await key("Backspace");
+    assert.equal(await box("目的"), null);
+    await key("Backspace");
+    assert.equal(await selected(), "検討メモ");
+    await key("Space");
+    assert.ok(await box("目的"));
     assert.equal(await text(), SAMPLE);
-    assert.ok(await box("書き戻し"));
-    await key("Backspace");
-    await type("保存");
-    assert.deepEqual(diff(SAMPLE, await text()), [["## 書き戻し", "## 保存"]]);
-    await undoAll();
+    assert.equal(await saves(), n);
   });
 
-  await step("ダブルクリックでは編集に入らない", async () => {
+  await step("ダブルクリックは、クリック 2 回と同じ。選んでから、子のいないノードは編集に入り、子のあるノードは折りたたむ", async () => {
+    await select("目的");
     const b = await need("モバイル対応");
     await page.mouse.dblclick(b.x + 30, b.y + b.h / 2);
     await settle();
-    assert.equal(await editing(), 0);
+    assert.equal(await editing(), 1);
+    assert.equal(await fieldText(), "## モバイル対応");
+    await key("Escape");
     assert.equal(await selected(), "モバイル対応");
+    const p = await need("仕様");
+    await page.mouse.dblclick(p.x + 30, p.y + p.h / 2);
+    await settle();
+    assert.equal(await editing(), 0);
+    assert.ok((await need("仕様")).cls.includes("is-collapsed"));
+    await key("Space");
+    assert.ok(!(await need("仕様")).cls.includes("is-collapsed"));
+    assert.equal(await text(), SAMPLE);
   });
 
   // ---------- keyboard-operations: コード・引用・表 ----------
@@ -826,16 +953,16 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
   });
 
-  await step("表の上では、打ち始めても Backspace を押しても編集に入らず、子も足せない", async () => {
+  await step("表の上では、打ち始めても編集に入らず、子も足せない", async () => {
     await select("種類単位見出し1 行");
     await page.keyboard.type("a");
-    await key("Backspace");
     assert.equal(await editing(), 0);
     assert.equal(await page.locator("textarea.hmm-block-field").count(), 0);
     const n = await notices();
     await key("Tab");
     assert.equal(await editing(), 0);
-    assert.equal(await notices(), n + 1);
+    // 何も起きないだけで、通知は出さない
+    assert.equal(await notices(), n);
     assert.equal(await text(), SAMPLE);
   });
 
@@ -879,7 +1006,7 @@ const step = async (name, fn) => {
     assert.equal(await saves(), n);
   });
 
-  await step("置き場所と合わない種類は自動で変換され、Ctrl+Z で戻る", async () => {
+  await step("動かしたノードの種類は保つ。書けない形になるときだけ変わり、Ctrl+Z で戻る", async () => {
     // バレットを見出しの並びへ上げると見出しになる
     await select("Enter: 兄弟ノード");
     await key("Control+ArrowLeft");
@@ -887,7 +1014,7 @@ const step = async (name, fn) => {
     assert.ok((await text()).includes("- Tab: 子ノード\n- F2: 編集\n\n## Enter: 兄弟ノード\n\n- Shift+Enter: 上に足す\n\n## マウス\n"), await text());
     await key("Control+z");
     assert.equal(await text(), SAMPLE);
-    // 見出しを箇条書きの下へ入れると、子ごとバレットになる
+    // 見出しを箇条書きの下へ入れると、見出しのままではいられないのでバレットになる
     await select("マウス");
     await key("Control+ArrowRight");
     assert.equal((await need("マウス")).kind, "heading");
@@ -895,6 +1022,26 @@ const step = async (name, fn) => {
     await drag("マウス", "F2: 編集", "right");
     assert.equal((await need("マウス")).kind, "bullet");
     assert.ok((await text()).includes("- F2: 編集\n  - マウス\n    - ドラッグで移動\n    - ホイールでスクロール\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // 見出しの下では、文をバレットの並びへ動かしても文のまま、バレットを文の並びへ動かしてもバレットのまま
+    await drag("見出しと箇条書きと文。", "F2: 編集", "left");
+    assert.equal((await need("見出しと箇条書きと文。")).kind, "text");
+    assert.ok((await text()).includes("- Enter: 兄弟ノード\n  - Shift+Enter: 上に足す\n\n見出しと箇条書きと文。\n\n- F2: 編集\n"), await text());
+    await key("Control+z");
+    await drag("Tab: 子ノード", "コードと表はまとめて 1 つ。", "left");
+    assert.equal((await need("Tab: 子ノード")).kind, "bullet");
+    assert.ok((await text()).includes("見出しと箇条書きと文。\n\n- Tab: 子ノード\n\nコードと表はまとめて 1 つ。\n"), await text());
+    await key("Control+z");
+    // 文の下にバレットを入れると、親の文がバレットになる。バレットの下に文を入れると、文がバレットになる
+    await drag("Tab: 子ノード", "見出しと箇条書きと文。", "right");
+    assert.equal((await need("Tab: 子ノード")).kind, "bullet");
+    assert.equal((await need("見出しと箇条書きと文。")).kind, "bullet");
+    assert.ok((await text()).includes("- 見出しと箇条書きと文。\n  - Tab: 子ノード\n\nコードと表はまとめて 1 つ。\n"), await text());
+    await key("Control+z");
+    await drag("コードと表はまとめて 1 つ。", "F2: 編集", "right");
+    assert.equal((await need("コードと表はまとめて 1 つ。")).kind, "bullet");
+    assert.ok((await text()).includes("- F2: 編集\n  - コードと表はまとめて 1 つ。\n"), await text());
     await key("Control+z");
     assert.equal(await text(), SAMPLE);
   });
@@ -1317,7 +1464,7 @@ const step = async (name, fn) => {
   });
 
   // ---------- pointer-operations ----------
-  await step("選んでいないノードのクリックは選ぶだけ、選んでいるノードのクリックは開閉", async () => {
+  await step("選んでいないノードのクリックは選ぶだけ。選んでいるノードのクリックは、子がいれば開閉、いなければ編集", async () => {
     await click("目的");
     await click("操作");
     assert.equal(await selected(), "操作");
@@ -1338,10 +1485,23 @@ const step = async (name, fn) => {
     await page.mouse.move(700, 10);
     await page.waitForTimeout(650);
     assert.equal(await foldSize("操作"), 0);
-    // 子のいないノードは、選ぶ以外のことは起きない
+    // 子のいないノードは、選んでいるときにもう一度クリックすると編集に入る。カーソルは末尾
     await click("F2: 編集");
+    assert.equal(await editing(), 0);
     await click("F2: 編集");
+    assert.equal(await editing(), 1);
+    assert.equal(await fieldText(), "- F2: 編集");
+    await page.keyboard.type("!");
+    assert.equal(await fieldText(), "- F2: 編集!");
+    await key("Escape");
     assert.equal(await selected(), "F2: 編集");
+    assert.equal(await text(), SAMPLE);
+    // コード・引用・表も同じ
+    await click("種類単位見出し1 行");
+    assert.equal(await page.locator("textarea.hmm-block-field").count(), 0);
+    await click("種類単位見出し1 行");
+    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    await key("Escape");
     assert.equal(await text(), SAMPLE);
   });
 
@@ -1490,7 +1650,7 @@ const step = async (name, fn) => {
     await page.evaluate((t) => window.h.log.menus.at(-1).items.find((i) => i.title === t).run(), title);
     await settle();
   };
-  const FULL_MENU = ["子ノードを追加", "兄弟ノードを追加", "編集", "折りたたむ", "切り取り", "コピー", "貼り付け", "削除"];
+  const FULL_MENU = ["子ノードを追加", "兄弟ノードを追加", "編集", "折りたたむ", "切り取り", "コピー", "貼り付け", "太字", "斜体", "ハイライト", "削除"];
 
   await step("右クリックのメニュー: 追加・編集・開閉・切り取り・コピー・貼り付け・削除。種類を変える項目は無い", async () => {
     const b = await need("キーボード");
@@ -1507,7 +1667,7 @@ const step = async (name, fn) => {
     assert.deepEqual((await lastMenu()).items, ["子ノードを追加", "編集", "折りたたむ", "コピー", "貼り付け"]);
     const table = await need("種類単位見出し1 行");
     await page.mouse.click(table.x + 30, table.y + table.h / 2, { button: "right" });
-    assert.deepEqual((await lastMenu()).items, ["子ノードを追加", "兄弟ノードを追加", "編集", "切り取り", "コピー", "削除"]);
+    assert.deepEqual((await lastMenu()).items, ["兄弟ノードを追加", "編集", "切り取り", "コピー", "削除"]);
   });
 
   await step("メニューのコピー・切り取り・貼り付けは、Ctrl+C・Ctrl+X・Ctrl+V と同じ結果になる", async () => {
@@ -1547,7 +1707,7 @@ const step = async (name, fn) => {
     const b = await need("Enter: 兄弟ノード");
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     assert.equal(await page.locator(".hmm-node.is-selected, .hmm-node.is-picked").count(), 2);
-    assert.deepEqual((await lastMenu()).items, ["切り取り", "コピー", "削除"]);
+    assert.deepEqual((await lastMenu()).items, ["切り取り", "コピー", "太字", "斜体", "ハイライト", "削除"]);
     await pick("コピー");
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "- Tab: 子ノード\n- Enter: 兄弟ノード\n  - Shift+Enter: 上に足す");
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
@@ -1560,7 +1720,159 @@ const step = async (name, fn) => {
     await page.mouse.click(c.x + 30, c.y + c.h / 2, { button: "right" });
     assert.equal(await page.locator(".hmm-node.is-selected, .hmm-node.is-picked").count(), 1);
     assert.equal(await selected(), "F2: 編集");
-    assert.equal((await lastMenu()).items.length, 7);
+    assert.equal((await lastMenu()).items.length, 10);
+  });
+
+  await step("メニューの太字・斜体・ハイライトは、ノードの文字全体を切り替える", async () => {
+    const menu = async (title, item) => {
+      const b = await need(title);
+      await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+      await pick(item);
+    };
+    await menu("F2: 編集", "太字");
+    assert.ok((await text()).includes("- **F2: 編集**\n"), await text());
+    await menu("F2: 編集", "斜体");
+    assert.ok((await text()).includes("- ***F2: 編集***\n"), await text());
+    await menu("F2: 編集", "ハイライト");
+    assert.ok((await text()).includes("- ==***F2: 編集***==\n"), await text());
+    await page.screenshot({ path: path.join(shots, "12-format.png") });
+    // 付いている書式は外れる。外れるのは、その書式だけ
+    await menu("F2: 編集", "太字");
+    assert.ok((await text()).includes("- ==*F2: 編集*==\n"), await text());
+    for (let i = 0; i < 4; i++) await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // 見出しにも付けられる
+    await menu("マウス", "ハイライト");
+    assert.ok((await text()).includes("## ==マウス==\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // 複数選んでいるときは、付いていないノードがあれば全部に付け、全部に付いていれば外す。1 回の Ctrl+Z で戻る
+    await menu("Tab: 子ノード", "太字");
+    await select("Tab: 子ノード");
+    await key("Shift+ArrowDown");
+    await menu("Enter: 兄弟ノード", "太字");
+    assert.ok((await text()).includes("- **Tab: 子ノード**\n- **Enter: 兄弟ノード**\n"), await text());
+    assert.equal(await page.locator(".hmm-node.is-selected, .hmm-node.is-picked").count(), 2);
+    await menu("Enter: 兄弟ノード", "太字");
+    assert.ok((await text()).includes("- Tab: 子ノード\n- Enter: 兄弟ノード\n"), await text());
+    await key("Control+z");
+    assert.ok((await text()).includes("- **Tab: 子ノード**\n- **Enter: 兄弟ノード**\n"), await text());
+    await undoAll();
+  });
+
+  await step("縦に長いコード・引用・表は最大の高さで切り、→ か下の印で全体を見せ、Backspace で縮める", async () => {
+    const long = "```\n" + Array.from({ length: 24 }, (_, i) => "line " + (i + 1)).join("\n") + "\n```";
+    await page.evaluate((t) => navigator.clipboard.writeText(t), long);
+    await select("マウス");
+    await key("Control+v");
+    await select("line 1");
+    const shut = await need("line 1");
+    assert.ok(shut.cls.includes("is-long") && !shut.cls.includes("is-expanded"), shut.cls);
+    // 印が出るのは、最大の高さを超える物だけ
+    assert.equal(await page.locator(".hmm-node.is-long").count(), 1);
+    const more = () =>
+      page.evaluate(() => {
+        const el = document.querySelector(".hmm-node.is-long > .hmm-more");
+        const r = el.getBoundingClientRect();
+        const node = el.parentElement.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2, shown: getComputedStyle(el).display !== "none", mid: node.x + node.width / 2, bottom: node.bottom };
+      });
+    const m = await more();
+    assert.ok(m.shown);
+    assert.ok(Math.abs(m.x - m.mid) < 1 && Math.abs(m.y - m.bottom) < 8, JSON.stringify(m));
+    await page.screenshot({ path: path.join(shots, "13-long-block.png") });
+    const saved = await saves();
+    // → は、閉じているノードを開くのと同じ。伸びているときの → は、選択も大きさも変えない
+    await key("ArrowRight");
+    const wide = await need("line 1");
+    assert.ok(wide.cls.includes("is-expanded"), wide.cls);
+    assert.ok(wide.h > shut.h + 100, wide.h + " " + shut.h);
+    await page.screenshot({ path: path.join(shots, "14-long-block-open.png") });
+    await key("ArrowRight");
+    assert.ok((await need("line 1")).cls.includes("is-expanded"));
+    assert.equal(await selected(), "line 1");
+    await key("Backspace");
+    assert.equal(Math.round((await need("line 1")).h), Math.round(shut.h));
+    // Space は、子のあるノードの開閉と同じく切り替え
+    await key("Space");
+    assert.ok((await need("line 1")).cls.includes("is-expanded"));
+    await key("Space");
+    assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
+    // 下の印のクリックでも伸び縮みする
+    const m2 = await more();
+    await page.mouse.click(m2.x, m2.y);
+    await settle();
+    assert.ok((await need("line 1")).cls.includes("is-expanded"));
+    assert.equal(await page.locator("textarea.hmm-block-field").count(), 0);
+    // 選んでいるコードそのもののクリックは、伸び縮みではなく編集。縮んでいても同じ
+    await click("line 1");
+    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    await key("Escape");
+    assert.ok((await need("line 1")).cls.includes("is-expanded"));
+    // Backspace: 伸ばしていれば縮め、縮んでいれば親へ移る
+    await key("Backspace");
+    assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
+    assert.equal(await selected(), "line 1");
+    await click("line 1");
+    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    await key("Escape");
+    assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
+    await key("Backspace");
+    assert.equal(await selected(), "マウス");
+    // 伸び縮みはファイルを変えない
+    assert.equal(await saves(), saved);
+    await undoAll();
+  });
+
+  await step("見た目: 選択は薄いアクセント色。行内のコードは半透明の薄い四角。ハイライトは控えめな黄色。見出しの枠は同じ太さ", async () => {
+    await page.evaluate(() => navigator.clipboard.writeText("### 小見出し\n\n- `abc` を使う\n- ==`def` を塗る=="));
+    await select("マウス");
+    await key("Control+v");
+    // 見出しの枠は、# の数によらず同じ
+    const frames = await page.evaluate(() =>
+      [...document.querySelectorAll('.hmm-node[data-kind="heading"]')].map((n) => {
+        const cs = getComputedStyle(n);
+        return cs.borderTopWidth + " " + cs.boxShadow;
+      }),
+    );
+    assert.ok(frames.length > 5);
+    assert.deepEqual([...new Set(frames)], ["1px none"]);
+    const code = (text) =>
+      page.evaluate((t) => {
+        const el = [...document.querySelectorAll(".hmm-title code")].find((c) => c.textContent === t);
+        const cs = getComputedStyle(el);
+        return { bg: cs.backgroundColor, radius: cs.borderRadius };
+      }, text);
+    const alpha = (color) => Number(/[,/]\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1);
+    // 四角は半透明で、選んでいてもいなくても同じ色を重ねる（下の色が透けて、少し濃く見える）
+    await select("マウス");
+    const plain = await code("abc");
+    assert.equal(plain.radius, "4px");
+    assert.ok(Math.abs(alpha(plain.bg) - 0.06) < 0.001, plain.bg);
+    await select("abc を使う");
+    assert.deepEqual(await code("abc"), plain);
+    assert.deepEqual(await code("def"), plain);
+    // 選んでいるノードの色は、文字の選択の色（0.2）を 6 割に薄めた、薄いアクセント色
+    const chosen = await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-node.is-selected")).backgroundColor);
+    assert.ok(Math.abs(alpha(chosen) - 0.12) < 0.001, chosen);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-title mark")).backgroundColor), "rgba(255, 208, 0, 0.4)");
+    await page.screenshot({ path: path.join(shots, "15-code-highlight.png") });
+    // 表を選んでも、線が見える
+    await select("種類単位見出し1 行");
+    await page.screenshot({ path: path.join(shots, "16-table-selected.png") });
+    // コードの右上のコピーのボタンは出さない
+    assert.equal(
+      await page.evaluate(() => {
+        const b = document.createElement("button");
+        b.className = "copy-code-button";
+        document.querySelector(".hmm-block").appendChild(b);
+        const shown = getComputedStyle(b).display;
+        b.remove();
+        return shown;
+      }),
+      "none",
+    );
+    await undoAll();
   });
 
   await step("アプリケーションキーと Shift+F10: キーを離したときに 1 つだけ開く。押している間は開かない", async () => {
@@ -1665,10 +1977,9 @@ const step = async (name, fn) => {
     await undoAll();
   });
 
-  await step("ルートの編集はファイル名の変更になる。打ち始めや Backspace では編集に入らない", async () => {
+  await step("ルートの編集はファイル名の変更になる。打ち始めても編集に入らない", async () => {
     await select("検討メモ");
     await page.keyboard.type("x");
-    await key("Backspace");
     assert.equal(await editing(), 0);
     await key("F2");
     assert.equal(await fieldText(), "検討メモ");
@@ -1950,7 +2261,8 @@ const step = async (name, fn) => {
   });
 
   await step("離れた場所から選んだ見出しとバレットは、貼ると兄弟として並ぶ", async () => {
-    // 文字にすると「見出しの下のバレット」に読める並びでも、このマップで貼るときは選んだ形のまま
+    // 文字にすると「見出しの下のバレット」に読める並びでも、このマップで貼るときは選んだ形のまま。
+    // 種類も保つが、項目の下に置けない見出しだけはバレットになる
     await select("書き戻し");
     await modClick("F2: 編集", "Control");
     await key("Control+c");
@@ -1985,13 +2297,13 @@ const step = async (name, fn) => {
     await key("Escape");
   });
 
-  await step("表の上では貼れず、通知が出る。ルートはカットできない", async () => {
+  await step("表の上では貼れない（通知は出さない）。ルートはカットできない", async () => {
     await select("F2: 編集");
     await key("Control+c");
     await select("種類単位見出し1 行");
     const n = await notices();
     await key("Control+v");
-    assert.equal(await notices(), n + 1);
+    assert.equal(await notices(), n);
     assert.equal(await text(), SAMPLE);
     await select("検討メモ");
     await key("Control+x");
@@ -2013,11 +2325,19 @@ const step = async (name, fn) => {
     await pasteText("一行目\n二行目");
     assert.ok((await text()).includes("## モバイル対応\n\n一行目\n二行目\n\n## [[関連ノート]]"), await text());
     await key("Control+z");
-    // 見出しの後ろに来るコードは置けない
+    // 子の見出しがある見出しに貼ったバレットは、子のいちばん下に入り、見出しになる
+    await select("今後");
+    const before = await text();
+    await pasteText("- 末尾");
+    assert.ok((await text()).endsWith("\n## 末尾\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), before);
+    // コードは見出しにできないので、貼り付けない。知らせもしない
     await select("今後");
     const n = await notices();
     await pasteText("```\ncode\n```");
-    assert.equal(await notices(), n + 1);
+    assert.equal(await notices(), n);
+    assert.equal(await text(), before);
     await pasteText("   \n");
     assert.equal(await text(), SAMPLE);
   });
@@ -2080,6 +2400,89 @@ const step = async (name, fn) => {
     await key("Escape");
   });
 
+  await step("右半分に落としたノードは、必ず子のいちばん下に入る。置けないコードは動かさず、知らせもしない", async () => {
+    await key("Escape");
+    assert.equal(await text(), SAMPLE);
+    // 子の見出しを持つ見出しに落としたバレットは、子の見出しの下に入り、見出しになる
+    await drag("F2: 編集", "操作", "right");
+    const moved = await text();
+    assert.ok(!moved.includes("- F2: 編集"), moved);
+    assert.ok(moved.indexOf("## マウス") < moved.indexOf("## F2: 編集"), moved);
+    assert.ok(moved.indexOf("## F2: 編集") < moved.indexOf("# 今後"), moved);
+    assert.equal(await selected(), "F2: 編集");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // コードは見出しにできない。動かさず、知らせもしない
+    const n = await notices();
+    await drag("# これはコメント", "仕様", "right");
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await notices(), n);
+    await key("Escape");
+  });
+
+  await step("倍率・位置・選択をファイルごとに覚え、開き直すと元に戻す。開いただけでは保存しない", async () => {
+    const path = "検討メモ.md";
+    const reopen = async () => {
+      await page.evaluate(() => window.h.view.setViewData(window.h.text(), true));
+      await page.waitForTimeout(900);
+    };
+    const scale = () =>
+      page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform).a);
+    const stored = () => page.evaluate((p) => window.h.plugin.data.views[p] ?? null, path);
+    // 保存が無ければ、全体が収まるように表示し、ルートを選ぶ。開いただけでは保存しない
+    await page.evaluate((p) => delete window.h.plugin.data.views[p], path);
+    await reopen();
+    assert.equal(await selected(), "検討メモ");
+    const fitted = { ...(await pan()), scale: await scale() };
+    await page.getByRole("button", { name: "全体を表示" }).click();
+    await settle();
+    const again = await pan();
+    assert.ok(Math.abs(fitted.x - again.x) < 1 && Math.abs(fitted.y - again.y) < 1, "保存が無いときは全体表示");
+    await page.waitForTimeout(500);
+    assert.equal(await stored(), null);
+    // 拡大し、ずらし、ノードを選ぶ
+    await select("マウス");
+    await page.mouse.move(700, 400);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -300);
+    await page.keyboard.up("Control");
+    await page.mouse.wheel(0, 90);
+    await page.waitForTimeout(600);
+    const before = { ...(await pan()), scale: await scale() };
+    assert.ok(before.scale > fitted.scale * 1.2, "拡大されている");
+    const saved = await stored();
+    assert.ok(saved && Math.abs(saved.scale - before.scale) < 0.001, JSON.stringify(saved));
+    // 選択は、ルートからの子の番号の並び。ノートの文字は入れない
+    assert.ok(Array.isArray(saved.selected) && saved.selected.every((i) => Number.isInteger(i)), JSON.stringify(saved));
+    const source = await text();
+    await reopen();
+    const after = { ...(await pan()), scale: await scale() };
+    assert.ok(Math.abs(after.scale - before.scale) < 0.001, "倍率: " + JSON.stringify([before, after]));
+    assert.ok(Math.abs(after.x - before.x) < 1 && Math.abs(after.y - before.y) < 1, "位置: " + JSON.stringify([before, after]));
+    assert.equal(await selected(), "マウス");
+    assert.equal(await text(), source);
+    // 折りたたみの中のノードを選んでいた場合は、折りたたんだ先祖を選ぶ
+    await page.evaluate((p) => {
+      const data = window.h.plugin.data;
+      data.views[p] = { ...data.views[p], selected: [3, 0, 1] };
+      data.folds[p] = ["操作"];
+    }, path);
+    await reopen();
+    assert.equal(await selected(), "操作");
+    await page.evaluate((p) => delete window.h.plugin.data.folds[p], path);
+    // ファイルの名前を変えると引き継ぎ、消すと捨てる
+    const renamed = await page.evaluate((p) => {
+      const { plugin, state } = window.h;
+      state.vaultHandlers.rename({ path: "新しい名前.md" }, p);
+      const moved = !plugin.data.views[p] && !!plugin.data.views["新しい名前.md"];
+      state.vaultHandlers.delete({ path: "新しい名前.md" });
+      return moved && !plugin.data.views["新しい名前.md"];
+    }, path);
+    assert.ok(renamed);
+    await reopen();
+    await page.evaluate(() => window.h.view.canvas.focus());
+  });
+
   // ---------- 大きなノート ----------
   await open("?big=1300");
   await step("1000 ノードを超えるノートでも、キー操作にすぐ反応する", async () => {
@@ -2116,10 +2519,11 @@ const step = async (name, fn) => {
     const b = await need("キーボード");
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     const items = await page.evaluate(() => window.h.log.menus.at(-1).items.map((i) => i.title));
-    assert.deepEqual(items, ["Add child node", "Add sibling node", "Edit", "Fold", "Cut", "Copy", "Paste", "Delete"]);
+    assert.deepEqual(items, ["Add child node", "Add sibling node", "Edit", "Fold", "Cut", "Copy", "Paste", "Bold", "Italic", "Highlight", "Delete"]);
   });
 
   await browser.close();
+  assert.deepEqual(failures, [], "失敗した確認がある");
   assert.deepEqual(errors, [], "コンソールにエラーが出ている");
   console.log(`e2e: ${checks} checks passed`);
 })().catch((e) => {

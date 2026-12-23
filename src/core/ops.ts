@@ -3,7 +3,6 @@ import {
   MapDoc,
   MapNode,
   NodeKind,
-  adaptKind,
   adoptIds,
   borrowMarker,
   createNode,
@@ -100,11 +99,12 @@ export function moveNode(root: MapNode, node: MapNode, target: MapNode, zone: Zo
 }
 
 /**
- * 木から外してあるノードを、target に対して「前」「後ろ」「子の末尾」に入れ、種類と番号を置き場所に合わせる。
+ * 木から外してあるノードを、target に対して「前」「後ろ」「子の末尾」に入れる。種類は、その場所に書ける限り元のまま保つ。
  * 移動と貼り付けで同じ決まりを使う。
  */
 function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): boolean {
   const parent = zone === "child" ? target : target.parent!;
+  // 子として足すときは、必ず末尾。置く場所は、種類を保つことより優先する（見出しの後ろに来たバレット・番号・文は、見出しになる）
   const index = zone === "child" ? parent.children.length : parent.children.indexOf(target) + (zone === "after" ? 1 : 0);
   parent.children.splice(index, 0, node);
   node.parent = parent;
@@ -112,7 +112,6 @@ function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): bool
     const neighbour = [parent.children[index - 1], parent.children[index + 1]].find((s) => s && s.kind === "heading");
     node.skip = neighbour ? neighbour.skip : 0;
   }
-  adaptKind(node);
   relink(root);
   if (!normalizeKinds(root, node)) return false;
   renumberAround(parent, parent.children.indexOf(node), node);

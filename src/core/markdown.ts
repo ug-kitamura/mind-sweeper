@@ -177,6 +177,65 @@ function isPlain(line: string, rest: string, cols: number): boolean {
   return true;
 }
 
+/** 空のまま確定した文に入れる、仮の文字。特別扱いはしない、ふつうの文。 */
+export const EMPTY_TEXT = "...";
+
+// ---------------------------------------------------------------- 文字全体の書式
+
+export type Mark = "bold" | "italic" | "highlight";
+
+/** 文字全体を囲んでいる書式を外側から順にはがす。 */
+function peelMarks(input: string): { core: string; marks: Set<Mark> } {
+  let core = input;
+  const marks = new Set<Mark>();
+  for (;;) {
+    const wrapped = (open: string, close = open) =>
+      core.length > open.length + close.length && core.startsWith(open) && core.endsWith(close);
+    const inner = (n: number) => core.slice(n, core.length - n);
+    if (!marks.has("highlight") && wrapped("==") && !inner(2).includes("==")) {
+      marks.add("highlight");
+      core = inner(2);
+    } else if (!marks.has("bold") && (wrapped("**") || wrapped("__")) && !inner(2).includes(core.slice(0, 2))) {
+      marks.add("bold");
+      core = inner(2);
+    } else if (!marks.has("italic") && (wrapped("*") || wrapped("_")) && !inner(1).includes(core[0]) && !/^\s|\s$/.test(inner(1))) {
+      marks.add("italic");
+      core = inner(1);
+    } else break;
+  }
+  return { core, marks };
+}
+
+/** 文字全体が、その書式で囲まれているか。 */
+export function hasMark(text: string, mark: Mark): boolean {
+  return peelMarks(text.trim()).marks.has(mark);
+}
+
+/**
+ * 文字全体の太字・斜体・ハイライトを切り替える。全体がその書式で囲まれていれば外し、そうでなければ全体を囲む。
+ * 囲むときは、中に同じ書式の記号があれば取り除く（二重にすると崩れるため）。文字が無ければ何もしない。
+ */
+export function toggleMark(text: string, mark: Mark): string {
+  const lead = /^\s*/.exec(text)![0];
+  const body = text.slice(lead.length).trimEnd();
+  if (!body) return text;
+  const { core: peeled, marks } = peelMarks(body);
+  let core = peeled;
+  if (marks.has(mark)) marks.delete(mark);
+  else {
+    marks.add(mark);
+    if (mark === "bold") core = core.replace(/\*\*|__/g, "");
+    if (mark === "highlight") core = core.replace(/==/g, "");
+  }
+  if (!core.trim()) return text;
+  let out = core;
+  // 斜体の記号は、中に * があれば _ を使う（太字の ** と混ざらないように）
+  if (marks.has("italic")) out = core.includes("*") && !core.includes("_") ? "_" + out + "_" : "*" + out + "*";
+  if (marks.has("bold")) out = "**" + out + "**";
+  if (marks.has("highlight")) out = "==" + out + "==";
+  return lead + out;
+}
+
 // ---------------------------------------------------------------- 解析
 
 export function parseMarkdown(text: string, rootTitle: string): MapDoc {
@@ -424,7 +483,8 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
     const box = k.checked === null ? "" : k.checked ? " [x]" : " [ ]";
     if (k.kind === "bullet") return [indent + k.marker + box + (k.text ? " " + k.text : "")];
     if (k.kind === "ordered") return [indent + String(k.number) + k.marker + box + (k.text ? " " + k.text : "")];
-    return [indent + k.text];
+    // 文字の無い文は行として残せない（空白だけの行は空行として読む）ので、仮の文字にする
+    return [indent + (k.text || EMPTY_TEXT)];
   };
 
   const emitKids = (parent: MapNode, level: number, ctx: { cols: number; indent: string }) => {

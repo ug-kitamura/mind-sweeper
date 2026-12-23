@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import {
+  hasMark,
   linePrefix,
   matchHeading,
   normalizeBlock,
@@ -10,6 +11,7 @@ import {
   parseMarkdown,
   serializeMarkdown,
   serializeNodes,
+  toggleMark,
 } from "../src/core/markdown";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/core/model";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
@@ -300,6 +302,39 @@ test("合わせる相手がいないときは、ルートと見出しの下で�
   assert.equal(serializeMarkdown(doc), "# A\n\n# B\n");
 });
 
+test("空白だけの行はノードにしない。文字の無い文は「...」で残す", () => {
+  // ほかの道具が残した字下げだけの行は、空行として読み、そのまま書き戻す
+  const src = "# A\n\n文\n\t\n次\n \n- a\n  \n  - b\n";
+  let doc = parseMarkdown(src, "t");
+  assert.equal(outline(doc.root), "H A\n  T 文\n  T 次\n  - a\n    - b\n");
+  assert.equal(serializeMarkdown(doc), src);
+  // 文字の無い文は行として残せないので、仮の文字にする
+  doc = parseMarkdown("# A\n\n文\n", "t");
+  assert.ok(insertSibling(doc.root, find(doc, "文"), false));
+  assert.equal(serializeMarkdown(doc), "# A\n\n文\n...\n");
+});
+
+test("文字全体の太字・斜体・ハイライトを切り替える", () => {
+  assert.equal(toggleMark("文", "bold"), "**文**");
+  assert.equal(toggleMark("**文**", "bold"), "文");
+  assert.equal(toggleMark("文", "italic"), "*文*");
+  assert.equal(toggleMark("文", "highlight"), "==文==");
+  // 重ねられる。外すのは、その書式だけ
+  assert.equal(toggleMark("**文**", "italic"), "***文***");
+  assert.equal(toggleMark("***文***", "highlight"), "==***文***==");
+  assert.equal(toggleMark("==***文***==", "bold"), "==*文*==");
+  assert.ok(hasMark("==***文***==", "bold") && hasMark("==***文***==", "italic") && hasMark("==***文***==", "highlight"));
+  // 一部だけの書式は、全体の書式とは数えない。全体を囲むときは、中の同じ記号を取り除く
+  assert.equal(hasMark("**a** と **b**", "bold"), false);
+  assert.equal(toggleMark("**a** と **b**", "bold"), "**a と b**");
+  assert.equal(toggleMark("==a== と b", "highlight"), "==a と b==");
+  // 中に * があるときの斜体は _ で囲む
+  assert.equal(toggleMark("a *b* c", "italic"), "_a *b* c_");
+  assert.equal(toggleMark("_a *b* c_", "italic"), "a *b* c");
+  // 文字が無ければ何もしない
+  assert.equal(toggleMark("", "bold"), "");
+});
+
 test("記号だけの空のノードを読み書きできる", () => {
   const src = "#\n\n-\n- a\n  -\n  - [ ]\n\n1.\n2. 二\n\n##\n\n- [x]\n";
   let doc = parseMarkdown(src, "t");
@@ -343,9 +378,9 @@ test("6 段を超える深さ", () => {
   walk(deep.root, (n) => n.kind === "heading" && assert.ok(levelOf(n) <= MAX_LEVEL));
 });
 
-test("置き場所と合わない種類は自動で変換する", () => {
+test("動かしたノードの種類は保つ。書けない形になるときだけ変える", () => {
   const src = "# 章\n\n- 理由\n- 別の理由\n\n## 背景\n\n文\n\n### 子 1\n\n### 子 2\n\n## 対策\n";
-  // 見出しを箇条書きの下へ
+  // 見出しを箇条書きの下へ。見出しのままではいられないので、バレットになる
   let doc = parseMarkdown(src, "t");
   assert.ok(moveNode(doc.root, find(doc, "背景"), find(doc, "理由"), "child"));
   doc = commit(doc);
@@ -369,26 +404,54 @@ test("置き場所と合わない種類は自動で変換する", () => {
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n- a\n- b\n\n## 背景\n");
 
-  // 見出しを、見出し以外の並びの中へ
+  // 見出しを、見出し以外の並びの中へ動かすと、見出しのままではいられないので、隣の種類になる
   doc = parseMarkdown("# 章\n\n1. a\n2. b\n\n## 背景\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "背景"), find(doc, "b"), "before"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n1. a\n2. 背景\n3. b\n");
 
-  // 文に子を足す
+  // 文に子を足すと、親はバレットになる
   doc = parseMarkdown("# 章\n文 1\n文 2\n", "t");
   fill(insertChild(doc.root, find(doc, "文 1")), "子");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n- 文 1\n  - 子\n\n文 2\n");
 
-  // 文をバレットの並びへ動かすとバレットに、バレットを文の並びへ動かすと文になる
+  // 見出しの下では、文をバレットの並びへ動かしても文のまま、バレットを文の並びへ動かしてもバレットのまま
   doc = parseMarkdown("# 章\n文 1\n文 2\n\n- a\n- b\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "文 2"), find(doc, "b"), "before"));
   doc = commit(doc);
-  assert.equal(serializeMarkdown(doc), "# 章\n文 1\n\n- a\n- 文 2\n- b\n");
+  assert.equal(serializeMarkdown(doc), "# 章\n文 1\n\n- a\n\n文 2\n\n- b\n");
   assert.ok(moveNode(doc.root, find(doc, "b"), find(doc, "文 1"), "before"));
   doc = commit(doc);
-  assert.equal(serializeMarkdown(doc), "# 章\nb\n文 1\n\n- a\n- 文 2\n");
+  assert.equal(serializeMarkdown(doc), "# 章\n- b\n\n文 1\n\n- a\n\n文 2\n");
+
+  // 番号をバレットの子にしても番号のまま。バレットを文の子にすると、親の文がバレットになる
+  doc = parseMarkdown("# 章\n\n文\n\n- a\n- b\n\n1. 一\n2. 二\n", "t");
+  assert.ok(moveNode(doc.root, find(doc, "a"), find(doc, "文"), "child"));
+  doc = commit(doc);
+  assert.ok(moveNode(doc.root, find(doc, "二"), find(doc, "b"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n- 文\n  - a\n- b\n  1. 二\n\n1. 一\n");
+  // 文を項目の子にすると、文のままでは親の続きとして読まれるので、項目になる（隣に項目があればその種類、無ければバレット）
+  doc = parseMarkdown("# 章\n\n文 1\n文 2\n\n- a\n- b\n  1. 一\n", "t");
+  assert.ok(moveNode(doc.root, find(doc, "文 1"), find(doc, "a"), "child"));
+  doc = commit(doc);
+  assert.ok(moveNode(doc.root, find(doc, "文 2"), find(doc, "b"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n- a\n  - 文 1\n- b\n  1. 一\n  2. 文 2\n");
+
+  // 子として足すノードは、必ず子の末尾に置く。子の見出しの後ろに来たバレットは、見出しになる（置く場所が種類より先）
+  doc = parseMarkdown("# 章\n\n- a\n\n## 背景\n\n文\n\n### 子\n\n## 対策\n\n- x\n", "t");
+  assert.ok(moveNode(doc.root, find(doc, "x"), find(doc, "背景"), "child"));
+  doc = commit(doc);
+  assert.ok(moveNode(doc.root, find(doc, "a"), find(doc, "章"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n文\n\n### 子\n\n### x\n\n## 対策\n\n## a\n");
+  // 子の見出しが無ければ、種類はそのまま末尾に入る
+  doc = parseMarkdown("# 章\n\n## 背景\n\n文\n\n## 対策\n\n- x\n", "t");
+  assert.ok(moveNode(doc.root, find(doc, "x"), find(doc, "背景"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n文\n\n- x\n\n## 対策\n");
 
   // 表には子を足せず、見出しの後ろにも置けない
   doc = parseMarkdown("# 章\n\n| a |\n| - |\n\n## 背景\n\n## 対策\n", "t");
@@ -702,7 +765,7 @@ test("貼り付けは右半分に落としたときと同じ結果になる", ()
   doc = paste(doc, "メモ", "## 貼る\n\n- 中身\n\n### 下");
   assert.ok(serializeMarkdown(doc).includes("- メモ\n  - 貼る\n    - 中身\n    - 下\n"), serializeMarkdown(doc));
 
-  // 入れ子のバレットを、見出しの下に貼る（見出しより前の、見出し以外の並びの後ろ… ではなく子の末尾。見出しの後ろなので見出しになる）
+  // 入れ子のバレットを、子の見出しを持つ見出しに貼ると、子の末尾に入る。見出しの後ろなので見出しになり、その子はバレットのまま
   doc = parseMarkdown(src, "t");
   doc = paste(doc, "案", "- A\n  - B");
   assert.equal(
@@ -730,9 +793,10 @@ test("貼り付けは右半分に落としたときと同じ結果になる", ()
   doc = paste(doc, "", "# B\n\n- b");
   assert.equal(serializeMarkdown(doc), "# A\n\n# B\n\n- b\n");
 
-  // 表・コード・引用の下には貼れない。見出しの後ろに来るブロックも置けない
+  // 表・コード・引用の下には貼れない
   doc = parseMarkdown(src, "t");
   assert.equal(pasteNodes(doc.root, find(doc, "| a |"), parseClipboard("- x")), null);
+  // コードは見出しにできないので、子の見出しを持つ見出しには貼れない
   doc = parseMarkdown(src, "t");
   assert.equal(pasteNodes(doc.root, find(doc, "企画"), parseClipboard("```\ncode\n```")), null);
 

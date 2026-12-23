@@ -86,6 +86,7 @@ export class TextFileView extends Component {
   }
   onPaneMenu(): void {}
   async onRename(_file: any): Promise<void> {}
+  async onUnloadFile(_file: any): Promise<void> {}
   protected async onOpen(): Promise<void> {}
   protected async onClose(): Promise<void> {}
 }
@@ -144,6 +145,8 @@ function inline(s: string): string {
   return escapeHtml(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/==(.+?)==/g, "<mark>$1</mark>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
     .replace(/\[\[([^\]]+)\]\]/g, '<a class="internal-link" data-href="$1">$1</a>');
 }
 

@@ -1,6 +1,5 @@
 const ja = {
   untitled: "（無題）",
-  noChildren: "コード・引用・表のノードには子を足せません。",
   cannotPlace: "コード・引用・表は、見出しより後ろには置けません。",
   openAsMindmap: "マインドマップとして開く",
   openAsMarkdown: "Markdown として開く",
@@ -18,6 +17,9 @@ const ja = {
   copy: "コピー",
   paste: "貼り付け",
   clipboardFailed: "クリップボードを使えませんでした。",
+  bold: "太字",
+  italic: "斜体",
+  highlight: "ハイライト",
   undo: "元に戻す",
   redo: "やり直す",
   renameExists: "同じ名前のファイルがすでにあります。",
@@ -34,7 +36,6 @@ export type StringKey = keyof typeof ja;
 
 const en: Record<StringKey, string> = {
   untitled: "(untitled)",
-  noChildren: "Code, quote and table nodes cannot have children.",
   cannotPlace: "Code, quote and table nodes cannot be placed after a heading.",
   openAsMindmap: "Open as mind map",
   openAsMarkdown: "Open as Markdown",
@@ -52,6 +53,9 @@ const en: Record<StringKey, string> = {
   copy: "Copy",
   paste: "Paste",
   clipboardFailed: "Could not use the clipboard.",
+  bold: "Bold",
+  italic: "Italic",
+  highlight: "Highlight",
   undo: "Undo",
   redo: "Redo",
   renameExists: "A file with that name already exists.",

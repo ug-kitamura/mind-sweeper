@@ -11,7 +11,12 @@
   --hmm-node-max-width: 50em;
   --hmm-body-max-height: 220px;
   --hmm-line: var(--text-faint);
-  --hmm-selected: var(--background-modifier-border);
+  /* 選んでいるノードの色。テーマの文字の選択の色（薄いアクセント色）を、さらに 6 割に薄める（表の線が埋もれないように） */
+  --hmm-selected: color-mix(
+    in srgb,
+    var(--text-selection, color-mix(in srgb, var(--interactive-accent) 20%, transparent)) 60%,
+    transparent
+  );
   --hmm-drop: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
   position: relative;
   width: 100%;
@@ -152,23 +157,38 @@
   align-items: center;
   align-self: flex-start;
   min-height: 1.35em;
-  color: var(--text-muted);
+  /* 文字より控えめに。--text-muted と --text-faint の間で、--text-muted 寄り */
+  color: color-mix(in srgb, var(--text-muted) 65%, var(--text-faint));
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   pointer-events: none;
+}
+
+/* 番号は文字より少し小さく。行の高さは元の文字の大きさで測り、文字の 1 行目と中央をそろえる */
+.hmm-kind-ordered > .hmm-label {
+  font-size: 0.92em;
+  min-height: calc(1.35em / 0.92);
+  line-height: calc(1.35 / 0.92);
 }
 
 .hmm-label[data-label=""] {
   display: none;
 }
 
-.hmm-label[data-label="bullet"]::before {
-  content: "";
-  width: 0.34em;
-  height: 0.34em;
+/* バレットの丸。行の箱の中央ではなく、文字の並ぶ線（ベースライン）から測って置く（書体によって、文字は箱の中で下に寄る）。
+   丸の中心は、ベースラインから 0.38em 上（英字の大文字や日本語の文字の、高さの中央あたり） */
+.hmm-label[data-label="bullet"] {
+  display: block;
+}
+
+.hmm-dot {
+  display: inline-block;
+  width: 0.3em;
+  height: 0.3em;
   margin: 0 1px;
-  border-radius: 50%;
-  background: currentColor;
+  vertical-align: 0.23em;
+  overflow: visible;
+  fill: currentColor;
 }
 
 /* ---- チェックつきの項目。未チェックは薄い四角、チェック済みはアクセント色で塗った四角に白抜きのチェック ---- */
@@ -249,6 +269,23 @@
   cursor: pointer;
 }
 
+/* 文字の中のコード（`xxx`）は、どのノードでも同じ薄い四角で囲む。色は半透明にして下の色を透かす。
+   白い所では薄いグレー、選んでいるノードの中ではやや濃い紫、ハイライトの中ではやや濃い黄色に見える（Obsidian の編集画面と同じ） */
+.hmm-root .hmm-node :is(.hmm-title, .hmm-block) :not(pre) > code {
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+  background-color: color-mix(in srgb, var(--text-normal) 6%, transparent);
+  color: var(--code-normal, inherit);
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.9em;
+}
+
+/* ハイライト（==文字==）は、Obsidian と同じ控えめな黄色（ブラウザの既定の濃い黄色にしない） */
+.hmm-root .hmm-node mark {
+  background-color: var(--text-highlight-bg, rgba(255, 208, 0, 0.4));
+  color: inherit;
+}
+
 /* ---- コード・引用・表 ---- */
 
 .hmm-block {
@@ -317,9 +354,60 @@
   max-width: 100%;
 }
 
-.hmm-block .copy-code-button,
+/* Obsidian がコードに付けるコピーのボタンは、マップでは使わない */
+.hmm-block .copy-code-button {
+  display: none;
+}
+
 .hmm-block input {
   pointer-events: none;
+}
+
+/* 縦に長いコード・引用・表は最大の高さで切り、下の中央に開閉の印を出す。開いたら全体を見せる */
+.hmm-node.is-expanded > .hmm-block {
+  max-height: none;
+}
+
+.hmm-more {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 24px;
+  height: 13px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--hmm-line);
+  border-radius: 7px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.hmm-more svg {
+  width: 11px;
+  height: 11px;
+}
+
+.hmm-node.is-long > .hmm-more {
+  display: flex;
+}
+
+.hmm-node.is-expanded > .hmm-more svg {
+  transform: rotate(180deg);
+}
+
+.hmm-root .hmm-node .hmm-more:hover {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+.hmm-node.is-editing > .hmm-more,
+.hmm-root.is-dragging .hmm-more {
+  display: none;
 }
 
 /* ---- 入力欄 ---- */

@@ -255,30 +255,24 @@ export function kindForChild(parent: MapNode): NodeKind {
 }
 
 /**
- * 動かしたノードの種類を、移動先の隣の兄弟に合わせる。
- * バレット・番号・文どうしは隣（上、無ければ下）の種類になる。隣に同じ種類があれば変えない。見出しとブロックはここでは変えない。
- */
-export function adaptKind(node: MapNode): void {
-  if (node.kind === "heading" || isBlock(node)) return;
-  const sibs = node.parent?.children ?? [];
-  const i = sibs.indexOf(node);
-  // 上か下に同じ種類の兄弟がいれば、その並びに入っただけなので変えない（リストの先頭へ動かした項目など）
-  if (sibs[i - 1]?.kind === node.kind || sibs[i + 1]?.kind === node.kind) return;
-  const neighbour = sibs[i - 1] ?? sibs[i + 1];
-  if (!neighbour || neighbour.kind === "heading" || isBlock(neighbour)) return;
-  const kind = neighbour.kind === "text" && node.children.length ? "bullet" : neighbour.kind;
-  setKind(node, kind);
-}
-
-/**
  * 木を Markdown として書ける形に整える。木を変える操作のあとに必ず通す。
+ * 動かしたノードや貼り付けたノードの種類は、書ける限り元のまま保つ（隣の兄弟には合わせない）。変えるのは次のときだけ。
  * - 見出しはルートか見出しの子にしかなれず、7 段目以降にもなれない。なれない見出しはバレットにする
  * - 見出しの子の並びは「見出し以外が先、見出しが後」。崩れた所は moved（今動かしたノード）の種類を変えて直す
  * - 文は子を持てない。子ができたらバレットにする
+ * - 項目や文の子になるよう動かした文（moved）は、項目にする
  * 直せない形（ブロックが見出しの後ろにある、ブロックに子がある）が残ったら false を返す。
  */
 export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boolean {
   let ok = true;
+  if (moved && moved.kind === "text" && moved.parent && !isContainer(moved.parent)) {
+    // 動かした文が、項目や文の子になった。そこに文のまま置くと、Markdown では親の文の続きとして読まれるので、項目にする。
+    // すでに文が並んでいる所（項目の続きの行）に入れたときは、そのまま
+    const sibs = moved.parent.children;
+    const i = sibs.indexOf(moved);
+    const near = [sibs[i - 1], sibs[i + 1]].filter((s): s is MapNode => !!s);
+    if (!near.some((s) => s.kind === "text")) setKind(moved, near.find(isListItem)?.kind ?? "bullet");
+  }
   const visit = (parent: MapNode, level: number) => {
     const kids = parent.children;
     if (kids.length) {

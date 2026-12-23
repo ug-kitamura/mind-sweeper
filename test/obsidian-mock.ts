@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export const log = {
+  created: [] as string[],
   notices: [] as string[],
   saves: 0,
   menus: [] as Menu[],
@@ -154,6 +155,7 @@ const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 function inline(s: string): string {
   return escapeHtml(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/&lt;((?:https?:\/\/|mailto:)(?:(?!&gt;)\S)+)&gt;/g, '<a class="external-link" href="$1" target="_blank" rel="noopener">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/==(.+?)==/g, "<mark>$1</mark>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
@@ -240,6 +242,7 @@ export const MarkdownRenderer = {
 
 export const Keymap = { isModEvent: () => false };
 export class TFile {}
+export class FileSystemAdapter {}
 export class MarkdownView {
   file: any = null;
   constructor(public leaf: any) {}

@@ -1,7 +1,7 @@
 import type { StringKey } from "../i18n";
 import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "./layout";
 import { TOOL_SVG, hasIcon, lineIcon, splitIcon, toggleIcon } from "./icons";
-import { MediaKind, findMedia, mediaName, stripMedia } from "./media";
+import { MediaKind, findMedia, mediaKind, mediaName, stripMedia } from "./media";
 import { MediaViewer, ViewerItem } from "./viewer";
 import {
   Mark,
@@ -38,6 +38,7 @@ import {
 import * as ops from "./ops";
 import { Palette, PaletteTool } from "./palette";
 import { SearchBar } from "./search";
+import { autolink, mapProseLines } from "./links";
 
 export interface CanvasOptions {
   /** 1 行に収める文字数（全角）。これより長い文字はノードの中で折り返す。 */
@@ -58,6 +59,8 @@ export interface EditMenu {
   /** 選んでいる文字（切り取り・コピー用）。 */
   selectedText: string;
   run(action: EditAction): void;
+  /** カーソルの位置に文字を入れる（貼り付け）。 */
+  insert(text: string): void;
   /** メニューが閉じた。入力欄にフォーカスと範囲を戻す。 */
   close(): void;
 }
@@ -93,6 +96,11 @@ export interface CanvasHost {
   showEditMenu(menu: EditMenu, at: { x: number; y: number }): void;
   /** 画像や動画の埋め込みの先から、表示に使う URL を得る。見つからなければ null。 */
   resolveMedia(link: string): string | null;
+  /**
+   * 外の画像や動画のファイルを保管庫に取り込み、ファイルごとの埋め込みの文字（![[名前.png]] など）を返す。
+   * pasted は、クリップボードから来たかどうか（名前の付け方が変わる）。
+   */
+  importMedia(files: File[], pasted: boolean): Promise<string[]>;
   /** パネルを開いた・たたんだ。 */
   onPaletteToggle(open: boolean): void;
   /** 「[[」の後ろに打った文字 query に合うリンク先の候補。合う順に並べて返す。 */
@@ -196,7 +204,15 @@ interface DropTarget {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** これらを含まないタイトルは Markdown の描画を通さず、そのまま文字として表示する。 */
-const MARKDOWN_CHARS = /[*_`[\]<>~=$\\!|^#&%]|:\/\//;
+const MARKDOWN_CHARS = /[*_`[\]<>~=$\\!|^#&%]|:\/\/|mailto:/i;
+
+/** 表と引用の中の、サムネイルを置く場所の目印（私用領域の文字で番号を挟む）。 */
+const THUMB_MARK = /\uE000(\d+)\uE001/g;
+
+/** クリップボードやドロップの中の、画像と動画のファイル。 */
+function mediaFiles(data: DataTransfer | null): File[] {
+  return data ? Array.from(data.files).filter((file) => mediaKind(file.name) !== null) : [];
+}
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 2.5;
 const UNDO_LIMIT = 100;
@@ -276,6 +292,8 @@ export class MindMapCanvas {
   private hits: number[] = [];
   /** 次のレイアウトで、画面の中央に置くノード。 */
   private centerId: number | null = null;
+  /** 外のファイルを運んでいる間の、落とす先のノード。 */
+  private fileDropId: number | null = null;
   /** 中央に置いたノードを、しばらく中央に保つ（開いた先のサムネイルが読み込まれて、大きさが変わるため）。 */
   private centerKeep: { id: number; until: number } | null = null;
   /** 編集中の入力欄のメニューを開いている間の、入力欄の範囲。この間は、フォーカスが外れても確定しない。 */
@@ -364,6 +382,11 @@ export class MindMapCanvas {
     this.listen("copy", (e) => this.onCopy(e, false));
     this.listen("cut", (e) => this.onCopy(e, true));
     this.listen("paste", (e) => this.onPaste(e));
+    this.listen("dragover", (e) => this.onFileDrag(e));
+    this.listen("dragleave", (e) => {
+      if (!this.root.contains(e.relatedTarget as Node | null)) this.setFileDrop(null);
+    });
+    this.listen("drop", (e) => this.onFileDrop(e));
     this.listen("wheel", (e) => this.onWheel(e), { passive: false });
   }
 
@@ -872,9 +895,25 @@ export class MindMapCanvas {
 
   /** ノードの文字の中の、表示できる画像と動画。ルートと、コード・引用・表は対象にしない。 */
   private mediaOf(node: MapNode): { rest: string; items: { url: string; kind: MediaKind; name: string }[] } {
-    const rest = node.parent && !isBlock(node) ? splitIcon(node.text).rest : node.text;
-    if (!node.parent || isBlock(node)) return { rest, items: [] };
+    if (!node.parent || node.kind === "code") return { rest: node.text, items: [] };
     const items: { url: string; kind: MediaKind; name: string }[] = [];
+    if (isBlock(node)) {
+      // 表と引用は、埋め込みを書いた場所に目印を置き、外側が描いたあとでサムネイルに差し替える
+      const rest = mapProseLines(node.text, (line) => {
+        let out = "";
+        let at = 0;
+        for (const ref of findMedia(line)) {
+          const url = this.host.resolveMedia(ref.link);
+          if (!url) continue;
+          out += line.slice(at, ref.start) + "\uE000" + items.length + "\uE001";
+          items.push({ url, kind: ref.kind, name: mediaName(ref.link) });
+          at = ref.end;
+        }
+        return out + line.slice(at);
+      });
+      return { rest, items };
+    }
+    const rest = splitIcon(node.text).rest;
     // 見つからないファイルは、埋め込みとして扱わず、文字のまま描く
     const refs = findMedia(rest).filter((ref) => {
       const url = this.host.resolveMedia(ref.link);
@@ -886,53 +925,114 @@ export class MindMapCanvas {
 
   /** サムネイルを描く。動画と gif は動かさず、▶ を重ねる。 */
   private drawMedia(el: HTMLElement, items: { url: string; kind: MediaKind; name: string }[]): void {
-    const doc = this.root.ownerDocument;
     el.textContent = "";
-    items.forEach((item, i) => {
-      const thumb = doc.createElement("div");
-      thumb.className = "hmm-thumb";
-      thumb.dataset.kind = item.kind;
-      thumb.dataset.index = String(i);
-      thumb.setAttribute("aria-label", item.name);
-      if (item.kind === "video") {
-        const video = doc.createElement("video");
-        video.muted = true;
-        video.preload = "metadata";
-        video.playsInline = true;
-        // 最初のコマを見せる
-        video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
-        thumb.appendChild(video);
-      } else {
-        const img = doc.createElement("img");
-        img.alt = item.name;
-        img.draggable = false;
-        if (item.kind === "motion") {
-          // gif は、読み込んだら 1 コマ目をキャンバスに写して、動かないサムネイルにする
-          img.addEventListener("load", () => {
-            const canvas = doc.createElement("canvas");
-            canvas.width = img.naturalWidth;
-            canvas.height = img.naturalHeight;
-            const context = canvas.getContext("2d");
-            if (!context || !canvas.width || !canvas.height) return;
-            try {
-              context.drawImage(img, 0, 0);
-            } catch {
-              return;
-            }
-            img.replaceWith(canvas);
-          });
-        }
-        img.src = item.url;
-        thumb.appendChild(img);
+    items.forEach((item, i) => el.appendChild(this.makeThumb(item, i)));
+  }
+
+  /** 表と引用の中の目印を、サムネイルに差し替える。 */
+  private placeThumbs(el: HTMLElement, items: { url: string; kind: MediaKind; name: string }[]): void {
+    const doc = this.root.ownerDocument;
+    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if ((n.nodeValue ?? "").includes("\uE000")) texts.push(n as Text);
+    }
+    for (const text of texts) {
+      const value = text.nodeValue ?? "";
+      const parts = doc.createDocumentFragment();
+      let at = 0;
+      for (const m of value.matchAll(THUMB_MARK)) {
+        const item = items[Number(m[1])];
+        if (!item) continue;
+        parts.append(value.slice(at, m.index), this.makeThumb(item, Number(m[1])));
+        at = m.index + m[0].length;
       }
-      if (item.kind !== "image") {
-        const play = doc.createElement("span");
-        play.className = "hmm-thumb-play";
-        play.innerHTML = lineIcon(TOOL_SVG.play);
-        thumb.appendChild(play);
+      parts.append(value.slice(at));
+      text.replaceWith(parts);
+    }
+  }
+
+  private makeThumb(item: { url: string; kind: MediaKind; name: string }, i: number): HTMLElement {
+    const doc = this.root.ownerDocument;
+    const thumb = doc.createElement("div");
+    thumb.className = "hmm-thumb";
+    thumb.dataset.kind = item.kind;
+    thumb.dataset.index = String(i);
+    thumb.setAttribute("aria-label", item.name);
+    if (item.kind === "video") {
+      const video = doc.createElement("video");
+      video.muted = true;
+      video.preload = "metadata";
+      video.playsInline = true;
+      // 最初のコマを見せる
+      video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
+      thumb.appendChild(video);
+    } else {
+      const img = doc.createElement("img");
+      img.alt = item.name;
+      img.draggable = false;
+      if (item.kind === "motion") {
+        // gif は、読み込んだら 1 コマ目をキャンバスに写して、動かないサムネイルにする
+        img.addEventListener("load", () => {
+          const canvas = doc.createElement("canvas");
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const context = canvas.getContext("2d");
+          if (!context || !canvas.width || !canvas.height) return;
+          try {
+            context.drawImage(img, 0, 0);
+          } catch {
+            return;
+          }
+          img.replaceWith(canvas);
+        });
       }
-      el.appendChild(thumb);
-    });
+      img.src = item.url;
+      thumb.appendChild(img);
+    }
+    if (item.kind !== "image") {
+      const play = doc.createElement("span");
+      play.className = "hmm-thumb-play";
+      play.innerHTML = lineIcon(TOOL_SVG.play);
+      thumb.appendChild(play);
+    }
+    return thumb;
+  }
+
+  /**
+   * 外の画像や動画のファイルを取り込んで、ノードの子の末尾に、埋め込みだけのノードを足す（1 ファイル 1 ノード）。
+   * 相手がコード・引用・表のときは、何もしない（ファイルもコピーしない）。
+   */
+  async addMediaFiles(files: File[], node: MapNode = this.selected, pasted = false): Promise<void> {
+    const list = files.filter((file) => mediaKind(file.name) !== null);
+    const target = this.nodes.get(node.id);
+    if (!list.length || !target || isBlock(target)) return;
+    const texts = await this.host.importMedia(list, pasted);
+    const now = this.nodes.get(target.id);
+    if (this.destroyed || !now || !texts.length) return;
+    this.clearPicked();
+    this.pasteText(texts.join("\n"), now);
+  }
+
+  /** 編集中の入力欄の、カーソルの位置に、取り込んだファイルの埋め込みの文字を入れる。ルート（ファイル名）には入れない。 */
+  private async insertMediaFiles(files: File[], pasted: boolean): Promise<void> {
+    const ed = this.editing;
+    if (!ed || !this.nodes.get(ed.id)?.parent) return;
+    const texts = await this.host.importMedia(files, pasted);
+    if (this.editing !== ed || !texts.length) return;
+    this.insertText(texts.join(" "));
+  }
+
+  /** 編集中の入力欄の、カーソルの位置に文字を入れる。1 行の入力欄では、改行を空白にする。 */
+  private insertText(text: string): void {
+    const ed = this.editing;
+    if (!ed || !text) return;
+    const hold = this.editHold;
+    if (ed.field.ownerDocument.activeElement !== ed.field) ed.field.focus({ preventScroll: true });
+    if (hold) this.setFieldRange(hold.start, hold.end);
+    ed.field.ownerDocument.execCommand("insertText", false, ed.kind === "title" ? text.replace(/\s*[\r\n]+\s*/g, " ") : text);
+    const now = this.fieldRange();
+    if (this.editHold && now) this.editHold = { start: now.start, end: now.end };
   }
 
   /** マップ全体の画像と動画。文書の順（折りたたみの中も含む）。 */
@@ -1261,10 +1361,51 @@ export class MindMapCanvas {
   }
 
   private onPaste(e: ClipboardEvent): void {
-    if (this.editing || this.destroyed || !e.clipboardData) return;
+    if (this.destroyed || !e.clipboardData) return;
+    // 画像や動画のファイルがあれば、文字より先に使う
+    const files = mediaFiles(e.clipboardData);
+    if (this.editing) {
+      // 編集中は、カーソルの位置に埋め込みの文字を入れる
+      if (!files.length || e.target !== this.editing.field) return;
+      e.preventDefault();
+      void this.insertMediaFiles(files, true);
+      return;
+    }
     e.preventDefault();
     this.clearPicked();
-    this.pasteText(e.clipboardData.getData("text/plain"));
+    if (files.length) void this.addMediaFiles(files, this.selected, true);
+    else this.pasteText(e.clipboardData.getData("text/plain"));
+  }
+
+  /** 外のファイルを運んでいる間、落とす先のノードの色を変える。 */
+  private onFileDrag(e: DragEvent): void {
+    if (this.destroyed || !e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    const node = this.editing ? null : this.nodeFromEvent(e.target);
+    this.setFileDrop(node && !isBlock(node) ? node.id : null);
+  }
+
+  private setFileDrop(id: number | null): void {
+    if (this.fileDropId === id) return;
+    if (this.fileDropId !== null) this.views.get(this.fileDropId)?.el.classList.remove("hmm-drop-child");
+    this.fileDropId = id;
+    if (id !== null) this.views.get(id)?.el.classList.add("hmm-drop-child");
+  }
+
+  /** 外の画像や動画のファイルを落とした。ノードの上ならその子に、ノードの無い所なら選んでいるノードの子に足す。 */
+  private onFileDrop(e: DragEvent): void {
+    if (this.destroyed || !e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
+    // ほかの種類のファイルでも、ブラウザや Obsidian に開かせない
+    e.preventDefault();
+    e.stopPropagation();
+    this.setFileDrop(null);
+    const files = mediaFiles(e.dataTransfer);
+    if (!files.length) return;
+    if (this.editing) return void this.insertMediaFiles(files, false);
+    const node = this.nodeFromEvent(e.target) ?? this.selected;
+    this.focus();
+    void this.addMediaFiles(files, node, false);
   }
 
   /**
@@ -1664,6 +1805,8 @@ export class MindMapCanvas {
       if (node.parent) this.updateSuggest(field);
     };
     const onPaste = (e: ClipboardEvent) => {
+      // 画像や動画のファイルは、マップの側（onPaste）が取り込んで、埋め込みの文字を入れる
+      if (mediaFiles(e.clipboardData).length) return;
       // 書式なしの 1 行として貼り付ける
       e.preventDefault();
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\s*[\r\n]+\s*/g, " ");
@@ -1989,6 +2132,7 @@ export class MindMapCanvas {
         formats: ed.formats,
         selectedText: cur.text.slice(cur.start, cur.end),
         run: (action) => this.editAction(action),
+        insert: (text) => this.insertText(text),
         close: () => {
           const hold = this.editHold;
           this.editHold = null;
@@ -2135,27 +2279,36 @@ export class MindMapCanvas {
       view.titleEl.textContent = "";
       // 画像と動画の埋め込みは、文字から除いて、後ろにサムネイルで見せる
       const media = this.mediaOf(node);
-      this.drawMedia(view.mediaEl, media.items);
+      this.drawMedia(view.mediaEl, block ? [] : media.items);
       if (block) {
-        view.dispose = this.render(node.text, view.titleEl);
+        // 表と引用は、裸のアドレスをリンクにし、埋め込みの目印をサムネイルに差し替える。コードはそのまま
+        const shown = node.kind === "code" ? node.text : mapProseLines(media.rest, autolink);
+        const titleEl = view.titleEl;
+        view.dispose = this.render(shown, titleEl, media.items.length ? () => this.placeThumbs(titleEl, media.items) : undefined);
       } else if (MARKDOWN_CHARS.test(media.rest)) {
-        // 見出しとして描画することで、行内の書式だけが解釈される
-        view.dispose = this.render("# " + media.rest, view.titleEl);
+        // 見出しとして描画することで、行内の書式だけが解釈される。裸のアドレスは、表示だけリンクにする
+        view.dispose = this.render("# " + autolink(media.rest), view.titleEl);
       } else {
         view.titleEl.textContent = media.rest;
       }
     }
   }
 
-  private render(markdown: string, el: HTMLElement): () => void {
+  /** Markdown を el に描く。after は、描き終わったあとの仕上げ（描き直しや後始末のあとには呼ばない）。 */
+  private render(markdown: string, el: HTMLElement, after?: () => void): () => void {
     this.pending++;
     const { done, dispose } = this.host.renderMarkdown(markdown, el);
+    let live = true;
     const settle = () => {
       this.pending--;
+      if (live) after?.();
       this.scheduleLayout();
     };
     done.then(settle, settle);
-    return dispose;
+    return () => {
+      live = false;
+      dispose();
+    };
   }
 
   private removeView(id: number): void {

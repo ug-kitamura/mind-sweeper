@@ -15,6 +15,7 @@ import {
   toggleMarkRange,
 } from "../src/core/markdown";
 import { findMedia, mediaKind, mediaName, stripMedia } from "../src/core/media";
+import { autolink, mapProseLines } from "../src/core/links";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/core/icons";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/core/model";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
@@ -429,6 +430,38 @@ test("画像と動画の埋め込みを読む", () => {
   assert.equal(stripMedia("a  b", []), "a  b");
   // 見つからなかった物は残す
   assert.equal(stripMedia(text, findMedia(text).slice(1)), "写真 ![横長](img/wide.jpg) と");
+  // 表の中では「|」を「\\|」と書く。「\\」はパスに含めない
+  assert.deepEqual(read("| 表 | ![[構成図.png\\|80]] |"), ["image:構成図.png"]);
+});
+
+test("裸のアドレスを、表示のときだけ自動リンクにする", () => {
+  assert.equal(autolink("詳しくは https://example.com/a を見る"), "詳しくは <https://example.com/a> を見る");
+  assert.equal(autolink("連絡は mailto:taro@example.com まで"), "連絡は <mailto:taro@example.com> まで");
+  assert.equal(autolink("HTTP://EXAMPLE.COM/x"), "<HTTP://EXAMPLE.COM/x>");
+  // 日本語の文字の手前で終わる。末尾の句読点と、対になっていない閉じ括弧は含めない
+  assert.equal(autolink("https://example.com/bを見る。"), "<https://example.com/b>を見る。");
+  assert.equal(autolink("(https://example.com/c_(d)) です, http://example.com/e."), "(<https://example.com/c_(d)>) です, <http://example.com/e>.");
+  assert.equal(autolink("**https://example.com/f**"), "**<https://example.com/f>**");
+  assert.equal(autolink("a?b=1&c=2 https://example.com/?q=1&r=2#x!"), "a?b=1&c=2 <https://example.com/?q=1&r=2#x>!");
+  // すでにリンクの物、コードの中、[[…]]、アドレスの形でない物は、そのまま
+  for (const same of [
+    "`https://example.com/a` と書く",
+    "[公式](https://example.com/a) と <https://example.com/b>",
+    "![図](https://example.com/a.png)",
+    "[[https://example.com/a]] ![[a.png]]",
+    '<a href="https://example.com/a">x</a>',
+    "https:// だけ、mailto: だけ",
+    "xhttps://example.com shttp://example.com",
+    "ただの文",
+  ]) {
+    assert.equal(autolink(same), same);
+  }
+  assert.equal(autolink("[公式](https://example.com/a) と https://example.com/b"), "[公式](https://example.com/a) と <https://example.com/b>");
+  // 表と引用は、行ごとに。コードの囲みの中は変えない
+  assert.equal(
+    mapProseLines("> https://example.com/a\n> ```\n> https://example.com/b\n> ```\n> mailto:a@example.com", autolink),
+    "> <https://example.com/a>\n> ```\n> https://example.com/b\n> ```\n> <mailto:a@example.com>",
+  );
 });
 
 test("記号だけの空のノードを読み書きできる", () => {

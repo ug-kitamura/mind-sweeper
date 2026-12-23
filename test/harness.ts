@@ -142,10 +142,19 @@ async function start() {
         state.vaultHandlers[name] = fn;
         return {};
       },
-      getAbstractFileByPath: () => null, getMarkdownFiles: () => NOTES,
+      getAbstractFileByPath: (path: string) => (log.created.includes(path) ? { path } : null),
+      getMarkdownFiles: () => NOTES,
+      // 取り込んだファイルは、名前で見つかるようにしておく
+      createBinary: async (path: string, data: ArrayBuffer) => {
+        const name = path.replace(/^.*\//, "");
+        log.created.push(path);
+        MEDIA[name] = URL.createObjectURL(new Blob([data]));
+        return { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, "") };
+      },
     },
     fileManager: {
-      generateMarkdownLink: (file: any) => "[[" + file.basename + "]]",
+      generateMarkdownLink: (file: any) =>
+        file.extension && file.extension !== "md" ? "![[" + file.name + "]]" : "[[" + file.basename + "]]",
       renameFile: async (file: any, path: string) => {
         file.path = path;
         file.basename = path.replace(/^.*\//, "").replace(/\.md$/, "");

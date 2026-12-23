@@ -853,6 +853,13 @@ textarea.hmm-block-field:focus {
   pointer-events: none;
 }
 
+/* 表と引用の中のサムネイルは、書いた場所に並べる */
+.hmm-block .hmm-thumb {
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 2px 4px 2px 0;
+}
+
 /* 動画と gif の印。小さな丸に ▶ */
 .hmm-thumb-play {
   position: absolute;
@@ -886,7 +893,8 @@ textarea.hmm-block-field:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.72);
+  /* 幕はごく薄く。裏のマップが見えるように */
+  background: rgba(0, 0, 0, 0.1);
   outline: none;
 }
 
@@ -900,33 +908,75 @@ textarea.hmm-block-field:focus {
   box-sizing: border-box;
 }
 
+/* 透明な所のある画像の後ろにマップが透けないよう、下地を敷く。影で、マップから浮かせる */
 .hmm-viewer-media {
-  max-width: 100%;
-  max-height: 100%;
+  display: block;
+  max-width: calc(100vw - 144px);
+  max-height: calc(100vh - 112px);
   object-fit: contain;
   border-radius: 6px;
   background: var(--background-primary);
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.12),
+    0 10px 40px rgba(0, 0, 0, 0.35);
+}
+
+.hmm-viewer-frame {
+  position: relative;
+  display: flex;
+}
+
+.hmm-viewer .hmm-viewer-play {
+  all: unset;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+
+.hmm-viewer .hmm-viewer-play:hover {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.hmm-viewer-play .hmm-line-icon {
+  width: 34px;
+  height: 34px;
+  margin-left: 4px;
+  fill: currentColor;
 }
 
 .hmm-viewer-caption {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 16px;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
   display: flex;
-  justify-content: center;
   gap: 12px;
-  color: rgba(255, 255, 255, 0.85);
+  padding: 4px 14px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
   font-size: var(--font-ui-small, 13px);
+  white-space: nowrap;
   pointer-events: none;
 }
 
 .hmm-viewer-count {
-  color: rgba(255, 255, 255, 0.6);
+  color: rgba(255, 255, 255, 0.7);
   font-variant-numeric: tabular-nums;
 }
 
+/* 明るい背景の上でも読めるよう、濃い丸に白で描く */
 .hmm-viewer .hmm-viewer-button {
   all: unset;
   position: absolute;
@@ -937,13 +987,13 @@ textarea.hmm-block-field:focus {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  background: rgba(0, 0, 0, 0.5);
   cursor: pointer;
 }
 
 .hmm-viewer .hmm-viewer-button:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(0, 0, 0, 0.7);
 }
 
 .hmm-viewer-button .hmm-line-icon {

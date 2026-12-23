@@ -24,6 +24,8 @@ export class MediaViewer {
   private caption: HTMLElement | null = null;
   private items: ViewerItem[] = [];
   private index = 0;
+  /** 見せている動画の、再生と一時停止の切り替え。動画でなければ null。 */
+  private toggleVideo: (() => void) | null = null;
 
   constructor(
     private doc: Document,
@@ -98,13 +100,14 @@ export class MediaViewer {
     if (notify) this.host.onClose();
   }
 
-  /** ← → で前後へ、Esc で閉じる。処理したら true。 */
+  /** ← → で前後へ、Esc で閉じる、Space で動画の再生と一時停止。処理したら true。 */
   handleKey(e: KeyboardEvent): boolean {
     if (!this.el || e.defaultPrevented) return false;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.key === "Escape") this.close();
     else if (e.key === "ArrowLeft") this.step(-1);
     else if (e.key === "ArrowRight") this.step(1);
+    else if (e.key === " " && this.toggleVideo) this.toggleVideo();
     else return false;
     e.preventDefault();
     return true;
@@ -120,6 +123,7 @@ export class MediaViewer {
   }
 
   private stopVideo(): void {
+    this.toggleVideo = null;
     const video = this.stage?.querySelector("video");
     if (!video) return;
     video.pause();
@@ -133,23 +137,55 @@ export class MediaViewer {
     this.stopVideo();
     this.stage.textContent = "";
     let media: HTMLImageElement | HTMLVideoElement;
+    let shown: HTMLElement;
     if (item.kind === "video") {
+      // 開いただけでは再生しない。最初のコマの上に ▶ を出し、押したら再生する
+      const frame = this.doc.createElement("div");
+      frame.className = "hmm-viewer-frame";
       const video = this.doc.createElement("video");
-      video.controls = true;
-      video.autoplay = true;
       video.playsInline = true;
-      video.src = item.url;
+      video.preload = "metadata";
+      video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
+      const play = this.doc.createElement("button");
+      play.type = "button";
+      play.className = "hmm-viewer-play";
+      play.dataset.key = "play";
+      play.setAttribute("aria-label", this.host.t("viewerPlay"));
+      play.innerHTML = lineIcon(TOOL_SVG.play);
+      let started = false;
+      const start = () => {
+        if (started) return;
+        started = true;
+        play.remove();
+        video.controls = true;
+        void video.play().catch(() => undefined);
+      };
+      play.addEventListener("click", (e) => {
+        e.stopPropagation();
+        start();
+        this.el?.focus({ preventScroll: true });
+      });
+      // 再生を始めたあとのクリックは、標準の部品に任せる
+      video.addEventListener("click", () => start());
+      this.toggleVideo = () => {
+        if (!started) start();
+        else if (video.paused) void video.play().catch(() => undefined);
+        else video.pause();
+      };
+      frame.append(video, play);
       media = video;
+      shown = frame;
     } else {
       const img = this.doc.createElement("img");
       img.src = item.url;
       img.alt = item.name;
       img.draggable = false;
       media = img;
+      shown = img;
     }
     media.className = "hmm-viewer-media";
     media.dataset.kind = item.kind;
-    this.stage.appendChild(media);
+    this.stage.appendChild(shown);
     this.caption.textContent = "";
     const name = this.doc.createElement("span");
     name.className = "hmm-viewer-name";

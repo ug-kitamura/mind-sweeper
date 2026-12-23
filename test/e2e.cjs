@@ -2751,15 +2751,15 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
   });
 
-  await step("編集中の右クリック: 切り取り・コピー・書式・削除・すべて選択。貼り付けは無い。編集は続く", async () => {
-    const EDIT_MENU = ["切り取り", "コピー", "太字", "斜体", "ハイライト", "インラインコード", "削除", "すべて選択"];
+  await step("編集中の右クリック: 切り取り・コピー・貼り付け・書式・削除・すべて選択。編集は続く", async () => {
+    const EDIT_MENU = ["切り取り", "コピー", "(貼り付け)", "太字", "斜体", "ハイライト", "インラインコード", "削除", "すべて選択"];
     await select("ドラッグで移動");
     await key("F2");
-    // 何も選んでいないときは、「すべて選択」だけ
+    // 何も選んでいないときは、「貼り付け」と「すべて選択」だけ。範囲を選んでいるときは、「貼り付け」を押せない
     const n = await menus();
     await rightClickField();
     assert.equal(await menus(), n + 1);
-    assert.deepEqual(await menuState(), EDIT_MENU.map((t) => (t === "すべて選択" ? t : "(" + t + ")")));
+    assert.deepEqual(await menuState(), ["(切り取り)", "(コピー)", "貼り付け", "(太字)", "(斜体)", "(ハイライト)", "(インラインコード)", "(削除)", "すべて選択"]);
     assert.equal(await editing(), 1);
     await pick("すべて選択");
     assert.deepEqual(await field(), { text: "- ドラッグで移動", picked: "- ドラッグで移動", focused: true });
@@ -2820,8 +2820,43 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
   });
 
+  await step("編集中の右クリック: 貼り付けは、カーソルの位置にクリップボードの文字を入れる。1 行の入力欄では改行を空白にする", async () => {
+    await select("ドラッグで移動");
+    await key("F2");
+    await key("End");
+    await page.evaluate(() => navigator.clipboard.writeText("目的"));
+    await rightClickField();
+    await pick("貼り付け");
+    await hideMenu();
+    assert.deepEqual(await field(), { text: "- ドラッグで移動目的", picked: "", focused: true });
+    assert.equal(await editing(), 1);
+    await page.evaluate(() => navigator.clipboard.writeText("a\n  b"));
+    await rightClickField();
+    await pick("貼り付け");
+    await hideMenu();
+    assert.equal((await field()).text, "- ドラッグで移動目的a b");
+    await key("Enter");
+    assert.ok((await text()).includes("- ドラッグで移動目的a b\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // 表の入力欄では、改行のまま入る
+    await select("種類単位見出し1 行");
+    await key("F2");
+    await page.evaluate(() => {
+      const f = document.querySelector(".hmm-field");
+      f.setSelectionRange(f.value.length, f.value.length);
+    });
+    await page.evaluate(() => navigator.clipboard.writeText("| 文 | 1 行 |\n| 表 | まとめて |"));
+    await rightClickField();
+    await pick("貼り付け");
+    await hideMenu();
+    assert.ok((await field()).text.endsWith("| 文 | 1 行 |\n| 表 | まとめて |"), (await field()).text);
+    await key("Escape");
+    assert.equal(await text(), SAMPLE);
+  });
+
   await step("編集中の右クリック: コードブロックとルートでは書式を出さない。表では出す", async () => {
-    const PLAIN = ["切り取り", "コピー", "削除", "すべて選択"];
+    const PLAIN = ["切り取り", "コピー", "(貼り付け)", "削除", "すべて選択"];
     await select("# これはコメント");
     await key("F2");
     await selectIn("npm");
@@ -2838,7 +2873,7 @@ const step = async (name, fn) => {
     await key("F2");
     await selectIn("単位");
     await rightClickField();
-    assert.equal((await menuState()).length, 8);
+    assert.equal((await menuState()).length, 9);
     await pick("太字");
     await hideMenu();
     assert.ok((await field()).text.includes("| 種類 | **単位** |"), (await field()).text);
@@ -3102,7 +3137,7 @@ const step = async (name, fn) => {
       const media = el.querySelector(".hmm-viewer-media");
       return {
         tag: media.tagName,
-        src: media.getAttribute("src").replace(/^.*\//, ""),
+        src: media.getAttribute("src").replace(/^.*\//, "").replace(/#.*$/, ""),
         controls: media.tagName === "VIDEO" ? media.controls : null,
         name: el.querySelector(".hmm-viewer-name").textContent,
         count: el.querySelector(".hmm-viewer-count").textContent,
@@ -3160,6 +3195,9 @@ const step = async (name, fn) => {
       tag: "IMG", src: "diagram.png", controls: null, name: "構成図.png", count: "1 / 5", buttons: ["close", "prev", "next"], focused: true,
     });
     assert.deepEqual(await pan(), before);
+    // 幕はごく薄く、裏のマップが見える。画像には下地がある
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-viewer")).backgroundColor), "rgba(0, 0, 0, 0.1)");
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-viewer-media")).backgroundColor), "rgba(0, 0, 0, 0)");
     await page.screenshot({ path: path.join(shots, "21-viewer.png") });
     // モーダルの間、マップのキー操作は働かない
     await key("Delete");
@@ -3206,13 +3244,50 @@ const step = async (name, fn) => {
     await settle();
     assert.equal((await viewer()).count, "3 / 5");
     await key("ArrowRight");
+    // 動画は、開いただけでは再生しない。中央に ▶ が出る
     assert.deepEqual(await viewer(), {
-      tag: "VIDEO", src: "clip.webm", controls: true, name: "demo.mp4", count: "4 / 5", buttons: ["close", "prev", "next"], focused: true,
+      tag: "VIDEO", src: "clip.webm", controls: false, name: "demo.mp4", count: "4 / 5", buttons: ["close", "prev", "next"], focused: true,
     });
+    const video = () =>
+      page.evaluate(() => {
+        const v = document.querySelector(".hmm-viewer video");
+        const b = document.querySelector(".hmm-viewer-play");
+        const r = (b ?? v).getBoundingClientRect();
+        const f = v.getBoundingClientRect();
+        return {
+          paused: v.paused, controls: v.controls, started: v.played.length > 0, button: !!b,
+          dx: Math.round(r.x + r.width / 2 - (f.x + f.width / 2)), dy: Math.round(r.y + r.height / 2 - (f.y + f.height / 2)),
+        };
+      });
+    assert.deepEqual(await video(), { paused: true, controls: false, started: false, button: true, dx: 0, dy: 0 });
     assert.equal(await selected(), "デモ");
     assert.ok(!(await need("動き")).cls.includes("is-collapsed"));
     await centered("デモ");
     assert.equal(await scale(), zoom);
+    await page.screenshot({ path: path.join(shots, "22-viewer-video.png") });
+    // ▶ を押すと、再生が始まり、操作の部品が出る。モーダルは閉じない
+    await page.locator(".hmm-viewer-play").click();
+    await page.waitForFunction(() => document.querySelector(".hmm-viewer video").played.length > 0);
+    const playing = await video();
+    assert.deepEqual([playing.controls, playing.button, playing.started], [true, false, true]);
+    assert.equal((await viewer()).focused, true);
+    // Space で、再生と一時停止を切り替える
+    await page.evaluate(() => {
+      const v = document.querySelector(".hmm-viewer video");
+      v.loop = true;
+      return v.play();
+    });
+    await key("Space");
+    assert.equal((await video()).paused, true);
+    await key("Space");
+    assert.equal((await video()).paused, false);
+    // 切り替えて戻ると、また止まった状態から
+    await key("ArrowLeft");
+    await key("ArrowRight");
+    assert.deepEqual([(await video()).paused, (await video()).button], [true, true]);
+    await key("Space");
+    await page.waitForFunction(() => document.querySelector(".hmm-viewer video").played.length > 0);
+    assert.equal((await video()).button, false);
     await page.locator(".hmm-viewer-next").click();
     await settle();
     assert.deepEqual([(await viewer()).tag, (await viewer()).name, (await viewer()).focused], ["IMG", "操作.gif", true]);
@@ -3257,6 +3332,201 @@ const step = async (name, fn) => {
     assert.equal((await viewer()).count, "1 / 1");
     await key("Escape");
     assert.equal(await viewer(), null);
+  });
+
+
+  await step("画像と動画: 表と引用の中の埋め込みも、書いた場所にサムネイルで出る。コードブロックの中は文字のまま", async () => {
+    const BLOCKS = "- 前 ![[wide.jpg]]\n\n> 図 ![[構成図.png]] のとおり\n> 次の行\n\n| 場所 | 画像 |\n| --- | --- |\n| 表 | ![[構成図.png\\|80]] と ![[demo.mp4]] |\n\n```md\n![[構成図.png]]\n```\n";
+    const saved = await saves();
+    await page.evaluate((t) => window.h.view.setViewData(t, true), BLOCKS);
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading") && document.querySelectorAll(".hmm-thumb").length === 4);
+    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-thumb img")].every((i) => i.complete));
+    await page.waitForTimeout(300);
+    const info = await page.evaluate(() => {
+      const of = (kind) => document.querySelector(`.hmm-node[data-kind="${kind}"]`);
+      const thumbs = (el) => [...el.querySelectorAll(".hmm-thumb")].map((t) => [t.dataset.kind, t.dataset.index, t.parentElement.tagName, t.offsetHeight]);
+      const q = of("quote");
+      const th = q.querySelector(".hmm-thumb");
+      return {
+        quote: thumbs(q),
+        // 「図」と「のとおり」の間にある
+        around: [th.previousSibling.textContent.trim(), th.nextSibling.textContent.trim()],
+        table: thumbs(of("table")),
+        tableText: of("table").querySelector("td:last-child").textContent.trim(),
+        code: thumbs(of("code")),
+        codeText: of("code").textContent.trim(),
+        marks: document.querySelector(".hmm-world").textContent.includes("\uE000"),
+      };
+    });
+    assert.deepEqual(info, {
+      quote: [["image", "0", "P", 72]],
+      around: ["図", "のとおり"],
+      table: [["image", "0", "TD", 72], ["video", "1", "TD", 72]],
+      tableText: "と",
+      code: [],
+      codeText: "![[構成図.png]]",
+      marks: false,
+    });
+    await page.screenshot({ path: path.join(shots, "23-media-blocks.png") });
+    // 表の中の 2 つ目（動画）から開くと、順番は文書の順（文、引用、表）
+    const at = await page.evaluate(() => {
+      const r = document.querySelector('.hmm-node[data-kind="table"] .hmm-thumb[data-kind="video"]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.mouse.click(at.x, at.y);
+    await settle();
+    assert.deepEqual([(await viewer()).name, (await viewer()).count], ["demo.mp4", "4 / 4"]);
+    assert.equal(await editing(), 0);
+    await key("ArrowLeft");
+    assert.deepEqual([(await viewer()).name, (await viewer()).count], ["構成図.png", "3 / 4"]);
+    await key("ArrowLeft");
+    assert.equal((await viewer()).count, "2 / 4");
+    assert.ok((await page.evaluate(() => document.querySelector(".hmm-node.is-selected").dataset.kind)) === "quote");
+    await key("Escape");
+    // 編集に入ると、元の文字がそのまま出る
+    await key("F2");
+    assert.equal((await field()).text, "> 図 ![[構成図.png]] のとおり\n> 次の行");
+    await key("Escape");
+    assert.equal(await text(), BLOCKS);
+    assert.equal(await saves(), saved);
+  });
+
+  await step("外のファイル: 画像や動画を落とすと、ノートと同じフォルダにコピーして、落とした所のノードの子の末尾に足す", async () => {
+    const START = "- 資料\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n";
+    await page.evaluate((t) => window.h.view.setViewData(t, true), START);
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window.h.log.created.length = 0));
+    /** ファイルを、タイトルが title のノード（無ければ背景）の上で動かす。 */
+    const drag = (type, title, files) =>
+      page.evaluate(
+        async ({ type, title, files }) => {
+          const data = new DataTransfer();
+          for (const [name, base64] of files) {
+            const bytes = base64 ? Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)) : new Uint8Array(4);
+            data.items.add(new File([bytes], name));
+          }
+          const node = title === null ? null : [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
+          const target = node ? node.children[3] : document.querySelector(".hmm-root");
+          const r = target.getBoundingClientRect();
+          const init = { dataTransfer: data, bubbles: true, cancelable: true, clientX: node ? r.x + 4 : 40, clientY: node ? r.y + 4 : 300 };
+          const event = new DragEvent(type, init);
+          target.dispatchEvent(event);
+          return event.defaultPrevented;
+        },
+        { type, title, files: files.map(([name, from]) => [name, from && fs.readFileSync(path.join(__dirname, from)).toString("base64")]) },
+      );
+    const created = () => page.evaluate(() => window.h.log.created.slice());
+    const added = async (expected) => {
+      await page.waitForFunction((t) => window.h.text() === t, expected, { timeout: 3000 }).catch(() => undefined);
+      assert.equal(await text(), expected);
+    };
+    // 運んでいる間は、落とす先のノードの色が変わる
+    assert.equal(await drag("dragover", "資料", [["写真.png", "fixtures/diagram.png"]]), true);
+    assert.ok((await need("資料")).cls.includes("hmm-drop-child"));
+    assert.equal(await drag("drop", "資料", [["写真.png", "fixtures/diagram.png"]]), true);
+    await added("- 資料\n  - ![[写真.png]]\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n");
+    assert.ok(!(await need("資料")).cls.includes("hmm-drop-child"));
+    assert.deepEqual(await created(), ["写真.png"]);
+    await page.waitForFunction(() => document.querySelector(".hmm-thumb img")?.complete);
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator(".hmm-thumb").count(), 1);
+    // 同じ名前は、上書きせずに番号を付ける。ノードの無い所に落とすと、選んでいるノードの子の末尾
+    await select("ほか");
+    await drag("drop", null, [["写真.png", "fixtures/wide.jpg"]]);
+    await added("- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n\n| 表 |\n| --- |\n| 中 |\n");
+    assert.deepEqual(await created(), ["写真.png", "写真 1.png"]);
+    // 複数のファイルは 1 つずつのノードになり、1 回の「元に戻す」で消える。画像でも動画でもない物は無視する
+    await drag("drop", "ほか", [["絵.png", "fixtures/diagram.png"], ["資料.pdf", null], ["動き.webm", "fixtures/clip.webm"]]);
+    await added("- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n  - ![[絵.png]]\n  - ![[動き.webm]]\n\n| 表 |\n| --- |\n| 中 |\n");
+    assert.deepEqual((await created()).slice(2), ["絵.png", "動き.webm"]);
+    assert.equal(await page.locator('.hmm-thumb[data-kind="video"]').count(), 1);
+    await key("Control+z");
+    assert.equal(await text(), "- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n\n| 表 |\n| --- |\n| 中 |\n");
+    // 画像でも動画でもないファイルだけ、表の上は、何も起きない（ファイルもコピーしない）
+    const before = await text();
+    assert.equal(await drag("drop", "資料", [["資料.pdf", null]]), true);
+    await drag("dragover", "表中", [["x.png", "fixtures/diagram.png"]]);
+    assert.ok(!(await need("表中")).cls.includes("hmm-drop-child"));
+    await drag("drop", "表中", [["x.png", "fixtures/diagram.png"]]);
+    await page.waitForTimeout(300);
+    assert.equal(await text(), before);
+    assert.equal((await created()).length, 4);
+  });
+
+  await step("外のファイル: 貼り付けでも足せる。クリップボードの画像は Pasted image の名前。編集中はカーソルの位置に入る", async () => {
+    await page.evaluate(() => window.h.view.setViewData("- 資料\n- ほか\n", true));
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window.h.log.created.length = 0));
+    const paste = (selector, name) =>
+      page.evaluate(
+        ({ selector, name, base64 }) => {
+          const data = new DataTransfer();
+          data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, { type: "image/png" }));
+          data.setData("text/plain", "文字もある");
+          document.querySelector(selector).dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        },
+        { selector, name, base64: fs.readFileSync(path.join(__dirname, "fixtures/diagram.png")).toString("base64") },
+      );
+    await select("資料");
+    await paste(".hmm-root", "image.png");
+    await page.waitForFunction(() => window.h.log.created.length === 1 && window.h.text().includes("Pasted image"));
+    const [name] = await page.evaluate(() => window.h.log.created.slice());
+    assert.match(name, /^Pasted image \d{14}\.png$/);
+    assert.equal(await text(), `- 資料\n  - ![[${name}]]\n- ほか\n`);
+    await page.waitForFunction(() => document.querySelector(".hmm-thumb img")?.complete);
+    await page.waitForTimeout(400);
+    // 編集中は、ノードを足さず、カーソルの位置に埋め込みの文字を入れる
+    await select("ほか");
+    await key("F2");
+    await paste(".hmm-field", "図.png");
+    await page.waitForFunction(() => document.querySelector(".hmm-field")?.textContent.includes("![["));
+    assert.deepEqual(await field(), { text: "- ほか![[図.png]]", picked: "", focused: true });
+    assert.equal(await editing(), 1);
+    await key("Enter");
+    assert.equal(await text(), `- 資料\n  - ![[${name}]]\n- ほか![[図.png]]\n`);
+    await page.waitForFunction(() => document.querySelectorAll(".hmm-thumb").length === 2);
+  });
+
+  await step("リンク: http と mailto で始まる文字は、表示だけリンクになる。ファイルは書き換えない", async () => {
+    const LINKS =
+      "- 詳しくは https://example.com/a を見る\n- 連絡は mailto:taro@example.com まで\n- https://example.com/bを見る。\n- (https://example.com/c_(d)) です, http://example.com/e.\n- `https://example.com/f` と書く\n- [公式](https://example.com/g) と <https://example.com/h>\n- ただの文\n\n> 引用の https://example.com/i です\n\n```\nhttps://example.com/j\n```\n";
+    await page.evaluate((t) => window.h.view.setViewData(t, true), LINKS);
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForTimeout(200);
+    const saved = await saves();
+    // テストでは、外のページを開かせない
+    await page.evaluate(() => document.addEventListener("click", (e) => e.target.closest?.("a.external-link") && e.preventDefault(), true));
+    const links = await page.evaluate(() =>
+      [...document.querySelectorAll(".hmm-node")].slice(1).map((n) => [...n.querySelectorAll("a")].map((a) => a.getAttribute("href"))),
+    );
+    assert.deepEqual(links, [
+      ["https://example.com/a"],
+      ["mailto:taro@example.com"],
+      ["https://example.com/b"],
+      ["https://example.com/c_(d)", "http://example.com/e"],
+      [],
+      ["https://example.com/h"],
+      [],
+      ["https://example.com/i"],
+      [],
+    ]);
+    // 見える文字は元のまま（< > は出ない）
+    assert.ok(await box("詳しくは https://example.com/a を見る"));
+    assert.ok(await box("https://example.com/bを見る。"));
+    assert.ok(await box("(https://example.com/c_(d)) です, http://example.com/e."));
+    assert.equal(await text(), LINKS);
+    assert.equal(await saves(), saved);
+    // リンクのクリックでは、編集にも開閉にもならない。編集中の入力欄は元の文字
+    await select("詳しくは https://example.com/a を見る");
+    await page.locator('.hmm-node a[href="https://example.com/a"]').click();
+    await settle();
+    assert.equal(await editing(), 0);
+    await key("F2");
+    assert.equal(await fieldText(), "- 詳しくは https://example.com/a を見る");
+    await key("Escape");
+    assert.equal(await text(), LINKS);
   });
 
   await open("?lang=en");

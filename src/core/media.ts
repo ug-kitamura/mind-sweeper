@@ -37,7 +37,8 @@ export function findMedia(text: string): MediaRef[] {
   const refs: MediaRef[] = [];
   const pattern = /!\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]|!\[[^\]\n]*\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"\n]*")?\)/g;
   for (const m of text.matchAll(pattern)) {
-    const link = (m[1] ?? m[2] ?? m[3]).trim();
+    // 表の中では「|」を「\|」と書くので、パスの末尾の「\」は除く
+    const link = (m[1] ?? m[2] ?? m[3]).trim().replace(/\\$/, "");
     const kind = mediaKind(link);
     const start = m.index;
     if (!kind || code.some(([a, b]) => start >= a && start < b)) continue;

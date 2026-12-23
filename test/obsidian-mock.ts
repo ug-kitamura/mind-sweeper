@@ -104,6 +104,11 @@ class MenuItem {
   setSection(): this {
     return this;
   }
+  disabled = false;
+  setDisabled(disabled: boolean): this {
+    this.disabled = disabled;
+    return this;
+  }
   onClick(run: () => void): this {
     this.run = run;
     return this;
@@ -122,6 +127,11 @@ export class Menu {
     return this;
   }
   at: { x: number; y: number } | null = null;
+  hide: () => void = () => {};
+  onHide(cb: () => void): this {
+    this.hide = cb;
+    return this;
+  }
   showAtMouseEvent(): this {
     log.menus.push(this);
     return this;

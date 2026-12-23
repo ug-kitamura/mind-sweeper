@@ -12,7 +12,7 @@ import {
   normalizePath,
   prepareFuzzySearch,
 } from "obsidian";
-import { CanvasHost, LinkSuggestion, MindMapCanvas } from "./core/canvas";
+import { CanvasHost, EditMenu, LinkSuggestion, MindMapCanvas } from "./core/canvas";
 import { isBlock } from "./core/model";
 import type { MapNode } from "./core/model";
 import type MindSweeperPlugin from "./main";
@@ -54,6 +54,8 @@ const KEYS: [Modifier[], string][] = [
   [["Mod"], "z"],
   [["Mod", "Shift"], "z"],
   [["Mod"], "y"],
+  [["Mod"], "b"],
+  [["Mod"], "i"],
 ];
 
 export class MindMapView extends TextFileView {
@@ -184,6 +186,8 @@ export class MindMapView extends TextFileView {
       suggestLinks: (query) => this.suggestLinks(query),
       notify: (message) => void new Notice(message),
       showNodeMenu: (node, at) => this.showNodeMenu(node, at),
+      showEditMenu: (menu, at) => this.showEditMenu(menu, at),
+      onPaletteToggle: (open) => this.plugin.setPaletteOpen(open),
       renameRoot: (title) => void this.renameFile(title),
       t: this.plugin.t,
     };
@@ -248,6 +252,39 @@ export class MindMapView extends TextFileView {
       menu.addSeparator();
       add(t("remove"), "trash-2", () => canvas.deleteSelection());
     }
+    menu.showAtPosition(at);
+  }
+
+  /** 編集中の入力欄のメニュー。貼り付けは載せない（Ctrl+V を使う）。 */
+  private showEditMenu(edit: EditMenu, at: { x: number; y: number }): void {
+    const t = this.plugin.t;
+    const menu = new Menu();
+    const add = (title: string, icon: string, enabled: boolean, run: () => void) =>
+      menu.addItem((item) => item.setTitle(title).setIcon(icon).setDisabled(!enabled).onClick(run));
+    const clipboard = (this.contentEl.ownerDocument.defaultView ?? window).navigator.clipboard;
+    const copy = async (cut: boolean) => {
+      try {
+        await clipboard.writeText(edit.selectedText);
+      } catch {
+        return void new Notice(t("clipboardFailed"));
+      }
+      if (cut) edit.run("delete");
+    };
+    const picked = edit.hasSelection;
+    add(t("cut"), "scissors", picked, () => void copy(true));
+    add(t("copy"), "copy", picked, () => void copy(false));
+    if (edit.formats) {
+      menu.addSeparator();
+      add(t("bold"), "bold", picked, () => edit.run("bold"));
+      add(t("italic"), "italic", picked, () => edit.run("italic"));
+      add(t("highlight"), "highlighter", picked, () => edit.run("highlight"));
+      add(t("inlineCode"), "code", picked, () => edit.run("code"));
+    }
+    menu.addSeparator();
+    add(t("remove"), "trash-2", picked, () => edit.run("delete"));
+    add(t("selectAll"), "text-select", true, () => edit.run("selectAll"));
+    // 選ばずに閉じたときも、入力欄にフォーカスと範囲を戻す。項目の実行より先に呼ばれても後に呼ばれてもよい
+    menu.onHide(() => window.setTimeout(() => edit.close(), 0));
     menu.showAtPosition(at);
   }
 

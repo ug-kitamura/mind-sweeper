@@ -12,7 +12,9 @@ import {
   serializeMarkdown,
   serializeNodes,
   toggleMark,
+  toggleMarkRange,
 } from "../src/core/markdown";
+import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/core/icons";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/core/model";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
 
@@ -333,6 +335,76 @@ test("文字全体の太字・斜体・ハイライトを切り替える", () =>
   assert.equal(toggleMark("_a *b* c_", "italic"), "a *b* c");
   // 文字が無ければ何もしない
   assert.equal(toggleMark("", "bold"), "");
+});
+
+test("行頭のアイコンを付ける・外す・入れ替える", () => {
+  assert.equal(NODE_ICONS.length, 18);
+  assert.equal(toggleIcon("案", "idea"), "💡 案");
+  assert.equal(toggleIcon("💡 案", "idea"), "案");
+  assert.equal(toggleIcon("💡 案", "star"), "⭐ 案");
+  assert.equal(toggleIcon("", "idea"), "💡");
+  assert.equal(toggleIcon("💡", "idea"), "");
+  // 途中の絵文字と、すぐ後ろに文字が続く絵文字は、行頭のアイコンではない
+  assert.equal(toggleIcon("案 💡 その 2", "idea"), "💡 案 💡 その 2");
+  assert.equal(splitIcon("💡案").icon, null);
+  assert.equal(toggleIcon("💡案", "idea"), "💡 💡案");
+  // 異体字セレクタ（U+FE0F）の有無は問わない。書くときはセレクタつき
+  assert.equal(toggleIcon("\u26A0 注意", "warning"), "注意");
+  assert.equal(toggleIcon("\u26A0\uFE0F 注意", "warning"), "注意");
+  assert.equal(toggleIcon("注意", "warning"), "\u26A0\uFE0F 注意");
+  assert.ok(hasIcon("\u26A0 注意", "warning") && !hasIcon("注意 \u26A0", "warning"));
+  // どのアイコンも、付けて読めて、外すと元に戻る
+  for (const icon of NODE_ICONS) {
+    const text = toggleIcon("文", icon.id);
+    assert.equal(splitIcon(text).icon, icon);
+    assert.equal(splitIcon(text).rest, "文");
+    assert.equal(toggleIcon(text, icon.id), "文");
+  }
+  // ファイルでは、行頭の記号の後ろの絵文字として残る
+  const doc = parseMarkdown("## 方針\n\n- [ ] 資料を読む\n-\n", "t");
+  const [h] = doc.root.children;
+  h.text = toggleIcon(h.text, "idea");
+  h.children[0].text = toggleIcon(h.children[0].text, "star");
+  h.children[1].text = toggleIcon(h.children[1].text, "idea");
+  assert.equal(serializeMarkdown(settle(doc)), "## 💡 方針\n\n- [ ] ⭐ 資料を読む\n- 💡\n");
+});
+
+test("文字全体の書式は、行頭のアイコンをよける", () => {
+  assert.equal(toggleMark("💡 案", "bold"), "💡 **案**");
+  assert.equal(toggleMark("💡 **案**", "bold"), "💡 案");
+  assert.ok(hasMark("💡 **案**", "bold") && !hasMark("💡 案", "bold"));
+  assert.equal(toggleMark("💡 **案**", "highlight"), "💡 ==**案**==");
+  // アイコンだけのノードは変えない
+  assert.equal(toggleMark("💡", "bold"), "💡");
+  // 書式が先に付いている文字にアイコンを足すと、書式の外側の先頭に入る
+  assert.equal(toggleIcon("**案**", "idea"), "💡 **案**");
+});
+
+test("範囲の書式を切り替える", () => {
+  const run = (text: string, part: string, mark: Parameters<typeof toggleMarkRange>[3]) => {
+    const at = text.indexOf(part);
+    const r = toggleMarkRange(text, at, at + part.length, mark);
+    return r && r.text + " | " + r.text.slice(r.start, r.end);
+  };
+  assert.equal(run("背景と目的", "目的", "bold"), "背景と**目的** | 目的");
+  assert.equal(run("背景と**目的**", "目的", "bold"), "背景と目的 | 目的");
+  assert.equal(run("背景と**目的**", "**目的**", "bold"), "背景と目的 | 目的");
+  // 端の空白は記号の外に出す
+  assert.equal(run("a b c", " b ", "bold"), "a **b** c | b");
+  assert.equal(run("a   c", "  ", "bold"), null);
+  assert.equal(toggleMarkRange("abc", 1, 1, "bold"), null);
+  // 斜体は、太字の ** の一部である * を記号と見ない
+  assert.equal(run("**目的**", "目的", "italic"), "***目的*** | 目的");
+  assert.equal(run("***目的***", "目的", "italic"), "**目的** | 目的");
+  assert.equal(run("***目的***", "目的", "bold"), "*目的* | 目的");
+  assert.equal(run("a *b* c", "b", "italic"), "a b c | b");
+  assert.equal(run("a _b_ c", "b", "italic"), "a b c | b");
+  assert.equal(run("a b c", "b", "highlight"), "a ==b== c | b");
+  assert.equal(run("a ==b== c", "b", "highlight"), "a b c | b");
+  assert.equal(run("npm run build を実行", "npm run build", "code"), "`npm run build` を実行 | npm run build");
+  assert.equal(run("`npm` を実行", "npm", "code"), "npm を実行 | npm");
+  // 逆向きに選んでも同じ
+  assert.deepEqual(toggleMarkRange("背景と目的", 5, 3, "bold"), { text: "背景と**目的**", start: 5, end: 7 });
 });
 
 test("記号だけの空のノードを読み書きできる", () => {

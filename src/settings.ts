@@ -13,6 +13,7 @@ export const DEFAULT_DATA: PluginData = {
   nodeMaxChars: 50,
   bodyMaxHeight: 220,
   animate: true,
+  paletteOpen: true,
   folds: {},
   views: {},
 };

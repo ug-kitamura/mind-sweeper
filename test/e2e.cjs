@@ -67,7 +67,7 @@ const step = async (name, fn) => {
   const box = (title) =>
     page.evaluate((t) => {
       const el = [...document.querySelectorAll(".hmm-node")].find(
-        (n) => n.children[2].textContent.trim().split("\n")[0] === t,
+        (n) => n.children[3].textContent.trim().split("\n")[0] === t,
       );
       if (!el) return null;
       const r = el.getBoundingClientRect();
@@ -102,7 +102,7 @@ const step = async (name, fn) => {
     assert.equal(await selected(), title);
   };
   const selected = () =>
-    page.evaluate(() => document.querySelector(".hmm-node.is-selected")?.children[2].textContent.trim().split("\n")[0] ?? null);
+    page.evaluate(() => document.querySelector(".hmm-node.is-selected")?.children[3].textContent.trim().split("\n")[0] ?? null);
   const key = async (k) => {
     await page.keyboard.press(k);
     await settle();
@@ -121,7 +121,7 @@ const step = async (name, fn) => {
   /** 右端の丸の大きさ（px）。消えていれば 0。 */
   const foldSize = (title) =>
     page.evaluate((t) => {
-      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[2].textContent.trim().split("\n")[0] === t);
+      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
       const style = getComputedStyle(el.querySelector(".hmm-fold"), "::before");
       // 消えているとき（不透明度 0）は 0 とする
       return Number(style.opacity) === 0 ? 0 : parseFloat(style.width);
@@ -213,7 +213,7 @@ const step = async (name, fn) => {
       const baseline = (() => {
         const probe = document.createElement("span");
         probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
-        const first = bullet.parentElement.children[2].querySelector("p") ?? bullet.parentElement.children[2];
+        const first = bullet.parentElement.children[3].querySelector("p") ?? bullet.parentElement.children[3];
         first.prepend(probe);
         const y = probe.getBoundingClientRect().bottom;
         probe.remove();
@@ -236,7 +236,7 @@ const step = async (name, fn) => {
         numberOffset: (() => {
           const a = number.getBoundingClientRect();
           const range = document.createRange();
-          range.selectNodeContents(number.parentElement.children[2]);
+          range.selectNodeContents(number.parentElement.children[3]);
           const b = range.getClientRects()[0];
           return a.top + a.height / 2 - (b.top + b.height / 2);
         })(),
@@ -249,7 +249,7 @@ const step = async (name, fn) => {
           return c;
         })(),
         // 丸の右端から文字の左端まで
-        gap: node.children[2].getBoundingClientRect().left - bullet.getBoundingClientRect().right,
+        gap: node.children[3].getBoundingClientRect().left - bullet.getBoundingClientRect().right,
       };
     });
     assert.ok(Math.abs(look.dot - look.base * 0.3) < 0.01, "丸の大きさ: " + look.dot);
@@ -270,7 +270,7 @@ const step = async (name, fn) => {
     const rects = await page.evaluate(() =>
       [...document.querySelectorAll(".hmm-node")].map((n) => {
         const r = n.getBoundingClientRect();
-        return [r.left, r.top, r.right, r.bottom, n.children[2].textContent];
+        return [r.left, r.top, r.right, r.bottom, n.children[3].textContent];
       }),
     );
     for (let i = 0; i < rects.length; i++)
@@ -294,7 +294,7 @@ const step = async (name, fn) => {
     await click("見出しと箇条書きと文。");
     const bg = () =>
       page.evaluate(() =>
-        [...document.querySelectorAll(".hmm-node")].map((n) => [n.dataset.kind, getComputedStyle(n).backgroundColor, n.children[2].textContent]),
+        [...document.querySelectorAll(".hmm-node")].map((n) => [n.dataset.kind, getComputedStyle(n).backgroundColor, n.children[3].textContent]),
       );
     const white = "rgb(255, 255, 255)";
     // 見出しは背景の色（白）で塗る。ほかは、選んでいるノードだけ色が付く
@@ -1158,7 +1158,7 @@ const step = async (name, fn) => {
     // 四角をクリックするとチェックが付く
     const icon = async (title) => {
       const r = await page.evaluate((t) => {
-        const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[2].textContent.trim().split("\n")[0] === t);
+        const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
         const c = el.querySelector(".hmm-check").getBoundingClientRect();
         return { x: c.x + c.width / 2, y: c.y + c.height / 2 };
       }, title);
@@ -1179,7 +1179,7 @@ const step = async (name, fn) => {
         document.body.appendChild(probe);
         const muted = getComputedStyle(probe).color;
         probe.remove();
-        const title = getComputedStyle(el.children[2]);
+        const title = getComputedStyle(el.children[3]);
         const icon = el.querySelector(".hmm-check-icon");
         const mark = getComputedStyle(el.querySelector(".hmm-check-mark"));
         return {
@@ -1223,8 +1223,8 @@ const step = async (name, fn) => {
     await type("子");
     assert.ok((await text()).includes("- [x] F2: 編集\n  - 子\n- [ ] 次にやること\n"), await text());
     assert.equal(await page.evaluate(() => {
-      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[2].textContent === "子");
-      return getComputedStyle(el.children[2]).textDecorationLine;
+      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent === "子");
+      return getComputedStyle(el.children[3]).textDecorationLine;
     }), "none");
     await page.screenshot({ path: path.join(shots, "06-check.png") });
     // チェックの無いバレットで Ctrl+L を押すと、未チェックのチェックつきになる。見出しでは何もしない
@@ -2076,7 +2076,7 @@ const step = async (name, fn) => {
     page.evaluate(() =>
       [...document.querySelectorAll(".hmm-node.is-selected, .hmm-node.is-picked")]
         .sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y)
-        .map((n) => n.children[2].textContent.trim().split("\n")[0]),
+        .map((n) => n.children[3].textContent.trim().split("\n")[0]),
     );
   /** 直前のコピー・カットでクリップボードに入った文字。 */
   const clip = () => page.evaluate(() => window.clip);
@@ -2512,6 +2512,368 @@ const step = async (name, fn) => {
     await page.keyboard.press("Control+z");
     await settle();
     assert.equal(await text(), big);
+  });
+
+  // ---------------------------------------------------------------- パネル、アイコン、範囲の書式
+  await open();
+  const paletteButton = (key) => page.locator(`.hmm-palette-button[data-key="${key}"]`);
+  const press = async (key) => {
+    await paletteButton(key).click();
+    await settle();
+  };
+  const active = () =>
+    page.evaluate(() => [...document.querySelectorAll(".hmm-palette-button.is-active")].map((b) => b.dataset.key));
+  const nodeIcon = (title) =>
+    page.evaluate((t) => {
+      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
+      const icon = el && el.querySelector(":scope > .hmm-icon");
+      return icon && icon.querySelector("svg") && getComputedStyle(icon).display !== "none" ? icon.dataset.icon : null;
+    }, title);
+  /** 入力欄の中の文字を選ぶ。 */
+  const selectIn = (part) =>
+    page.evaluate((part) => {
+      const f = document.querySelector(".hmm-field");
+      if (f.tagName === "TEXTAREA") {
+        const i = f.value.indexOf(part);
+        f.setSelectionRange(i, i + part.length);
+        return;
+      }
+      const at = f.textContent.indexOf(part);
+      const walker = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      let seen = 0;
+      let started = false;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const len = n.nodeValue.length;
+        if (!started && at <= seen + len) {
+          range.setStart(n, at - seen);
+          started = true;
+        }
+        if (at + part.length <= seen + len) {
+          range.setEnd(n, at + part.length - seen);
+          break;
+        }
+        seen += len;
+      }
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }, part);
+  const field = () =>
+    page.evaluate(() => {
+      const f = document.querySelector(".hmm-field");
+      if (!f) return null;
+      if (f.tagName === "TEXTAREA") return { text: f.value, picked: f.value.slice(f.selectionStart, f.selectionEnd), focused: document.activeElement === f };
+      return { text: f.textContent, picked: getSelection().toString(), focused: document.activeElement === f };
+    });
+  const rightClickField = async () => {
+    const r = await page.evaluate(() => {
+      const b = document.querySelector(".hmm-field").getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    });
+    await page.mouse.click(r.x, r.y, { button: "right" });
+    await settle();
+  };
+  const menuState = () =>
+    page.evaluate(() => window.h.log.menus.at(-1).items.map((i) => (i.disabled ? "(" + i.title + ")" : i.title)));
+  const hideMenu = async () => {
+    await page.evaluate(() => window.h.log.menus.at(-1).hide());
+    await settle();
+  };
+
+  await step("右上にパネルがある。道具 4 つが 1 段、その下にアイコン 18 個が 4 列。線画で、絵文字は見せない", async () => {
+    const info = await page.evaluate(() => {
+      const root = document.querySelector(".hmm-root").getBoundingClientRect();
+      const panel = document.querySelector(".hmm-palette").getBoundingClientRect();
+      const rects = (sel) => [...document.querySelectorAll(sel)].map((b) => b.getBoundingClientRect());
+      const tools = rects(".hmm-palette-tools .hmm-palette-button");
+      const icons = rects(".hmm-palette-icons .hmm-palette-button");
+      return {
+        right: root.right - panel.right,
+        top: panel.top - root.top,
+        tools: tools.length,
+        toolRows: new Set(tools.map((r) => r.top)).size,
+        icons: icons.length,
+        columns: new Set(icons.map((r) => r.left)).size,
+        rows: new Set(icons.map((r) => r.top)).size,
+        text: document.querySelector(".hmm-palette").textContent,
+        svgs: document.querySelectorAll(".hmm-palette-button svg").length,
+        labels: [...document.querySelectorAll(".hmm-palette-tools .hmm-palette-button")].map((b) => b.getAttribute("aria-label")),
+        color: getComputedStyle(document.querySelector('.hmm-palette-button[data-key="idea"]')).color,
+      };
+    });
+    assert.ok(info.right >= 0 && info.right < 20 && info.top >= 0 && info.top < 20, JSON.stringify(info));
+    assert.deepEqual([info.tools, info.toolRows, info.icons, info.columns, info.rows], [4, 1, 18, 4, 5]);
+    assert.equal(info.text, "");
+    assert.equal(info.svgs, 23);
+    assert.deepEqual(info.labels, ["検索", "太字", "斜体", "ハイライト"]);
+    assert.equal(info.color, "rgb(92, 92, 92)");
+    // パネルの上でドラッグしても、ホイールを回しても、マップは動かない
+    const before = await pan();
+    const b = await paletteButton("idea").boundingBox();
+    await page.mouse.move(b.x + 5, b.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(b.x - 200, b.y + 150, { steps: 4 });
+    await page.mouse.up();
+    await page.mouse.move(b.x + 5, b.y + 5);
+    await page.mouse.wheel(0, 120);
+    await settle();
+    assert.deepEqual(await pan(), before);
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("アイコンのボタン: 付ける、入れ替える、外す。選択は動かず、マップでは線画で見える", async () => {
+    await select("F2: 編集");
+    assert.deepEqual(await active(), []);
+    await press("idea");
+    assert.ok((await text()).includes("- 💡 F2: 編集\n"), await text());
+    assert.equal(diff(SAMPLE, await text()).length, 1);
+    assert.equal(await selected(), "F2: 編集");
+    assert.equal(await nodeIcon("F2: 編集"), "idea");
+    assert.deepEqual(await active(), ["idea"]);
+    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".hmm-root")));
+    await page.screenshot({ path: path.join(shots, "17-palette-icon.png") });
+    await press("star");
+    assert.ok((await text()).includes("- ⭐ F2: 編集\n"), await text());
+    assert.deepEqual(await active(), ["star"]);
+    // 編集中は線画を隠し、絵文字の文字を見せる
+    await key("F2");
+    assert.equal(await fieldText(), "- ⭐ F2: 編集");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-node.is-editing > .hmm-icon")).display), "none");
+    await key("Escape");
+    await press("star");
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await nodeIcon("F2: 編集"), null);
+    for (let i = 0; i < 3; i++) await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // 見出し、番号にも付く
+    await select("マウス");
+    await press("warning");
+    await select("箇条書き");
+    await press("check");
+    assert.ok((await text()).includes("## \u26A0\uFE0F マウス\n"), await text());
+    assert.ok((await text()).includes("2. \u2714\uFE0F 箇条書き\n"), await text());
+    assert.equal(await nodeIcon("マウス"), "warning");
+    await key("Control+z");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("アイコンのボタン: 複数のノードにまとめて付く。表とルートは変えない", async () => {
+    await select("Tab: 子ノード");
+    await press("idea");
+    await key("Shift+ArrowDown");
+    assert.deepEqual(await active(), []);
+    await press("idea");
+    assert.ok((await text()).includes("- 💡 Tab: 子ノード\n- 💡 Enter: 兄弟ノード\n"), await text());
+    assert.deepEqual(await active(), ["idea"]);
+    assert.equal(await page.locator(".hmm-node.is-selected, .hmm-node.is-picked").count(), 2);
+    // 全部に付いていれば、全部から外す
+    await press("idea");
+    assert.equal(await text(), SAMPLE);
+    await key("Control+z");
+    await key("Control+z");
+    assert.ok((await text()).includes("- 💡 Tab: 子ノード\n- Enter: 兄弟ノード\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    await key("Escape");
+    const n = await saves();
+    await select("種類単位見出し1 行");
+    await press("idea");
+    await select("検討メモ");
+    await press("idea");
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await saves(), n);
+  });
+
+  await step("編集中にアイコンのボタンを押すと、編集を確定してから付く", async () => {
+    await select("F2: 編集");
+    await key("F2");
+    await page.keyboard.type(" 2");
+    await press("idea");
+    assert.equal(await editing(), 0);
+    assert.ok((await text()).includes("- 💡 F2: 編集 2\n"), await text());
+    await key("Control+z");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // 新しいノードを空のまま確定して消えたときは、何もしない
+    await key("Enter");
+    await retype(2, "");
+    await press("idea");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("パネルの書式のボタン: 編集中でなければ文字全体。Ctrl+B と Ctrl+I も同じ", async () => {
+    await select("F2: 編集");
+    await press("bold");
+    assert.ok((await text()).includes("- **F2: 編集**\n"), await text());
+    assert.deepEqual(await active(), ["bold"]);
+    await key("Control+i");
+    assert.ok((await text()).includes("- ***F2: 編集***\n"), await text());
+    assert.deepEqual((await active()).sort(), ["bold", "italic"]);
+    // アイコンは書式の外側に付き、書式はアイコンをよける
+    await press("idea");
+    assert.ok((await text()).includes("- 💡 ***F2: 編集***\n"), await text());
+    await key("Control+b");
+    assert.ok((await text()).includes("- 💡 *F2: 編集*\n"), await text());
+    await press("highlight");
+    assert.ok((await text()).includes("- 💡 ==*F2: 編集*==\n"), await text());
+    assert.deepEqual((await active()).sort(), ["highlight", "idea", "italic"]);
+    for (let i = 0; i < 5; i++) await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("編集中は、パネルの書式と Ctrl+B / Ctrl+I が、選んだ範囲に効く。編集は続く", async () => {
+    await select("ドラッグで移動");
+    await key("F2");
+    await selectIn("移動");
+    await press("bold");
+    assert.deepEqual(await field(), { text: "- ドラッグで**移動**", picked: "移動", focused: true });
+    await page.keyboard.press("Control+i");
+    assert.deepEqual(await field(), { text: "- ドラッグで***移動***", picked: "移動", focused: true });
+    await page.keyboard.press("Control+b");
+    assert.deepEqual(await field(), { text: "- ドラッグで*移動*", picked: "移動", focused: true });
+    await press("highlight");
+    assert.equal((await field()).text, "- ドラッグで*==移動==*");
+    // 入力欄の「元に戻す」で戻る
+    await page.keyboard.press("Control+z");
+    assert.equal((await field()).text, "- ドラッグで*移動*");
+    // 範囲を選んでいないときは何もしない。行頭の記号は囲まない
+    await page.keyboard.press("End");
+    await press("bold");
+    assert.equal((await field()).text, "- ドラッグで*移動*");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+b");
+    assert.equal((await field()).text, "- **ドラッグで*移動***");
+    await key("Enter");
+    assert.ok((await text()).includes("- **ドラッグで*移動***\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("編集中の右クリック: 切り取り・コピー・書式・削除・すべて選択。貼り付けは無い。編集は続く", async () => {
+    const EDIT_MENU = ["切り取り", "コピー", "太字", "斜体", "ハイライト", "インラインコード", "削除", "すべて選択"];
+    await select("ドラッグで移動");
+    await key("F2");
+    // 何も選んでいないときは、「すべて選択」だけ
+    const n = await menus();
+    await rightClickField();
+    assert.equal(await menus(), n + 1);
+    assert.deepEqual(await menuState(), EDIT_MENU.map((t) => (t === "すべて選択" ? t : "(" + t + ")")));
+    assert.equal(await editing(), 1);
+    await pick("すべて選択");
+    assert.deepEqual(await field(), { text: "- ドラッグで移動", picked: "- ドラッグで移動", focused: true });
+    await hideMenu();
+    // 範囲を選んで右クリックしても、範囲は変わらない
+    await selectIn("移動");
+    await rightClickField();
+    assert.deepEqual(await menuState(), EDIT_MENU);
+    assert.equal((await field()).picked, "移動");
+    // メニューにフォーカスが移っても確定しない。項目は、開く前の範囲に効く
+    await page.evaluate(() => document.querySelector(".hmm-field").blur());
+    assert.equal(await editing(), 1);
+    await pick("太字");
+    await hideMenu();
+    assert.deepEqual(await field(), { text: "- ドラッグで**移動**", picked: "移動", focused: true });
+    await rightClickField();
+    await pick("インラインコード");
+    await hideMenu();
+    assert.equal((await field()).text, "- ドラッグで**`移動`**");
+    // コピーと切り取り
+    await rightClickField();
+    await pick("コピー");
+    await hideMenu();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "移動");
+    assert.equal((await field()).text, "- ドラッグで**`移動`**");
+    await selectIn("ドラッグ");
+    await rightClickField();
+    await pick("切り取り");
+    await hideMenu();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "ドラッグ");
+    assert.deepEqual(await field(), { text: "- で**`移動`**", picked: "", focused: true });
+    // 削除は、クリップボードを変えない
+    await selectIn("で");
+    await rightClickField();
+    await pick("削除");
+    await hideMenu();
+    assert.equal((await field()).text, "- **`移動`**");
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "ドラッグ");
+    // 選ばずに閉じても、編集は続き、範囲はそのまま
+    await selectIn("移動");
+    await rightClickField();
+    await page.evaluate(() => document.querySelector(".hmm-field").blur());
+    await hideMenu();
+    assert.deepEqual(await field(), { text: "- **`移動`**", picked: "移動", focused: true });
+    assert.equal(await text(), SAMPLE);
+    await key("Enter");
+    assert.ok((await text()).includes("- **`移動`**\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // メニューを閉じたあとは、フォーカスが外れると確定する（元の動き）
+    await key("F2");
+    await page.keyboard.type("!");
+    await page.evaluate(() => document.querySelector(".hmm-field").blur());
+    await settle();
+    assert.equal(await editing(), 0);
+    assert.ok((await text()).includes("- ドラッグで移動!\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("編集中の右クリック: コードブロックとルートでは書式を出さない。表では出す", async () => {
+    const PLAIN = ["切り取り", "コピー", "削除", "すべて選択"];
+    await select("# これはコメント");
+    await key("F2");
+    await selectIn("npm");
+    await rightClickField();
+    assert.deepEqual(await menuState(), PLAIN);
+    await hideMenu();
+    // コードブロックでは、Ctrl+B もパネルの太字も効かない
+    await page.keyboard.press("Control+b");
+    await press("bold");
+    assert.equal((await field()).picked, "npm");
+    assert.ok((await field()).text.includes("npm run build") && !(await field()).text.includes("**"));
+    await key("Escape");
+    await select("種類単位見出し1 行");
+    await key("F2");
+    await selectIn("単位");
+    await rightClickField();
+    assert.equal((await menuState()).length, 8);
+    await pick("太字");
+    await hideMenu();
+    assert.ok((await field()).text.includes("| 種類 | **単位** |"), (await field()).text);
+    await key("Escape");
+    await select("検討メモ");
+    await key("F2");
+    await page.keyboard.press("Control+a");
+    await rightClickField();
+    assert.deepEqual(await menuState(), PLAIN);
+    await hideMenu();
+    await page.keyboard.press("Control+b");
+    assert.equal((await field()).text, "検討メモ");
+    await key("Escape");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("パネルはたためて、開閉を覚える", async () => {
+    const visible = () => page.locator(".hmm-palette-icons").isVisible();
+    assert.equal(await visible(), true);
+    await press("toggle");
+    assert.equal(await visible(), false);
+    assert.equal(await page.locator(".hmm-palette-button:visible").count(), 1);
+    assert.equal(await page.evaluate(() => window.h.plugin.data.paletteOpen), false);
+    // 開き直しても、たたんだまま
+    await page.evaluate(() => {
+      const { view, SAMPLE } = window.h;
+      view.canvas.destroy();
+      view.setViewData(SAMPLE, true);
+    });
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    assert.equal(await visible(), false);
+    await page.screenshot({ path: path.join(shots, "18-palette-closed.png") });
+    await press("toggle");
+    assert.equal(await visible(), true);
+    assert.equal(await page.evaluate(() => window.h.plugin.data.paletteOpen), true);
   });
 
   await open("?lang=en");

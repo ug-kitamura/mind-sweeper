@@ -599,3 +599,137 @@ textarea.hmm-block-field:focus {
   color: var(--text-faint);
   font-size: 0.9em;
 }
+
+/* ---- 行頭のアイコン。絵文字の色は使わず、線画をアクセント色の 1 色で見せる ---- */
+
+.hmm-icon {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  height: calc(1em * var(--line-height-tight, 1.3));
+  color: var(--interactive-accent);
+}
+
+.hmm-icon:empty,
+.hmm-node.is-editing > .hmm-icon {
+  display: none;
+}
+
+.hmm-icon .hmm-line-icon {
+  width: 1.05em;
+  height: 1.05em;
+  stroke-width: 1.9;
+}
+
+.hmm-root-node > .hmm-icon {
+  color: inherit;
+}
+
+/* ---- マップの上に重ねる部品（パネル、検索の欄）---- */
+
+.hmm-ui {
+  position: absolute;
+  z-index: 5;
+  cursor: default;
+  font-size: var(--font-ui-small, 13px);
+  color: var(--text-muted);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.12));
+}
+
+/* ---- 右上の、道具とアイコンのパネル。4 列。線画はグレーの 1 色で、載せた時と付いている物だけアクセント色 ---- */
+
+.hmm-palette {
+  top: 10px;
+  right: 10px;
+  padding: 4px;
+}
+
+.hmm-palette-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hmm-palette.is-closed .hmm-palette-body {
+  display: none;
+}
+
+.hmm-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 28px);
+  gap: 2px;
+}
+
+/* 道具の段（検索、太字、斜体、ハイライト）。アイコンとは細い線で分ける */
+.hmm-palette-tools {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.hmm-root .hmm-palette-button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.hmm-palette-button .hmm-line-icon {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
+
+.hmm-root .hmm-palette-button:hover {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.hmm-root .hmm-palette-button.is-active {
+  color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+
+/* たたむボタンは、パネルの外の左上の角に小さく付ける。たたんだら、開くボタン 1 つだけが残る */
+.hmm-root .hmm-palette-toggle {
+  position: absolute;
+  top: 6px;
+  left: -13px;
+  width: 18px;
+  height: 22px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--text-faint);
+}
+
+.hmm-palette-toggle .hmm-line-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.hmm-palette.is-closed {
+  padding: 2px;
+}
+
+.hmm-root .hmm-palette.is-closed .hmm-palette-toggle {
+  position: static;
+  width: 28px;
+  height: 28px;
+  border: none;
+  color: var(--text-muted);
+}
+
+.hmm-palette.is-closed .hmm-palette-toggle .hmm-line-icon {
+  width: 17px;
+  height: 17px;
+}

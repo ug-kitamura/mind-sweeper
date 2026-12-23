@@ -12,7 +12,8 @@
     "test:unit": "esbuild test/markdown.test.ts --bundle --platform=node --outfile=test/.out/markdown.test.cjs --log-level=warning && node test/.out/markdown.test.cjs",
     "test:e2e": "node test/e2e.cjs",
     "test": "npm run test:unit && npm run test:e2e",
-    "lint": "eslint . --max-warnings 4"
+    "lint": "eslint . --max-warnings 4",
+    "check:deps": "npm audit --omit=dev"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

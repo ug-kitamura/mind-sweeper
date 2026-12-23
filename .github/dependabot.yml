@@ -1,0 +1,27 @@
+# 依存の更新を、週に 1 回、PR で知らせる（openspec/specs/distribution の「依存の更新を知らせる」）
+# マージは人がする。自動ではマージしない
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # 開発にだけ使う依存は、1 つの PR にまとめる
+      # 配る物に入る依存（html-to-image）は、THIRD-PARTY-NOTICES.md を直すので、別の PR にする
+      dev-dependencies:
+        dependency-type: development
+    ignore:
+      # 公式の Lint（eslint-plugin-obsidianmd）が、ESLint 9、TypeScript 6 までにしか対応していない。対応したら外す
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

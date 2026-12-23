@@ -92,6 +92,28 @@ const NOTES = ["関連ノート.md", "検討メモ.md", "議事録/2026-12-01 �
   },
 );
 
+/** 保管庫にある画像と動画（名前 → テスト用のファイル）。mp4 は、テストのブラウザで再生できる webm で代用する。 */
+const MEDIA: Record<string, string> = {
+  "構成図.png": "fixtures/diagram.png",
+  "wide.jpg": "fixtures/wide.jpg",
+  "操作.gif": "fixtures/anim.gif",
+  "demo.mp4": "fixtures/clip.webm",
+};
+
+/** 画像と動画の埋め込みのあるノート。 */
+const MEDIA_SAMPLE = `# 図
+
+- 構成の図 ![[構成図.png]]
+- 写真 ![横長](img/wide.jpg) と ![[構成図.png|200]]
+
+## 動き
+
+- デモ ![[demo.mp4]]
+- 操作 ![[操作.gif]]
+- 無い ![[無い.png]]
+- \`![[構成図.png]]\` と書く
+`;
+
 async function start() {
   const containerEl = document.querySelector<HTMLElement>(".workspace-leaf-content")!;
   /** サイドバーを触ったあとのように、操作中のペーンがノートでない状態にする。 */
@@ -107,15 +129,32 @@ async function start() {
       getLeaf: () => leaf,
       openLinkText: async (href: string) => void log.opened.push(href),
     },
+    metadataCache: {
+      // 保管庫にある画像と動画。パスの最後の名前で探す
+      getFirstLinkpathDest: (link: string) => {
+        const name = link.replace(/^.*\//, "");
+        return MEDIA[name] ? { path: name, resource: MEDIA[name] } : null;
+      },
+    },
     vault: {
+      getResourcePath: (file: any) => file.resource,
       on: (name: string, fn: (...args: any[]) => void) => {
         state.vaultHandlers[name] = fn;
         return {};
       },
-      getAbstractFileByPath: () => null, getMarkdownFiles: () => NOTES,
+      getAbstractFileByPath: (path: string) => (log.created.includes(path) ? { path } : null),
+      getMarkdownFiles: () => NOTES,
+      // 取り込んだファイルは、名前で見つかるようにしておく
+      createBinary: async (path: string, data: ArrayBuffer) => {
+        const name = path.replace(/^.*\//, "");
+        log.created.push(path);
+        MEDIA[name] = URL.createObjectURL(new Blob([data]));
+        return { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, "") };
+      },
     },
     fileManager: {
-      generateMarkdownLink: (file: any) => "[[" + file.basename + "]]",
+      generateMarkdownLink: (file: any) =>
+        file.extension && file.extension !== "md" ? "![[" + file.name + "]]" : "[[" + file.basename + "]]",
       renameFile: async (file: any, path: string) => {
         file.path = path;
         file.basename = path.replace(/^.*\//, "").replace(/\.md$/, "");
@@ -142,7 +181,7 @@ async function start() {
   view.setViewData(initial, true);
   view.canvas.focus();
 
-  (window as any).h = { plugin, view, log, state, SAMPLE, text: () => view.getViewData() };
+  (window as any).h = { plugin, view, log, state, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData() };
 }
 
 void start();

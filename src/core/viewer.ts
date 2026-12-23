@@ -1,0 +1,198 @@
+import type { StringKey } from "../i18n";
+import { TOOL_SVG, lineIcon } from "./icons";
+import type { MediaKind } from "./media";
+
+export interface ViewerItem {
+  url: string;
+  kind: MediaKind;
+  name: string;
+  /** その画像や動画のあるノード。 */
+  nodeId: number;
+}
+
+export interface ViewerHost {
+  t(key: StringKey): string;
+  /** 前後に切り替えた。 */
+  onSwitch(item: ViewerItem): void;
+  onClose(): void;
+}
+
+/** 画像と動画を拡大して見るモーダル。ウィンドウ全体に重ねる。 */
+export class MediaViewer {
+  private el: HTMLElement | null = null;
+  private stage: HTMLElement | null = null;
+  private caption: HTMLElement | null = null;
+  private items: ViewerItem[] = [];
+  private index = 0;
+  /** 見せている動画の、再生と一時停止の切り替え。動画でなければ null。 */
+  private toggleVideo: (() => void) | null = null;
+
+  constructor(
+    private doc: Document,
+    private host: ViewerHost,
+  ) {}
+
+  get isOpen(): boolean {
+    return this.el !== null;
+  }
+
+  open(items: ViewerItem[], index: number): void {
+    this.close(false);
+    if (!items.length) return;
+    this.items = items;
+    this.index = Math.max(0, Math.min(index, items.length - 1));
+    const doc = this.doc;
+    const el = doc.createElement("div");
+    el.className = "hmm-viewer";
+    el.tabIndex = -1;
+    const stage = doc.createElement("div");
+    stage.className = "hmm-viewer-stage";
+    const caption = doc.createElement("div");
+    caption.className = "hmm-viewer-caption";
+    const button = (key: string, svg: string, label: StringKey, run: () => void): HTMLButtonElement => {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.className = "hmm-viewer-button hmm-viewer-" + key;
+      b.dataset.key = key;
+      b.setAttribute("aria-label", this.host.t(label));
+      b.innerHTML = lineIcon(svg);
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        run();
+        el.focus({ preventScroll: true });
+      });
+      return b;
+    };
+    el.append(stage, caption, button("close", TOOL_SVG.x, "viewerClose", () => this.close()));
+    if (items.length > 1) {
+      el.append(
+        button("prev", TOOL_SVG.left, "viewerPrev", () => this.step(-1)),
+        button("next", TOOL_SVG.right, "viewerNext", () => this.step(1)),
+      );
+    }
+    // 画像や動画の外側（暗い幕）のクリックで閉じる
+    el.addEventListener("click", (e) => {
+      if (e.target === el || e.target === stage) this.close();
+    });
+    el.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      this.handleKey(e);
+    });
+    // 裏のマップやページを動かさない
+    el.addEventListener("wheel", (e) => e.stopPropagation());
+    el.addEventListener("contextmenu", (e) => e.stopPropagation());
+    doc.body.appendChild(el);
+    this.el = el;
+    this.stage = stage;
+    this.caption = caption;
+    this.show();
+    el.focus({ preventScroll: true });
+  }
+
+  /** 閉じる。notify が false のときは、外側に知らせない。 */
+  close(notify = true): void {
+    const el = this.el;
+    if (!el) return;
+    this.stopVideo();
+    this.el = this.stage = this.caption = null;
+    this.items = [];
+    el.remove();
+    if (notify) this.host.onClose();
+  }
+
+  /** ← → で前後へ、Esc で閉じる、Space で動画の再生と一時停止。処理したら true。 */
+  handleKey(e: KeyboardEvent): boolean {
+    if (!this.el || e.defaultPrevented) return false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (e.key === "Escape") this.close();
+    else if (e.key === "ArrowLeft") this.step(-1);
+    else if (e.key === "ArrowRight") this.step(1);
+    else if (e.key === " " && this.toggleVideo) this.toggleVideo();
+    else return false;
+    e.preventDefault();
+    return true;
+  }
+
+  /** 次（1）か前（-1）へ。端まで行ったら循環する。 */
+  private step(dir: 1 | -1): void {
+    const count = this.items.length;
+    if (count < 2) return;
+    this.index = (this.index + dir + count) % count;
+    this.show();
+    this.host.onSwitch(this.items[this.index]);
+  }
+
+  private stopVideo(): void {
+    this.toggleVideo = null;
+    const video = this.stage?.querySelector("video");
+    if (!video) return;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  }
+
+  private show(): void {
+    const item = this.items[this.index];
+    if (!this.stage || !this.caption || !item) return;
+    this.stopVideo();
+    this.stage.textContent = "";
+    let media: HTMLImageElement | HTMLVideoElement;
+    let shown: HTMLElement;
+    if (item.kind === "video") {
+      // 開いただけでは再生しない。最初のコマの上に ▶ を出し、押したら再生する
+      const frame = this.doc.createElement("div");
+      frame.className = "hmm-viewer-frame";
+      const video = this.doc.createElement("video");
+      video.playsInline = true;
+      video.preload = "metadata";
+      video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
+      const play = this.doc.createElement("button");
+      play.type = "button";
+      play.className = "hmm-viewer-play";
+      play.dataset.key = "play";
+      play.setAttribute("aria-label", this.host.t("viewerPlay"));
+      play.innerHTML = lineIcon(TOOL_SVG.play);
+      let started = false;
+      const start = () => {
+        if (started) return;
+        started = true;
+        play.remove();
+        video.controls = true;
+        void video.play().catch(() => undefined);
+      };
+      play.addEventListener("click", (e) => {
+        e.stopPropagation();
+        start();
+        this.el?.focus({ preventScroll: true });
+      });
+      // 再生を始めたあとのクリックは、標準の部品に任せる
+      video.addEventListener("click", () => start());
+      this.toggleVideo = () => {
+        if (!started) start();
+        else if (video.paused) void video.play().catch(() => undefined);
+        else video.pause();
+      };
+      frame.append(video, play);
+      media = video;
+      shown = frame;
+    } else {
+      const img = this.doc.createElement("img");
+      img.src = item.url;
+      img.alt = item.name;
+      img.draggable = false;
+      media = img;
+      shown = img;
+    }
+    media.className = "hmm-viewer-media";
+    media.dataset.kind = item.kind;
+    this.stage.appendChild(shown);
+    this.caption.textContent = "";
+    const name = this.doc.createElement("span");
+    name.className = "hmm-viewer-name";
+    name.textContent = item.name;
+    const count = this.doc.createElement("span");
+    count.className = "hmm-viewer-count";
+    count.textContent = `${this.index + 1} / ${this.items.length}`;
+    this.caption.append(name, count);
+  }
+}

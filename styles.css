@@ -599,3 +599,421 @@ textarea.hmm-block-field:focus {
   color: var(--text-faint);
   font-size: 0.9em;
 }
+
+/* ---- 行頭のアイコン。絵文字の色は使わず、線画をアクセント色の 1 色で見せる ---- */
+
+.hmm-icon {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  height: calc(1em * var(--line-height-tight, 1.3));
+  color: var(--interactive-accent);
+}
+
+.hmm-icon:empty,
+.hmm-node.is-editing > .hmm-icon {
+  display: none;
+}
+
+.hmm-icon .hmm-line-icon {
+  width: 1.05em;
+  height: 1.05em;
+  stroke-width: 1.9;
+}
+
+.hmm-root-node > .hmm-icon {
+  color: inherit;
+}
+
+/* ---- マップの上に重ねる部品（パネル、検索の欄）---- */
+
+.hmm-ui {
+  position: absolute;
+  z-index: 5;
+  cursor: default;
+  font-size: var(--font-ui-small, 13px);
+  color: var(--text-muted);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.12));
+}
+
+/* ---- 右上の、道具とアイコンのパネル。4 列。線画はグレーの 1 色で、載せた時と付いている物だけアクセント色 ---- */
+
+.hmm-palette {
+  top: 10px;
+  right: 10px;
+  padding: 4px;
+}
+
+.hmm-palette-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hmm-palette.is-closed .hmm-palette-body {
+  display: none;
+}
+
+.hmm-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 28px);
+  gap: 2px;
+}
+
+/* 道具の段（検索、太字、斜体、ハイライト）。アイコンとは細い線で分ける */
+.hmm-palette-tools {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.hmm-root .hmm-palette-button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.hmm-palette-button .hmm-line-icon {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
+
+.hmm-root .hmm-palette-button:hover {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.hmm-root .hmm-palette-button.is-active {
+  color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+
+/* たたむボタンは、パネルの外の左上の角に小さく付ける。たたんだら、開くボタン 1 つだけが残る */
+.hmm-root .hmm-palette-toggle {
+  position: absolute;
+  top: 6px;
+  left: -13px;
+  width: 18px;
+  height: 22px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--text-faint);
+}
+
+.hmm-palette-toggle .hmm-line-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.hmm-palette.is-closed {
+  padding: 2px;
+}
+
+.hmm-root .hmm-palette.is-closed .hmm-palette-toggle {
+  position: static;
+  width: 28px;
+  height: 28px;
+  border: none;
+  color: var(--text-muted);
+}
+
+.hmm-palette.is-closed .hmm-palette-toggle .hmm-line-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* ---- 検索の欄。上部の中央に、使う時だけ出す ---- */
+
+.hmm-search {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 8px;
+}
+
+.hmm-search[hidden] {
+  display: none;
+}
+
+.hmm-search-glass {
+  display: flex;
+  color: var(--text-faint);
+}
+
+.hmm-search-glass .hmm-line-icon,
+.hmm-search-button .hmm-line-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.hmm-root input.hmm-search-input {
+  all: unset;
+  box-sizing: border-box;
+  width: 220px;
+  height: 26px;
+  padding: 0 6px;
+  color: var(--text-normal);
+  font: inherit;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.hmm-search-input::placeholder {
+  color: var(--text-faint);
+}
+
+.hmm-search-count {
+  min-width: 3.2em;
+  padding: 0 6px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hmm-search.is-none .hmm-search-count {
+  color: var(--color-red, #e93147);
+}
+
+.hmm-root .hmm-search-button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.hmm-root .hmm-search-button:hover {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+/* 検索のキーワード。ハイライト（==文字==）の黄色と見分けられるよう、オレンジにする */
+::highlight(hmm-search) {
+  background-color: rgba(255, 138, 0, 0.5);
+}
+
+/* ---- 画像と動画のサムネイル。文字の後ろに、同じ行に並べる ---- */
+
+.hmm-media {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  align-self: center;
+  margin: 2px 0;
+}
+
+.hmm-media:empty,
+.hmm-node.is-editing > .hmm-media {
+  display: none;
+}
+
+.hmm-thumb {
+  position: relative;
+  display: flex;
+  height: 72px;
+  min-width: 24px;
+  max-width: 160px;
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: zoom-in;
+  background: var(--background-secondary);
+  outline: 1px solid var(--background-modifier-border);
+  outline-offset: -1px;
+}
+
+.hmm-thumb > :is(img, canvas, video) {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 160px;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* 表と引用の中のサムネイルは、書いた場所に並べる */
+.hmm-block .hmm-thumb {
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 2px 4px 2px 0;
+}
+
+/* 動画と gif の印。小さな丸に ▶ */
+.hmm-thumb-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  pointer-events: none;
+}
+
+.hmm-thumb-play .hmm-line-icon {
+  width: 12px;
+  height: 12px;
+  margin-left: 1px;
+  fill: currentColor;
+}
+
+/* ---- 画像と動画を拡大して見るモーダル。ウィンドウ全体に重ねる ---- */
+
+.hmm-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 幕はごく薄く。裏のマップが見えるように */
+  background: rgba(0, 0, 0, 0.1);
+  outline: none;
+}
+
+.hmm-viewer-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 56px 72px;
+  box-sizing: border-box;
+}
+
+/* 透明な所のある画像の後ろにマップが透けないよう、下地を敷く。影で、マップから浮かせる */
+.hmm-viewer-media {
+  display: block;
+  max-width: calc(100vw - 144px);
+  max-height: calc(100vh - 112px);
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--background-primary);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.12),
+    0 10px 40px rgba(0, 0, 0, 0.35);
+}
+
+.hmm-viewer-frame {
+  position: relative;
+  display: flex;
+}
+
+.hmm-viewer .hmm-viewer-play {
+  all: unset;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+
+.hmm-viewer .hmm-viewer-play:hover {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.hmm-viewer-play .hmm-line-icon {
+  width: 34px;
+  height: 34px;
+  margin-left: 4px;
+  fill: currentColor;
+}
+
+.hmm-viewer-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: var(--font-ui-small, 13px);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hmm-viewer-count {
+  color: rgba(255, 255, 255, 0.7);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 明るい背景の上でも読めるよう、濃い丸に白で描く */
+.hmm-viewer .hmm-viewer-button {
+  all: unset;
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.hmm-viewer .hmm-viewer-button:hover {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.hmm-viewer-button .hmm-line-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.hmm-viewer .hmm-viewer-close {
+  top: 14px;
+  right: 16px;
+}
+
+.hmm-viewer .hmm-viewer-prev {
+  left: 16px;
+  top: 50%;
+  margin-top: -20px;
+}
+
+.hmm-viewer .hmm-viewer-next {
+  right: 16px;
+  top: 50%;
+  margin-top: -20px;
+}

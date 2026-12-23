@@ -12,7 +12,11 @@ import {
   serializeMarkdown,
   serializeNodes,
   toggleMark,
+  toggleMarkRange,
 } from "../src/core/markdown";
+import { findMedia, mediaKind, mediaName, stripMedia } from "../src/core/media";
+import { autolink, mapProseLines } from "../src/core/links";
+import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/core/icons";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/core/model";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
 
@@ -333,6 +337,131 @@ test("文字全体の太字・斜体・ハイライトを切り替える", () =>
   assert.equal(toggleMark("_a *b* c_", "italic"), "a *b* c");
   // 文字が無ければ何もしない
   assert.equal(toggleMark("", "bold"), "");
+});
+
+test("行頭のアイコンを付ける・外す・入れ替える", () => {
+  assert.equal(NODE_ICONS.length, 18);
+  assert.equal(toggleIcon("案", "idea"), "💡 案");
+  assert.equal(toggleIcon("💡 案", "idea"), "案");
+  assert.equal(toggleIcon("💡 案", "star"), "⭐ 案");
+  assert.equal(toggleIcon("", "idea"), "💡");
+  assert.equal(toggleIcon("💡", "idea"), "");
+  // 途中の絵文字と、すぐ後ろに文字が続く絵文字は、行頭のアイコンではない
+  assert.equal(toggleIcon("案 💡 その 2", "idea"), "💡 案 💡 その 2");
+  assert.equal(splitIcon("💡案").icon, null);
+  assert.equal(toggleIcon("💡案", "idea"), "💡 💡案");
+  // 異体字セレクタ（U+FE0F）の有無は問わない。書くときはセレクタつき
+  assert.equal(toggleIcon("\u26A0 注意", "warning"), "注意");
+  assert.equal(toggleIcon("\u26A0\uFE0F 注意", "warning"), "注意");
+  assert.equal(toggleIcon("注意", "warning"), "\u26A0\uFE0F 注意");
+  assert.ok(hasIcon("\u26A0 注意", "warning") && !hasIcon("注意 \u26A0", "warning"));
+  // どのアイコンも、付けて読めて、外すと元に戻る
+  for (const icon of NODE_ICONS) {
+    const text = toggleIcon("文", icon.id);
+    assert.equal(splitIcon(text).icon, icon);
+    assert.equal(splitIcon(text).rest, "文");
+    assert.equal(toggleIcon(text, icon.id), "文");
+  }
+  // ファイルでは、行頭の記号の後ろの絵文字として残る
+  const doc = parseMarkdown("## 方針\n\n- [ ] 資料を読む\n-\n", "t");
+  const [h] = doc.root.children;
+  h.text = toggleIcon(h.text, "idea");
+  h.children[0].text = toggleIcon(h.children[0].text, "star");
+  h.children[1].text = toggleIcon(h.children[1].text, "idea");
+  assert.equal(serializeMarkdown(settle(doc)), "## 💡 方針\n\n- [ ] ⭐ 資料を読む\n- 💡\n");
+});
+
+test("文字全体の書式は、行頭のアイコンをよける", () => {
+  assert.equal(toggleMark("💡 案", "bold"), "💡 **案**");
+  assert.equal(toggleMark("💡 **案**", "bold"), "💡 案");
+  assert.ok(hasMark("💡 **案**", "bold") && !hasMark("💡 案", "bold"));
+  assert.equal(toggleMark("💡 **案**", "highlight"), "💡 ==**案**==");
+  // アイコンだけのノードは変えない
+  assert.equal(toggleMark("💡", "bold"), "💡");
+  // 書式が先に付いている文字にアイコンを足すと、書式の外側の先頭に入る
+  assert.equal(toggleIcon("**案**", "idea"), "💡 **案**");
+});
+
+test("範囲の書式を切り替える", () => {
+  const run = (text: string, part: string, mark: Parameters<typeof toggleMarkRange>[3]) => {
+    const at = text.indexOf(part);
+    const r = toggleMarkRange(text, at, at + part.length, mark);
+    return r && r.text + " | " + r.text.slice(r.start, r.end);
+  };
+  assert.equal(run("背景と目的", "目的", "bold"), "背景と**目的** | 目的");
+  assert.equal(run("背景と**目的**", "目的", "bold"), "背景と目的 | 目的");
+  assert.equal(run("背景と**目的**", "**目的**", "bold"), "背景と目的 | 目的");
+  // 端の空白は記号の外に出す
+  assert.equal(run("a b c", " b ", "bold"), "a **b** c | b");
+  assert.equal(run("a   c", "  ", "bold"), null);
+  assert.equal(toggleMarkRange("abc", 1, 1, "bold"), null);
+  // 斜体は、太字の ** の一部である * を記号と見ない
+  assert.equal(run("**目的**", "目的", "italic"), "***目的*** | 目的");
+  assert.equal(run("***目的***", "目的", "italic"), "**目的** | 目的");
+  assert.equal(run("***目的***", "目的", "bold"), "*目的* | 目的");
+  assert.equal(run("a *b* c", "b", "italic"), "a b c | b");
+  assert.equal(run("a _b_ c", "b", "italic"), "a b c | b");
+  assert.equal(run("a b c", "b", "highlight"), "a ==b== c | b");
+  assert.equal(run("a ==b== c", "b", "highlight"), "a b c | b");
+  assert.equal(run("npm run build を実行", "npm run build", "code"), "`npm run build` を実行 | npm run build");
+  assert.equal(run("`npm` を実行", "npm", "code"), "npm を実行 | npm");
+  // 逆向きに選んでも同じ
+  assert.deepEqual(toggleMarkRange("背景と目的", 5, 3, "bold"), { text: "背景と**目的**", start: 5, end: 7 });
+});
+
+test("画像と動画の埋め込みを読む", () => {
+  const read = (text: string) => findMedia(text).map((r) => r.kind + ":" + r.link);
+  assert.deepEqual(read("構成の図 ![[構成図.png]]"), ["image:構成図.png"]);
+  assert.deepEqual(read("![[img/a.JPG|200]] と ![[b.gif]] と ![[c.mp4#t=3]]"), ["image:img/a.JPG", "motion:b.gif", "video:c.mp4"]);
+  assert.deepEqual(read("![横長](img/wide.jpg) ![](<a b.webm> \"題\") ![x](https://example.com/p.png?w=10)"), [
+    "image:img/wide.jpg",
+    "video:a b.webm",
+    "image:https://example.com/p.png?w=10",
+  ]);
+  // 画像でも動画でもない埋め込み、ふつうのリンク、コードの中は読まない
+  assert.deepEqual(read("![[メモ]] ![[資料.pdf]] [[構成図.png]] [図](a.png) `![[a.png]]` ``![](b.png)``"), []);
+  assert.equal(mediaKind("a.PNG"), "image");
+  assert.equal(mediaKind("a.png.txt"), null);
+  assert.equal(mediaName("img/a%20b.png?x=1"), "a b.png");
+  // 記法を除いた文字。前後の空白は 1 つにまとめる
+  const text = "写真 ![横長](img/wide.jpg) と ![[構成図.png|200]]";
+  assert.equal(stripMedia(text, findMedia(text)), "写真 と");
+  assert.equal(stripMedia("![[a.png]]", findMedia("![[a.png]]")), "");
+  assert.equal(stripMedia("a  b", []), "a  b");
+  // 見つからなかった物は残す
+  assert.equal(stripMedia(text, findMedia(text).slice(1)), "写真 ![横長](img/wide.jpg) と");
+  // 表の中では「|」を「\\|」と書く。「\\」はパスに含めない
+  assert.deepEqual(read("| 表 | ![[構成図.png\\|80]] |"), ["image:構成図.png"]);
+});
+
+test("裸のアドレスを、表示のときだけ自動リンクにする", () => {
+  assert.equal(autolink("詳しくは https://example.com/a を見る"), "詳しくは <https://example.com/a> を見る");
+  assert.equal(autolink("連絡は mailto:taro@example.com まで"), "連絡は <mailto:taro@example.com> まで");
+  assert.equal(autolink("HTTP://EXAMPLE.COM/x"), "<HTTP://EXAMPLE.COM/x>");
+  // 日本語の文字の手前で終わる。末尾の句読点と、対になっていない閉じ括弧は含めない
+  assert.equal(autolink("https://example.com/bを見る。"), "<https://example.com/b>を見る。");
+  assert.equal(autolink("(https://example.com/c_(d)) です, http://example.com/e."), "(<https://example.com/c_(d)>) です, <http://example.com/e>.");
+  assert.equal(autolink("**https://example.com/f**"), "**<https://example.com/f>**");
+  assert.equal(autolink("a?b=1&c=2 https://example.com/?q=1&r=2#x!"), "a?b=1&c=2 <https://example.com/?q=1&r=2#x>!");
+  // すでにリンクの物、コードの中、[[…]]、アドレスの形でない物は、そのまま
+  for (const same of [
+    "`https://example.com/a` と書く",
+    "[公式](https://example.com/a) と <https://example.com/b>",
+    "![図](https://example.com/a.png)",
+    "[[https://example.com/a]] ![[a.png]]",
+    '<a href="https://example.com/a">x</a>',
+    "https:// だけ、mailto: だけ",
+    "xhttps://example.com shttp://example.com",
+    "ただの文",
+  ]) {
+    assert.equal(autolink(same), same);
+  }
+  assert.equal(autolink("[公式](https://example.com/a) と https://example.com/b"), "[公式](https://example.com/a) と <https://example.com/b>");
+  // 表と引用は、行ごとに。コードの囲みの中は変えない
+  assert.equal(
+    mapProseLines("> https://example.com/a\n> ```\n> https://example.com/b\n> ```\n> mailto:a@example.com", autolink),
+    "> <https://example.com/a>\n> ```\n> https://example.com/b\n> ```\n> <mailto:a@example.com>",
+  );
 });
 
 test("記号だけの空のノードを読み書きできる", () => {

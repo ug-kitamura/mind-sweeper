@@ -1,5 +1,6 @@
 import {
   Component,
+  FileSystemAdapter,
   Keymap,
   MarkdownRenderer,
   Menu,
@@ -12,12 +13,18 @@ import {
   normalizePath,
   prepareFuzzySearch,
 } from "obsidian";
-import { CanvasHost, LinkSuggestion, MindMapCanvas } from "./core/canvas";
+import { CanvasHost, EditMenu, LinkSuggestion, MindMapCanvas } from "./core/canvas";
 import { isBlock } from "./core/model";
 import type { MapNode } from "./core/model";
 import type MindSweeperPlugin from "./main";
 
 export const VIEW_TYPE = "mind-sweeper";
+
+/** 年月日時分秒を続けて書いた文字（20261223125000）。 */
+function timestamp(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+}
 export const VIEW_ICON = "network";
 
 /** マップが使うキー。Obsidian 側の同じキーのホットキー（F2 = 名前の変更など）より優先させる。 */
@@ -54,6 +61,11 @@ const KEYS: [Modifier[], string][] = [
   [["Mod"], "z"],
   [["Mod", "Shift"], "z"],
   [["Mod"], "y"],
+  [["Mod"], "b"],
+  [["Mod"], "i"],
+  [["Mod"], "f"],
+  [[], "F3"],
+  [["Shift"], "F3"],
 ];
 
 export class MindMapView extends TextFileView {
@@ -184,6 +196,10 @@ export class MindMapView extends TextFileView {
       suggestLinks: (query) => this.suggestLinks(query),
       notify: (message) => void new Notice(message),
       showNodeMenu: (node, at) => this.showNodeMenu(node, at),
+      showEditMenu: (menu, at) => this.showEditMenu(menu, at),
+      resolveMedia: (link) => this.resolveMedia(link),
+      importMedia: (files, pasted) => this.importMedia(files, pasted),
+      onPaletteToggle: (open) => this.plugin.setPaletteOpen(open),
       renameRoot: (title) => void this.renameFile(title),
       t: this.plugin.t,
     };
@@ -248,6 +264,115 @@ export class MindMapView extends TextFileView {
       menu.addSeparator();
       add(t("remove"), "trash-2", () => canvas.deleteSelection());
     }
+    menu.showAtPosition(at);
+  }
+
+  /** 画像や動画の埋め込みの先から、表示に使う URL を得る。保管庫に無ければ null。 */
+  private resolveMedia(link: string): string | null {
+    if (/^https?:\/\//i.test(link)) return link;
+    let path = link;
+    try {
+      path = decodeURIComponent(link);
+    } catch {
+      // そのまま探す
+    }
+    const file = this.app.metadataCache.getFirstLinkpathDest(path, this.file?.path ?? "");
+    return file ? this.app.vault.getResourcePath(file) : null;
+  }
+
+  /** 外の画像や動画のファイルを、ノートと同じフォルダに取り込み、ファイルごとの埋め込みの文字を返す。 */
+  private async importMedia(files: File[], pasted: boolean): Promise<string[]> {
+    const source = this.file;
+    if (!source) return [];
+    const links: string[] = [];
+    for (const file of files) {
+      try {
+        // 保管庫の中のファイルは、コピーせずにそのまま指す
+        const target = this.vaultFileOf(file) ?? (await this.copyIntoVault(file, source, pasted));
+        const link = this.app.fileManager.generateMarkdownLink(target, source.path);
+        links.push(link.startsWith("!") ? link : "!" + link);
+      } catch (error) {
+        console.error(error);
+        new Notice(this.plugin.t("importFailed") + file.name);
+      }
+    }
+    return links;
+  }
+
+  /** ノートと同じフォルダにコピーする。同じ名前があれば、後ろに番号を付ける。 */
+  private async copyIntoVault(file: File, source: TFile, pasted: boolean): Promise<TFile> {
+    const folder = source.parent && !source.parent.isRoot() ? source.parent.path + "/" : "";
+    // リンクに書けない文字は、名前から除く
+    const name = (file.name || "image.png").replace(/[\\/:*?"<>|#^[\]]/g, "_");
+    const dot = name.lastIndexOf(".");
+    let base = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : "";
+    // クリップボードの画像（画面写しなど）は、Obsidian と同じ名前の付け方にする
+    if (pasted && /^image$/i.test(base)) base = "Pasted image " + timestamp(new Date());
+    let path = normalizePath(folder + base + ext);
+    for (let n = 1; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${folder}${base} ${n}${ext}`);
+    return this.app.vault.createBinary(path, await file.arrayBuffer());
+  }
+
+  /** 落としたファイルが保管庫の中にあれば、そのファイル。分からなければ null。 */
+  private vaultFileOf(file: File): TFile | null {
+    const adapter = this.app.vault.adapter;
+    if (!(adapter instanceof FileSystemAdapter)) return null;
+    let full = "";
+    try {
+      const electron = (window as unknown as { require?: (name: string) => any }).require?.("electron");
+      full = (file as unknown as { path?: string }).path || electron?.webUtils?.getPathForFile(file) || "";
+    } catch {
+      // 元の場所が分からなければ、コピーする
+    }
+    if (!full) return null;
+    const slash = (path: string) => path.replace(/\\/g, "/");
+    const base = slash(adapter.getBasePath()).replace(/\/$/, "") + "/";
+    const path = slash(full);
+    // Windows は大文字と小文字を区別しない
+    if (!path.toLowerCase().startsWith(base.toLowerCase())) return null;
+    const found = this.app.vault.getAbstractFileByPath(normalizePath(path.slice(base.length)));
+    return found instanceof TFile ? found : null;
+  }
+
+  /** 編集中の入力欄のメニュー。貼り付けは、範囲を選んでいないときだけ押せる。 */
+  private showEditMenu(edit: EditMenu, at: { x: number; y: number }): void {
+    const t = this.plugin.t;
+    const menu = new Menu();
+    const add = (title: string, icon: string, enabled: boolean, run: () => void) =>
+      menu.addItem((item) => item.setTitle(title).setIcon(icon).setDisabled(!enabled).onClick(run));
+    const clipboard = (this.contentEl.ownerDocument.defaultView ?? window).navigator.clipboard;
+    const copy = async (cut: boolean) => {
+      try {
+        await clipboard.writeText(edit.selectedText);
+      } catch {
+        return void new Notice(t("clipboardFailed"));
+      }
+      if (cut) edit.run("delete");
+    };
+    const picked = edit.hasSelection;
+    add(t("cut"), "scissors", picked, () => void copy(true));
+    add(t("copy"), "copy", picked, () => void copy(false));
+    // 貼り付けは、範囲を選んでいないときだけ（本人の指定）
+    add(t("paste"), "clipboard-paste", !picked, async () => {
+      try {
+        edit.insert(await clipboard.readText());
+      } catch {
+        new Notice(t("clipboardFailed"));
+      }
+    });
+    if (edit.formats) {
+      menu.addSeparator();
+      add(t("bold"), "bold", picked, () => edit.run("bold"));
+      add(t("italic"), "italic", picked, () => edit.run("italic"));
+      add(t("highlight"), "highlighter", picked, () => edit.run("highlight"));
+      add(t("inlineCode"), "code", picked, () => edit.run("code"));
+    }
+    menu.addSeparator();
+    add(t("remove"), "trash-2", picked, () => edit.run("delete"));
+    add(t("selectAll"), "text-select", true, () => edit.run("selectAll"));
+    // 選ばずに閉じたときも、入力欄にフォーカスと範囲を戻す。項目の実行より先に呼ばれても後に呼ばれてもよい
+    menu.onHide(() => window.setTimeout(() => edit.close(), 0));
     menu.showAtPosition(at);
   }
 

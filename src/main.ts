@@ -113,6 +113,16 @@ export default class MindSweeperPlugin extends Plugin {
     this.saveSoon();
   }
 
+  /** パネルの開閉は、すべてのノートで共通。開いているほかのマップにも映す。 */
+  setPaletteOpen(open: boolean): void {
+    if (this.data.paletteOpen === open) return;
+    this.data.paletteOpen = open;
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      if (leaf.view instanceof MindMapView) leaf.view.canvas?.setOptions(this.data);
+    }
+    this.saveSoon();
+  }
+
   setView(path: string, view: ViewState): void {
     delete this.data.views[path];
     this.data.views[path] = view;

@@ -1,0 +1,139 @@
+# 作りの覚え書き
+
+Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「実物でつまずいたこと」の控えです。コードを直す前に、触る所の節を読んでください。
+
+- 動きの決まり（何がどう動くか）は、ここではなく `openspec/specs/` にあります。ここには書き足しません。
+- ここに書くのは、仕様からは読み取れない作りの理由と落とし穴だけです。
+- 「本人」は、このプラグインの持ち主（ug-kitamura）です。本人が実物を見て決めた値は、変える前に必ず確認します。
+
+## ソースの構成
+
+- `src/core/` — Obsidian に依存しないマップ本体。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。外側とは `CanvasHost` 経由でやり取りする。
+  - `model.ts` 木の型、種類の決まり（`normalizeKinds`、`renumberAround`）
+  - `markdown.ts` 行単位の解析と書き戻し。ノードごとに元の行（`RawInfo`）を持つ。入力欄の 1 行の読み分け（`parseLine`、`linePrefix`）。クリップボードの文字（`serializeNodes`、`parseClipboard`、`outlineToMarkdown`）。文字全体の書式（`toggleMark`、`hasMark`）と範囲の書式（`toggleMarkRange`）
+  - `ops.ts` 追加・削除・移動・貼り付け（`pasteNodes`）・記号の書き換え（`applyLine`）・チェックの切り替えと `settle`
+  - `icons.ts` ノードのアイコン（絵文字と線画の対応、`splitIcon` `toggleIcon`）、道具の線画、`setSvg`
+  - `palette.ts` 右上のパネルと、重ねる部品の共通の処理（`shield`）
+  - `search.ts` 検索の欄
+  - `media.ts` 画像と動画の埋め込みの読み方（`findMedia` `stripMedia`）
+  - `viewer.ts` 画像と動画を大きく見せるモーダル
+  - `links.ts` 裸のアドレスを表示のときだけリンクにする（`autolink`）
+  - `export.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）、ファイルの名前（`exportName`）
+  - `layout.ts` 右側だけのレイアウト
+  - `canvas.ts` 描画・キーボード・マウス・選択・クリップボード・Undo/Redo・入力欄（`[[` の候補を含む）
+- `src/desktop.ts` — デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
+- `src/view.ts` — `TextFileView` を継承したビュー。`CanvasHost` の実装（Markdown の描画、ノートの名前の検索、ファイルの取り込みと保存）、メニュー、キーのスコープ登録
+- `src/main.ts` — プラグイン本体（ビュー登録、コマンド、表示の切り替え、折りたたみと表示の状態の保存）
+- `src/settings.ts` / `src/i18n.ts` — 設定画面、日本語・英語の文言
+- `styles.css` — 色や文字サイズは Obsidian のテーマ変数を使う
+- `test/` — 単体テスト（`markdown.test.ts`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
+
+## Markdown と木（`markdown.ts` `model.ts` `ops.ts`）
+
+- 木を変える操作のあとは、必ず `ops.settle`（書き出して読み直し、id を引き継ぐ）を通す。マップとファイルの読み方が食い違わないようにするため。
+- 変更していないノードは、元の行（`RawInfo`）をそのまま出力する（Git の差分を最小にするため）。
+- ルートは仮想ノードで、中身はファイル名。「本文」という別枠は無い。
+- チェックは、バレット・番号の属性（`MapNode.checked`）として持つ。種類は増やさない。
+- 飛び階層（`#` の直下の `###` など）は `MapNode.skip` として持ち、動かさない限り正規化しない。
+- 置き場所に書けない種類の変換は `normalizeKinds` にまとめてある。番号の振り直しは `renumberAround`（変更のあった並びだけ）。
+- 種類の切り替えは、専用のキーやメニューを置かず、入力欄の行頭の記号を確定時に読み直す（`parseLine` → `ops.applyLine`）。
+- 空のまま確定した文の仮の文字「...」は `EMPTY_TEXT`。特別扱いしない、ふつうの文。空のノードに「（無題）」は出さない。
+- 空白だけの行をノードとして読まないのは、ほかの道具が残した字下げだけの行で、空のノードが並ぶため（本人、2026-12-23）。
+- 入力中の新規ノード（draft）は、確定するまでファイルに書き出さない。
+- 試してやめたこと:
+  - 字下げだけの文で階層を表す案。作って本人が実物で試し、やめた（2026-12-23。閲覧表示や GitHub で階層が見えず、表・引用・コードの下にも置けない。コミット da1677a に残っている）。
+  - 子として足すノードを「子の見出しの手前に入れて種類を保つ」案。置く場所（必ず子の末尾）を優先することにした（本人、2026-12-23）。
+  - 項目の下の既定の種類を文にする案。項目の下の字下げした文は、Markdown では親の文の続きとして読まれるので、バレットにした（本人、2026-12-22）。
+
+## 見た目（`styles.css` `layout.ts` `canvas.ts`）
+
+- 下線は、枝と同じ SVG のパスとして 1 本で描く（HTML の枠線と別々に描くと、つなぎ目がずれる）。大きさは端数のまま測り、100% のときは位置を整数にそろえる。
+- 枝は、両端で水平になる 3 次ベジェ曲線 1 本。制御点の位置は上下の離れ方で変える（`curve`。近い相手は幅の 5 割、離れた相手は 7.8 割。9 割では丸すぎると本人。全部を大きくすると、近い相手が途中で折れて見える）。親子の横の間隔は 36px。
+- 見出しの折りたたみの丸は、枠の右の線（1px）をまたぐように、中心を線の外側の端から 3px 外に置く（`right: -13px`）。本人が実物を見ながら 0.5px 刻みで決めた値（2026-12-24）。小さな丸は 8px なので、これより右では、丸の左に線が見える。ルートと、枠の無いノードの丸は、端から 4px 外のまま。
+- 文字の大きさをそろえるため、Obsidian やテーマが、描いた Markdown（`.markdown-rendered`）や表・段落・引用に付ける大きさ・書体・行の高さは打ち消す。コードだけは等幅で 0.9 倍（等幅の文字は同じ大きさでも大きく見える。本人の指摘、2026-12-22）。ルートだけ少し大きくするかは、本人が使ってから決める。
+- バレットの丸は SVG の円（0.3em。0.4em でも 0.34em でも大きいと本人）。CSS の角丸の四角で描くと、大きさが画素の端数のときに楕円になる（本人の実物で起きた、2026-12-23）。上下の位置はベースラインから測る（中心が 0.38em 上。`vertical-align: 0.23em`）。色は `--text-muted` と `--text-faint` を 65:35 で混ぜたグレー（`--text-muted` そのままでは濃いと本人）。番号は文字の 0.92 倍。
+- チェックの四角は自前の SVG。Obsidian のアイコン（`setIcon`）は使っていない。
+- 1 行の長さは文字数で決め、CSS では `em` にする（設定 `nodeMaxChars`）。以前の `nodeMaxWidth`（px）は読み込み時に捨てる。
+- 選択の色は `--text-selection` を 6 割に薄めた色。行内のコードの四角は、文字の色を 6% 重ねた半透明。ハイライトは `--text-highlight-bg`。
+- 見出しの枠の太さを `#` の数で変える案は、試して本人が元に戻した。
+- ルートの折りたたみを保存するときの名前は `\u0000`。
+- コード・引用・表の入力欄の幅は、同じ書体の見えない写し（`.hmm-block-mirror`）で測り、打つたびに `width` を付け直す。
+- 縦に長いコード・引用・表の伸び縮みを `↑` `↓` に割り当てないのは、上下の移動が止まるため。伸ばした状態は `expanded` に、開いている間だけ覚える。
+- 中央に置いたノードは 1.5 秒のあいだ中央に保つ（`centerKeep`）。開いた先のサムネイルがあとから読み込まれて、ノードの幅が変わるため。選択が移るか、ドラッグやホイールで動かしたらやめる。
+- 設定「アニメーション」（`animate`）は、ノードの位置の動きと、エクスポートのメッセージのフェードの両方を切り替える。
+
+## キーと入力（`canvas.ts`）
+
+- 新しいキーを決めるときの注意: 本人の PC では `Ctrl+Enter` と `Alt+矢印` が OS 側の別の役割に割り当て済みで、`Ctrl+L` は `F5` として届く。これらは避ける（`Ctrl+L` はほかの人向けに残してある）。
+- 日本語入力の変換確定の `Enter`（`isComposing` / keyCode 229）では確定しない。選んだまま日本語入力で打ち始めたら、空の入力欄で編集に入る（keydown の既定の動作は止めない）。`keyCode` を見るのは `isImeKey` だけ。
+- コピー・カット・貼り付けは、キーではなく DOM の `copy` `cut` `paste` のイベントで扱う。`Scope` に `Ctrl+C` などを登録しない（登録して既定の動作を止めると、イベントが出ない）。
+- クリップボードの文字は `serializeNodes`。貼り付けは `ops.pasteNodes`。このマップでコピーした物は、文字を読み直さず、コピーした時の木を使う（`lastCopy`）。記号の無い字下げだけの文字は `outlineToMarkdown` でバレットの入れ子にする（本人が FreeMind からの貼り付けの決まりを変えるかもしれないので、この関数だけ切り離してある）。
+- 右クリックのメニューの切り取り・コピー・貼り付けは `navigator.clipboard` を使い、結果はキーと同じにする（`copyText` `cutText` `pasteText`）。
+- メニューのキー（アプリケーションキー、`Shift+F10`）は、keydown では開かない。キーを離したあとに届く contextmenu を右クリックと同じ所で受けて 1 回だけ開き、届かない環境では 150ms 待ってから開く（keydown で開くと、Windows ではあとから来る contextmenu でメニューが閉じ、押しっぱなしで何枚も重なる）。
+- 選択は「最後に選んだ 1 つ」（`selectedId`、キーの操作の相手）と、複数選んでいる間だけ持つ「選んだ順の並び」（`picked`、末尾が `selectedId`）。
+- 範囲の書式（`toggleMarkRange`）のあとの入力欄の書き換えは、変わった所だけを `execCommand` で打ち直す（入力欄の「元に戻す」に残すため）。`execCommand` を使うのは `execInsert` `execDelete` だけ。
+- 入力中の右クリックのメニューは外側（`showEditMenu`）が開く。開いている間は `editHold` に範囲を覚え、フォーカスが外れても確定しない。右ボタンの mousedown は既定の動作を止め、選んでいた範囲を保つ。入力中のメニューの「貼り付け」は、最初は「載せない」だったが、範囲を選んでいないときだけ押せる形にした（本人、2026-12-23）。
+- 入力中の `[[` の候補は、一覧の中身を `CanvasHost.suggestLinks` で外側に頼む。入れる文字は `generateMarkdownLink`（Obsidian の設定に従う）。
+- コード・引用・表に子を足す・上に貼る操作を、通知なしで何もしない形にしたのは、本人が「通知は邪魔」としたため。通知するのは `Ctrl+矢印` での移動だけ。
+
+## アイコンとパネル（`icons.ts` `palette.ts`）
+
+- アイコンは `core/icons.ts` の 18 個。マップでは専用の要素（`.hmm-icon`）に線画を描く。線画の元が lucide に無い絵文字は入れない（本人、2026-12-23。追加は lucide の名前で指定される）。チェックは `- [x]` の四角と紛れないよう、囲みの無い ✔ にした。
+- 線画は `setSvg`（SVG として読んだ要素を写す）で描く。`innerHTML` は使わない。
+- パネルの開閉は `data.json` の `paletteOpen`（全ノート共通）。パネルと検索の欄は `shield` で、マップの操作（移動、選択）とフォーカスの移動を止める。
+- ヘッダーのボタンは `addAction` で足す。あとに足した物ほど左に並ぶ。
+- 色は本人の方針で 1 色（カラフルにしない、デザイン重視）。
+
+## 検索（`search.ts`）
+
+- キーワードの色は、CSS Custom Highlight API（`::highlight(hmm-search)`）で塗り、描いた DOM は書き換えない。書式の境目をまたぐ一致は色が付かない。
+- 色をオレンジにしたのは、`==ハイライト==` の黄色と見分けるため（本人の心配）。
+- 飛ぶ処理は `jumpTo`（先祖を開いて選び、`centerId` で中央に置く。倍率は変えない）。モーダルの前後の切り替えも同じ道を通る。
+
+## 画像と動画（`media.ts` `viewer.ts`）
+
+- ファイルの場所は外側に聞く（`CanvasHost.resolveMedia`）。見つからない物、ルート、コードブロック、行内のコードの中は、外側の描画に任せる。
+- 動画は最初のコマ、gif は 1 コマ目をキャンバスに写して、動かないサムネイルにする。
+- 表と引用の中の埋め込みは、外側に描かせる前に記法を目印（私用領域の文字 U+E000 と U+E001 で挟んだ番号）に置き換え、描き終わってからサムネイルに差し替える（`placeThumbs`。Obsidian が埋め込みをどう描くかに頼らない）。
+- モーダルは `document.body` に置く（ウィンドウ全体に重ねるため）。大きさの変更は `viewer.ts` の `resize`（`width` `height` を px で付け、前後に切り替えたら消す）。▶ の大きさは `watchPlaySize` が `ResizeObserver` で見て、枠に `--hmm-play-size` を付ける。
+- 外のファイルの取り込みは `addMediaFiles`。コピーは外側（`CanvasHost.importMedia`）。コピー先をノートと同じフォルダにしたのは、本人の言う「作業フォルダ」をそう読んだため（設定にはしていない）。ノードは、貼り付けと同じ道（`pasteText`）で足す。
+- 裸のアドレスのリンクは、描く前に `<…>` で囲んで外側に渡すだけ（`core/links.ts` の `autolink`）。ファイルも入力欄も元のまま（本人の心配: ただの文字として書いた物を書き換えたくない）。
+
+## プレゼンモード（`view.ts` `canvas.ts`）
+
+- ビュー（`view.ts` の `setPresenting`）が、ペーンから `body` の手前までの先祖に `hmm-present-path` を付け、目印の無い兄弟を CSS で隠して、ペーンをウィンドウいっぱいにする。`position: fixed` で重ねる案は、Obsidian のペーンの `contain` と重なりの順に左右されるので取らない。ヘッダーに残すボタンは `hmm-present-keep`。
+- マップ（`canvas.setPresenting`）は読み取り専用で、入り口ごと（`presentKey`、クリック、ドラッグ、メニュー、クリップボード、ファイルのドロップ）に止め、さらに `mutate` `startEdit` `insertNew` `undo` `redo` でも止める。
+- リンクは CSS（`pointer-events: none`）で押せなくし、ノードのクリックとして扱う。
+- `Esc` の順番（検索とモーダルが先、最後にプレゼン）は `CanvasHost.onPresentExit` で守る。
+- 全画面は `view.ts` の `setFullScreen`（ペーンのいるウィンドウの `electronWindow`、無ければ `remote.getCurrentWindow()`）。こちらで全画面にしたときだけ、終わるときに戻す（`madeFullScreen`）。HTML の `requestFullscreen` は使わない（`Esc` をブラウザが先に取り、検索とモーダルを先に閉じる順番が守れない）。
+- プレゼン中は `body` に `hmm-presenting` を付け、Obsidian が描くウィンドウのボタン（`.titlebar-button-container`）を隠す。Obsidian のクラス名に頼っている。
+- 終了のボタンは lucide の `pause`（本人、2026-12-24。最初は `square`）。
+
+## エクスポート（`export.ts` `canvas.ts` `view.ts`）
+
+- メニューを PNG と PDF の 2 項目に分けたのは、Obsidian の公開の API にサブメニューが無いため。
+- `canvas.exportImage` が、ノードと見えている子孫だけを `html-to-image` で絵にする（`renderWorld`）。枝の外のノードと線は `filter` で除き、枝の先頭の線は下線だけにする（`exportTop`）。選択の色は外す（`exporting`）。
+- 余白は 24px、解像度は 2 倍（上限は 1 辺 16000px、5000 万画素）。書体の埋め込みはしない（`skipFonts`）。読み出せない動画やキャンバス（ほかの出どころ）は除き、それでも失敗したらサムネイルを除いてもう一度。
+- PDF は、同じ絵を 1 ページに置いた物を自前で書く（`buildPdf`。Flate、96px = 72pt）。
+- 保存は `view.ts`。設定 `exportTo` の「毎回選ぶ」（`ask`）を残したのは AI の案（本人の要望は「既定はノートと同じフォルダ」）。ダイアログは Electron の `remote.dialog.showSaveDialog`、最初の場所は `dialogPath`（`FileSystemAdapter.getBasePath()` + ノートのフォルダ + 名前）。
+- メッセージは Obsidian の `Notice` ではなく `canvas.showMessage`（`.hmm-toasts`）。`Notice` は場所を選べないため。位置の「下の端から 44px」は、Obsidian のステータスバーが右下のペーンに重なるための決め打ち（高さは測っていない）。フェードの時間は `MESSAGE_FADE_MS` と `styles.css` を合わせる。経過の文は、終わったらその場で結果に変える（`MapMessage.set`。消して出し直すと、がたつく）。
+- メッセージをフェードするかどうかは、プラグインの設定「アニメーション」（`options.animate`）で決め、OS の「動きを減らす」設定（`prefers-reduced-motion`）は見ない（本人、2026-12-24）。経緯: 本人の PC は Windows の「アニメーション効果」がオフで、最初は「フェードが動作していない」となった。OS の設定に従う形と、従わない形を行き来したあと、プラグインの設定で決める形に落ち着いた。
+- 遅さ: クラウドの headless で、300 ノードで 7 秒、1000 ノードで 29 秒かかる（高速化の候補）。
+
+## Obsidian とのつなぎ（`view.ts` `main.ts`）
+
+- 表示の切り替えの相手は、操作中のペーンがノートでなければ `getMostRecentLeaf()`（サイドバーを触ったあとでも働くように）。
+- 折りたたみは `data.json` の `folds`、倍率・位置・選択は `views` に、ファイルごとに保存する。位置は画面の中央に見えているマップ上の点、選択はルートからの子の番号の並び（ノートの文字はデータに写さない）。変化は 0.4 秒待ってまとめて知らせる（`CanvasHost.onViewChange`）。
+- フロントマターは表示しない。Obsidian 標準の「プロパティビュー」がマップでも働く（本人が 2026-12-22 に確認）。
+
+## 配る物（ライセンス、Lint、リリース）
+
+- 使う人に届くのは `main.js` `manifest.json` `styles.css` だけなので、`esbuild.config.mjs` が、`LICENSE` と `THIRD-PARTY-NOTICES.md` の中身を `main.js` の先頭にコメントで入れる。GitHub Actions が、入っていることを確かめる。
+- `THIRD-PARTY-NOTICES.md` に今入っているのは、html-to-image（MIT）と、Lucide の線画の形（ISC。一部は Feather から来ていて MIT）。開発にだけ使う物（esbuild、ESLint、Playwright など）と、`external` の物（`obsidian` `electron`）は、書かなくてよい。Lucide の線画を足すときは、形を写すだけなので、今の表示のままでよい。
+- 著作権者と作者の名前は `ug-kitamura`（本人が選んだ、2026-12-24。本名にはしない）。
+- Lint のルールは `eslint-plugin-obsidianmd` の推奨セットをそのまま使う（コミュニティの自動審査と同じ目。`eslint.config.mjs`）。自分でルールを足さない・切らない。
+- わざと残した警告は 4 件（`--max-warnings 4`）: `isImeKey` の `keyCode`、`execInsert` `execDelete` の `execCommand`、設定画面の `getSettingDefinitions`（Obsidian 1.13 から）。公式の設定は、これらを行のコメントで切ることを許していない（`eslint-comments/no-restricted-disable`）ので、数で止めている。
+- Lint に合わせた書き方: Electron と Node の API は `src/desktop.ts` にまとめ、使う分だけ型を書く（`any` を通さない）。`Platform.isDesktopApp` で囲む（囲まない `require("fs")` は誤りになる）。後読みの正規表現（`(?<=…)` `(?<!…)`）は使わない（iOS 16.4 より前で動かない）。スタイルの決まった値は、`style` に直に入れず、クラスで付ける。要素の種類は `localName` で見分ける。
+- TypeScript は 6（typescript-eslint が 7 に対応していない）。`manifest.json` の説明の書き方の確かめだけは、英語にするときまで外してある。
+- コミット前フックは入れていない。関所は GitHub Actions（本人に、1 つだけならそちらと答えた、2026-12-24）。
+- リリースは、バージョンの番号だけのタグ（`0.2.0` の形。`manifest.json` の `version` と同じ）の push で `.github/workflows/release.yml` が作る。バージョンは手で上げる。

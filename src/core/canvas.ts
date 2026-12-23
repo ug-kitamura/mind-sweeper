@@ -35,6 +35,7 @@ import {
 } from "./model";
 import * as ops from "./ops";
 import { Palette, PaletteTool } from "./palette";
+import { SearchBar } from "./search";
 
 export interface CanvasOptions {
   /** 1 行に収める文字数（全角）。これより長い文字はノードの中で折り返す。 */
@@ -205,6 +206,8 @@ const MENU_KEY_WATCH_MS = 600;
 const SUGGEST_LIMIT = 8;
 /** 折りたたみ状態の保存で、ルートを表す名前（ノードの文字の並びとは重ならない）。 */
 const ROOT_FOLD = "\u0000";
+/** 検索のキーワードの色づけ（CSS Custom Highlight API）の名前。 */
+const SEARCH_HIGHLIGHT = "hmm-search";
 
 /** チェックの四角（lucide の square と square-check の形）。色は CSS で付ける。 */
 const CHECK_SVG =
@@ -259,6 +262,11 @@ export class MindMapCanvas {
   /** 全体を見せている、縦に長いコード・引用・表。開いている間だけ覚える。 */
   private expanded = new Set<number>();
   private palette: Palette;
+  private search: SearchBar;
+  /** 検索に一致したノード。文書の順。 */
+  private hits: number[] = [];
+  /** 次のレイアウトで、画面の中央に置くノード。 */
+  private centerId: number | null = null;
   /** 編集中の入力欄のメニューを開いている間の、入力欄の範囲。この間は、フォーカスが外れても確定しない。 */
   private editHold: { start: number; end: number } | null = null;
 
@@ -317,6 +325,14 @@ export class MindMapCanvas {
       },
       options.paletteOpen,
     );
+
+    this.search = new SearchBar(this.root, {
+      t: (key) => this.host.t(key),
+      onQuery: () => this.runSearch(0),
+      onStep: (dir) => this.runSearch(dir),
+      onClose: () => this.closeSearch(),
+      onKey: (e) => this.searchKey(e),
+    });
 
     this.listen("keydown", (e) => {
       if (this.handleKey(e)) e.stopPropagation();
@@ -554,7 +570,7 @@ export class MindMapCanvas {
 
   /** パネルの道具。書式は、編集中なら選んでいる範囲、そうでなければ文字全体。 */
   private useTool(tool: PaletteTool): void {
-    if (tool === "search") return;
+    if (tool === "search") return this.openSearch();
     if (this.editing) this.formatRange(tool);
     else this.toggleFormat(tool);
   }
@@ -749,6 +765,7 @@ export class MindMapCanvas {
   handleKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || this.destroyed) return false;
     const target = e.target as HTMLElement | null;
+    if (this.searchKey(e)) return true;
     // 編集中に効くのは、範囲の書式のキーだけ
     if (this.editing) return target === this.editing.field && this.formatKey(e);
     if (target && target !== this.root && target !== target.ownerDocument.body) {
@@ -793,6 +810,7 @@ export class MindMapCanvas {
       keep = true;
       this.removeNodes(this.selection());
     } else if (e.key === "Escape" && plain && this.picked.length) this.clearPicked();
+    else if (e.key === "Escape" && plain && this.search.isOpen) this.closeSearch();
     else if (e.key === "Backspace" && plain) {
       // 開いていれば閉じる。閉じていれば（子がいなければ）親へ移る
       if (this.isOpen(node)) this.toggleFold(node);
@@ -828,6 +846,149 @@ export class MindMapCanvas {
     return handled;
   }
 
+  // ------------------------------------------------------------------ 検索
+
+  /** 検索の欄を出して、入力欄にフォーカスを置く。編集中なら、確定してから。 */
+  openSearch(): void {
+    this.endEditing(true);
+    this.search.open();
+    if (this.search.query) this.runSearch(0);
+    else this.updateSearchCount();
+  }
+
+  /** 検索の欄を閉じる。キーワードの色を消し、フォーカスをマップに戻す。選択はそのまま。 */
+  closeSearch(): void {
+    if (!this.search.isOpen) return;
+    this.search.close();
+    this.hits = [];
+    this.paintHits();
+    this.focus();
+  }
+
+  /**
+   * 検索のキー。Ctrl+F は欄を出す。欄が出ているときは、F3 と（欄の中の）Enter で次へ、Shift を足すと前へ、
+   * 欄の中の Esc で閉じる。処理したら true。
+   */
+  private searchKey(e: KeyboardEvent): boolean {
+    if (e.defaultPrevented || this.destroyed) return false;
+    const target = e.target as HTMLElement | null;
+    if (target && target !== target.ownerDocument.body && !this.root.contains(target)) return false;
+    const mod = e.ctrlKey || e.metaKey;
+    const inField = target === this.search.input;
+    let handled = true;
+    if (e.key.toLowerCase() === "f" && mod && !e.altKey && !e.shiftKey) this.openSearch();
+    else if (!this.search.isOpen || mod || e.altKey) handled = false;
+    else if (e.key === "F3") this.runSearch(e.shiftKey ? -1 : 1);
+    else if (!inField) handled = false;
+    else if (e.isComposing || e.keyCode === 229) return false; // 日本語入力の変換確定では飛ばない
+    else if (e.key === "Enter") this.runSearch(e.shiftKey ? -1 : 1);
+    else if (e.key === "Escape" && !e.shiftKey) this.closeSearch();
+    else handled = false;
+    if (handled) e.preventDefault();
+    return handled;
+  }
+
+  /** 文書の順に並べた、全部のノード。 */
+  private docOrder(): MapNode[] {
+    const order: MapNode[] = [];
+    walk(this.doc.root, (n) => void order.push(n));
+    return order;
+  }
+
+  /** 検索の文字に一致するノードを数え直す。大文字と小文字は区別しない。 */
+  private findHits(): void {
+    const query = this.search.query.toLowerCase();
+    this.hits = query
+      ? this.docOrder()
+          .filter((n) => n.text.toLowerCase().includes(query))
+          .map((n) => n.id)
+      : [];
+  }
+
+  /**
+   * 探して飛ぶ。dir が 0 のとき（文字を打ったとき）は、選んでいるノード自身か、それより後ろの最初の一致へ。
+   * 1 は次、-1 は前の一致へ。端まで行ったら循環する。
+   */
+  private runSearch(dir: 0 | 1 | -1): void {
+    if (!this.search.isOpen) return;
+    this.endEditing(true);
+    this.findHits();
+    const count = this.hits.length;
+    if (count) {
+      const order = this.docOrder().map((n) => n.id);
+      const here = order.indexOf(this.selectedId);
+      const at = this.hits.indexOf(this.selectedId);
+      let next: number;
+      if (dir === 0) next = this.hits.find((id) => order.indexOf(id) >= here) ?? this.hits[0];
+      else if (at >= 0) next = this.hits[(at + dir + count) % count];
+      else if (dir === 1) next = this.hits.find((id) => order.indexOf(id) > here) ?? this.hits[0];
+      else next = [...this.hits].reverse().find((id) => order.indexOf(id) < here) ?? this.hits[count - 1];
+      const node = this.nodes.get(next);
+      if (node) this.jumpTo(node);
+    }
+    this.updateSearchCount();
+    this.paintHits();
+  }
+
+  /** ノードへ飛ぶ。折りたたまれた先祖を開き、選び、画面の中央に置く。倍率は変えない。 */
+  private jumpTo(node: MapNode): void {
+    let opened = false;
+    for (let p = node.parent; p; p = p.parent) {
+      if (p.collapsed) opened = true;
+      p.collapsed = false;
+    }
+    // 縦に長いコード・引用・表は、切られた先に目当てがあるかもしれないので、全体を見せる
+    if (isBlock(node)) this.expanded.add(node.id);
+    this.setSelection([node.id]);
+    this.centerId = node.id;
+    this.refresh();
+    if (opened) this.host.onFoldChange();
+  }
+
+  private updateSearchCount(): void {
+    if (!this.search.isOpen) return;
+    const count = this.hits.length;
+    const at = this.hits.indexOf(this.selectedId);
+    if (!this.search.query) this.search.setCount("", false);
+    else if (!count) this.search.setCount(this.host.t("searchNone"), true);
+    else this.search.setCount(`${at >= 0 ? at + 1 : "-"} / ${count}`, false);
+  }
+
+  /**
+   * 見えているノードの中の、検索の文字に当たる所を塗る。描いた DOM は書き換えず、CSS Custom Highlight API を使う。
+   * 入力中のノードは塗らない。使えない環境では何もしない。
+   */
+  private paintHits(): void {
+    const win = this.win as unknown as {
+      CSS?: { highlights?: Map<string, unknown> };
+      Highlight?: new (...ranges: Range[]) => unknown;
+    };
+    const registry = win.CSS?.highlights;
+    if (!registry || !win.Highlight) return;
+    const query = this.search.query.toLowerCase();
+    if (!query || !this.hits.length) {
+      registry.delete(SEARCH_HIGHLIGHT);
+      return;
+    }
+    const doc = this.root.ownerDocument;
+    const ranges: Range[] = [];
+    for (const id of this.hits) {
+      const view = this.views.get(id);
+      if (!view || this.editing?.id === id) continue;
+      const texts = doc.createTreeWalker(view.titleEl, 4 /* NodeFilter.SHOW_TEXT */);
+      for (let n = texts.nextNode(); n; n = texts.nextNode()) {
+        const text = (n.nodeValue ?? "").toLowerCase();
+        for (let at = text.indexOf(query); at >= 0; at = text.indexOf(query, at + query.length)) {
+          const range = doc.createRange();
+          range.setStart(n, at);
+          range.setEnd(n, at + query.length);
+          ranges.push(range);
+        }
+      }
+    }
+    registry.set(SEARCH_HIGHLIGHT, new win.Highlight(...ranges));
+  }
+
   /** Ctrl+B（太字）と Ctrl+I（斜体）。編集中は選んでいる範囲、そうでなければ文字全体。 */
   private formatKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
@@ -849,6 +1010,9 @@ export class MindMapCanvas {
     this.cancelPress();
     this.menuKey?.stop();
     this.palette.destroy();
+    this.hits = [];
+    this.paintHits();
+    this.search.destroy();
     this.nodeObserver.disconnect();
     this.rootObserver.disconnect();
     this.win.cancelAnimationFrame(this.frame);
@@ -908,6 +1072,7 @@ export class MindMapCanvas {
       el?.classList.toggle("is-picked", id !== primary);
     }
     this.updatePalette();
+    this.updateSearchCount();
     this.noteView();
   }
 
@@ -1350,7 +1515,7 @@ export class MindMapCanvas {
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation();
       if (e.isComposing || e.keyCode === 229) return; // 日本語入力の変換確定は無視する
-      if (this.formatKey(e)) return;
+      if (this.formatKey(e) || this.searchKey(e)) return;
       if (this.suggest) {
         // 候補が出ている間は、上下で選び、Enter か Tab で入れ、Esc で候補だけを閉じる
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1585,7 +1750,7 @@ export class MindMapCanvas {
     area.addEventListener("keydown", (e) => {
       e.stopPropagation();
       if (e.isComposing || e.keyCode === 229) return;
-      if (this.formatKey(e)) return;
+      if (this.formatKey(e) || this.searchKey(e)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         finish(false);
@@ -1757,6 +1922,11 @@ export class MindMapCanvas {
     };
     visit(this.doc.root, 0);
     for (const id of [...this.views.keys()]) if (!visible.has(id)) this.removeView(id);
+    // 検索の欄を開いたまま木が変わったら、一致を数え直す
+    if (this.search.isOpen) {
+      this.findHits();
+      this.updateSearchCount();
+    }
     this.updatePalette();
     this.scheduleLayout();
   }
@@ -1964,6 +2134,11 @@ export class MindMapCanvas {
       this.reveal(this.revealId, animate);
       this.revealId = null;
     }
+    if (this.centerId !== null) {
+      this.center(this.centerId, animate);
+      this.centerId = null;
+    }
+    if (this.search.isOpen) this.paintHits();
     this.applyTransform();
     // 開いた直後の表示は、基準にするだけで知らせない（開いただけのノートは保存しない）
     if (this.viewKey === null) this.viewKey = this.currentViewKey();
@@ -2137,6 +2312,22 @@ export class MindMapCanvas {
     } else {
       this.tx += dx;
       this.ty += dy;
+    }
+  }
+
+  /** ノードを画面の中央に置く。倍率は変えない。 */
+  private center(id: number, animate: boolean): void {
+    const p = this.pos.get(id);
+    if (!p) return;
+    const toX = this.root.clientWidth / 2 - (p.x + p.w / 2) * this.scale;
+    const toY = this.root.clientHeight / 2 - (p.y + p.h / 2) * this.scale;
+    if (animate) {
+      this.panAnimation = { start: this.now(), fromX: this.tx, fromY: this.ty, toX, toY };
+      this.tick();
+    } else {
+      this.panAnimation = null;
+      this.tx = toX;
+      this.ty = toY;
     }
   }
 

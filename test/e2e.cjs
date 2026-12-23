@@ -2876,6 +2876,199 @@ const step = async (name, fn) => {
     assert.equal(await page.evaluate(() => window.h.plugin.data.paletteOpen), true);
   });
 
+  // ---------------------------------------------------------------- 検索
+  await open();
+  const searchOpen = () => page.locator(".hmm-search").isVisible();
+  const count = () => page.evaluate(() => document.querySelector(".hmm-search-count").textContent);
+  const painted = () =>
+    page.evaluate(() => {
+      const h = CSS.highlights.get("hmm-search");
+      return h ? [...h].map((r) => r.toString()) : [];
+    });
+  const centered = async (title) => {
+    const b = await need(title);
+    const root = await page.evaluate(() => {
+      const r = document.querySelector(".hmm-root").getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    assert.ok(Math.abs(b.x + b.w / 2 - root.x) < 2 && Math.abs(b.y + b.h / 2 - root.y) < 2, title + " が中央に無い: " + JSON.stringify([b, root]));
+  };
+  const scale = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform).a);
+  const searchFocused = () => page.evaluate(() => document.activeElement === document.querySelector(".hmm-search-input"));
+
+  await step("検索: Ctrl+F で上部の中央に欄が出る。打つたびに探し、飛んだ先を選んで中央に置く。倍率は変えない", async () => {
+    assert.equal(await searchOpen(), false);
+    await select("マウス");
+    await page.mouse.move(700, 400);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -200);
+    await page.keyboard.up("Control");
+    await settle();
+    const zoom = await scale();
+    await key("Control+f");
+    assert.equal(await searchOpen(), true);
+    assert.equal(await searchFocused(), true);
+    const place = await page.evaluate(() => {
+      const r = document.querySelector(".hmm-root").getBoundingClientRect();
+      const b = document.querySelector(".hmm-search").getBoundingClientRect();
+      return { dx: b.x + b.width / 2 - (r.x + r.width / 2), top: b.y - r.y };
+    });
+    assert.ok(Math.abs(place.dx) < 2 && place.top >= 0 && place.top < 20, JSON.stringify(place));
+    assert.equal(await count(), "");
+    // 大文字と小文字は区別しない。選んでいるノードより後ろに無ければ、先頭の一致へ
+    await page.keyboard.type("markdown");
+    await settle();
+    assert.equal(await selected(), "Markdown をそのままマップで編集する");
+    assert.equal(await count(), "1 / 1");
+    assert.deepEqual(await painted(), ["Markdown"]);
+    await centered("Markdown をそのままマップで編集する");
+    assert.equal(await scale(), zoom);
+    assert.equal(await searchFocused(), true);
+    // 一致なし。選択は動かない
+    await page.keyboard.type("zzz");
+    await settle();
+    assert.equal(await count(), "一致なし");
+    assert.equal(await selected(), "Markdown をそのままマップで編集する");
+    assert.deepEqual(await painted(), []);
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("検索: Enter と F3 で次、Shift で前。端まで行ったら循環する", async () => {
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("ノード");
+    await settle();
+    // 選んでいたノード（Markdown…）より後ろの、最初の一致
+    assert.equal(await selected(), "ノードになるもの");
+    assert.equal(await count(), "1 / 3");
+    await page.screenshot({ path: path.join(shots, "19-search.png") });
+    await key("Enter");
+    assert.equal(await selected(), "Tab: 子ノード");
+    assert.equal(await count(), "2 / 3");
+    await centered("Tab: 子ノード");
+    await key("F3");
+    assert.equal(await selected(), "Enter: 兄弟ノード");
+    assert.equal(await count(), "3 / 3");
+    await key("Enter");
+    assert.equal(await selected(), "ノードになるもの");
+    assert.equal(await count(), "1 / 3");
+    await key("Shift+Enter");
+    assert.equal(await selected(), "Enter: 兄弟ノード");
+    await key("Shift+F3");
+    assert.equal(await selected(), "Tab: 子ノード");
+    // 前へ・次へのボタン。押しても入力欄のフォーカスは動かない
+    await page.locator('.hmm-search-button[data-key="next"]').click();
+    await settle();
+    assert.equal(await selected(), "Enter: 兄弟ノード");
+    await page.locator('.hmm-search-button[data-key="prev"]').click();
+    await settle();
+    assert.equal(await selected(), "Tab: 子ノード");
+    assert.equal(await searchFocused(), true);
+    assert.deepEqual(await painted(), ["ノード", "ノード", "ノード"]);
+    // 見つけたノードは選択の色、キーワードはオレンジ（ハイライトの黄色とは別の色）
+    const colors = await page.evaluate(() => {
+      const title = document.querySelector(".hmm-node.is-selected").children[3];
+      return {
+        hit: getComputedStyle(title, "::highlight(hmm-search)").backgroundColor,
+        mark: getComputedStyle(document.body).getPropertyValue("--text-highlight-bg").trim(),
+      };
+    });
+    assert.equal(colors.hit, "rgba(255, 138, 0, 0.5)");
+    assert.notEqual(colors.hit, colors.mark);
+    assert.ok((await need("Tab: 子ノード")).cls.includes("is-selected"));
+  });
+
+  await step("検索: マップにフォーカスがあっても F3 が効く。欄を開いたまま編集すると数え直す。Esc で閉じる", async () => {
+    await click("マウス");
+    assert.equal(await selected(), "マウス");
+    assert.equal(await searchFocused(), false);
+    assert.equal(await count(), "- / 3");
+    await key("F3");
+    assert.equal(await selected(), "ノードになるもの");
+    await key("Shift+F3");
+    assert.equal(await selected(), "Enter: 兄弟ノード");
+    // ノードを足すと、一致が増える
+    await key("Enter");
+    await type("別のノード");
+    assert.equal(await count(), "4 / 4");
+    await key("Control+z");
+    assert.equal(await count(), "3 / 3");
+    assert.equal(await text(), SAMPLE);
+    // マップの上の Esc で閉じる。色は消え、選択は残り、マップを動かせる
+    await key("Escape");
+    assert.equal(await searchOpen(), false);
+    assert.deepEqual(await painted(), []);
+    assert.equal(await selected(), "Enter: 兄弟ノード");
+    await key("ArrowUp");
+    assert.equal(await selected(), "Tab: 子ノード");
+    // 閉じているときの F3 は何もしない
+    await key("F3");
+    assert.equal(await selected(), "Tab: 子ノード");
+  });
+
+  await step("検索: パネルの虫眼鏡でも開く。折りたたみの中を開いて飛ぶ。コードと表とルートも探す。欄の中の Esc と × で閉じる", async () => {
+    await select("操作");
+    await key("Space");
+    await key("ArrowUp");
+    assert.equal(await selected(), "仕様");
+    await press("search");
+    assert.equal(await searchOpen(), true);
+    assert.equal(await searchFocused(), true);
+    // 前の文字が残っていて、全部選ばれている。そのまま打つと置き換わる
+    assert.equal(await page.evaluate(() => document.querySelector(".hmm-search-input").value), "ノード");
+    await page.keyboard.type("ドラッグ");
+    await settle();
+    assert.equal(await selected(), "ドラッグで移動");
+    await centered("ドラッグで移動");
+    assert.ok(!(await need("操作")).cls.includes("is-collapsed"));
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("npm run");
+    await settle();
+    assert.equal(await selected(), "# これはコメント");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("単位");
+    await settle();
+    assert.equal(await selected(), "種類単位見出し1 行");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("検討");
+    await settle();
+    assert.equal(await count(), "1 / 2");
+    await key("Enter");
+    assert.equal(await selected(), "社内向けマインドマップツールの検討メモ。");
+    await key("Enter");
+    assert.equal(await selected(), "検討メモ");
+    // 欄の上でドラッグしても、マップは動かない
+    const before = await pan();
+    const b = await page.locator(".hmm-search-count").boundingBox();
+    await page.mouse.move(b.x + 3, b.y + 3);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 150, b.y + 200, { steps: 3 });
+    await page.mouse.up();
+    await settle();
+    assert.deepEqual(await pan(), before);
+    await page.locator(".hmm-search-input").click();
+    await key("Escape");
+    assert.equal(await searchOpen(), false);
+    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".hmm-root")));
+    await press("search");
+    await page.locator('.hmm-search-button[data-key="close"]').click();
+    await settle();
+    assert.equal(await searchOpen(), false);
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("検索: 編集中の Ctrl+F は、編集を確定してから欄を出す", async () => {
+    await select("F2: 編集");
+    await key("F2");
+    await page.keyboard.type("!");
+    await key("Control+f");
+    assert.equal(await editing(), 0);
+    assert.equal(await searchOpen(), true);
+    assert.ok((await text()).includes("- F2: 編集!\n"), await text());
+    await key("Escape");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
   await open("?lang=en");
   await step("英語の文言に切り替わる", async () => {
     const b = await need("キーボード");

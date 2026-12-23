@@ -733,3 +733,83 @@ textarea.hmm-block-field:focus {
   width: 17px;
   height: 17px;
 }
+
+/* ---- 検索の欄。上部の中央に、使う時だけ出す ---- */
+
+.hmm-search {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 8px;
+}
+
+.hmm-search[hidden] {
+  display: none;
+}
+
+.hmm-search-glass {
+  display: flex;
+  color: var(--text-faint);
+}
+
+.hmm-search-glass .hmm-line-icon,
+.hmm-search-button .hmm-line-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.hmm-root input.hmm-search-input {
+  all: unset;
+  box-sizing: border-box;
+  width: 220px;
+  height: 26px;
+  padding: 0 6px;
+  color: var(--text-normal);
+  font: inherit;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.hmm-search-input::placeholder {
+  color: var(--text-faint);
+}
+
+.hmm-search-count {
+  min-width: 3.2em;
+  padding: 0 6px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hmm-search.is-none .hmm-search-count {
+  color: var(--color-red, #e93147);
+}
+
+.hmm-root .hmm-search-button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.hmm-root .hmm-search-button:hover {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+/* 検索のキーワード。ハイライト（==文字==）の黄色と見分けられるよう、オレンジにする */
+::highlight(hmm-search) {
+  background-color: rgba(255, 138, 0, 0.5);
+}

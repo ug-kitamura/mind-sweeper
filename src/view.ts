@@ -56,6 +56,9 @@ const KEYS: [Modifier[], string][] = [
   [["Mod"], "y"],
   [["Mod"], "b"],
   [["Mod"], "i"],
+  [["Mod"], "f"],
+  [[], "F3"],
+  [["Shift"], "F3"],
 ];
 
 export class MindMapView extends TextFileView {

@@ -70,3 +70,10 @@ TBD - created by archiving change add-icon-palette-and-edit-menu. Update Purpose
 - **WHEN** `- 背景と目的` のノードを編集し、「目的」を選んで、パネルの太字のボタンを押す
 - **THEN** 入力欄は `- 背景と**目的**` になり、編集は続いている
 
+### Requirement: 検索のボタン
+パネルの検索のボタン（虫眼鏡）を押すと、検索の欄を出して入力欄にフォーカスを置く MUST（`search` の `検索の欄`）。すでに出ているときは、入力欄にフォーカスを置く MUST。
+
+#### Scenario: 虫眼鏡を押す
+- **WHEN** パネルの検索のボタンを押す
+- **THEN** 検索の欄が出て、入力欄にフォーカスがある
+

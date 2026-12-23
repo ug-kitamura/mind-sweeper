@@ -17,5 +17,8 @@
     "obsidian": "^1.16.0",
     "playwright": "^1.63.0",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "html-to-image": "^2.3.3"
   }
 }

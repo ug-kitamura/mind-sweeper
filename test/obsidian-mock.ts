@@ -4,6 +4,8 @@
 
 export const log = {
   created: [] as string[],
+  /** 保管庫に作ったファイルの中身（パス → バイト）。 */
+  files: {} as Record<string, ArrayBuffer>,
   notices: [] as string[],
   saves: 0,
   menus: [] as Menu[],
@@ -81,8 +83,9 @@ export class TextFileView extends Component {
     const button = document.createElement("button");
     button.textContent = title;
     button.className = "mock-action";
+    button.dataset.icon = _icon;
     button.addEventListener("click", cb);
-    this.containerEl.querySelector(".view-actions")!.appendChild(button);
+    this.containerEl.querySelector(".view-actions")!.prepend(button);
     return button;
   }
   onPaneMenu(): void {}
@@ -148,6 +151,7 @@ export class Notice {
   constructor(message: string) {
     log.notices.push(message);
   }
+  hide(): void {}
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -273,3 +277,7 @@ export function getLanguage(): string {
   return new URLSearchParams(location.search).get("lang") ?? "ja";
 }
 
+
+export function setIcon(el: HTMLElement, icon: string): void {
+  el.dataset.icon = icon;
+}

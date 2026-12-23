@@ -1,9 +1,9 @@
 import type { StringKey } from "../i18n";
 import { NODE_ICONS, TOOL_SVG, lineIcon } from "./icons";
 
-export type PaletteTool = "search" | "bold" | "italic" | "highlight";
+export type PaletteTool = "bold" | "italic" | "highlight";
 
-const TOOLS: PaletteTool[] = ["search", "bold", "italic", "highlight"];
+const TOOLS: PaletteTool[] = ["bold", "italic", "highlight"];
 
 export interface PaletteHost {
   t(key: StringKey): string;

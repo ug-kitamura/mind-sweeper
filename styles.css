@@ -430,8 +430,31 @@
   box-shadow: 0 0 0 1px var(--interactive-accent);
 }
 
+/* コード・引用・表の入力欄の幅は、いちばん長い行に合わせる（写しで測って、入力欄に px で付ける）。上限を超える行は折り返す */
 .hmm-node.is-editing-block {
-  width: min(var(--hmm-node-max-width), 40em);
+  max-width: min(var(--hmm-node-max-width), 40em);
+}
+
+.hmm-root textarea.hmm-block-field {
+  min-width: 8em;
+  max-width: 100%;
+}
+
+.hmm-block-mirror {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.hmm-node[data-kind="code"] .hmm-block-mirror {
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.9em;
 }
 
 /* 入力欄の文字も、周りのノードと同じ書体と大きさにする（表と引用）。コードだけは、表示と同じ等幅の少し小さい文字 */
@@ -448,9 +471,8 @@
 
 textarea.hmm-block-field {
   display: block;
-  flex: 1;
+  flex: none;
   box-sizing: border-box;
-  width: 100%;
   min-height: 3.4em;
   max-height: 60vh;
   padding: 4px 6px;
@@ -640,7 +662,7 @@ textarea.hmm-block-field:focus {
   box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.12));
 }
 
-/* ---- 右上の、道具とアイコンのパネル。4 列。線画はグレーの 1 色で、載せた時と付いている物だけアクセント色 ---- */
+/* ---- 右上の、道具とアイコンのパネル。3 列。線画はグレーの 1 色で、載せた時と付いている物だけアクセント色 ---- */
 
 .hmm-palette {
   top: 10px;
@@ -660,11 +682,11 @@ textarea.hmm-block-field:focus {
 
 .hmm-palette-grid {
   display: grid;
-  grid-template-columns: repeat(4, 28px);
+  grid-template-columns: repeat(3, 28px);
   gap: 2px;
 }
 
-/* 道具の段（検索、太字、斜体、ハイライト）。アイコンとは細い線で分ける */
+/* 道具の段（太字、斜体、ハイライト）。アイコンとは細い線で分ける */
 .hmm-palette-tools {
   padding-bottom: 4px;
   border-bottom: 1px solid var(--background-modifier-border);
@@ -1016,4 +1038,41 @@ textarea.hmm-block-field:focus {
   right: 16px;
   top: 50%;
   margin-top: -20px;
+}
+
+/* ---- プレゼンモード。そのペーンだけをウィンドウいっぱいに見せる ----
+   ペーンから body の手前までの先祖に .hmm-present-path が付く。その子のうち、目印の無い物（サイドバー、リボン、
+   タブの見出し、ステータスバー、ほかのペーン）を隠すと、残ったペーンが flex の並びのまま広がる */
+
+.hmm-present-path > :not(.hmm-present-path):not(.hmm-present-target) {
+  display: none !important;
+}
+
+/* 分割したペーンは、割合（flex-grow）を持っている。残った 1 つが全部を使うようにする */
+.hmm-present-path {
+  flex-grow: 1 !important;
+}
+
+/* ヘッダーに残すのは、検索・終了・すべて展開・すべて折りたたむ・全体を表示だけ。戻る・進むも隠し、名前は押せなくする */
+.hmm-present-target .view-actions > :not(.hmm-present-keep),
+.hmm-present-target .view-header-nav-buttons,
+.hmm-present-target .view-header-left {
+  display: none !important;
+}
+
+.hmm-present-target .view-header-title-container {
+  pointer-events: none;
+}
+
+/* プレゼン中のマップ。パネルは出さず、リンクは押せない（ノードのクリックとして扱う） */
+.hmm-root.is-presenting .hmm-palette {
+  display: none;
+}
+
+.hmm-root.is-presenting .hmm-node a {
+  pointer-events: none;
+}
+
+.hmm-root.is-presenting .hmm-check {
+  cursor: default;
 }

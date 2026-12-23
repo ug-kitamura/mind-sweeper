@@ -12,8 +12,10 @@ import {
   WorkspaceLeaf,
   normalizePath,
   prepareFuzzySearch,
+  setIcon,
 } from "obsidian";
 import { CanvasHost, EditMenu, LinkSuggestion, MindMapCanvas } from "./core/canvas";
+import { ExportFormat, exportName, pdfBytes, pngBytes } from "./core/export";
 import { isBlock } from "./core/model";
 import type { MapNode } from "./core/model";
 import type MindSweeperPlugin from "./main";
@@ -26,6 +28,13 @@ function timestamp(d: Date): string {
   return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
 }
 export const VIEW_ICON = "network";
+
+/** プレゼン中に、ペーンから body の手前までの先祖に付ける目印。目印の無い兄弟は CSS で隠す。 */
+const PRESENT_PATH = "hmm-present-path";
+/** プレゼン中のペーン（ヘッダーとマップ）に付ける目印。 */
+const PRESENT_TARGET = "hmm-present-target";
+/** プレゼン中もヘッダーに残すボタンの目印。 */
+const PRESENT_KEEP = "hmm-present-keep";
 
 /** マップが使うキー。Obsidian 側の同じキーのホットキー（F2 = 名前の変更など）より優先させる。 */
 const KEYS: [Modifier[], string][] = [
@@ -70,6 +79,8 @@ const KEYS: [Modifier[], string][] = [
 
 export class MindMapView extends TextFileView {
   canvas: MindMapCanvas | null = null;
+  private presenting = false;
+  private presentButton: HTMLElement | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -98,10 +109,18 @@ export class MindMapView extends TextFileView {
     await super.onOpen();
     const t = this.plugin.t;
     this.ensureCanvas();
+    // あとに足したボタンほど左に並ぶ。左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown
     this.addAction("file-text", t("openAsMarkdown"), () => void this.plugin.showMarkdown(this.leaf));
-    this.addAction("maximize", t("fit"), () => this.canvas?.fit());
-    this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll());
-    this.addAction("chevrons-up-down", t("expandAll"), () => this.canvas?.expandAll());
+    const keep = [
+      this.addAction("maximize", t("fit"), () => this.canvas?.fit()),
+      this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll()),
+      this.addAction("chevrons-up-down", t("expandAll"), () => this.canvas?.expandAll()),
+      (this.presentButton = this.addAction("play", t("presentStart"), () => this.setPresenting(!this.presenting))),
+      this.addAction("search", t("search"), () => this.canvas?.openSearch()),
+    ];
+    // プレゼン中は、このボタンだけをヘッダーに残す
+    for (const button of keep) button.classList.add(PRESENT_KEEP);
+    this.presentButton.dataset.action = "present";
 
     // 本文中の内部リンクをクリックで開けるようにする
     this.registerDomEvent(this.contentEl, "click", (evt) => {
@@ -121,6 +140,7 @@ export class MindMapView extends TextFileView {
   protected async onClose(): Promise<void> {
     // 入力中の内容を確定し、閉じるときの保存に含める。
     // canvas は破棄後もテキストを返せるので、保存がこの後に行われても内容は失われない。
+    this.setPresenting(false);
     this.canvas?.destroy();
     await super.onClose();
   }
@@ -155,6 +175,39 @@ export class MindMapView extends TextFileView {
     this.canvas?.setRootTitle(file.basename);
   }
 
+  get isPresenting(): boolean {
+    return this.presenting;
+  }
+
+  /**
+   * プレゼンモードに入る・終える。このペーンだけをウィンドウいっぱいに見せ、マップを見るだけにする。
+   * ペーンから body の手前までの先祖に目印を付け、目印の無い兄弟（サイドバー、タブの見出し、ほかのペーンなど）を CSS で隠す。
+   */
+  setPresenting(on: boolean): void {
+    if (this.presenting === on) return;
+    if (on) {
+      // 同じウィンドウでプレゼン中のマップがあれば、先に終える
+      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+        if (leaf.view instanceof MindMapView && leaf.view !== this) leaf.view.setPresenting(false);
+      }
+    }
+    this.presenting = on;
+    const body = this.containerEl.ownerDocument.body;
+    this.containerEl.classList.toggle(PRESENT_TARGET, on);
+    for (let el = this.containerEl.parentElement; el && el !== body; el = el.parentElement) {
+      el.classList.toggle(PRESENT_PATH, on);
+    }
+    this.canvas?.setPresenting(on);
+    const button = this.presentButton;
+    if (button) {
+      const label = this.plugin.t(on ? "presentStop" : "presentStart");
+      setIcon(button, on ? "square" : "play");
+      button.setAttribute("aria-label", label);
+      button.dataset.presenting = String(on);
+    }
+    this.canvas?.focus();
+  }
+
   onPaneMenu(menu: Menu, source: string): void {
     menu.addItem((item) =>
       item
@@ -170,6 +223,7 @@ export class MindMapView extends TextFileView {
     if (this.canvas && !this.canvas.isDestroyed) return this.canvas;
     this.contentEl.classList.add("hmm-view");
     this.canvas = new MindMapCanvas(this.contentEl, this.createHost(), this.plugin.data);
+    this.canvas.setPresenting(this.presenting);
     return this.canvas;
   }
 
@@ -200,6 +254,7 @@ export class MindMapView extends TextFileView {
       resolveMedia: (link) => this.resolveMedia(link),
       importMedia: (files, pasted) => this.importMedia(files, pasted),
       onPaletteToggle: (open) => this.plugin.setPaletteOpen(open),
+      onPresentExit: () => this.setPresenting(false),
       renameRoot: (title) => void this.renameFile(title),
       t: this.plugin.t,
     };
@@ -260,11 +315,80 @@ export class MindMapView extends TextFileView {
       add(t("italic"), "italic", () => canvas.toggleFormat("italic"));
       add(t("highlight"), "highlighter", () => canvas.toggleFormat("highlight"));
     }
+    if (!many) {
+      // ルートは全体、ほかはそのノードから下。PNG と PDF は項目を分ける（1 回で選べるように）
+      menu.addSeparator();
+      add(t(node.parent ? "exportBranchPng" : "exportAllPng"), "image-down", () => void this.exportNode(node, "png"));
+      add(t(node.parent ? "exportBranchPdf" : "exportAllPdf"), "file-down", () => void this.exportNode(node, "pdf"));
+    }
     if (node.parent) {
       menu.addSeparator();
       add(t("remove"), "trash-2", () => canvas.deleteSelection());
     }
     menu.showAtPosition(at);
+  }
+
+  /** ノードと見えている子孫を、PNG か PDF にして保存する。 */
+  async exportNode(node: MapNode, format: ExportFormat): Promise<void> {
+    const canvas = this.canvas;
+    const file = this.file;
+    if (!canvas || !file) return;
+    const t = this.plugin.t;
+    const progress = new Notice(t("exporting"), 0);
+    try {
+      const image = await canvas.exportImage(node);
+      if (!image) throw new Error("nothing to export");
+      const bytes = format === "png" ? await pngBytes(image) : await pdfBytes(image);
+      const name = exportName(file.basename, node.parent ? node.text : null) + "." + format;
+      const saved = await this.saveExport(name, format, bytes, file);
+      progress.hide();
+      if (saved) new Notice(t("exported") + saved);
+    } catch (error) {
+      console.error(error);
+      progress.hide();
+      new Notice(t("exportFailed"));
+    }
+  }
+
+  /**
+   * エクスポートしたファイルを保存する。保存した場所を返す。取り消したときは null。
+   * デスクトップでは、保存先を選ぶダイアログを出す。出せない環境では、ノートと同じフォルダに保存する（同じ名前は番号を付ける）。
+   */
+  private async saveExport(name: string, format: ExportFormat, bytes: ArrayBuffer, source: TFile): Promise<string | null> {
+    const dialog = this.saveDialog();
+    if (dialog) {
+      const picked = await dialog(name, format);
+      if (!picked) return null;
+      const fs = (window as unknown as { require: (name: string) => any }).require("fs");
+      await fs.promises.writeFile(picked, new Uint8Array(bytes));
+      return picked;
+    }
+    const folder = source.parent && !source.parent.isRoot() ? source.parent.path + "/" : "";
+    const dot = name.lastIndexOf(".");
+    let path = normalizePath(folder + name);
+    for (let n = 1; this.app.vault.getAbstractFileByPath(path); n++) {
+      path = normalizePath(`${folder}${name.slice(0, dot)} ${n}${name.slice(dot)}`);
+    }
+    await this.app.vault.createBinary(path, bytes);
+    return path;
+  }
+
+  /** 保存先を選ぶダイアログ（Electron）。使えない環境では null。 */
+  private saveDialog(): ((name: string, format: ExportFormat) => Promise<string | null>) | null {
+    try {
+      const require = (window as unknown as { require?: (name: string) => any }).require;
+      const remote = require?.("electron")?.remote ?? require?.("@electron/remote");
+      const show = remote?.dialog?.showSaveDialog;
+      if (typeof show !== "function" || typeof require?.("fs")?.promises?.writeFile !== "function") return null;
+      return async (name, format) => {
+        const options = { defaultPath: name, filters: [{ name: format.toUpperCase(), extensions: [format] }] };
+        const owner = remote.getCurrentWindow?.();
+        const result = owner ? await remote.dialog.showSaveDialog(owner, options) : await remote.dialog.showSaveDialog(options);
+        return result.canceled || !result.filePath ? null : (result.filePath as string);
+      };
+    } catch {
+      return null;
+    }
   }
 
   /** 画像や動画の埋め込みの先から、表示に使う URL を得る。保管庫に無ければ null。 */

@@ -1,0 +1,55 @@
+name: release
+
+# バージョンの番号だけのタグ（0.2.0 の形。v を付けない）を push すると、ビルドとテストをして、リリースを作る。
+# タグは manifest.json の version と同じにする（Obsidian のコミュニティプラグインの決まり）。
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check that the tag matches manifest.json
+        run: |
+          version="$(node -p "require('./manifest.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::タグ $GITHUB_REF_NAME が manifest.json の version ($version) と違います"
+            exit 1
+          fi
+      - run: npm ci
+      - name: Build（型チェックと main.js の出力）
+        run: npm run build
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Install Chromium and Japanese fonts
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - name: Browser tests
+        run: npm run test:e2e
+      - name: Zip plugin files
+        run: |
+          mkdir -p dist/mind-sweeper
+          cp main.js manifest.json styles.css dist/mind-sweeper/
+          cd dist
+          zip -r "mind-sweeper-$GITHUB_REF_NAME.zip" mind-sweeper
+      # 3 ファイルは zip とは別に、そのままでも付ける（Obsidian はリリースからこの 3 つを取る）
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            main.js manifest.json styles.css "dist/mind-sweeper-$GITHUB_REF_NAME.zip"

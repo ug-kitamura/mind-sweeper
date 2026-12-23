@@ -148,6 +148,7 @@ async function start() {
       createBinary: async (path: string, data: ArrayBuffer) => {
         const name = path.replace(/^.*\//, "");
         log.created.push(path);
+        log.files[path] = data;
         MEDIA[name] = URL.createObjectURL(new Blob([data]));
         return { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, "") };
       },

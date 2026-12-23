@@ -62,6 +62,8 @@ export default class MindSweeperPlugin extends Plugin {
     viewCommand("fit", "fit", (view) => view.canvas?.fit());
     viewCommand("expand-all", "expandAll", (view) => view.canvas?.expandAll());
     viewCommand("collapse-all", "collapseAll", (view) => view.canvas?.collapseAll());
+    viewCommand("search", "search", (view) => view.canvas?.openSearch());
+    viewCommand("toggle-presentation", "presentToggle", (view) => view.setPresenting(!view.isPresenting));
 
     // ファイルのメニューと、Markdown 表示の「その他のオプション」に項目を足す
     this.registerEvent(

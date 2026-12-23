@@ -16,6 +16,7 @@ import {
 } from "../src/core/markdown";
 import { findMedia, mediaKind, mediaName, stripMedia } from "../src/core/media";
 import { autolink, mapProseLines } from "../src/core/links";
+import { buildPdf, exportName, pixelRatioFor } from "../src/core/export";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/core/icons";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/core/model";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
@@ -1088,4 +1089,57 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
   assert.ok(pastes > 1000, "貼り付けが十分に試されていない: " + pastes);
 });
 
-console.log(`markdown: ${passed} tests passed`);
+test("エクスポートの名前: 全体はノートの名前、枝は「ノートの名前 - ノードの文字」", () => {
+  assert.equal(exportName("検討メモ", null), "検討メモ");
+  assert.equal(exportName("検討メモ", "操作"), "検討メモ - 操作");
+  // アイコン、書式の記号、埋め込み、リンクの記法は除く
+  assert.equal(exportName("検討メモ", "💡 **大事な** ==案== と `code`"), "検討メモ - 大事な 案 と code");
+  assert.equal(exportName("検討メモ", "図 ![[構成図.png]] の説明"), "検討メモ - 図 の説明");
+  assert.equal(exportName("検討メモ", "[[関連ノート|関連]] と [公式](https://example.com/a)"), "検討メモ - 関連 と 公式");
+  // ファイル名に使えない文字は _ に、長い物は 40 文字で切る
+  assert.equal(exportName("検討メモ", "a/b:c?d"), "検討メモ - a_b_c_d");
+  assert.equal(exportName("検討メモ", "あ".repeat(60)), "検討メモ - " + "あ".repeat(40));
+  // 複数行（コード・引用・表）は 1 行目。文字が残らなければノートの名前だけ
+  assert.equal(exportName("検討メモ", "> 引用\n> 2 行目"), "検討メモ - 引用");
+  assert.equal(exportName("検討メモ", "![[構成図.png]]"), "検討メモ");
+});
+
+test("エクスポートの解像度: ふつうは 2 倍、大きなマップは上限に収める", () => {
+  assert.equal(pixelRatioFor(400, 200), 2);
+  assert.equal(pixelRatioFor(16000, 100), 1);
+  assert.ok(pixelRatioFor(10000, 10000) * 10000 * pixelRatioFor(10000, 10000) * 10000 <= 50_000_000 + 1);
+});
+
+async function testPdf(): Promise<void> {
+  // 2 × 1 画素（赤、緑）を、100% の大きさ 96 × 48 px の 1 ページにする
+  const bytes = new Uint8Array(await buildPdf(new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255]), 2, 1, 96, 48));
+  const textOf = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).join("");
+  const pdf = textOf(bytes);
+  assert.ok(pdf.startsWith("%PDF-1.4\n"));
+  assert.ok(pdf.endsWith("%%EOF\n"));
+  assert.ok(pdf.includes("/Type /Pages /Kids [3 0 R] /Count 1"));
+  // 96px = 72pt
+  assert.ok(pdf.includes("/MediaBox [0 0 72 36]"));
+  assert.ok(pdf.includes("/Width 2 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode"));
+  assert.ok(pdf.includes("q 72 0 0 36 0 0 cm /Im0 Do Q"));
+  // xref の位置が、それぞれの obj の先頭を指している
+  const xref = Number(/startxref\n(\d+)\n/.exec(pdf)![1]);
+  assert.equal(pdf.slice(xref, xref + 4), "xref");
+  const rows = pdf.slice(xref).split("\n").slice(3, 8);
+  rows.forEach((row, i) => assert.equal(pdf.slice(Number(row.slice(0, 10))).split("\n")[0], `${i + 1} 0 obj`));
+  // 絵の中身を伸ばすと、元の RGB に戻る
+  const length = Number(/\/Length (\d+) >>\nstream\n/.exec(pdf)![1]);
+  const start = pdf.indexOf("stream\n") + 7;
+  const stream = new Blob([bytes.slice(start, start + length)]).stream().pipeThrough(new DecompressionStream("deflate"));
+  assert.deepEqual(Array.from(new Uint8Array(await new Response(stream).arrayBuffer())), [255, 0, 0, 0, 255, 0]);
+  passed++;
+}
+
+testPdf().then(
+  () => console.log(`markdown: ${passed} tests passed`),
+  (e) => {
+    console.error("FAIL: PDF は、絵 1 枚を 1 ページに置く");
+    console.error(e);
+    process.exit(1);
+  },
+);

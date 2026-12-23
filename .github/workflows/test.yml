@@ -25,6 +25,17 @@ jobs:
       - run: npm ci
       - name: Build（型チェックと main.js の出力）
         run: npm run build
+      # 落とした zip を開くと mind-sweeper/ のフォルダが出て、そのまま保管庫の .obsidian/plugins/ に置ける
+      - name: Collect plugin files
+        run: |
+          mkdir -p dist/mind-sweeper
+          cp main.js manifest.json styles.css dist/mind-sweeper/
+      - name: Upload plugin build
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-sweeper
+          path: dist/
+          if-no-files-found: error
       - name: Unit tests
         run: npm run test:unit
       - name: Install Chromium and Japanese fonts

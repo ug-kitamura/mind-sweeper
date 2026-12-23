@@ -17,6 +17,10 @@ export interface ViewerHost {
   onClose(): void;
 }
 
+/** Ctrl + ホイールで小さくできる下限。サムネイルの枠（幅 160px・高さ 72px）の 2 倍。 */
+const MIN_WIDTH = 320;
+const MIN_HEIGHT = 144;
+
 /** 画像と動画を拡大して見るモーダル。ウィンドウ全体に重ねる。 */
 export class MediaViewer {
   private el: HTMLElement | null = null;
@@ -78,8 +82,18 @@ export class MediaViewer {
       e.stopPropagation();
       this.handleKey(e);
     });
-    // 裏のマップやページを動かさない
-    el.addEventListener("wheel", (e) => e.stopPropagation());
+    // 裏のマップやページを動かさない。Ctrl + ホイールは、画像や動画の大きさを変える
+    el.addEventListener(
+      "wheel",
+      (e) => {
+        e.stopPropagation();
+        if (!e.ctrlKey && !e.metaKey) return;
+        e.preventDefault();
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+        this.resize(Math.exp(-e.deltaY * unit * 0.0015));
+      },
+      { passive: false },
+    );
     el.addEventListener("contextmenu", (e) => e.stopPropagation());
     doc.body.appendChild(el);
     this.el = el;
@@ -120,6 +134,28 @@ export class MediaViewer {
     this.index = (this.index + dir + count) % count;
     this.show();
     this.host.onSwitch(this.items[this.index]);
+  }
+
+  /**
+   * 見せている画像や動画の大きさを、factor 倍にする。縦横の比は保つ。
+   * 最大は、画面に収まるいちばん大きな大きさ（CSS の max-width と max-height の枠）。
+   * 最小は、サムネイルの枠の 2 倍（幅 320px・高さ 144px）に収まる大きさ。
+   */
+  private resize(factor: number): void {
+    const media = this.stage?.querySelector<HTMLElement>(".hmm-viewer-media");
+    const win = this.doc.defaultView;
+    if (!media || !win) return;
+    const rect = media.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const ratio = rect.width / rect.height;
+    const style = win.getComputedStyle(media);
+    const boxW = parseFloat(style.maxWidth) || win.innerWidth;
+    const boxH = parseFloat(style.maxHeight) || win.innerHeight;
+    const max = Math.min(boxW, boxH * ratio);
+    const min = Math.min(max, MIN_WIDTH, MIN_HEIGHT * ratio);
+    const width = Math.max(min, Math.min(max, rect.width * factor));
+    media.style.width = Math.round(width * 100) / 100 + "px";
+    media.style.height = Math.round((width / ratio) * 100) / 100 + "px";
   }
 
   private stopVideo(): void {

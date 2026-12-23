@@ -377,19 +377,19 @@ export class MindMapView extends TextFileView {
     if (!canvas || !file) return;
     const t = this.plugin.t;
     // メッセージは、Obsidian の通知ではなく、マップの右下に出す
-    const hideProgress = canvas.showMessage(t("exporting"), 0);
+    // 経過は、終わったら、その場で結果の文に変える
+    const message = canvas.showMessage(t("exporting"), 0);
     try {
       const image = await canvas.exportImage(node);
       if (!image) throw new Error("nothing to export");
       const bytes = format === "png" ? await pngBytes(image) : await pdfBytes(image);
       const name = exportName(file.basename, node.parent ? node.text : null) + "." + format;
       const saved = await this.saveExport(name, format, bytes, file);
-      hideProgress();
-      if (saved) canvas.showMessage(t("exported") + saved);
+      if (saved) message.set(t("exported") + saved);
+      else message.hide();
     } catch (error) {
       console.error(error);
-      hideProgress();
-      canvas.showMessage(t("exportFailed"));
+      message.set(t("exportFailed"));
     }
   }
 

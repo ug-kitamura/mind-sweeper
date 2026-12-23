@@ -82,6 +82,14 @@ export interface ViewState {
 const VIEW_NOTIFY_MS = 400;
 
 /** マップ本体が外側（Obsidian のビュー）に頼む処理。 */
+/** マップの右下に出したメッセージ。 */
+export interface MapMessage {
+  /** その場で文を入れ替える。ms が 0 より大きければ、その時間で消え始める。 */
+  set(message: string, ms?: number): void;
+  /** フェードアウトで消す。 */
+  hide(): void;
+}
+
 export interface CanvasHost {
   /** Markdown を el の中に描画する。done は描画完了、dispose は後始末。 */
   renderMarkdown(markdown: string, el: HTMLElement): { done: Promise<unknown>; dispose: () => void };
@@ -233,6 +241,9 @@ const MENU_KEY_WATCH_MS = 600;
 const SUGGEST_LIMIT = 8;
 /** 折りたたみ状態の保存で、ルートを表す名前（ノードの文字の並びとは重ならない）。 */
 const ROOT_FOLD = "\u0000";
+/** 右下のメッセージが、出てから消え始めるまでの時間と、フェードアウトの時間（styles.css の .hmm-toast.is-leaving と合わせる）。 */
+const MESSAGE_MS = 5000;
+const MESSAGE_FADE_MS = 400;
 /** 検索のキーワードの色づけ（CSS Custom Highlight API）の名前。 */
 const SEARCH_HIGHLIGHT = "hmm-search";
 
@@ -1137,10 +1148,11 @@ export class MindMapCanvas {
   // ------------------------------------------------------------------ エクスポート
 
   /**
-   * マップの右下に、短いメッセージを出す（エクスポートの経過と結果）。返した関数を呼ぶと消える。
-   * ms が 0 より大きければ、その時間で自動で消す。0 なら、返した関数を呼ぶまで出したままにする。クリックでも消える。
+   * マップの右下に、短いメッセージを出す（エクスポートの経過と結果）。フェードインで出て、フェードアウトで消える。
+   * ms が 0 より大きければ、その時間で消え始める。0 なら、hide を呼ぶまで出したままにする。クリックでも消える。
+   * 返した物の set で、その場で文を入れ替えられる（経過を結果に変える）。
    */
-  showMessage(message: string, ms = 5000): () => void {
+  showMessage(message: string, ms = MESSAGE_MS): MapMessage {
     const doc = this.root.ownerDocument;
     if (!this.toasts) {
       this.toasts = doc.createElement("div");
@@ -1151,19 +1163,31 @@ export class MindMapCanvas {
     }
     const el = doc.createElement("div");
     el.className = "hmm-toast";
-    el.textContent = message;
     let timer = 0;
+    let leaving = false;
     const hide = () => {
+      if (leaving) return;
+      leaving = true;
       this.win.clearTimeout(timer);
-      el.remove();
+      el.classList.add("is-leaving");
+      // フェードアウトが終わってから外す
+      this.win.setTimeout(() => el.remove(), MESSAGE_FADE_MS);
+    };
+    const set = (text: string, time = MESSAGE_MS) => {
+      if (leaving) return;
+      el.textContent = text;
+      this.win.clearTimeout(timer);
+      if (time > 0) timer = this.win.setTimeout(hide, time);
     };
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       hide();
     });
+    set(message, ms);
     this.toasts.appendChild(el);
-    if (ms > 0) timer = this.win.setTimeout(hide, ms);
-    return hide;
+    // 透明で置いてから、次の描画で不透明にする（フェードイン）
+    this.win.requestAnimationFrame(() => this.win.requestAnimationFrame(() => el.classList.add("is-shown")));
+    return { set, hide };
   }
 
   /**

@@ -4071,6 +4071,8 @@ const step = async (name, fn) => {
 
   await step("エクスポート: メッセージは、Obsidian の通知ではなく、マップの右下に出る。クリックと 5 秒で消える", async () => {
     const noticed = await notices();
+    // 前の確認で出たメッセージは、片付けておく
+    await page.evaluate(() => document.querySelectorAll(".hmm-toast").forEach((t) => t.remove()));
     const b = await need("キーボード");
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     await pick("枝をエクスポート（PNG）");
@@ -4078,35 +4080,61 @@ const step = async (name, fn) => {
     assert.equal(await notices(), noticed);
     const toast = () =>
       page.evaluate(() => {
-        const list = [...document.querySelectorAll(".hmm-root > .hmm-toasts > .hmm-toast")];
+        const list = [...document.querySelectorAll(".hmm-root > .hmm-toasts > .hmm-toast:not(.is-leaving)")];
         const el = list.at(-1);
         if (!el) return null;
         const r = el.getBoundingClientRect();
         const root = document.querySelector(".hmm-root").getBoundingClientRect();
-        return { text: el.textContent, right: Math.round(root.right - r.right), bottom: Math.round(root.bottom - r.bottom), x: r.x + r.width / 2, y: r.y + r.height / 2, count: list.length };
+        return {
+          text: el.textContent, right: Math.round(root.right - r.right), bottom: Math.round(root.bottom - r.bottom), x: r.x + r.width / 2, y: r.y + r.height / 2,
+          count: list.length, all: document.querySelectorAll(".hmm-toast").length, opacity: Number(getComputedStyle(el).opacity),
+        };
       });
     const shown = await toast();
     const chosen = await selected();
-    assert.deepEqual([shown.text, shown.right, shown.bottom], ["エクスポートしました: 検討メモ - キーボード.png", 16, 16]);
-    // 「エクスポートしています…」は、終わったら消えている。絵にする範囲（.hmm-world）の外にある
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".hmm-toast")].filter((t) => t.textContent.startsWith("エクスポートしています")).length), 0);
+    // 下のステータスバーと重ならないよう、下の端から 44px 上に出る
+    assert.deepEqual([shown.text, shown.right, shown.bottom], ["エクスポートしました: 検討メモ - キーボード.png", 16, 44]);
+    // 「エクスポートしています…」の箱が、その場で結果に変わる（箱は 1 つ）。絵にする範囲（.hmm-world）の外にある
+    assert.equal(shown.all, 1);
     assert.ok(await page.evaluate(() => window.h.log.toasts.some((t) => t.startsWith("エクスポートしています"))));
+    // フェードインして、不透明になる
+    await page.waitForTimeout(350);
+    assert.equal((await toast()).opacity, 1);
     assert.equal(await page.locator(".hmm-world .hmm-toast").count(), 0);
-    // クリックで消える。マップの選択は変わらない
+    // クリックで消える。フェードアウトしてから、無くなる。マップの選択は変わらない
     await page.mouse.click(shown.x, shown.y);
-    await settle();
-    assert.equal(((await toast()) ?? { count: 0 }).count, shown.count - 1);
+    assert.equal(await toast(), null);
+    const leaving = await page.evaluate(() => {
+      const el = document.querySelector(".hmm-toast.is-leaving");
+      return el ? { opacity: Number(getComputedStyle(el).opacity), duration: getComputedStyle(el).transitionDuration } : null;
+    });
+    assert.ok(leaving && leaving.opacity > 0 && leaving.duration === "0.4s", JSON.stringify(leaving));
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator(".hmm-toast").count(), 0);
     assert.equal(await selected(), chosen);
     // 5 秒ほどで消える
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     await pick("枝をエクスポート（PNG）");
     await exported("検討メモ - キーボード 1.png");
+    // 出た直後は、まだ透けている（フェードイン）
+    const fresh = await page.evaluate(async () => {
+      window.h.view.canvas.showMessage("試し", 0);
+      const el = [...document.querySelectorAll(".hmm-toast")].at(-1);
+      const first = Number(getComputedStyle(el).opacity);
+      await new Promise((done) => setTimeout(done, 400));
+      const later = Number(getComputedStyle(el).opacity);
+      el.click();
+      return { first, later };
+    });
+    assert.deepEqual(fresh, { first: 0, later: 1 });
     assert.ok(await toast());
-    await page.waitForTimeout(5300);
+    await page.waitForTimeout(5000);
     assert.equal(await toast(), null);
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator(".hmm-toast").count(), 0);
   });
 
-  await step("見出しの折りたたみの丸: 中心が枠の右の線の上にあり、線より手前。押すと開閉する", async () => {
+  await step("見出しの折りたたみの丸: 枠の右の線をまたぎ（中心は線のすぐ外）、線より手前。押すと開閉する", async () => {
     await select("キーボード");
     await key("Space");
     await page.mouse.move(700, 10);
@@ -4120,7 +4148,8 @@ const step = async (name, fn) => {
       // 丸の中心は、当たり範囲の左端から 7px、上下の中央
       const x = f.left + 7 * k;
       const y = f.top + f.height / 2;
-      return { dx: x - (r.right - 0.5 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
+      // 枠の外側の端から 1px 外。8px の丸は、線（端から内へ 1px）をまたぐ
+      return { dx: x - (r.right + 1 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
     });
     assert.ok(Math.abs(at.dx) < 0.1 && Math.abs(at.dy) < 0.6, JSON.stringify(at));
     assert.equal(at.top, "hmm-fold");
@@ -4203,7 +4232,7 @@ const step = async (name, fn) => {
     assert.equal(await page.evaluate(() => window.h.log.toasts.filter((n) => !n.startsWith("エクスポートしています")).length), noticed);
     assert.equal(await page.evaluate(() => window.h.log.created.length), created);
     // 「エクスポートしています…」は、取り消しでも消える
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".hmm-toast")].filter((t) => t.textContent.startsWith("エクスポートしています")).length), 0);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".hmm-toast:not(.is-leaving)")].filter((t) => t.textContent.startsWith("エクスポートしています")).length), 0);
     // 保管庫の場所が分かる環境では、ダイアログは、ノートのあるフォルダを開いて出る
     await page.evaluate(() => {
       const adapter = new window.h.FileSystemAdapter();

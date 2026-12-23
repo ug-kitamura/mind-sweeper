@@ -186,7 +186,9 @@ async function start() {
   new MutationObserver((records) => {
     for (const record of records) {
       for (const node of Array.from(record.addedNodes)) {
-        if (node instanceof HTMLElement && node.classList.contains("hmm-toast")) log.toasts.push(node.textContent ?? "");
+        // 新しく出た箱と、その場で入れ替わった文
+        const toast = node instanceof HTMLElement ? node : node.parentElement;
+        if (toast?.classList.contains("hmm-toast")) log.toasts.push(toast.textContent ?? "");
       }
     }
   }).observe(document.body, { childList: true, subtree: true });

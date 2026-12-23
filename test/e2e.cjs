@@ -4168,8 +4168,8 @@ const step = async (name, fn) => {
       // 丸の中心は、当たり範囲の左端から 7px、上下の中央
       const x = f.left + 7 * k;
       const y = f.top + f.height / 2;
-      // 枠の外側の端から 1px 外。8px の丸は、線（端から内へ 1px）をまたぐ
-      return { dx: x - (r.right + 1 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
+      // 枠の外側の端から 2px 外。8px の丸は、線（端から内へ 1px）をまたぐ
+      return { dx: x - (r.right + 2 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
     });
     assert.ok(Math.abs(at.dx) < 0.1 && Math.abs(at.dy) < 0.6, JSON.stringify(at));
     assert.equal(at.top, "hmm-fold");

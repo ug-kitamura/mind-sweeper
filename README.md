@@ -204,4 +204,8 @@ git push origin 0.2.0
 
 仕様は `openspec/specs/` にあります。
 
-パネルとノードのアイコンの形は [Lucide](https://lucide.dev)（ISC ライセンス）のものです。エクスポートの絵は [html-to-image](https://github.com/bubkoo/html-to-image)（MIT ライセンス）で作っています。
+## ライセンス
+
+[MIT ライセンス](LICENSE)です。
+
+パネルとノードのアイコンの形は [Lucide](https://lucide.dev)（ISC ライセンス。一部は Feather から来ていて MIT ライセンス）のものです。エクスポートの絵は [html-to-image](https://github.com/bubkoo/html-to-image)（MIT ライセンス）で作っています。それぞれの著作権の表示とライセンスの文は [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) にあり、ビルドした `main.js` の先頭にも入れています。

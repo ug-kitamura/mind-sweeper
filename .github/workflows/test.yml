@@ -28,6 +28,13 @@ jobs:
         run: npm run lint
       - name: Build（型チェックと main.js の出力）
         run: npm run build
+      # 配る物に、このプラグインと、同梱している物（html-to-image、Lucide）の著作権の表示が入っていること
+      - name: Check license notices in main.js
+        run: |
+          grep -q "Copyright (c) 2026 ug-kitamura" main.js
+          grep -q "Copyright (c) 2017-2026 W.Y." main.js
+          grep -q "Lucide Icons and Contributors" main.js
+          grep -q "Copyright (c) 2013-present Cole Bemis" main.js
       # 落とした zip を開くと mind-sweeper/ のフォルダが出て、そのまま保管庫の .obsidian/plugins/ に置ける
       - name: Collect plugin files
         run: |

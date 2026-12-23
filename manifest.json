@@ -4,6 +4,6 @@
   "version": "0.1.0",
   "minAppVersion": "1.5.7",
   "description": "Markdown の見出し (#, ##, ###...) をツリーとして、ノートをマインドマップで表示・編集します。",
-  "author": "",
+  "author": "ug-kitamura",
   "isDesktopOnly": false
 }

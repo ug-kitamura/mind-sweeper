@@ -545,9 +545,10 @@ textarea.hmm-block-field:focus {
   bottom: 7.5px;
 }
 
-/* 見出しは枠線の 1px ぶん外へ */
+/* 見出しは、丸の中心を枠の右の線（1px）の真ん中に置く。丸は線より手前で、重なった所の線は丸に隠れる
+   （枠の線の内側の端から、当たり範囲の右端まで 9.5px。丸の中心は、当たり範囲の左端から 7px） */
 .hmm-node[data-kind="heading"] .hmm-fold {
-  right: -14px;
+  right: -9.5px;
 }
 
 .hmm-node.is-collapsed .hmm-fold::before {
@@ -754,6 +755,33 @@ textarea.hmm-block-field:focus {
 .hmm-palette.is-closed .hmm-palette-toggle .hmm-line-icon {
   width: 17px;
   height: 17px;
+}
+
+/* ---- 右下のメッセージ（エクスポートの経過と結果）。下から上へ積む。見た目は Obsidian の通知に寄せる ---- */
+
+.hmm-toasts {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(420px, calc(100% - 32px));
+  cursor: default;
+}
+
+.hmm-toast {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: var(--font-ui-medium, 15px);
+  line-height: 1.4;
+  color: var(--text-on-accent, #fafafa);
+  background: var(--background-modifier-message, rgba(0, 0, 0, 0.9));
+  box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.2));
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
 /* ---- 検索の欄。上部の中央に、使う時だけ出す ---- */

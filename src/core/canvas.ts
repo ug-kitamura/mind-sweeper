@@ -36,7 +36,7 @@ import {
   walk,
 } from "./model";
 import * as ops from "./ops";
-import { Palette, PaletteTool } from "./palette";
+import { Palette, PaletteTool, shield } from "./palette";
 import { SearchBar } from "./search";
 import { autolink, mapProseLines } from "./links";
 import { ExportImage, renderWorld } from "./export";
@@ -285,6 +285,8 @@ export class MindMapCanvas {
   private exporting = false;
   /** エクスポートしている枝の先頭。その線は、親からの曲線を除いて下線だけにする。 */
   private exportTop: number | null = null;
+  /** 右下のメッセージの入れ物。最初に出すときに作る。 */
+  private toasts: HTMLElement | null = null;
   /** タイトル入力中の新規ノード。確定するまではファイルに書き出さない。 */
   private draft: { id: number; snapshot: Snapshot } | null = null;
   private press: Press | null = null;
@@ -1133,6 +1135,36 @@ export class MindMapCanvas {
   }
 
   // ------------------------------------------------------------------ エクスポート
+
+  /**
+   * マップの右下に、短いメッセージを出す（エクスポートの経過と結果）。返した関数を呼ぶと消える。
+   * ms が 0 より大きければ、その時間で自動で消す。0 なら、返した関数を呼ぶまで出したままにする。クリックでも消える。
+   */
+  showMessage(message: string, ms = 5000): () => void {
+    const doc = this.root.ownerDocument;
+    if (!this.toasts) {
+      this.toasts = doc.createElement("div");
+      this.toasts.className = "hmm-toasts";
+      this.toasts.setAttribute("aria-live", "polite");
+      shield(this.toasts, true);
+      this.root.appendChild(this.toasts);
+    }
+    const el = doc.createElement("div");
+    el.className = "hmm-toast";
+    el.textContent = message;
+    let timer = 0;
+    const hide = () => {
+      this.win.clearTimeout(timer);
+      el.remove();
+    };
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      hide();
+    });
+    this.toasts.appendChild(el);
+    if (ms > 0) timer = this.win.setTimeout(hide, ms);
+    return hide;
+  }
 
   /**
    * ノードと、見えている子孫を、100% の大きさの絵にする。枝の外のノードと線、親から入ってくる線、選択の色は写さない。

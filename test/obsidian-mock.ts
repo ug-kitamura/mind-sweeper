@@ -7,6 +7,8 @@ export const log = {
   /** 保管庫に作ったファイルの中身（パス → バイト）。 */
   files: {} as Record<string, ArrayBuffer>,
   notices: [] as string[],
+  /** マップの右下に出たメッセージ（消えたあとも残す）。 */
+  toasts: [] as string[],
   saves: 0,
   menus: [] as Menu[],
   opened: [] as string[],

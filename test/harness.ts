@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/view";
-import { log } from "./obsidian-mock";
+import { FileSystemAdapter, log } from "./obsidian-mock";
 
 const SAMPLE = `---
 tags: [dx, tooling]
@@ -182,7 +182,15 @@ async function start() {
   view.setViewData(initial, true);
   view.canvas.focus();
 
-  (window as any).h = { plugin, view, log, state, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData() };
+  // マップの右下のメッセージは、時間で消えるので、出た物を控えておく
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of Array.from(record.addedNodes)) {
+        if (node instanceof HTMLElement && node.classList.contains("hmm-toast")) log.toasts.push(node.textContent ?? "");
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData() };
 }
 
 void start();

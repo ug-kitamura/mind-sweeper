@@ -3694,7 +3694,7 @@ const step = async (name, fn) => {
       label: document.querySelector('.mock-action[data-action="present"]').getAttribute("aria-label"),
     }));
 
-  await step("プレゼン: ▶ で入り、■ に変わる。まわりを隠してペーンを広げ、ヘッダーのボタンは 5 つ。パネルは出さない", async () => {
+  await step("プレゼン: ▶ で入り、一時停止のアイコンに変わる。まわりを隠してペーンを広げ、ヘッダーのボタンは 5 つ。パネルは出さない", async () => {
     await load(PRESENT);
     // サイドバーと、分けたもう 1 つのペーンがある形にする
     await page.evaluate(() => {
@@ -3730,7 +3730,7 @@ const step = async (name, fn) => {
     await settle();
     assert.equal(await editing(), 0);
     assert.equal(await text(), PRESENT.replace("- 親\n", "- 親!\n"));
-    assert.deepEqual(await presenting(), { view: true, root: true, icon: "square", label: "プレゼンモードを終了" });
+    assert.deepEqual(await presenting(), { view: true, root: true, icon: "pause", label: "プレゼンモードを終了" });
     assert.equal(await width(), 1400);
     const look = await page.evaluate(() => ({
       side: getComputedStyle(document.querySelector(".mock-side")).display,
@@ -3738,7 +3738,7 @@ const step = async (name, fn) => {
       actions: [...document.querySelectorAll(".view-actions .mock-action")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.icon),
       palette: getComputedStyle(document.querySelector(".hmm-palette")).display,
     }));
-    assert.deepEqual(look, { side: "none", other: "none", actions: ["search", "square", "chevrons-up-down", "chevrons-down-up", "maximize"], palette: "none" });
+    assert.deepEqual(look, { side: "none", other: "none", actions: ["search", "pause", "chevrons-up-down", "chevrons-down-up", "maximize"], palette: "none" });
     await page.screenshot({ path: path.join(shots, "24-presentation.png") });
   });
 
@@ -3907,11 +3907,11 @@ const step = async (name, fn) => {
     await key("F2");
     assert.equal(await editing(), 1);
     await key("Escape");
-    // コマンドでも切り替わる。■ でも終わる
+    // コマンドでも切り替わる。一時停止のボタンでも終わる
     await page.evaluate(() => window.h.plugin.commands.find((c) => c.id === "toggle-presentation").checkCallback(false));
     await settle();
     assert.equal((await presenting()).view, true);
-    await action("square").click();
+    await action("pause").click();
     await settle();
     assert.equal((await presenting()).view, false);
     // ウィンドウを操作できない環境（ここまで）では、全画面にせず、エラーにもならない。
@@ -3947,7 +3947,7 @@ const step = async (name, fn) => {
     await action("play").click();
     await settle();
     assert.deepEqual(await win(), { calls: [], full: true, body: true, buttons: "none" });
-    await action("square").click();
+    await action("pause").click();
     await settle();
     assert.deepEqual(await win(), { calls: [], full: true, body: false, buttons: "block" });
     // プレゼン中にほかの方法で全画面をやめても、プレゼンは続く
@@ -3957,7 +3957,7 @@ const step = async (name, fn) => {
     await page.evaluate(() => (window.electronWindow.full = false));
     await settle();
     assert.equal((await presenting()).view, true);
-    await action("square").click();
+    await action("pause").click();
     await settle();
     // ビューを閉じると終わる。全画面も戻す
     await page.evaluate(() => { window.electronWindow.full = false; window.electronWindow.calls = []; });
@@ -3971,7 +3971,7 @@ const step = async (name, fn) => {
   // ---- エクスポート
   await open();
   const exported = async (name) => {
-    await page.waitForFunction((n) => window.h.log.notices.includes("エクスポートしました: " + n), name);
+    await page.waitForFunction((n) => window.h.log.toasts.includes("エクスポートしました: " + n), name);
     return page.evaluate(async (n) => {
       const bytes = new Uint8Array(window.h.log.files[n]);
       const head = String.fromCharCode(...bytes.slice(0, 8));
@@ -4069,6 +4069,68 @@ const step = async (name, fn) => {
     await exported("検討メモ - Tab_ 子ノード 1.png");
   });
 
+  await step("エクスポート: メッセージは、Obsidian の通知ではなく、マップの右下に出る。クリックと 5 秒で消える", async () => {
+    const noticed = await notices();
+    const b = await need("キーボード");
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    await exported("検討メモ - キーボード.png");
+    assert.equal(await notices(), noticed);
+    const toast = () =>
+      page.evaluate(() => {
+        const list = [...document.querySelectorAll(".hmm-root > .hmm-toasts > .hmm-toast")];
+        const el = list.at(-1);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const root = document.querySelector(".hmm-root").getBoundingClientRect();
+        return { text: el.textContent, right: Math.round(root.right - r.right), bottom: Math.round(root.bottom - r.bottom), x: r.x + r.width / 2, y: r.y + r.height / 2, count: list.length };
+      });
+    const shown = await toast();
+    const chosen = await selected();
+    assert.deepEqual([shown.text, shown.right, shown.bottom], ["エクスポートしました: 検討メモ - キーボード.png", 16, 16]);
+    // 「エクスポートしています…」は、終わったら消えている。絵にする範囲（.hmm-world）の外にある
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".hmm-toast")].filter((t) => t.textContent.startsWith("エクスポートしています")).length), 0);
+    assert.ok(await page.evaluate(() => window.h.log.toasts.some((t) => t.startsWith("エクスポートしています"))));
+    assert.equal(await page.locator(".hmm-world .hmm-toast").count(), 0);
+    // クリックで消える。マップの選択は変わらない
+    await page.mouse.click(shown.x, shown.y);
+    await settle();
+    assert.equal(((await toast()) ?? { count: 0 }).count, shown.count - 1);
+    assert.equal(await selected(), chosen);
+    // 5 秒ほどで消える
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    await exported("検討メモ - キーボード 1.png");
+    assert.ok(await toast());
+    await page.waitForTimeout(5300);
+    assert.equal(await toast(), null);
+  });
+
+  await step("見出しの折りたたみの丸: 中心が枠の右の線の上にあり、線より手前。押すと開閉する", async () => {
+    await select("キーボード");
+    await key("Space");
+    await page.mouse.move(700, 10);
+    await page.waitForTimeout(650);
+    assert.equal(await foldSize("キーボード"), 8);
+    const at = await page.evaluate(() => {
+      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === "キーボード");
+      const r = el.getBoundingClientRect();
+      const f = el.querySelector(".hmm-fold").getBoundingClientRect();
+      const k = f.width / 16;
+      // 丸の中心は、当たり範囲の左端から 7px、上下の中央
+      const x = f.left + 7 * k;
+      const y = f.top + f.height / 2;
+      return { dx: x - (r.right - 0.5 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
+    });
+    assert.ok(Math.abs(at.dx) < 0.1 && Math.abs(at.dy) < 0.6, JSON.stringify(at));
+    assert.equal(at.top, "hmm-fold");
+    await page.screenshot({ path: path.join(shots, "28-heading-fold-dot.png") });
+    await page.mouse.click(at.x, at.y);
+    await settle();
+    assert.ok(!(await need("キーボード")).cls.includes("is-collapsed"));
+    assert.equal(await text(), SAMPLE);
+  });
+
   await step("エクスポート: 折りたたんだ先は写らない。全体は、ルートのメニューから。PDF は 1 ページ", async () => {
     const open1 = await union(null);
     await select("仕様");
@@ -4124,21 +4186,44 @@ const step = async (name, fn) => {
     const created = await page.evaluate(() => window.h.log.created.length);
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     await pick("枝をエクスポート（PNG）");
-    await page.waitForFunction(() => window.h.log.notices.includes("エクスポートしました: C:/out/枝.png"));
+    await page.waitForFunction(() => window.h.log.toasts.includes("エクスポートしました: C:/out/枝.png"));
     const log = await page.evaluate(() => window.dialogLog);
+    // 保管庫の場所が分からない環境では、名前だけを入れる
     assert.deepEqual(log.asked, [{ defaultPath: "検討メモ - マウス.png", filters: [{ name: "PNG", extensions: ["png"] }] }]);
     assert.equal(log.written[0][0], "C:/out/枝.png");
     assert.ok(log.written[0][1] > 1000);
     // 取り消し
-    const noticed = await page.evaluate(() => window.h.log.notices.filter((n) => !n.startsWith("エクスポートしています")).length);
+    const noticed = await page.evaluate(() => window.h.log.toasts.filter((n) => !n.startsWith("エクスポートしています")).length);
     await page.evaluate(() => (window.dialogLog.answer = { canceled: true }));
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     await pick("枝をエクスポート（PDF）");
     await page.waitForFunction(() => window.dialogLog.asked.length === 2);
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => window.dialogLog.written.length), 1);
-    assert.equal(await page.evaluate(() => window.h.log.notices.filter((n) => !n.startsWith("エクスポートしています")).length), noticed);
+    assert.equal(await page.evaluate(() => window.h.log.toasts.filter((n) => !n.startsWith("エクスポートしています")).length), noticed);
     assert.equal(await page.evaluate(() => window.h.log.created.length), created);
+    // 「エクスポートしています…」は、取り消しでも消える
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".hmm-toast")].filter((t) => t.textContent.startsWith("エクスポートしています")).length), 0);
+    // 保管庫の場所が分かる環境では、ダイアログは、ノートのあるフォルダを開いて出る
+    await page.evaluate(() => {
+      const adapter = new window.h.FileSystemAdapter();
+      adapter.getBasePath = () => "C:\\vault";
+      window.h.app.vault.adapter = adapter;
+      window.h.view.file.parent = { isRoot: () => false, path: "メモ/検討" };
+    });
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PDF）");
+    await page.waitForFunction(() => window.dialogLog.asked.length === 3);
+    assert.equal(await page.evaluate(() => window.dialogLog.asked[2].defaultPath), "C:\\vault\\メモ\\検討\\検討メモ - マウス.pdf");
+    await page.evaluate(() => {
+      window.h.app.vault.adapter.getBasePath = () => "/home/me/vault/";
+      window.h.view.file.parent = { isRoot: () => true, path: "/" };
+    });
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PDF）");
+    await page.waitForFunction(() => window.dialogLog.asked.length === 4);
+    assert.equal(await page.evaluate(() => window.dialogLog.asked[3].defaultPath), "/home/me/vault/検討メモ - マウス.pdf");
+    await page.evaluate(() => delete window.h.app.vault.adapter);
     // 毎回選ぶでも、ダイアログを出せない環境では、ノートと同じフォルダ
     await page.evaluate(() => delete window.require);
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });

@@ -217,7 +217,7 @@ export class MindMapView extends TextFileView {
     const button = this.presentButton;
     if (button) {
       const label = this.plugin.t(on ? "presentStop" : "presentStart");
-      setIcon(button, on ? "square" : "play");
+      setIcon(button, on ? "pause" : "play");
       button.setAttribute("aria-label", label);
       button.dataset.presenting = String(on);
     }
@@ -376,19 +376,20 @@ export class MindMapView extends TextFileView {
     const file = this.file;
     if (!canvas || !file) return;
     const t = this.plugin.t;
-    const progress = new Notice(t("exporting"), 0);
+    // メッセージは、Obsidian の通知ではなく、マップの右下に出す
+    const hideProgress = canvas.showMessage(t("exporting"), 0);
     try {
       const image = await canvas.exportImage(node);
       if (!image) throw new Error("nothing to export");
       const bytes = format === "png" ? await pngBytes(image) : await pdfBytes(image);
       const name = exportName(file.basename, node.parent ? node.text : null) + "." + format;
       const saved = await this.saveExport(name, format, bytes, file);
-      progress.hide();
-      if (saved) new Notice(t("exported") + saved);
+      hideProgress();
+      if (saved) canvas.showMessage(t("exported") + saved);
     } catch (error) {
       console.error(error);
-      progress.hide();
-      new Notice(t("exportFailed"));
+      hideProgress();
+      canvas.showMessage(t("exportFailed"));
     }
   }
 
@@ -400,7 +401,7 @@ export class MindMapView extends TextFileView {
   private async saveExport(name: string, format: ExportFormat, bytes: ArrayBuffer, source: TFile): Promise<string | null> {
     const dialog = this.plugin.data.exportTo === "ask" ? this.saveDialog() : null;
     if (dialog) {
-      const picked = await dialog(name, format);
+      const picked = await dialog(this.dialogPath(name, source), format);
       if (!picked) return null;
       const fs = (window as unknown as { require: (name: string) => any }).require("fs");
       await fs.promises.writeFile(picked, new Uint8Array(bytes));
@@ -414,6 +415,19 @@ export class MindMapView extends TextFileView {
     }
     await this.app.vault.createBinary(path, bytes);
     return path;
+  }
+
+  /**
+   * 保存先を選ぶダイアログに最初に入れる場所。ノートのあるフォルダの中の、その名前（絶対パス）。
+   * 保管庫の場所が分からない環境では、名前だけ（OS が、前に使ったフォルダを開く）。
+   */
+  private dialogPath(name: string, source: TFile): string {
+    const adapter = this.app.vault.adapter;
+    if (!(adapter instanceof FileSystemAdapter)) return name;
+    const base = adapter.getBasePath();
+    const sep = base.includes("\\") ? "\\" : "/";
+    const folder = source.parent && !source.parent.isRoot() ? source.parent.path : "";
+    return [base.replace(/[\\/]+$/, ""), ...folder.split("/").filter(Boolean), name].join(sep);
   }
 
   /** 保存先を選ぶダイアログ（Electron）。使えない環境では null。 */

@@ -72,6 +72,10 @@ const ja = {
   settingBodyHeightDesc: "これより長いコード・引用・表は途中まで表示します。0 にすると常に全体を表示します。",
   settingAnimate: "アニメーション",
   settingAnimateDesc: "ノードの追加や折りたたみのときに位置の変化をなめらかに表示します。",
+  settingExportTo: "エクスポートの保存先",
+  settingExportToDesc: "エクスポートした PNG と PDF を保存する場所。同じ名前のファイルがあれば、番号を付けます。「毎回選ぶ」は、保存先を選ぶ画面を出せる環境（デスクトップ）でだけ働きます。",
+  settingExportToNote: "ノートと同じフォルダ",
+  settingExportToAsk: "毎回選ぶ",
 };
 
 export type StringKey = keyof typeof ja;
@@ -150,6 +154,10 @@ const en: Record<StringKey, string> = {
   settingBodyHeightDesc: "Longer code, quotes and tables are cut off. Set 0 to always show them in full.",
   settingAnimate: "Animation",
   settingAnimateDesc: "Animate node positions when adding or folding nodes.",
+  settingExportTo: "Export location",
+  settingExportToDesc: "Where exported PNG and PDF files are saved. A number is added when a file with the same name exists. \"Ask every time\" works only where a save dialog is available (desktop).",
+  settingExportToNote: "Same folder as the note",
+  settingExportToAsk: "Ask every time",
 };
 
 export function translator(language: string): (key: StringKey) => string {

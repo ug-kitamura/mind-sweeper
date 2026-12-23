@@ -33,6 +33,8 @@ export const VIEW_ICON = "network";
 const PRESENT_PATH = "hmm-present-path";
 /** プレゼン中のペーン（ヘッダーとマップ）に付ける目印。 */
 const PRESENT_TARGET = "hmm-present-target";
+/** プレゼン中の body に付ける目印。ウィンドウのボタンを隠すのに使う。 */
+const PRESENT_BODY = "hmm-presenting";
 /** プレゼン中もヘッダーに残すボタンの目印。 */
 const PRESENT_KEEP = "hmm-present-keep";
 
@@ -81,6 +83,8 @@ export class MindMapView extends TextFileView {
   canvas: MindMapCanvas | null = null;
   private presenting = false;
   private presentButton: HTMLElement | null = null;
+  /** プレゼンに入るときに、こちらでウィンドウを全画面にしたか（終えるときに戻すため）。 */
+  private madeFullScreen = false;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -185,14 +189,26 @@ export class MindMapView extends TextFileView {
    */
   setPresenting(on: boolean): void {
     if (this.presenting === on) return;
+    let inherited = false;
     if (on) {
       // 同じウィンドウでプレゼン中のマップがあれば、先に終える
       for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-        if (leaf.view instanceof MindMapView && leaf.view !== this) leaf.view.setPresenting(false);
+        const other = leaf.view;
+        if (!(other instanceof MindMapView) || other === this || !other.presenting) continue;
+        // 同じウィンドウなら、全画面を一度やめてまた入ることはせず、戻す役目だけを引き継ぐ
+        if (other.madeFullScreen && other.containerEl.ownerDocument === this.containerEl.ownerDocument) {
+          other.madeFullScreen = false;
+          inherited = true;
+        }
+        other.setPresenting(false);
       }
     }
     this.presenting = on;
     const body = this.containerEl.ownerDocument.body;
+    // ウィンドウのボタン（最小化、最大化、閉じる）は body の直下にあるので、body の目印で隠す
+    body.classList.toggle(PRESENT_BODY, on);
+    this.setFullScreen(on);
+    if (inherited) this.madeFullScreen = true;
     this.containerEl.classList.toggle(PRESENT_TARGET, on);
     for (let el = this.containerEl.parentElement; el && el !== body; el = el.parentElement) {
       el.classList.toggle(PRESENT_PATH, on);
@@ -206,6 +222,32 @@ export class MindMapView extends TextFileView {
       button.dataset.presenting = String(on);
     }
     this.canvas?.focus();
+  }
+
+  /**
+   * プレゼンに入るときに、このペーンのいるウィンドウを全画面にし、終えるときに戻す。
+   * 入る前から全画面だったときは、終えても全画面のまま。ウィンドウを操作できない環境（モバイルなど）では何もしない。
+   */
+  private setFullScreen(on: boolean): void {
+    try {
+      const win = this.containerEl.ownerDocument.defaultView as unknown as {
+        electronWindow?: any;
+        require?: (name: string) => any;
+      } | null;
+      const main = window as unknown as { require?: (name: string) => any };
+      const require = win?.require ?? main.require;
+      const target = win?.electronWindow ?? (require?.("electron")?.remote ?? require?.("@electron/remote"))?.getCurrentWindow?.();
+      if (typeof target?.setFullScreen !== "function") return;
+      if (on) {
+        this.madeFullScreen = typeof target.isFullScreen === "function" ? !target.isFullScreen() : true;
+        if (this.madeFullScreen) target.setFullScreen(true);
+      } else {
+        if (this.madeFullScreen) target.setFullScreen(false);
+        this.madeFullScreen = false;
+      }
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   onPaneMenu(menu: Menu, source: string): void {
@@ -352,10 +394,11 @@ export class MindMapView extends TextFileView {
 
   /**
    * エクスポートしたファイルを保存する。保存した場所を返す。取り消したときは null。
-   * デスクトップでは、保存先を選ぶダイアログを出す。出せない環境では、ノートと同じフォルダに保存する（同じ名前は番号を付ける）。
+   * 既定は、ノートと同じフォルダに保存する（同じ名前は番号を付ける）。
+   * 設定が「毎回選ぶ」で、保存先を選ぶダイアログを出せる環境（デスクトップ）では、ダイアログで選んだ場所に保存する。
    */
   private async saveExport(name: string, format: ExportFormat, bytes: ArrayBuffer, source: TFile): Promise<string | null> {
-    const dialog = this.saveDialog();
+    const dialog = this.plugin.data.exportTo === "ask" ? this.saveDialog() : null;
     if (dialog) {
       const picked = await dialog(name, format);
       if (!picked) return null;

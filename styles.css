@@ -957,9 +957,10 @@ textarea.hmm-block-field:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 76px;
-  height: 76px;
-  margin: -38px 0 0 -38px;
+  /* 大きさは、動画の見えている短い辺の 16%（viewer.ts が --hmm-play-size を付ける） */
+  width: var(--hmm-play-size, 76px);
+  height: var(--hmm-play-size, 76px);
+  transform: translate(-50%, -50%);
   border-radius: 50%;
   color: #fff;
   background: rgba(0, 0, 0, 0.55);
@@ -971,9 +972,9 @@ textarea.hmm-block-field:focus {
 }
 
 .hmm-viewer-play .hmm-line-icon {
-  width: 34px;
-  height: 34px;
-  margin-left: 4px;
+  width: 45%;
+  height: 45%;
+  margin-left: 5%;
   fill: currentColor;
 }
 
@@ -1065,6 +1066,11 @@ textarea.hmm-block-field:focus {
 }
 
 /* プレゼン中のマップ。パネルは出さず、リンクは押せない（ノードのクリックとして扱う） */
+/* プレゼン中は、Obsidian が描くウィンドウのボタン（最小化、最大化、閉じる）を隠す。目印は body に付く */
+body.hmm-presenting .titlebar-button-container {
+  display: none !important;
+}
+
 .hmm-root.is-presenting .hmm-palette {
   display: none;
 }

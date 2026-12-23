@@ -20,6 +20,9 @@ export interface ViewerHost {
 /** Ctrl + ホイールで小さくできる下限。サムネイルの枠（幅 160px・高さ 72px）の 2 倍。 */
 const MIN_WIDTH = 320;
 const MIN_HEIGHT = 144;
+/** 動画の中央の ▶ の丸の直径。動画の見えている短い辺に対する割合と、下限（px）。 */
+const PLAY_RATIO = 0.16;
+const PLAY_MIN = 24;
 
 /** 画像と動画を拡大して見るモーダル。ウィンドウ全体に重ねる。 */
 export class MediaViewer {
@@ -30,6 +33,7 @@ export class MediaViewer {
   private index = 0;
   /** 見せている動画の、再生と一時停止の切り替え。動画でなければ null。 */
   private toggleVideo: (() => void) | null = null;
+  private playObserver: ResizeObserver | null = null;
 
   constructor(
     private doc: Document,
@@ -158,8 +162,30 @@ export class MediaViewer {
     media.style.height = Math.round((width / ratio) * 100) / 100 + "px";
   }
 
+  /**
+   * 動画の中央の ▶ を、動画の見えている大きさに比例させる。丸の直径は短い辺の 16%、下限は 24px。
+   * 大きさの変わり方（Ctrl + ホイール、ウィンドウの大きさ、読み込み）によらず、動画の大きさを見て決める。
+   */
+  private watchPlaySize(frame: HTMLElement, video: HTMLVideoElement): void {
+    const sync = () => {
+      const rect = video.getBoundingClientRect();
+      const side = Math.min(rect.width, rect.height);
+      if (!side) return;
+      const size = Math.max(PLAY_MIN, side * PLAY_RATIO);
+      frame.style.setProperty("--hmm-play-size", Math.round(size * 100) / 100 + "px");
+    };
+    const Observer = this.doc.defaultView?.ResizeObserver;
+    if (Observer) {
+      this.playObserver = new Observer(sync);
+      this.playObserver.observe(video);
+    }
+    sync();
+  }
+
   private stopVideo(): void {
     this.toggleVideo = null;
+    this.playObserver?.disconnect();
+    this.playObserver = null;
     const video = this.stage?.querySelector("video");
     if (!video) return;
     video.pause();
@@ -209,6 +235,7 @@ export class MediaViewer {
         else video.pause();
       };
       frame.append(video, play);
+      this.watchPlaySize(frame, video);
       media = video;
       shown = frame;
     } else {

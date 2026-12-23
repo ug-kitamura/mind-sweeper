@@ -136,6 +136,26 @@ export function lineIcon(inner: string, className = "hmm-line-icon"): string {
   );
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+/** 読み込んだ線画の控え（SVG の文字 → 要素）。同じ線画を何度も読み直さない。 */
+const parsedSvg = new Map<string, Element>();
+
+/**
+ * el の中身を、SVG の文字（自前の線画）から作った要素に置き換える。空の文字なら、空にする。
+ * innerHTML を使わず、SVG として読んだ要素を写す。
+ */
+export function setSvg(el: Element, markup: string): void {
+  if (!markup) return void el.replaceChildren();
+  let parsed = parsedSvg.get(markup);
+  if (!parsed) {
+    const source = markup.includes("xmlns=") ? markup : markup.replace("<svg ", `<svg xmlns="${SVG_NS}" `);
+    const Parser = el.ownerDocument.defaultView?.DOMParser ?? DOMParser;
+    parsed = new Parser().parseFromString(source, "image/svg+xml").documentElement;
+    parsedSvg.set(markup, parsed);
+  }
+  el.replaceChildren(el.ownerDocument.importNode(parsed, true));
+}
+
 const VS16 = "\uFE0F";
 const bare = (emoji: string): string => emoji.replace(VS16, "");
 const BY_EMOJI = new Map(NODE_ICONS.map((icon) => [bare(icon.emoji), icon]));

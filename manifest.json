@@ -2,7 +2,7 @@
   "id": "mind-sweeper",
   "name": "Mind Sweeper",
   "version": "0.1.0",
-  "minAppVersion": "1.5.0",
+  "minAppVersion": "1.5.7",
   "description": "Markdown の見出し (#, ##, ###...) をツリーとして、ノートをマインドマップで表示・編集します。",
   "author": "",
   "isDesktopOnly": false

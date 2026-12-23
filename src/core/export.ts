@@ -29,13 +29,14 @@ export function pixelRatioFor(width: number, height: number): number {
 /** 絵に写せない物（ほかの出どころの動画やキャンバスは、読み出すとエラーになる）を見分ける。 */
 function readable(el: HTMLElement): boolean {
   try {
-    if (el instanceof HTMLCanvasElement) el.toDataURL();
-    else if (el instanceof HTMLVideoElement) {
+    // 要素の名前で見分ける（instanceof は、ポップアウトのウィンドウの要素では合わない）
+    if (el.localName === "canvas") (el as HTMLCanvasElement).toDataURL();
+    else if (el.localName === "video") {
       const probe = el.ownerDocument.createElement("canvas");
       probe.width = probe.height = 1;
       const context = probe.getContext("2d");
       if (!context) return false;
-      context.drawImage(el, 0, 0, 1, 1);
+      context.drawImage(el as HTMLVideoElement, 0, 0, 1, 1);
       probe.toDataURL();
     }
     return true;
@@ -174,7 +175,11 @@ export async function buildPdf(
 }
 
 /** ファイル名に使えない文字。Obsidian のリンクに書けない文字も避ける。 */
-const BAD_CHARS = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
+const BAD_CHARS = /[\\/:*?"<>|#^[\]]/g;
+/** ファイル名に使えない文字と、制御文字（U+0000〜U+001F）を `_` にする。 */
+function safeName(text: string): string {
+  return Array.from(text.replace(BAD_CHARS, "_"), (ch) => (ch.charCodeAt(0) < 0x20 ? "_" : ch)).join("");
+}
 const NAME_LIMIT = 40;
 
 /**
@@ -182,19 +187,17 @@ const NAME_LIMIT = 40;
  * ノードの文字からは、アイコン、埋め込み、書式の記号を除く。
  */
 export function exportName(note: string, nodeText: string | null): string {
-  const base = note.replace(BAD_CHARS, "_").trim() || "mindmap";
+  const base = safeName(note).trim() || "mindmap";
   if (nodeText === null) return base;
   const rest = splitIcon(nodeText.split("\n")[0]).rest;
-  const text = stripMedia(rest, findMedia(rest))
+  const plain = stripMedia(rest, findMedia(rest))
     // 引用・表・コードの先頭の記号
     .replace(/^[>|`~\s]+/, "")
     .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__|==|~~|`)/g, "")
-    .replace(/\*([^*\s][^*]*)\*/g, "$1")
-    .replace(BAD_CHARS, "_")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\*([^*\s][^*]*)\*/g, "$1");
+  const text = safeName(plain).replace(/\s+/g, " ").trim();
   const short = Array.from(text).slice(0, NAME_LIMIT).join("").trim();
   return short ? `${base} - ${short}` : base;
 }

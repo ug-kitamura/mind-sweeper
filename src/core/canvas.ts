@@ -1,6 +1,6 @@
 import type { StringKey } from "../i18n";
 import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "./layout";
-import { TOOL_SVG, hasIcon, lineIcon, splitIcon, toggleIcon } from "./icons";
+import { TOOL_SVG, hasIcon, lineIcon, setSvg, splitIcon, toggleIcon } from "./icons";
 import { MediaKind, findMedia, mediaKind, mediaName, stripMedia } from "./media";
 import { MediaViewer, ViewerItem } from "./viewer";
 import {
@@ -241,6 +241,28 @@ const MENU_KEY_WATCH_MS = 600;
 const SUGGEST_LIMIT = 8;
 /** 折りたたみ状態の保存で、ルートを表す名前（ノードの文字の並びとは重ならない）。 */
 const ROOT_FOLD = "\u0000";
+/**
+ * 日本語入力の変換中のキーか。isComposing だけでは、変換を確定する Enter を取りこぼす環境があるので、keyCode の 229 も見る。
+ */
+function isImeKey(e: KeyboardEvent): boolean {
+  // keyCode は非推奨だが、変換中を見分ける手がかりが、ほかに無い（Lint の警告を、わざと残している）
+  return e.isComposing || e.keyCode === 229;
+}
+
+/**
+ * フォーカスのある入力欄の、選んでいる範囲を text に置き換える。入力欄の「元に戻す」に残る。できなければ false。
+ */
+function execInsert(doc: Document, text: string): boolean {
+  // execCommand は非推奨だが、入力欄の「元に戻す」に残して書き換える API が、ほかに無い（Lint の警告を、わざと残している）
+  return doc.execCommand("insertText", false, text);
+}
+
+/** フォーカスのある入力欄の、選んでいる範囲を消す。入力欄の「元に戻す」に残る。できなければ false。 */
+function execDelete(doc: Document): boolean {
+  // execCommand は非推奨だが、入力欄の「元に戻す」に残して書き換える API が、ほかに無い（Lint の警告を、わざと残している）
+  return doc.execCommand("delete");
+}
+
 /** 右下のメッセージが、出てから消え始めるまでの時間と、フェードアウトの時間（styles.css の .hmm-toast.is-leaving と合わせる）。 */
 const MESSAGE_MS = 5000;
 const MESSAGE_FADE_MS = 400;
@@ -877,7 +899,7 @@ export class MindMapCanvas {
     const alt = e.altKey && !mod && !e.shiftKey;
     const node = this.selected;
     const line = !isBlock(node);
-    const composing = e.isComposing || e.keyCode === 229 || e.key === "Process";
+    const composing = isImeKey(e) || e.key === "Process";
     const menuKey = (e.key === "ContextMenu" && plain) || (e.key === "F10" && e.shiftKey && !mod && !e.altKey);
     if (menuKey) {
       // 押しっぱなしの繰り返しでは何もしない。メニューは、キーを離したときに 1 回だけ開く
@@ -956,7 +978,7 @@ export class MindMapCanvas {
     const node = this.selected;
     const key = e.key.toLowerCase();
     let handled = true;
-    if (e.isComposing || e.keyCode === 229 || e.key === "Process") return false;
+    if (isImeKey(e) || e.key === "Process") return false;
     if (e.key === " " && plain) this.toggleFold(node);
     else if (e.key === "Escape" && plain) {
       if (this.search.isOpen) this.closeSearch();
@@ -1085,7 +1107,7 @@ export class MindMapCanvas {
     if (item.kind !== "image") {
       const play = doc.createElement("span");
       play.className = "hmm-thumb-play";
-      play.innerHTML = lineIcon(TOOL_SVG.play);
+      setSvg(play, lineIcon(TOOL_SVG.play));
       thumb.appendChild(play);
     }
     return thumb;
@@ -1122,7 +1144,7 @@ export class MindMapCanvas {
     const hold = this.editHold;
     if (ed.field.ownerDocument.activeElement !== ed.field) ed.field.focus({ preventScroll: true });
     if (hold) this.setFieldRange(hold.start, hold.end);
-    ed.field.ownerDocument.execCommand("insertText", false, ed.kind === "title" ? text.replace(/\s*[\r\n]+\s*/g, " ") : text);
+    execInsert(ed.field.ownerDocument, ed.kind === "title" ? text.replace(/\s*[\r\n]+\s*/g, " ") : text);
     const now = this.fieldRange();
     if (this.editHold && now) this.editHold = { start: now.start, end: now.end };
   }
@@ -1292,7 +1314,7 @@ export class MindMapCanvas {
     else if (!this.search.isOpen || mod || e.altKey) handled = false;
     else if (e.key === "F3") this.runSearch(e.shiftKey ? -1 : 1);
     else if (!inField) handled = false;
-    else if (e.isComposing || e.keyCode === 229) return false; // 日本語入力の変換確定では飛ばない
+    else if (isImeKey(e)) return false; // 日本語入力の変換確定では飛ばない
     else if (e.key === "Enter") this.runSearch(e.shiftKey ? -1 : 1);
     else if (e.key === "Escape" && !e.shiftKey) this.closeSearch();
     else handled = false;
@@ -1437,7 +1459,7 @@ export class MindMapCanvas {
   // ------------------------------------------------------------------ 編集の共通処理
 
   private get win(): Window & typeof globalThis {
-    return (this.root.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+    return this.root.ownerDocument.defaultView ?? window;
   }
 
   private now(): number {
@@ -1973,7 +1995,7 @@ export class MindMapCanvas {
     };
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation();
-      if (e.isComposing || e.keyCode === 229) return; // 日本語入力の変換確定は無視する
+      if (isImeKey(e)) return; // 日本語入力の変換確定は無視する
       if (this.formatKey(e) || this.searchKey(e)) return;
       if (this.suggest) {
         // 候補が出ている間は、上下で選び、Enter か Tab で入れ、Esc で候補だけを閉じる
@@ -2003,7 +2025,7 @@ export class MindMapCanvas {
       } else if (e.key === "Tab") {
         e.preventDefault();
         finish(true, true);
-        if (this.nodes.has(node.id)) this.addChild(this.nodes.get(node.id)!);
+        if (this.nodes.has(node.id)) this.addChild(this.nodes.get(node.id));
       }
     };
     // メニューを開いている間は、フォーカスが外れても確定しない
@@ -2020,7 +2042,7 @@ export class MindMapCanvas {
       // 書式なしの 1 行として貼り付ける
       e.preventDefault();
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\s*[\r\n]+\s*/g, " ");
-      field.ownerDocument.execCommand("insertText", false, text);
+      execInsert(field.ownerDocument, text);
     };
     field.addEventListener("keydown", onKey);
     field.addEventListener("blur", onBlur);
@@ -2159,7 +2181,7 @@ export class MindMapCanvas {
     selection?.removeAllRanges();
     selection?.addRange(range);
     // execCommand は入力欄の Undo 履歴に残る。使えない環境では直接書き換える
-    if (!field.ownerDocument.execCommand("insertText", false, item.insert)) {
+    if (!execInsert(field.ownerDocument, item.insert)) {
       range.deleteContents();
       range.insertNode(field.ownerDocument.createTextNode(item.insert));
       selection?.collapseToEnd();
@@ -2179,7 +2201,6 @@ export class MindMapCanvas {
     area.value = initial ?? node.text;
     area.spellcheck = false;
     area.rows = 1;
-    view.titleEl.style.display = "none";
     view.el.insertBefore(area, view.foldEl);
     view.el.classList.add("is-editing", "is-editing-block");
     // 幅は、いちばん長い行に合わせる。同じ書体の見えない写しで測る（上限と下限は CSS）
@@ -2192,7 +2213,8 @@ export class MindMapCanvas {
       const extra = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
       // カーソルの分として、1 文字ほどの余裕を足す
       area.style.width = Math.ceil(mirror.getBoundingClientRect().width / this.scale + extra + parseFloat(style.fontSize)) + "px";
-      area.style.height = "auto";
+      // いったん指定を外して、中身の高さを測り直す
+      area.style.removeProperty("height");
       area.style.height = area.scrollHeight + 2 + "px";
     };
 
@@ -2206,7 +2228,6 @@ export class MindMapCanvas {
       const text = normalizeBlock(area.value);
       area.remove();
       mirror.remove();
-      view.titleEl.style.display = "";
       view.el.classList.remove("is-editing", "is-editing-block");
       if (commit && text && text !== node.text) this.mutate(() => void (node.text = text));
       this.refresh();
@@ -2220,7 +2241,7 @@ export class MindMapCanvas {
     area.addEventListener("mousedown", keepRangeOnRightPress);
     area.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.isComposing || e.keyCode === 229) return;
+      if (isImeKey(e)) return;
       if (this.formatKey(e) || this.searchKey(e)) return;
       if (e.key === "Escape") {
         e.preventDefault();
@@ -2298,7 +2319,7 @@ export class MindMapCanvas {
     } else if (old !== next) {
       this.setFieldRange(head, old.length - tail);
       const doc = ed.field.ownerDocument;
-      const ok = insert === "" ? doc.execCommand("delete") : doc.execCommand("insertText", false, insert);
+      const ok = insert === "" ? execDelete(doc) : execInsert(doc, insert);
       if (!ok || (ed.field.textContent ?? "") !== next) ed.field.textContent = next;
     }
     this.setFieldRange(start, end);
@@ -2424,7 +2445,7 @@ export class MindMapCanvas {
       // 縦に長いコード・引用・表の、下の中央に出す開閉の印
       const moreEl = doc.createElement("div");
       moreEl.className = "hmm-more";
-      moreEl.innerHTML = MORE_SVG;
+      setSvg(moreEl, MORE_SVG);
       el.append(labelEl, checkEl, iconEl, titleEl, mediaEl, foldEl, moreEl);
       this.world.appendChild(el);
       this.nodeObserver.observe(el);
@@ -2469,7 +2490,7 @@ export class MindMapCanvas {
     if (view.label !== label) {
       view.label = label;
       view.labelEl.dataset.label = label;
-      if (label === "bullet") view.labelEl.innerHTML = DOT_SVG;
+      if (label === "bullet") setSvg(view.labelEl, DOT_SVG);
       else view.labelEl.textContent = node.kind === "ordered" ? label : "";
     }
 
@@ -2478,7 +2499,7 @@ export class MindMapCanvas {
       view.check = check;
       view.checkEl.classList.toggle("is-on", check === true);
       if (check === null) view.checkEl.textContent = "";
-      else if (!view.checkEl.firstChild) view.checkEl.innerHTML = CHECK_SVG;
+      else if (!view.checkEl.firstChild) setSvg(view.checkEl, CHECK_SVG);
     }
 
     // 行頭のアイコン（絵文字）は、線画で見せて、文字からは除く。編集中は CSS で隠す
@@ -2487,7 +2508,7 @@ export class MindMapCanvas {
     if (view.icon !== icon) {
       view.icon = icon;
       view.iconEl.dataset.icon = icon ?? "";
-      view.iconEl.innerHTML = split.icon ? lineIcon(split.icon.svg) : "";
+      setSvg(view.iconEl, split.icon ? lineIcon(split.icon.svg) : "");
     }
 
     if (editing !== "title" && (view.text !== node.text || view.kind !== node.kind)) {
@@ -3093,7 +3114,7 @@ function insertText(area: HTMLTextAreaElement, start: number, end: number, text:
   area.setSelectionRange(start, end);
   // execCommand は入力欄の Undo 履歴に残る。使えない環境では直接書き換える
   const doc = area.ownerDocument;
-  const ok = text === "" ? start === end || doc.execCommand("delete") : doc.execCommand("insertText", false, text);
+  const ok = text === "" ? start === end || execDelete(doc) : execInsert(doc, text);
   if (!ok) {
     area.setRangeText(text, start, end, "end");
   }

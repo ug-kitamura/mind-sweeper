@@ -1,5 +1,5 @@
 import type { StringKey } from "../i18n";
-import { TOOL_SVG, lineIcon } from "./icons";
+import { TOOL_SVG, lineIcon, setSvg } from "./icons";
 import type { MediaKind } from "./media";
 
 export interface ViewerItem {
@@ -63,7 +63,7 @@ export class MediaViewer {
       b.className = "hmm-viewer-button hmm-viewer-" + key;
       b.dataset.key = key;
       b.setAttribute("aria-label", this.host.t(label));
-      b.innerHTML = lineIcon(svg);
+      setSvg(b, lineIcon(svg));
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         run();
@@ -213,7 +213,7 @@ export class MediaViewer {
       play.className = "hmm-viewer-play";
       play.dataset.key = "play";
       play.setAttribute("aria-label", this.host.t("viewerPlay"));
-      play.innerHTML = lineIcon(TOOL_SVG.play);
+      setSvg(play, lineIcon(TOOL_SVG.play));
       let started = false;
       const start = () => {
         if (started) return;

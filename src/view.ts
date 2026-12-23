@@ -18,6 +18,7 @@ import { CanvasHost, EditMenu, LinkSuggestion, MindMapCanvas } from "./core/canv
 import { ExportFormat, exportName, pdfBytes, pngBytes } from "./core/export";
 import { isBlock } from "./core/model";
 import type { MapNode } from "./core/model";
+import { desktopWindow, droppedFilePath, saveWithDialog } from "./desktop";
 import type MindSweeperPlugin from "./main";
 
 export const VIEW_TYPE = "mind-sweeper";
@@ -230,14 +231,8 @@ export class MindMapView extends TextFileView {
    */
   private setFullScreen(on: boolean): void {
     try {
-      const win = this.containerEl.ownerDocument.defaultView as unknown as {
-        electronWindow?: any;
-        require?: (name: string) => any;
-      } | null;
-      const main = window as unknown as { require?: (name: string) => any };
-      const require = win?.require ?? main.require;
-      const target = win?.electronWindow ?? (require?.("electron")?.remote ?? require?.("@electron/remote"))?.getCurrentWindow?.();
-      if (typeof target?.setFullScreen !== "function") return;
+      const target = desktopWindow(this.containerEl.ownerDocument.defaultView);
+      if (!target) return;
       if (on) {
         this.madeFullScreen = typeof target.isFullScreen === "function" ? !target.isFullScreen() : true;
         if (this.madeFullScreen) target.setFullScreen(true);
@@ -399,13 +394,13 @@ export class MindMapView extends TextFileView {
    * 設定が「毎回選ぶ」で、保存先を選ぶダイアログを出せる環境（デスクトップ）では、ダイアログで選んだ場所に保存する。
    */
   private async saveExport(name: string, format: ExportFormat, bytes: ArrayBuffer, source: TFile): Promise<string | null> {
-    const dialog = this.plugin.data.exportTo === "ask" ? this.saveDialog() : null;
-    if (dialog) {
-      const picked = await dialog(this.dialogPath(name, source), format);
-      if (!picked) return null;
-      const fs = (window as unknown as { require: (name: string) => any }).require("fs");
-      await fs.promises.writeFile(picked, new Uint8Array(bytes));
-      return picked;
+    const save = this.plugin.data.exportTo === "ask" ? saveWithDialog() : null;
+    if (save) {
+      const options = {
+        defaultPath: this.dialogPath(name, source),
+        filters: [{ name: format.toUpperCase(), extensions: [format] }],
+      };
+      return save(options, bytes);
     }
     const folder = source.parent && !source.parent.isRoot() ? source.parent.path + "/" : "";
     const dot = name.lastIndexOf(".");
@@ -428,24 +423,6 @@ export class MindMapView extends TextFileView {
     const sep = base.includes("\\") ? "\\" : "/";
     const folder = source.parent && !source.parent.isRoot() ? source.parent.path : "";
     return [base.replace(/[\\/]+$/, ""), ...folder.split("/").filter(Boolean), name].join(sep);
-  }
-
-  /** 保存先を選ぶダイアログ（Electron）。使えない環境では null。 */
-  private saveDialog(): ((name: string, format: ExportFormat) => Promise<string | null>) | null {
-    try {
-      const require = (window as unknown as { require?: (name: string) => any }).require;
-      const remote = require?.("electron")?.remote ?? require?.("@electron/remote");
-      const show = remote?.dialog?.showSaveDialog;
-      if (typeof show !== "function" || typeof require?.("fs")?.promises?.writeFile !== "function") return null;
-      return async (name, format) => {
-        const options = { defaultPath: name, filters: [{ name: format.toUpperCase(), extensions: [format] }] };
-        const owner = remote.getCurrentWindow?.();
-        const result = owner ? await remote.dialog.showSaveDialog(owner, options) : await remote.dialog.showSaveDialog(options);
-        return result.canceled || !result.filePath ? null : (result.filePath as string);
-      };
-    } catch {
-      return null;
-    }
   }
 
   /** 画像や動画の埋め込みの先から、表示に使う URL を得る。保管庫に無ければ null。 */
@@ -499,13 +476,8 @@ export class MindMapView extends TextFileView {
   private vaultFileOf(file: File): TFile | null {
     const adapter = this.app.vault.adapter;
     if (!(adapter instanceof FileSystemAdapter)) return null;
-    let full = "";
-    try {
-      const electron = (window as unknown as { require?: (name: string) => any }).require?.("electron");
-      full = (file as unknown as { path?: string }).path || electron?.webUtils?.getPathForFile(file) || "";
-    } catch {
-      // 元の場所が分からなければ、コピーする
-    }
+    // 元の場所が分からなければ、コピーする
+    const full = droppedFilePath(file);
     if (!full) return null;
     const slash = (path: string) => path.replace(/\\/g, "/");
     const base = slash(adapter.getBasePath()).replace(/\/$/, "") + "/";
@@ -535,13 +507,14 @@ export class MindMapView extends TextFileView {
     add(t("cut"), "scissors", picked, () => void copy(true));
     add(t("copy"), "copy", picked, () => void copy(false));
     // 貼り付けは、範囲を選んでいないときだけ（本人の指定）
-    add(t("paste"), "clipboard-paste", !picked, async () => {
+    const paste = async () => {
       try {
         edit.insert(await clipboard.readText());
       } catch {
         new Notice(t("clipboardFailed"));
       }
-    });
+    };
+    add(t("paste"), "clipboard-paste", !picked, () => void paste());
     if (edit.formats) {
       menu.addSeparator();
       add(t("bold"), "bold", picked, () => edit.run("bold"));

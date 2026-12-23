@@ -431,6 +431,11 @@
 }
 
 /* コード・引用・表の入力欄の幅は、いちばん長い行に合わせる（写しで測って、入力欄に px で付ける）。上限を超える行は折り返す */
+/* コード・引用・表の編集中は、描いた中身を隠して、入力欄だけを見せる */
+.hmm-node.is-editing-block > :is(.hmm-title, .hmm-block) {
+  display: none;
+}
+
 .hmm-node.is-editing-block {
   max-width: min(var(--hmm-node-max-width), 40em);
 }

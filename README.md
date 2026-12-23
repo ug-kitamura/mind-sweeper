@@ -183,6 +183,7 @@ macOS では `Ctrl` の代わりに `Cmd` を使います。
 npm install
 npm run build      # 型チェックのあと main.js を出力
 npm run dev        # 変更を監視してビルド
+npm run lint       # 書き方の確かめ（Obsidian の公式の ESLint のルール）
 npm run test:unit  # Markdown の解析と書き戻しのテスト
 npm run test:e2e   # ブラウザでの操作テスト（初回だけ npx playwright install chromium が必要）
 ```

@@ -1,5 +1,5 @@
 import type { StringKey } from "../i18n";
-import { NODE_ICONS, TOOL_SVG, lineIcon } from "./icons";
+import { NODE_ICONS, TOOL_SVG, lineIcon, setSvg } from "./icons";
 
 export type PaletteTool = "bold" | "italic" | "highlight";
 
@@ -61,7 +61,7 @@ export class Palette {
       b.tabIndex = -1;
       b.dataset.key = key;
       b.setAttribute("aria-label", label);
-      b.innerHTML = lineIcon(svg);
+      setSvg(b, lineIcon(svg));
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         run();
@@ -103,7 +103,7 @@ export class Palette {
   setOpen(open: boolean, notify: boolean): void {
     this.open = open;
     this.el.classList.toggle("is-closed", !open);
-    this.toggleEl.innerHTML = lineIcon(open ? TOOL_SVG.close : TOOL_SVG.open);
+    setSvg(this.toggleEl, lineIcon(open ? TOOL_SVG.close : TOOL_SVG.open));
     this.toggleEl.setAttribute("aria-label", this.host.t(open ? "paletteClose" : "paletteOpen"));
     if (notify) this.host.onToggle(open);
   }

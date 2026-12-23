@@ -58,6 +58,15 @@ Markdown ノートを、見出し・箇条書き・文をノードとする左�
 - フロントマターは表示しない。Obsidian 標準の「プロパティビュー」がマップでも働く（本人が 2026-12-22 に確認）。
 - キーとマウスの割り当ては `openspec/specs/keyboard-operations` と `pointer-operations` のとおり。クリックは「選ぶ / 選択中なら、子がいれば開閉、いなければ編集（ルートは `F2` だけ）」、右端の丸と下の印のクリックは開閉、四角のクリックはチェック、ダブルクリックはクリック 2 回と同じ、`Delete` は削除、`Backspace` は閉じる・親へ。コード・引用・表の編集は `Enter` で確定、`Alt+Enter` で改行（`Ctrl+Enter` は使わない）。
 
+## Lint（2026-12-24 から）
+
+- ルールは `eslint-plugin-obsidianmd` の推奨セットをそのまま使う（コミュニティの自動審査と同じ目。`eslint.config.mjs`）。自分でルールを足さない・切らない。
+- 誤りは 0。警告は、わざと残した 4 件が上限（`--max-warnings 4`）: `isImeKey` の `keyCode`、`execInsert` `execDelete` の `execCommand`、設定画面の `getSettingDefinitions`（Obsidian 1.13 から）。公式の設定は、これらを行のコメントで切ることを許していない（`eslint-comments/no-restricted-disable`）。新しい所で `keyCode` や `execCommand` を使わず、この 3 つの関数を通す。
+- `innerHTML` は使わない。線画は `setSvg`（`core/icons.ts`。SVG として読んだ要素を写す）。
+- Electron と Node の API は `src/desktop.ts` にまとめ、使う分だけ型を書く（`any` を通さない）。`Platform.isDesktopApp` で囲む（囲まない `require("fs")` は誤りになる）。
+- 後読みの正規表現（`(?<=…)` `(?<!…)`）は使わない（iOS 16.4 より前で動かない）。スタイルの決まった値は、`style` に直に入れず、クラスで付ける。要素の種類は `localName` で見分ける。
+- TypeScript は 6（typescript-eslint が 7 に対応していない）。`manifest.json` の説明の書き方の確かめだけは、英語にするときまで外してある。
+
 ## 構成
 
 - `src/core/` — Obsidian に依存しないマップ本体。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。
@@ -73,6 +82,7 @@ Markdown ノートを、見出し・箇条書き・文をノードとする左�
   - `export.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）、ファイルの名前（`exportName`）
   - `layout.ts` 右側だけのレイアウト
   - `canvas.ts` 描画・キーボード・マウス・選択・クリップボード・Undo/Redo・入力欄（`[[` の候補を含む）。外側とは `CanvasHost` 経由でやり取りする
+- `src/desktop.ts` — デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
 - `src/view.ts` — `TextFileView` を継承したビュー。`CanvasHost` の実装（Markdown の描画、ノートの名前の検索）、メニュー、キーのスコープ登録
 - `src/main.ts` — プラグイン本体（ビュー登録、コマンド、表示の切り替え、折りたたみ状態と表示の状態の保存）
 - `src/settings.ts` / `src/i18n.ts` — 設定画面、日本語・英語の文言
@@ -85,11 +95,12 @@ Markdown ノートを、見出し・箇条書き・文をノードとする左�
 npm install
 npm run build      # 型チェック + main.js の出力
 npm run dev        # 監視ビルド
+npm run lint       # Obsidian の公式のルール（eslint-plugin-obsidianmd の推奨セット）。誤り 0、警告は 4 件まで
 npm run test:unit  # markdown.ts / model.ts のテスト（ランダムテストを含む）
 npm run test:e2e   # ブラウザでの操作テスト。初回だけ npx playwright install chromium が必要
 ```
 
-変更したら `npm run build` と両方のテストを通すこと。`core` の挙動を変えたらテストも追加する。
+変更したら `npm run lint` と `npm run build` と両方のテストを通すこと。コミットの前に、必ず `npm run lint` を流す（コミット前フックは入れていない。関所は GitHub Actions。本人に、1 つだけならそちらと答えた、2026-12-24）。`core` の挙動を変えたらテストも追加する。
 プルリクエストでは GitHub Actions（`.github/workflows/test.yml`）が同じ 3 つを実行し、ビルドした 3 ファイルを成果物 `mind-sweeper` として残す。
 バージョンの番号だけのタグ（`0.2.0` の形。`manifest.json` の `version` と同じ）を push すると、`.github/workflows/release.yml` がリリースを作る（3 ファイルと zip）。バージョンは手で上げる。
 実際のノートでの確認: `npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <保管庫のフォルダ>` で、全ファイルが無変更で完全一致するかを見られる。

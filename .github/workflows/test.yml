@@ -23,6 +23,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Obsidian の公式のルール（コミュニティの自動審査と同じ目）で、書き方を確かめる
+      - name: Lint
+        run: npm run lint
       - name: Build（型チェックと main.js の出力）
         run: npm run build
       # 落とした zip を開くと mind-sweeper/ のフォルダが出て、そのまま保管庫の .obsidian/plugins/ に置ける

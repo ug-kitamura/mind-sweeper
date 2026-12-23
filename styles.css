@@ -550,11 +550,11 @@ textarea.hmm-block-field:focus {
   bottom: 7.5px;
 }
 
-/* 見出しは、丸が枠の右の線（1px）をまたぐように、丸の中心を線の外側の端から 2px 外に置く。
+/* 見出しは、丸が枠の右の線（1px）をまたぐように、丸の中心を線の外側の端から 2.5px 外に置く。
    丸は線より手前で、重なった所の線は丸に隠れる
-   （枠の線の内側の端から、当たり範囲の右端まで 12px。丸の中心は、当たり範囲の左端から 7px） */
+   （枠の線の内側の端から、当たり範囲の右端まで 12.5px。丸の中心は、当たり範囲の左端から 7px） */
 .hmm-node[data-kind="heading"] .hmm-fold {
-  right: -12px;
+  right: -12.5px;
 }
 
 .hmm-node.is-collapsed .hmm-fold::before {
@@ -790,7 +790,6 @@ textarea.hmm-block-field:focus {
   overflow-wrap: anywhere;
   cursor: pointer;
   /* フェードインで出て、フェードアウトで消える（時間は canvas.ts の MESSAGE_FADE_MS と合わせる） */
-  /* OS の「動きを減らす」設定のときも、フェードする（動く効果ではなく、濃さが変わるだけなので） */
   opacity: 0;
   transition: opacity 0.2s ease-out;
 }
@@ -803,6 +802,14 @@ textarea.hmm-block-field:focus {
   opacity: 0;
   transition-duration: 0.4s;
   pointer-events: none;
+}
+
+/* OS の「動きを減らす」設定（Windows の「アニメーション効果」がオフ、など）のときは、フェードしない
+   （本人、2026-12-24: アニメーションがオンのときだけフェードする） */
+@media (prefers-reduced-motion: reduce) {
+  .hmm-toast {
+    transition: none;
+  }
 }
 
 /* ---- 検索の欄。上部の中央に、使う時だけ出す ---- */

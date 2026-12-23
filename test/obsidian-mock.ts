@@ -7,6 +7,8 @@ export const log = {
   /** 保管庫に作ったファイルの中身（パス → バイト）。 */
   files: {} as Record<string, ArrayBuffer>,
   notices: [] as string[],
+  /** マップの右下に出たメッセージ（消えたあとも残す）。 */
+  toasts: [] as string[],
   saves: 0,
   menus: [] as Menu[],
   opened: [] as string[],
@@ -247,6 +249,8 @@ export const MarkdownRenderer = {
 export const Keymap = { isModEvent: () => false };
 export class TFile {}
 export class FileSystemAdapter {}
+/** テストのブラウザは、デスクトップの Obsidian の代わり（Electron の API は、テストが window に置く）。 */
+export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false };
 export class MarkdownView {
   file: any = null;
   constructor(public leaf: any) {}

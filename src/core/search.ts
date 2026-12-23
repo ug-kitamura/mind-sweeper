@@ -1,5 +1,5 @@
 import type { StringKey } from "../i18n";
-import { TOOL_SVG, lineIcon } from "./icons";
+import { TOOL_SVG, lineIcon, setSvg } from "./icons";
 import { shield } from "./palette";
 
 export interface SearchHost {
@@ -28,7 +28,7 @@ export class SearchBar {
 
     const glass = doc.createElement("span");
     glass.className = "hmm-search-glass";
-    glass.innerHTML = lineIcon(TOOL_SVG.search);
+    setSvg(glass, lineIcon(TOOL_SVG.search));
 
     this.input = doc.createElement("input");
     this.input.type = "text";
@@ -52,7 +52,7 @@ export class SearchBar {
       b.tabIndex = -1;
       b.dataset.key = key;
       b.setAttribute("aria-label", host.t(label));
-      b.innerHTML = lineIcon(svg);
+      setSvg(b, lineIcon(svg));
       // 押しても、入力欄からフォーカスを動かさない
       b.addEventListener("mousedown", (e) => e.preventDefault());
       b.addEventListener("click", (e) => {

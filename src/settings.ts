@@ -2,7 +2,11 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import type { CanvasOptions, ViewState } from "./core/canvas";
 import type MindSweeperPlugin from "./main";
 
+export type ExportTarget = "note" | "ask";
+
 export interface PluginData extends CanvasOptions {
+  /** エクスポートの保存先。note: ノートと同じフォルダ、ask: 毎回、保存先を選ぶダイアログを出す。 */
+  exportTo: ExportTarget;
   /** ファイルごとの、折りたたんでいるノードの一覧。 */
   folds: Record<string, string[]>;
   /** ファイルごとの、倍率・位置・選んでいるノード。 */
@@ -14,10 +18,13 @@ export const DEFAULT_DATA: PluginData = {
   bodyMaxHeight: 220,
   animate: true,
   paletteOpen: true,
+  exportTo: "note",
   folds: {},
   views: {},
 };
 
+// 宣言で書く設定の API（getSettingDefinitions）は Obsidian 1.13 から。それより前でも設定を出せるよう、今の書き方のままにする
+// （Lint の警告を、わざと残している）
 export class MindmapSettingTab extends PluginSettingTab {
   constructor(
     app: App,
@@ -62,6 +69,20 @@ export class MindmapSettingTab extends PluginSettingTab {
           plugin.data.animate = value;
           await plugin.saveSettings();
         }),
+      );
+
+    new Setting(containerEl)
+      .setName(t("settingExportTo"))
+      .setDesc(t("settingExportToDesc"))
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption("note", t("settingExportToNote"))
+          .addOption("ask", t("settingExportToAsk"))
+          .setValue(plugin.data.exportTo)
+          .onChange(async (value) => {
+            plugin.data.exportTo = value === "ask" ? "ask" : "note";
+            await plugin.saveSettings();
+          }),
       );
   }
 }

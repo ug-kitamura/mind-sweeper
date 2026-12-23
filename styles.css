@@ -431,6 +431,11 @@
 }
 
 /* コード・引用・表の入力欄の幅は、いちばん長い行に合わせる（写しで測って、入力欄に px で付ける）。上限を超える行は折り返す */
+/* コード・引用・表の編集中は、描いた中身を隠して、入力欄だけを見せる */
+.hmm-node.is-editing-block > :is(.hmm-title, .hmm-block) {
+  display: none;
+}
+
 .hmm-node.is-editing-block {
   max-width: min(var(--hmm-node-max-width), 40em);
 }
@@ -545,9 +550,11 @@ textarea.hmm-block-field:focus {
   bottom: 7.5px;
 }
 
-/* 見出しは枠線の 1px ぶん外へ */
+/* 見出しは、丸が枠の右の線（1px）をまたぐように、丸の中心を線の外側の端から 3px 外に置く。
+   丸は線より手前で、重なった所の線は丸に隠れる
+   （枠の線の内側の端から、当たり範囲の右端まで 13px。丸の中心は、当たり範囲の左端から 7px） */
 .hmm-node[data-kind="heading"] .hmm-fold {
-  right: -14px;
+  right: -13px;
 }
 
 .hmm-node.is-collapsed .hmm-fold::before {
@@ -756,6 +763,51 @@ textarea.hmm-block-field:focus {
   height: 17px;
 }
 
+/* ---- 右下のメッセージ（エクスポートの経過と結果）。下から上へ積む。見た目は Obsidian の通知に寄せる。
+   Obsidian のステータスバー（ウィンドウの右下に重なる。高さ 25px ほど）と重ならないよう、下を空ける ---- */
+
+.hmm-toasts {
+  position: absolute;
+  right: 16px;
+  bottom: 44px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(420px, calc(100% - 32px));
+  cursor: default;
+}
+
+.hmm-toast {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: var(--font-ui-medium, 15px);
+  line-height: 1.4;
+  color: var(--text-on-accent, #fafafa);
+  background: var(--background-modifier-message, rgba(0, 0, 0, 0.9));
+  box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.2));
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  opacity: 0;
+}
+
+/* 設定「アニメーション」がオンのときだけ、フェードインで出て、フェードアウトで消える
+   （canvas.ts が is-fading を付ける。時間は MESSAGE_FADE_MS と合わせる。OS の「動きを減らす」設定は見ない） */
+.hmm-toast.is-fading {
+  transition: opacity 0.2s ease-out;
+}
+
+.hmm-toast.is-shown {
+  opacity: 1;
+}
+
+.hmm-toast.is-leaving {
+  opacity: 0;
+  transition-duration: 0.4s;
+  pointer-events: none;
+}
+
 /* ---- 検索の欄。上部の中央に、使う時だけ出す ---- */
 
 .hmm-search {
@@ -957,9 +1009,10 @@ textarea.hmm-block-field:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 76px;
-  height: 76px;
-  margin: -38px 0 0 -38px;
+  /* 大きさは、動画の見えている短い辺の 16%（viewer.ts が --hmm-play-size を付ける） */
+  width: var(--hmm-play-size, 76px);
+  height: var(--hmm-play-size, 76px);
+  transform: translate(-50%, -50%);
   border-radius: 50%;
   color: #fff;
   background: rgba(0, 0, 0, 0.55);
@@ -971,9 +1024,9 @@ textarea.hmm-block-field:focus {
 }
 
 .hmm-viewer-play .hmm-line-icon {
-  width: 34px;
-  height: 34px;
-  margin-left: 4px;
+  width: 45%;
+  height: 45%;
+  margin-left: 5%;
   fill: currentColor;
 }
 
@@ -1065,6 +1118,11 @@ textarea.hmm-block-field:focus {
 }
 
 /* プレゼン中のマップ。パネルは出さず、リンクは押せない（ノードのクリックとして扱う） */
+/* プレゼン中は、Obsidian が描くウィンドウのボタン（最小化、最大化、閉じる）を隠す。目印は body に付く */
+body.hmm-presenting .titlebar-button-container {
+  display: none !important;
+}
+
 .hmm-root.is-presenting .hmm-palette {
   display: none;
 }

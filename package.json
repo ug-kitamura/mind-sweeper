@@ -4,19 +4,25 @@
   "private": true,
   "description": "Obsidian plugin: view and edit a Markdown note as a mind map built from its headings.",
   "main": "main.js",
+  "author": "ug-kitamura",
+  "license": "MIT",
   "scripts": {
     "build": "tsc --noEmit && node esbuild.config.mjs",
     "dev": "node esbuild.config.mjs --watch",
     "test:unit": "esbuild test/markdown.test.ts --bundle --platform=node --outfile=test/.out/markdown.test.cjs --log-level=warning && node test/.out/markdown.test.cjs",
     "test:e2e": "node test/e2e.cjs",
-    "test": "npm run test:unit && npm run test:e2e"
+    "test": "npm run test:unit && npm run test:e2e",
+    "lint": "eslint . --max-warnings 4"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "obsidian": "^1.16.0",
     "playwright": "^1.63.0",
-    "typescript": "^7.0.2"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
   },
   "dependencies": {
     "html-to-image": "^2.3.3"

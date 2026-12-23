@@ -18,6 +18,7 @@ import { CanvasHost, EditMenu, LinkSuggestion, MindMapCanvas } from "./core/canv
 import { ExportFormat, exportName, pdfBytes, pngBytes } from "./core/export";
 import { isBlock } from "./core/model";
 import type { MapNode } from "./core/model";
+import { desktopWindow, droppedFilePath, saveWithDialog } from "./desktop";
 import type MindSweeperPlugin from "./main";
 
 export const VIEW_TYPE = "mind-sweeper";
@@ -33,6 +34,8 @@ export const VIEW_ICON = "network";
 const PRESENT_PATH = "hmm-present-path";
 /** プレゼン中のペーン（ヘッダーとマップ）に付ける目印。 */
 const PRESENT_TARGET = "hmm-present-target";
+/** プレゼン中の body に付ける目印。ウィンドウのボタンを隠すのに使う。 */
+const PRESENT_BODY = "hmm-presenting";
 /** プレゼン中もヘッダーに残すボタンの目印。 */
 const PRESENT_KEEP = "hmm-present-keep";
 
@@ -81,6 +84,8 @@ export class MindMapView extends TextFileView {
   canvas: MindMapCanvas | null = null;
   private presenting = false;
   private presentButton: HTMLElement | null = null;
+  /** プレゼンに入るときに、こちらでウィンドウを全画面にしたか（終えるときに戻すため）。 */
+  private madeFullScreen = false;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -185,14 +190,26 @@ export class MindMapView extends TextFileView {
    */
   setPresenting(on: boolean): void {
     if (this.presenting === on) return;
+    let inherited = false;
     if (on) {
       // 同じウィンドウでプレゼン中のマップがあれば、先に終える
       for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-        if (leaf.view instanceof MindMapView && leaf.view !== this) leaf.view.setPresenting(false);
+        const other = leaf.view;
+        if (!(other instanceof MindMapView) || other === this || !other.presenting) continue;
+        // 同じウィンドウなら、全画面を一度やめてまた入ることはせず、戻す役目だけを引き継ぐ
+        if (other.madeFullScreen && other.containerEl.ownerDocument === this.containerEl.ownerDocument) {
+          other.madeFullScreen = false;
+          inherited = true;
+        }
+        other.setPresenting(false);
       }
     }
     this.presenting = on;
     const body = this.containerEl.ownerDocument.body;
+    // ウィンドウのボタン（最小化、最大化、閉じる）は body の直下にあるので、body の目印で隠す
+    body.classList.toggle(PRESENT_BODY, on);
+    this.setFullScreen(on);
+    if (inherited) this.madeFullScreen = true;
     this.containerEl.classList.toggle(PRESENT_TARGET, on);
     for (let el = this.containerEl.parentElement; el && el !== body; el = el.parentElement) {
       el.classList.toggle(PRESENT_PATH, on);
@@ -201,11 +218,31 @@ export class MindMapView extends TextFileView {
     const button = this.presentButton;
     if (button) {
       const label = this.plugin.t(on ? "presentStop" : "presentStart");
-      setIcon(button, on ? "square" : "play");
+      setIcon(button, on ? "pause" : "play");
       button.setAttribute("aria-label", label);
       button.dataset.presenting = String(on);
     }
     this.canvas?.focus();
+  }
+
+  /**
+   * プレゼンに入るときに、このペーンのいるウィンドウを全画面にし、終えるときに戻す。
+   * 入る前から全画面だったときは、終えても全画面のまま。ウィンドウを操作できない環境（モバイルなど）では何もしない。
+   */
+  private setFullScreen(on: boolean): void {
+    try {
+      const target = desktopWindow(this.containerEl.ownerDocument.defaultView);
+      if (!target) return;
+      if (on) {
+        this.madeFullScreen = typeof target.isFullScreen === "function" ? !target.isFullScreen() : true;
+        if (this.madeFullScreen) target.setFullScreen(true);
+      } else {
+        if (this.madeFullScreen) target.setFullScreen(false);
+        this.madeFullScreen = false;
+      }
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   onPaneMenu(menu: Menu, source: string): void {
@@ -334,34 +371,36 @@ export class MindMapView extends TextFileView {
     const file = this.file;
     if (!canvas || !file) return;
     const t = this.plugin.t;
-    const progress = new Notice(t("exporting"), 0);
+    // メッセージは、Obsidian の通知ではなく、マップの右下に出す
+    // 経過は、終わったら、その場で結果の文に変える
+    const message = canvas.showMessage(t("exporting"), 0);
     try {
       const image = await canvas.exportImage(node);
       if (!image) throw new Error("nothing to export");
       const bytes = format === "png" ? await pngBytes(image) : await pdfBytes(image);
       const name = exportName(file.basename, node.parent ? node.text : null) + "." + format;
       const saved = await this.saveExport(name, format, bytes, file);
-      progress.hide();
-      if (saved) new Notice(t("exported") + saved);
+      if (saved) message.set(t("exported") + saved);
+      else message.hide();
     } catch (error) {
       console.error(error);
-      progress.hide();
-      new Notice(t("exportFailed"));
+      message.set(t("exportFailed"));
     }
   }
 
   /**
    * エクスポートしたファイルを保存する。保存した場所を返す。取り消したときは null。
-   * デスクトップでは、保存先を選ぶダイアログを出す。出せない環境では、ノートと同じフォルダに保存する（同じ名前は番号を付ける）。
+   * 既定は、ノートと同じフォルダに保存する（同じ名前は番号を付ける）。
+   * 設定が「毎回選ぶ」で、保存先を選ぶダイアログを出せる環境（デスクトップ）では、ダイアログで選んだ場所に保存する。
    */
   private async saveExport(name: string, format: ExportFormat, bytes: ArrayBuffer, source: TFile): Promise<string | null> {
-    const dialog = this.saveDialog();
-    if (dialog) {
-      const picked = await dialog(name, format);
-      if (!picked) return null;
-      const fs = (window as unknown as { require: (name: string) => any }).require("fs");
-      await fs.promises.writeFile(picked, new Uint8Array(bytes));
-      return picked;
+    const save = this.plugin.data.exportTo === "ask" ? saveWithDialog() : null;
+    if (save) {
+      const options = {
+        defaultPath: this.dialogPath(name, source),
+        filters: [{ name: format.toUpperCase(), extensions: [format] }],
+      };
+      return save(options, bytes);
     }
     const folder = source.parent && !source.parent.isRoot() ? source.parent.path + "/" : "";
     const dot = name.lastIndexOf(".");
@@ -373,22 +412,17 @@ export class MindMapView extends TextFileView {
     return path;
   }
 
-  /** 保存先を選ぶダイアログ（Electron）。使えない環境では null。 */
-  private saveDialog(): ((name: string, format: ExportFormat) => Promise<string | null>) | null {
-    try {
-      const require = (window as unknown as { require?: (name: string) => any }).require;
-      const remote = require?.("electron")?.remote ?? require?.("@electron/remote");
-      const show = remote?.dialog?.showSaveDialog;
-      if (typeof show !== "function" || typeof require?.("fs")?.promises?.writeFile !== "function") return null;
-      return async (name, format) => {
-        const options = { defaultPath: name, filters: [{ name: format.toUpperCase(), extensions: [format] }] };
-        const owner = remote.getCurrentWindow?.();
-        const result = owner ? await remote.dialog.showSaveDialog(owner, options) : await remote.dialog.showSaveDialog(options);
-        return result.canceled || !result.filePath ? null : (result.filePath as string);
-      };
-    } catch {
-      return null;
-    }
+  /**
+   * 保存先を選ぶダイアログに最初に入れる場所。ノートのあるフォルダの中の、その名前（絶対パス）。
+   * 保管庫の場所が分からない環境では、名前だけ（OS が、前に使ったフォルダを開く）。
+   */
+  private dialogPath(name: string, source: TFile): string {
+    const adapter = this.app.vault.adapter;
+    if (!(adapter instanceof FileSystemAdapter)) return name;
+    const base = adapter.getBasePath();
+    const sep = base.includes("\\") ? "\\" : "/";
+    const folder = source.parent && !source.parent.isRoot() ? source.parent.path : "";
+    return [base.replace(/[\\/]+$/, ""), ...folder.split("/").filter(Boolean), name].join(sep);
   }
 
   /** 画像や動画の埋め込みの先から、表示に使う URL を得る。保管庫に無ければ null。 */
@@ -442,13 +476,8 @@ export class MindMapView extends TextFileView {
   private vaultFileOf(file: File): TFile | null {
     const adapter = this.app.vault.adapter;
     if (!(adapter instanceof FileSystemAdapter)) return null;
-    let full = "";
-    try {
-      const electron = (window as unknown as { require?: (name: string) => any }).require?.("electron");
-      full = (file as unknown as { path?: string }).path || electron?.webUtils?.getPathForFile(file) || "";
-    } catch {
-      // 元の場所が分からなければ、コピーする
-    }
+    // 元の場所が分からなければ、コピーする
+    const full = droppedFilePath(file);
     if (!full) return null;
     const slash = (path: string) => path.replace(/\\/g, "/");
     const base = slash(adapter.getBasePath()).replace(/\/$/, "") + "/";
@@ -478,13 +507,14 @@ export class MindMapView extends TextFileView {
     add(t("cut"), "scissors", picked, () => void copy(true));
     add(t("copy"), "copy", picked, () => void copy(false));
     // 貼り付けは、範囲を選んでいないときだけ（本人の指定）
-    add(t("paste"), "clipboard-paste", !picked, async () => {
+    const paste = async () => {
       try {
         edit.insert(await clipboard.readText());
       } catch {
         new Notice(t("clipboardFailed"));
       }
-    });
+    };
+    add(t("paste"), "clipboard-paste", !picked, () => void paste());
     if (edit.formats) {
       menu.addSeparator();
       add(t("bold"), "bold", picked, () => edit.run("bold"));

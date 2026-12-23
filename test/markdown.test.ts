@@ -444,6 +444,11 @@ test("裸のアドレスを、表示のときだけ自動リンクにする", ()
   assert.equal(autolink("(https://example.com/c_(d)) です, http://example.com/e."), "(<https://example.com/c_(d)>) です, <http://example.com/e>.");
   assert.equal(autolink("**https://example.com/f**"), "**<https://example.com/f>**");
   assert.equal(autolink("a?b=1&c=2 https://example.com/?q=1&r=2#x!"), "a?b=1&c=2 <https://example.com/?q=1&r=2#x>!");
+  // 直前が英数字なら、ほかの語の一部なので、リンクにしない。行の頭、記号や日本語の文字の直後は、リンクにする
+  assert.equal(autolink("xhttps://example.com/a と shttp://example.com/b"), "xhttps://example.com/a と shttp://example.com/b");
+  assert.equal(autolink("https://example.com/a\nhttps://example.com/b"), "<https://example.com/a>\n<https://example.com/b>");
+  assert.equal(autolink("先はhttps://example.com/a、(mailto:a@example.com)"), "先は<https://example.com/a>、(<mailto:a@example.com>)");
+  assert.equal(autolink("https://example.com/a https://example.com/b"), "<https://example.com/a> <https://example.com/b>");
   // すでにリンクの物、コードの中、[[…]]、アドレスの形でない物は、そのまま
   for (const same of [
     "`https://example.com/a` と書く",

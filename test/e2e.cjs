@@ -3259,7 +3259,7 @@ const step = async (name, fn) => {
         const f = v.getBoundingClientRect();
         return {
           paused: v.paused, controls: v.controls, started: v.played.length > 0, button: !!b,
-          dx: Math.round(r.x + r.width / 2 - (f.x + f.width / 2)), dy: Math.round(r.y + r.height / 2 - (f.y + f.height / 2)),
+          dx: Math.round(r.x + r.width / 2 - (f.x + f.width / 2)) || 0, dy: Math.round(r.y + r.height / 2 - (f.y + f.height / 2)) || 0,
         };
       });
     assert.deepEqual(await video(), { paused: true, controls: false, started: false, button: true, dx: 0, dy: 0 });
@@ -3268,6 +3268,47 @@ const step = async (name, fn) => {
     await centered("デモ");
     assert.equal(await scale(), zoom);
     await page.screenshot({ path: path.join(shots, "22-viewer-video.png") });
+    // ▶ の丸は、動画の見えている短い辺の 16%（下限 24px）。Ctrl+ホイールで動画の大きさを変えると、一緒に変わる
+    const play = () =>
+      page.evaluate(async () => {
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const v = document.querySelector(".hmm-viewer video").getBoundingClientRect();
+        const b = document.querySelector(".hmm-viewer-play").getBoundingClientRect();
+        const i = document.querySelector(".hmm-viewer-play .hmm-line-icon").getBoundingClientRect();
+        return { side: Math.min(v.width, v.height), w: b.width, h: b.height, icon: i.width };
+      });
+    const fits = (p) => Math.abs(p.w - Math.max(24, p.side * 0.16)) < 0.6 && Math.abs(p.h - p.w) < 0.1 && Math.abs(p.icon - p.w * 0.45) < 0.6;
+    const play0 = await play();
+    assert.ok(fits(play0), JSON.stringify(play0));
+    const overVideo = await page.evaluate(() => {
+      const r = document.querySelector(".hmm-viewer video").getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.mouse.move(overVideo.x, overVideo.y);
+    // いちばん大きくする（見本の動画は小さいので、最初は下限の 24px）
+    await page.keyboard.down("Control");
+    for (let i = 0; i < 30; i++) await page.mouse.wheel(0, -300);
+    await page.keyboard.up("Control");
+    const play1 = await play();
+    assert.ok(play1.side > 600 && play1.w > 96 && play1.w > play0.w && fits(play1), JSON.stringify([play0, play1]));
+    assert.deepEqual([(await video()).dx, (await video()).dy], [0, 0]);
+    await page.screenshot({ path: path.join(shots, "26-viewer-play-large.png") });
+    // 少し小さくすると、▶ も小さくなる
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 400);
+    await page.keyboard.up("Control");
+    const play2 = await play();
+    assert.ok(play2.side < play1.side && play2.w < play1.w && play2.w > 24 && fits(play2), JSON.stringify([play1, play2]));
+    assert.deepEqual([(await video()).dx, (await video()).dy], [0, 0]);
+    // いちばん小さくしても、24px より小さくはならない
+    await page.keyboard.down("Control");
+    for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 300);
+    await page.keyboard.up("Control");
+    const play3 = await play();
+    assert.ok(play3.side <= 144.5 && Math.abs(play3.w - 24) < 0.1 && fits(play3), JSON.stringify(play3));
+    assert.deepEqual([(await video()).dx, (await video()).dy], [0, 0]);
+    await page.screenshot({ path: path.join(shots, "27-viewer-play-small.png") });
+    assert.equal(await scale(), zoom);
     // ▶ を押すと、再生が始まり、操作の部品が出る。モーダルは閉じない
     await page.locator(".hmm-viewer-play").click();
     await page.waitForFunction(() => document.querySelector(".hmm-viewer video").played.length > 0);
@@ -3653,7 +3694,7 @@ const step = async (name, fn) => {
       label: document.querySelector('.mock-action[data-action="present"]').getAttribute("aria-label"),
     }));
 
-  await step("プレゼン: ▶ で入り、■ に変わる。まわりを隠してペーンを広げ、ヘッダーのボタンは 5 つ。パネルは出さない", async () => {
+  await step("プレゼン: ▶ で入り、一時停止のアイコンに変わる。まわりを隠してペーンを広げ、ヘッダーのボタンは 5 つ。パネルは出さない", async () => {
     await load(PRESENT);
     // サイドバーと、分けたもう 1 つのペーンがある形にする
     await page.evaluate(() => {
@@ -3689,7 +3730,7 @@ const step = async (name, fn) => {
     await settle();
     assert.equal(await editing(), 0);
     assert.equal(await text(), PRESENT.replace("- 親\n", "- 親!\n"));
-    assert.deepEqual(await presenting(), { view: true, root: true, icon: "square", label: "プレゼンモードを終了" });
+    assert.deepEqual(await presenting(), { view: true, root: true, icon: "pause", label: "プレゼンモードを終了" });
     assert.equal(await width(), 1400);
     const look = await page.evaluate(() => ({
       side: getComputedStyle(document.querySelector(".mock-side")).display,
@@ -3697,7 +3738,7 @@ const step = async (name, fn) => {
       actions: [...document.querySelectorAll(".view-actions .mock-action")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.icon),
       palette: getComputedStyle(document.querySelector(".hmm-palette")).display,
     }));
-    assert.deepEqual(look, { side: "none", other: "none", actions: ["search", "square", "chevrons-up-down", "chevrons-down-up", "maximize"], palette: "none" });
+    assert.deepEqual(look, { side: "none", other: "none", actions: ["search", "pause", "chevrons-up-down", "chevrons-down-up", "maximize"], palette: "none" });
     await page.screenshot({ path: path.join(shots, "24-presentation.png") });
   });
 
@@ -3866,24 +3907,71 @@ const step = async (name, fn) => {
     await key("F2");
     assert.equal(await editing(), 1);
     await key("Escape");
-    // コマンドでも切り替わる。■ でも終わる
+    // コマンドでも切り替わる。一時停止のボタンでも終わる
     await page.evaluate(() => window.h.plugin.commands.find((c) => c.id === "toggle-presentation").checkCallback(false));
     await settle();
     assert.equal((await presenting()).view, true);
-    await action("square").click();
+    await action("pause").click();
     await settle();
     assert.equal((await presenting()).view, false);
-    // ビューを閉じると終わる
+    // ウィンドウを操作できない環境（ここまで）では、全画面にせず、エラーにもならない。
+    // 操作できる環境では、入るときに全画面にし、終わると戻す。ウィンドウのボタンは隠す
+    await page.evaluate(() => {
+      const bar = document.createElement("div");
+      bar.className = "titlebar";
+      bar.innerHTML = '<div class="titlebar-button-container mod-right" style="position:fixed;top:0;right:0;width:120px;height:20px"></div>';
+      document.body.prepend(bar);
+      window.electronWindow = {
+        full: false,
+        calls: [],
+        isFullScreen() { return this.full; },
+        setFullScreen(on) { this.calls.push(on); this.full = on; },
+      };
+    });
+    const win = () =>
+      page.evaluate(() => ({
+        calls: window.electronWindow.calls.slice(),
+        full: window.electronWindow.full,
+        body: document.body.classList.contains("hmm-presenting"),
+        buttons: getComputedStyle(document.querySelector(".titlebar-button-container")).display,
+      }));
+    assert.deepEqual(await win(), { calls: [], full: false, body: false, buttons: "block" });
+    await action("play").click();
+    await settle();
+    assert.deepEqual(await win(), { calls: [true], full: true, body: true, buttons: "none" });
+    await key("Escape");
+    assert.equal((await presenting()).view, false);
+    assert.deepEqual(await win(), { calls: [true, false], full: false, body: false, buttons: "block" });
+    // 入る前から全画面なら、触らない。終えても全画面のまま
+    await page.evaluate(() => { window.electronWindow.full = true; window.electronWindow.calls = []; });
+    await action("play").click();
+    await settle();
+    assert.deepEqual(await win(), { calls: [], full: true, body: true, buttons: "none" });
+    await action("pause").click();
+    await settle();
+    assert.deepEqual(await win(), { calls: [], full: true, body: false, buttons: "block" });
+    // プレゼン中にほかの方法で全画面をやめても、プレゼンは続く
+    await page.evaluate(() => { window.electronWindow.full = false; window.electronWindow.calls = []; });
+    await action("play").click();
+    await settle();
+    await page.evaluate(() => (window.electronWindow.full = false));
+    await settle();
+    assert.equal((await presenting()).view, true);
+    await action("pause").click();
+    await settle();
+    // ビューを閉じると終わる。全画面も戻す
+    await page.evaluate(() => { window.electronWindow.full = false; window.electronWindow.calls = []; });
     await action("play").click();
     await settle();
     await page.evaluate(() => window.h.view.onClose());
     assert.equal(await page.evaluate(() => document.querySelectorAll(".hmm-present-path, .hmm-present-target").length), 0);
+    assert.deepEqual(await win(), { calls: [true, false], full: false, body: false, buttons: "block" });
   });
 
   // ---- エクスポート
   await open();
   const exported = async (name) => {
-    await page.waitForFunction((n) => window.h.log.notices.includes("エクスポートしました: " + n), name);
+    await page.waitForFunction((n) => window.h.log.toasts.includes("エクスポートしました: " + n), name);
     return page.evaluate(async (n) => {
       const bytes = new Uint8Array(window.h.log.files[n]);
       const head = String.fromCharCode(...bytes.slice(0, 8));
@@ -3981,6 +4069,133 @@ const step = async (name, fn) => {
     await exported("検討メモ - Tab_ 子ノード 1.png");
   });
 
+  await step("エクスポート: メッセージは、Obsidian の通知ではなく、マップの右下に出る。クリックと 5 秒で消える", async () => {
+    const noticed = await notices();
+    // 前の確認で出たメッセージは、片付けておく
+    await page.evaluate(() => document.querySelectorAll(".hmm-toast").forEach((t) => t.remove()));
+    const b = await need("キーボード");
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    await exported("検討メモ - キーボード.png");
+    assert.equal(await notices(), noticed);
+    const toast = () =>
+      page.evaluate(() => {
+        const list = [...document.querySelectorAll(".hmm-root > .hmm-toasts > .hmm-toast:not(.is-leaving)")];
+        const el = list.at(-1);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const root = document.querySelector(".hmm-root").getBoundingClientRect();
+        return {
+          text: el.textContent, right: Math.round(root.right - r.right), bottom: Math.round(root.bottom - r.bottom), x: r.x + r.width / 2, y: r.y + r.height / 2,
+          count: list.length, all: document.querySelectorAll(".hmm-toast").length, opacity: Number(getComputedStyle(el).opacity),
+        };
+      });
+    const shown = await toast();
+    const chosen = await selected();
+    // 下のステータスバーと重ならないよう、下の端から 44px 上に出る
+    assert.deepEqual([shown.text, shown.right, shown.bottom], ["エクスポートしました: 検討メモ - キーボード.png", 16, 44]);
+    // 「エクスポートしています…」の箱が、その場で結果に変わる（箱は 1 つ）。絵にする範囲（.hmm-world）の外にある
+    assert.equal(shown.all, 1);
+    assert.ok(await page.evaluate(() => window.h.log.toasts.some((t) => t.startsWith("エクスポートしています"))));
+    // フェードインして、不透明になる
+    await page.waitForTimeout(350);
+    assert.equal((await toast()).opacity, 1);
+    assert.equal(await page.locator(".hmm-world .hmm-toast").count(), 0);
+    // クリックで消える。フェードアウトしてから、無くなる。マップの選択は変わらない
+    await page.mouse.click(shown.x, shown.y);
+    assert.equal(await toast(), null);
+    const leaving = await page.evaluate(() => {
+      const el = document.querySelector(".hmm-toast.is-leaving");
+      return el ? { opacity: Number(getComputedStyle(el).opacity), duration: getComputedStyle(el).transitionDuration } : null;
+    });
+    assert.ok(leaving && leaving.opacity > 0 && leaving.duration === "0.4s", JSON.stringify(leaving));
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator(".hmm-toast").count(), 0);
+    assert.equal(await selected(), chosen);
+    // 5 秒ほどで消える
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    await exported("検討メモ - キーボード 1.png");
+    // 出た直後は、まだ透けている（フェードイン）
+    const fresh = await page.evaluate(async () => {
+      window.h.view.canvas.showMessage("試し", 0);
+      const el = [...document.querySelectorAll(".hmm-toast")].at(-1);
+      const first = Number(getComputedStyle(el).opacity);
+      await new Promise((done) => setTimeout(done, 400));
+      const later = Number(getComputedStyle(el).opacity);
+      el.click();
+      return { first, later };
+    });
+    assert.deepEqual(fresh, { first: 0, later: 1 });
+    assert.ok(await toast());
+    // フェードするかどうかは、設定「アニメーション」で決める。OS の「動きを減らす」設定は見ない
+    // 出てから消えるまで、画面の更新ごとに濃さを控える（0 と 1 のほかの値が出たら、フェードしている）
+    const watchMessage = (animate) =>
+      page.evaluate(async (on) => {
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        window.h.plugin.data.animate = on;
+        await window.h.plugin.saveSettings();
+        window.h.view.canvas.showMessage("試し", 0);
+        const el = [...document.querySelectorAll(".hmm-toast")].at(-1);
+        const first = Number(getComputedStyle(el).opacity);
+        const seen = new Set();
+        let run = true;
+        const tick = () => {
+          if (el.isConnected) seen.add(Number(getComputedStyle(el).opacity));
+          if (run) requestAnimationFrame(tick);
+        };
+        tick();
+        await wait(350);
+        const shown = Number(getComputedStyle(el).opacity);
+        el.click();
+        await wait(50);
+        const left = el.isConnected;
+        await wait(600);
+        run = false;
+        window.h.plugin.data.animate = true;
+        await window.h.plugin.saveSettings();
+        return { first, faded: [...seen].some((v) => v > 0 && v < 1), shown, left, gone: !el.isConnected, reduce: matchMedia("(prefers-reduced-motion: reduce)").matches };
+      }, animate);
+    // 設定がオフ: 途中の濃さを通らずに、すぐ出て、すぐ消える
+    assert.deepEqual(await watchMessage(false), { first: 1, faded: false, shown: 1, left: false, gone: true, reduce: false });
+    // 設定がオン: フェードインで出て、フェードアウトで消える
+    assert.deepEqual(await watchMessage(true), { first: 0, faded: true, shown: 1, left: true, gone: true, reduce: false });
+    // OS の「動きを減らす」設定が有効でも、設定がオンなら、フェードする
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.deepEqual(await watchMessage(true), { first: 0, faded: true, shown: 1, left: true, gone: true, reduce: true });
+    await page.emulateMedia({ reducedMotion: null });
+    await page.waitForTimeout(5000);
+    assert.equal(await toast(), null);
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator(".hmm-toast").count(), 0);
+  });
+
+  await step("見出しの折りたたみの丸: 枠の右の線をまたぎ（中心は線のすぐ外）、線より手前。押すと開閉する", async () => {
+    await select("キーボード");
+    await key("Space");
+    await page.mouse.move(700, 10);
+    await page.waitForTimeout(650);
+    assert.equal(await foldSize("キーボード"), 8);
+    const at = await page.evaluate(() => {
+      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === "キーボード");
+      const r = el.getBoundingClientRect();
+      const f = el.querySelector(".hmm-fold").getBoundingClientRect();
+      const k = f.width / 16;
+      // 丸の中心は、当たり範囲の左端から 7px、上下の中央
+      const x = f.left + 7 * k;
+      const y = f.top + f.height / 2;
+      // 枠の外側の端から 3px 外。8px の丸の左の端は、線（端から内へ 1px）の内側の端にそろう
+      return { dx: x - (r.right + 3 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
+    });
+    assert.ok(Math.abs(at.dx) < 0.1 && Math.abs(at.dy) < 0.6, JSON.stringify(at));
+    assert.equal(at.top, "hmm-fold");
+    await page.screenshot({ path: path.join(shots, "28-heading-fold-dot.png") });
+    await page.mouse.click(at.x, at.y);
+    await settle();
+    assert.ok(!(await need("キーボード")).cls.includes("is-collapsed"));
+    assert.equal(await text(), SAMPLE);
+  });
+
   await step("エクスポート: 折りたたんだ先は写らない。全体は、ルートのメニューから。PDF は 1 ページ", async () => {
     const open1 = await union(null);
     await select("仕様");
@@ -4014,7 +4229,7 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
   });
 
-  await step("エクスポート: 保存先のダイアログを出せる環境では、選んだ場所に保存する。取り消したら何もしない", async () => {
+  await step("エクスポート: 既定は、ダイアログを出せる環境でもノートと同じフォルダ。設定「毎回選ぶ」では、選んだ場所に保存する。取り消したら何もしない", async () => {
     await page.evaluate(() => {
       window.dialogLog = { asked: [], written: [], answer: { canceled: false, filePath: "C:/out/枝.png" } };
       window.require = (name) =>
@@ -4024,26 +4239,62 @@ const step = async (name, fn) => {
             ? { promises: { writeFile: async (p, data) => void window.dialogLog.written.push([p, data.length]) } }
             : null;
     });
-    const created = await page.evaluate(() => window.h.log.created.length);
     const b = await need("マウス");
+    // 既定（ノートと同じフォルダ）: ダイアログは出さない
+    assert.equal(await page.evaluate(() => window.h.plugin.data.exportTo), "note");
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     await pick("枝をエクスポート（PNG）");
-    await page.waitForFunction(() => window.h.log.notices.includes("エクスポートしました: C:/out/枝.png"));
+    await exported("検討メモ - マウス.png");
+    assert.deepEqual(await page.evaluate(() => [window.dialogLog.asked.length, window.dialogLog.written.length]), [0, 0]);
+    // 毎回選ぶ
+    await page.evaluate(() => (window.h.plugin.data.exportTo = "ask"));
+    const created = await page.evaluate(() => window.h.log.created.length);
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    await page.waitForFunction(() => window.h.log.toasts.includes("エクスポートしました: C:/out/枝.png"));
     const log = await page.evaluate(() => window.dialogLog);
+    // 保管庫の場所が分からない環境では、名前だけを入れる
     assert.deepEqual(log.asked, [{ defaultPath: "検討メモ - マウス.png", filters: [{ name: "PNG", extensions: ["png"] }] }]);
     assert.equal(log.written[0][0], "C:/out/枝.png");
     assert.ok(log.written[0][1] > 1000);
     // 取り消し
-    const noticed = await page.evaluate(() => window.h.log.notices.filter((n) => !n.startsWith("エクスポートしています")).length);
+    const noticed = await page.evaluate(() => window.h.log.toasts.filter((n) => !n.startsWith("エクスポートしています")).length);
     await page.evaluate(() => (window.dialogLog.answer = { canceled: true }));
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     await pick("枝をエクスポート（PDF）");
     await page.waitForFunction(() => window.dialogLog.asked.length === 2);
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => window.dialogLog.written.length), 1);
-    assert.equal(await page.evaluate(() => window.h.log.notices.filter((n) => !n.startsWith("エクスポートしています")).length), noticed);
+    assert.equal(await page.evaluate(() => window.h.log.toasts.filter((n) => !n.startsWith("エクスポートしています")).length), noticed);
     assert.equal(await page.evaluate(() => window.h.log.created.length), created);
+    // 「エクスポートしています…」は、取り消しでも消える
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".hmm-toast:not(.is-leaving)")].filter((t) => t.textContent.startsWith("エクスポートしています")).length), 0);
+    // 保管庫の場所が分かる環境では、ダイアログは、ノートのあるフォルダを開いて出る
+    await page.evaluate(() => {
+      const adapter = new window.h.FileSystemAdapter();
+      adapter.getBasePath = () => "C:\\vault";
+      window.h.app.vault.adapter = adapter;
+      window.h.view.file.parent = { isRoot: () => false, path: "メモ/検討" };
+    });
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PDF）");
+    await page.waitForFunction(() => window.dialogLog.asked.length === 3);
+    assert.equal(await page.evaluate(() => window.dialogLog.asked[2].defaultPath), "C:\\vault\\メモ\\検討\\検討メモ - マウス.pdf");
+    await page.evaluate(() => {
+      window.h.app.vault.adapter.getBasePath = () => "/home/me/vault/";
+      window.h.view.file.parent = { isRoot: () => true, path: "/" };
+    });
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PDF）");
+    await page.waitForFunction(() => window.dialogLog.asked.length === 4);
+    assert.equal(await page.evaluate(() => window.dialogLog.asked[3].defaultPath), "/home/me/vault/検討メモ - マウス.pdf");
+    await page.evaluate(() => delete window.h.app.vault.adapter);
+    // 毎回選ぶでも、ダイアログを出せない環境では、ノートと同じフォルダ
     await page.evaluate(() => delete window.require);
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    await exported("検討メモ - マウス 1.png");
+    await page.evaluate(() => (window.h.plugin.data.exportTo = "note"));
   });
 
   await open("?lang=en");

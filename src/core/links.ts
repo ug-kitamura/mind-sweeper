@@ -3,7 +3,7 @@
 /** そのまま残す所: 行内のコード、<…>、[[…]]、[文字](先)。 */
 const SKIP = /(`+)[^`]*?\1|<[^<>\n]*>|!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)/g;
 /** アドレス。空白・< > " \ ` | 以外の ASCII の文字が続く所まで（日本語の文字の手前で終わる）。 */
-const ADDRESS = /(?<![A-Za-z0-9])(https?:\/\/|mailto:)[!#-;=?-[\]-_a-{}~]+/gi;
+const ADDRESS = /(^|[^A-Za-z0-9])((https?:\/\/|mailto:)[!#-;=?-[\]-_a-{}~]+)/gi;
 /** 末尾にあっても、アドレスに含めない文字。 */
 const TAIL = ".,;:!?'*_~=";
 
@@ -21,9 +21,11 @@ function trimmed(url: string): number {
 }
 
 function wrap(text: string): string {
-  return text.replace(ADDRESS, (url: string, scheme: string) => {
+  // 直前が英数字のアドレスは、ほかの語の一部なので、そのままにする。
+  // 後読み（(?<!…)）は、iOS 16.4 より前で動かないので、直前の 1 文字を一緒に取って戻す
+  return text.replace(ADDRESS, (_match: string, before: string, url: string, scheme: string) => {
     const end = trimmed(url);
-    return end > scheme.length ? "<" + url.slice(0, end) + ">" + url.slice(end) : url;
+    return before + (end > scheme.length ? "<" + url.slice(0, end) + ">" + url.slice(end) : url);
   });
 }
 

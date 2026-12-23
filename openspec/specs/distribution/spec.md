@@ -23,3 +23,37 @@ PR と main への push のたびに、GitHub Actions でビルドし、プラ�
 #### Scenario: 番号が違う
 - **WHEN** `manifest.json` の `version` が `0.1.0` のまま、タグ `0.2.0` を push する
 - **THEN** ワークフローが失敗し、リリースはできない
+
+### Requirement: Lint
+コードの書き方を、Obsidian の公式の ESLint プラグイン（`eslint-plugin-obsidianmd`）の推奨セットで確かめられる MUST。`npm run lint` で、プロジェクトの全体（ソース、`manifest.json`、`package.json`）を確かめる MUST。誤りが 1 つでもあれば、失敗にする MUST。警告は、わざと残した物（非推奨だが代わりの無い API と、古い Obsidian でも出せる設定画面の、合わせて 4 件）だけを許し、それより増えたら失敗にする MUST。PR と main への push のたびに、GitHub Actions で Lint をかけ、失敗したらワークフローを失敗にする MUST。リリースのタグでも、Lint に失敗したらリリースを作らない MUST。わざと残す警告は、その行に理由を書く MUST。ルール全体は切らない MUST（`manifest.json` の説明の書き方の確かめだけは、説明を英語にするときまで外す）。
+
+#### Scenario: 違反のある PR
+- **WHEN** `innerHTML` に文字を入れるコードを足して PR を出す
+- **THEN** GitHub Actions の Lint が失敗し、どの行のどのルールかが出る
+
+#### Scenario: 違反が無い
+- **WHEN** main のコードで `npm run lint` を流す
+- **THEN** 誤りは出ず、わざと残した警告 4 件だけが出て、成功で終わる
+
+#### Scenario: タグ
+- **WHEN** Lint に失敗するコードにリリースのタグを付ける
+- **THEN** ワークフローが失敗し、リリースはできない
+
+#### Scenario: 警告が増えた
+- **WHEN** 非推奨の API を、新しい所で使って PR を出す
+- **THEN** 警告が 5 件になり、GitHub Actions の Lint が失敗する
+
+### Requirement: ライセンスと作者
+プラグインは MIT ライセンスで出す MUST。リポジトリの直下に `LICENSE`（MIT の全文。著作権者は `ug-kitamura`）を置く MUST。`manifest.json` の `author` は `ug-kitamura` にする MUST。ビルドに入れている、ほかの人の物（コード、線画の形）は、名前、著作権の表示、ライセンスの全文を `THIRD-PARTY-NOTICES.md` に書く MUST。ビルドした `main.js` の先頭に、`LICENSE` と `THIRD-PARTY-NOTICES.md` の中身をコメントで入れる MUST。PR と main への push のたびに、GitHub Actions で、ビルドした `main.js` にこの表示が入っていることを確かめる MUST。
+
+#### Scenario: リポジトリのライセンス
+- **WHEN** リポジトリの直下を見る
+- **THEN** `LICENSE` があり、MIT の全文と「Copyright (c) 2026 ug-kitamura」が書いてある
+
+#### Scenario: 配る物の表示
+- **WHEN** ビルドした `main.js` の先頭を見る
+- **THEN** Mind Sweeper の MIT の文と、html-to-image と Lucide の著作権の表示とライセンスの文が、コメントで入っている
+
+#### Scenario: 表示が抜けた
+- **WHEN** ビルドした `main.js` に、同梱している物の著作権の表示が入っていない
+- **THEN** GitHub Actions のワークフローが失敗する

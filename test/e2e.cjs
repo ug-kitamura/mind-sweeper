@@ -4127,33 +4127,43 @@ const step = async (name, fn) => {
       return { first, later };
     });
     assert.deepEqual(fresh, { first: 0, later: 1 });
-    // OS の「動きを減らす」設定（Windows の「アニメーション効果」がオフ）のときは、フェードしない。途中の濃さを通らずに、すぐ出て、すぐ消える
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    const reduced = await page.evaluate(async () => {
-      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.h.view.canvas.showMessage("動きを減らす", 0);
-      const el = [...document.querySelectorAll(".hmm-toast")].at(-1);
-      // 出てから消えるまで、画面の更新ごとに濃さを控える（0 と 1 のほかの値が出たら、フェードしている）
-      const seen = new Set();
-      let run = true;
-      const tick = () => {
-        if (el.isConnected) seen.add(Number(getComputedStyle(el).opacity));
-        if (run) requestAnimationFrame(tick);
-      };
-      tick();
-      await wait(300);
-      const shown = Number(getComputedStyle(el).opacity);
-      el.click();
-      await wait(50);
-      const left = Number(getComputedStyle(el).opacity);
-      await wait(600);
-      run = false;
-      return { reduce, values: [...seen].sort(), shown, left, gone: !el.isConnected };
-    });
-    await page.emulateMedia({ reducedMotion: null });
-    assert.deepEqual(reduced, { reduce: true, values: [0, 1], shown: 1, left: 0, gone: true });
     assert.ok(await toast());
+    // フェードするかどうかは、設定「アニメーション」で決める。OS の「動きを減らす」設定は見ない
+    // 出てから消えるまで、画面の更新ごとに濃さを控える（0 と 1 のほかの値が出たら、フェードしている）
+    const watchMessage = (animate) =>
+      page.evaluate(async (on) => {
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        window.h.plugin.data.animate = on;
+        await window.h.plugin.saveSettings();
+        window.h.view.canvas.showMessage("試し", 0);
+        const el = [...document.querySelectorAll(".hmm-toast")].at(-1);
+        const first = Number(getComputedStyle(el).opacity);
+        const seen = new Set();
+        let run = true;
+        const tick = () => {
+          if (el.isConnected) seen.add(Number(getComputedStyle(el).opacity));
+          if (run) requestAnimationFrame(tick);
+        };
+        tick();
+        await wait(350);
+        const shown = Number(getComputedStyle(el).opacity);
+        el.click();
+        await wait(50);
+        const left = el.isConnected;
+        await wait(600);
+        run = false;
+        window.h.plugin.data.animate = true;
+        await window.h.plugin.saveSettings();
+        return { first, faded: [...seen].some((v) => v > 0 && v < 1), shown, left, gone: !el.isConnected, reduce: matchMedia("(prefers-reduced-motion: reduce)").matches };
+      }, animate);
+    // 設定がオフ: 途中の濃さを通らずに、すぐ出て、すぐ消える
+    assert.deepEqual(await watchMessage(false), { first: 1, faded: false, shown: 1, left: false, gone: true, reduce: false });
+    // 設定がオン: フェードインで出て、フェードアウトで消える
+    assert.deepEqual(await watchMessage(true), { first: 0, faded: true, shown: 1, left: true, gone: true, reduce: false });
+    // OS の「動きを減らす」設定が有効でも、設定がオンなら、フェードする
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.deepEqual(await watchMessage(true), { first: 0, faded: true, shown: 1, left: true, gone: true, reduce: true });
+    await page.emulateMedia({ reducedMotion: null });
     await page.waitForTimeout(5000);
     assert.equal(await toast(), null);
     await page.waitForTimeout(600);
@@ -4174,8 +4184,8 @@ const step = async (name, fn) => {
       // 丸の中心は、当たり範囲の左端から 7px、上下の中央
       const x = f.left + 7 * k;
       const y = f.top + f.height / 2;
-      // 枠の外側の端から 2.5px 外。8px の丸は、線（端から内へ 1px）をまたぐ
-      return { dx: x - (r.right + 2.5 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
+      // 枠の外側の端から 3px 外。8px の丸の左の端は、線（端から内へ 1px）の内側の端にそろう
+      return { dx: x - (r.right + 3 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
     });
     assert.ok(Math.abs(at.dx) < 0.1 && Math.abs(at.dy) < 0.6, JSON.stringify(at));
     assert.equal(at.top, "hmm-fold");

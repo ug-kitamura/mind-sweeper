@@ -1191,7 +1191,12 @@ export class MindMapCanvas {
       if (leaving) return;
       leaving = true;
       this.win.clearTimeout(timer);
-      el.classList.add("is-leaving");
+      // フェードするかどうかは、設定「アニメーション」で決める（消すときの設定を見る。OS の設定は見ない）
+      if (!this.options.animate) {
+        el.remove();
+        return;
+      }
+      el.classList.add("is-fading", "is-leaving");
       // フェードアウトが終わってから外す
       this.win.setTimeout(() => el.remove(), MESSAGE_FADE_MS);
     };
@@ -1206,9 +1211,16 @@ export class MindMapCanvas {
       hide();
     });
     set(message, ms);
-    this.toasts.appendChild(el);
-    // 透明で置いてから、次の描画で不透明にする（フェードイン）
-    this.win.requestAnimationFrame(() => this.win.requestAnimationFrame(() => el.classList.add("is-shown")));
+    if (this.options.animate) {
+      // 透明で置いてから、次の描画で不透明にする（フェードイン）
+      el.classList.add("is-fading");
+      this.toasts.appendChild(el);
+      this.win.requestAnimationFrame(() => this.win.requestAnimationFrame(() => el.classList.add("is-shown")));
+    } else {
+      // 設定「アニメーション」がオフのときは、フェードせずに、その場で出す
+      el.classList.add("is-shown");
+      this.toasts.appendChild(el);
+    }
     return { set, hide };
   }
 

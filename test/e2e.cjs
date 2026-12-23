@@ -3069,6 +3069,196 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
   });
 
+  // ---------------------------------------------------------------- 画像と動画
+  await open();
+  const MEDIA_SAMPLE = await page.evaluate(() => window.h.MEDIA_SAMPLE);
+  const loadMedia = async () => {
+    await page.evaluate(() => window.h.view.setViewData(window.h.MEDIA_SAMPLE, true));
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    // サムネイルの読み込みと、並べ直しを待つ
+    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-thumb img")].every((i) => i.complete) && !document.querySelector('.hmm-thumb[data-kind="motion"] img'));
+    await page.waitForTimeout(300);
+  };
+  const thumbs = (title) =>
+    page.evaluate((t) => {
+      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
+      return [...el.querySelectorAll(":scope > .hmm-media > .hmm-thumb")].map((th) => {
+        const r = th.getBoundingClientRect();
+        return {
+          kind: th.dataset.kind,
+          tag: th.firstElementChild.tagName,
+          play: !!th.querySelector(".hmm-thumb-play"),
+          x: r.x + r.width / 2,
+          y: r.y + r.height / 2,
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+        };
+      });
+    }, title);
+  const viewer = () =>
+    page.evaluate(() => {
+      const el = document.querySelector(".hmm-viewer");
+      if (!el) return null;
+      const media = el.querySelector(".hmm-viewer-media");
+      return {
+        tag: media.tagName,
+        src: media.getAttribute("src").replace(/^.*\//, ""),
+        controls: media.tagName === "VIDEO" ? media.controls : null,
+        name: el.querySelector(".hmm-viewer-name").textContent,
+        count: el.querySelector(".hmm-viewer-count").textContent,
+        buttons: [...el.querySelectorAll(".hmm-viewer-button")].map((b) => b.dataset.key),
+        focused: document.activeElement === el,
+      };
+    });
+
+  await step("画像と動画: 埋め込みをサムネイルで見せ、文字からは記法を除く。動画と gif には ▶。ファイルは変えない", async () => {
+    await loadMedia();
+    assert.equal(await text(), MEDIA_SAMPLE);
+    const one = await thumbs("構成の図");
+    assert.deepEqual(one.map((t) => [t.kind, t.tag, t.play, t.h]), [["image", "IMG", false, 72]]);
+    assert.equal(one[0].w, 96);
+    const two = await thumbs("写真 と");
+    assert.deepEqual(two.map((t) => [t.kind, t.play]), [["image", false], ["image", false]]);
+    assert.ok(two[0].w <= 160 && two[0].x < two[1].x, JSON.stringify(two));
+    assert.deepEqual((await thumbs("デモ")).map((t) => [t.kind, t.tag, t.play]), [["video", "VIDEO", true]]);
+    // gif は、1 コマ目を写した動かない絵
+    assert.deepEqual((await thumbs("操作")).map((t) => [t.kind, t.tag, t.play]), [["motion", "CANVAS", true]]);
+    assert.equal(await page.evaluate(() => document.querySelector(".hmm-thumb video").paused), true);
+    // 見つからないファイルと、コードの中は、サムネイルにしない
+    assert.equal(await page.locator(".hmm-thumb").count(), 5);
+    assert.equal(
+      await page.evaluate(() => {
+        const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.includes("と書く"));
+        return el.children[3].textContent.includes("構成図.png") + "|" + el.querySelectorAll(".hmm-thumb").length;
+      }),
+      "true|0",
+    );
+    // サムネイルの下で、ノード同士が重ならない
+    const a = await need("構成の図");
+    const b = await need("写真 と");
+    assert.ok(b.y >= a.y + a.h - 1, JSON.stringify([a, b]));
+    await page.screenshot({ path: path.join(shots, "20-media.png") });
+    // 編集中はサムネイルを隠し、元の文字を見せる
+    await select("構成の図");
+    await key("F2");
+    assert.equal(await fieldText(), "- 構成の図 ![[構成図.png]]");
+    assert.equal(await page.locator(".hmm-node.is-editing .hmm-thumb:visible").count(), 0);
+    await key("Escape");
+    assert.equal(await text(), MEDIA_SAMPLE);
+    assert.equal(await saves(), 0);
+  });
+
+  await step("画像と動画: サムネイルのクリックでモーダルが開く。閉じるボタン、外側のクリック、Esc で閉じる", async () => {
+    await select("構成の図");
+    const [t] = await thumbs("構成の図");
+    const before = await pan();
+    // 選んでいるノードのサムネイルでも、編集には入らない
+    await page.mouse.click(t.x, t.y);
+    await settle();
+    assert.equal(await editing(), 0);
+    assert.deepEqual(await viewer(), {
+      tag: "IMG", src: "diagram.png", controls: null, name: "構成図.png", count: "1 / 5", buttons: ["close", "prev", "next"], focused: true,
+    });
+    assert.deepEqual(await pan(), before);
+    await page.screenshot({ path: path.join(shots, "21-viewer.png") });
+    // モーダルの間、マップのキー操作は働かない
+    await key("Delete");
+    await key("ArrowDown");
+    assert.equal(await text(), MEDIA_SAMPLE);
+    // 画像の上のクリックでは閉じない
+    await page.mouse.click(700, 410);
+    assert.ok(await viewer());
+    await page.locator(".hmm-viewer-close").click();
+    await settle();
+    assert.equal(await viewer(), null);
+    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".hmm-root")));
+    assert.equal(await selected(), "構成の図");
+    await key("ArrowDown");
+    assert.equal(await selected(), "写真 と");
+    // 2 つ目のサムネイルから開くと、その画像が出る。外側のクリックで閉じる
+    const two = await thumbs("写真 と");
+    await page.mouse.click(two[1].x, two[1].y);
+    await settle();
+    assert.equal((await viewer()).count, "3 / 5");
+    await page.mouse.click(30, 120);
+    await settle();
+    assert.equal(await viewer(), null);
+    await page.mouse.click(two[0].x, two[0].y);
+    await settle();
+    assert.equal((await viewer()).name, "wide.jpg");
+    await key("Escape");
+    assert.equal(await viewer(), null);
+    assert.equal(await text(), MEDIA_SAMPLE);
+  });
+
+  await step("画像と動画: 前後の切り替えは文書の順で循環し、画像と動画を区別しない。裏のマップは、そのノードへ飛ぶ", async () => {
+    // 次の動画のある見出しを折りたたみ、拡大しておく
+    await select("動き");
+    await key("Space");
+    await page.mouse.move(700, 500);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -150);
+    await page.keyboard.up("Control");
+    await settle();
+    const zoom = await scale();
+    const two = await thumbs("写真 と");
+    await page.mouse.click(two[1].x, two[1].y);
+    await settle();
+    assert.equal((await viewer()).count, "3 / 5");
+    await key("ArrowRight");
+    assert.deepEqual(await viewer(), {
+      tag: "VIDEO", src: "clip.webm", controls: true, name: "demo.mp4", count: "4 / 5", buttons: ["close", "prev", "next"], focused: true,
+    });
+    assert.equal(await selected(), "デモ");
+    assert.ok(!(await need("動き")).cls.includes("is-collapsed"));
+    await centered("デモ");
+    assert.equal(await scale(), zoom);
+    await page.locator(".hmm-viewer-next").click();
+    await settle();
+    assert.deepEqual([(await viewer()).tag, (await viewer()).name, (await viewer()).focused], ["IMG", "操作.gif", true]);
+    assert.equal(await page.locator(".hmm-viewer video").count(), 0);
+    assert.equal(await selected(), "操作");
+    // 最後の次は最初、最初の前は最後
+    await key("ArrowRight");
+    assert.equal((await viewer()).count, "1 / 5");
+    assert.equal(await selected(), "構成の図");
+    await centered("構成の図");
+    await page.locator(".hmm-viewer-prev").click();
+    await settle();
+    assert.equal((await viewer()).count, "5 / 5");
+    await key("ArrowLeft");
+    assert.equal((await viewer()).tag, "VIDEO");
+    await key("Escape");
+    assert.equal(await selected(), "デモ");
+    assert.equal(await text(), MEDIA_SAMPLE);
+  });
+
+  await step("画像と動画: サムネイルからのドラッグはノードの移動。1 つだけのときは前後のボタンを出さない", async () => {
+    const [t] = await thumbs("デモ");
+    const target = await need("構成の図");
+    await page.mouse.move(t.x, t.y);
+    await page.mouse.down();
+    await page.mouse.move(t.x + 20, t.y - 20, { steps: 3 });
+    await page.mouse.move(target.x + target.w - 6, target.y + target.h / 2, { steps: 6 });
+    await page.mouse.up();
+    await settle();
+    assert.equal(await viewer(), null);
+    assert.ok((await text()).includes("- 構成の図 ![[構成図.png]]\n  - デモ ![[demo.mp4]]\n"), await text());
+    await key("Control+z");
+    assert.equal(await text(), MEDIA_SAMPLE);
+    await page.evaluate(() => window.h.view.setViewData("- 図 ![[構成図.png]]\n", true));
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading") && document.querySelector(".hmm-thumb img")?.complete);
+    await page.waitForTimeout(300);
+    const [only] = await thumbs("図");
+    await page.mouse.click(only.x, only.y);
+    await settle();
+    assert.deepEqual([(await viewer()).count, (await viewer()).buttons], ["1 / 1", ["close"]]);
+    await key("ArrowRight");
+    assert.equal((await viewer()).count, "1 / 1");
+    await key("Escape");
+    assert.equal(await viewer(), null);
+  });
+
   await open("?lang=en");
   await step("英語の文言に切り替わる", async () => {
     const b = await need("キーボード");

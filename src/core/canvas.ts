@@ -1,6 +1,8 @@
 import type { StringKey } from "../i18n";
 import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "./layout";
-import { hasIcon, lineIcon, splitIcon, toggleIcon } from "./icons";
+import { TOOL_SVG, hasIcon, lineIcon, splitIcon, toggleIcon } from "./icons";
+import { MediaKind, findMedia, mediaName, stripMedia } from "./media";
+import { MediaViewer, ViewerItem } from "./viewer";
 import {
   Mark,
   RangeMark,
@@ -89,6 +91,8 @@ export interface CanvasHost {
   showNodeMenu(node: MapNode, at: { x: number; y: number }): void;
   /** 編集中の入力欄のメニューを、画面上の位置 at に開く。 */
   showEditMenu(menu: EditMenu, at: { x: number; y: number }): void;
+  /** 画像や動画の埋め込みの先から、表示に使う URL を得る。見つからなければ null。 */
+  resolveMedia(link: string): string | null;
   /** パネルを開いた・たたんだ。 */
   onPaletteToggle(open: boolean): void;
   /** 「[[」の後ろに打った文字 query に合うリンク先の候補。合う順に並べて返す。 */
@@ -117,6 +121,8 @@ interface NodeView {
   iconEl: HTMLElement;
   /** 文字を描く要素。コード・引用・表では Markdown として描いた中身が入る。 */
   titleEl: HTMLElement;
+  /** 画像と動画のサムネイルを並べる要素。 */
+  mediaEl: HTMLElement;
   foldEl: HTMLElement;
   text: string | null;
   kind: NodeKind | null;
@@ -174,8 +180,10 @@ type Press =
       wasSelected: boolean;
       /** 複数選んでいる中の 1 つを押した。クリックなら、そのノードだけを選んだ状態に戻す。 */
       group: boolean;
-      /** 押した場所。fold は右端の丸、check はチェックの四角。 */
-      zone: "node" | "fold" | "check";
+      /** 押した場所。fold は右端の丸、check はチェックの四角、media は画像や動画のサムネイル。 */
+      zone: "node" | "fold" | "check" | "media";
+      /** 押したサムネイルの、ノードの中での番号。 */
+      mediaIndex: number;
       onLink: boolean;
       ghost: HTMLElement | null;
       target: DropTarget | null;
@@ -263,10 +271,13 @@ export class MindMapCanvas {
   private expanded = new Set<number>();
   private palette: Palette;
   private search: SearchBar;
+  private viewer: MediaViewer;
   /** 検索に一致したノード。文書の順。 */
   private hits: number[] = [];
   /** 次のレイアウトで、画面の中央に置くノード。 */
   private centerId: number | null = null;
+  /** 中央に置いたノードを、しばらく中央に保つ（開いた先のサムネイルが読み込まれて、大きさが変わるため）。 */
+  private centerKeep: { id: number; until: number } | null = null;
   /** 編集中の入力欄のメニューを開いている間の、入力欄の範囲。この間は、フォーカスが外れても確定しない。 */
   private editHold: { start: number; end: number } | null = null;
 
@@ -326,6 +337,14 @@ export class MindMapCanvas {
       options.paletteOpen,
     );
 
+    this.viewer = new MediaViewer(doc, {
+      t: (key) => this.host.t(key),
+      onSwitch: (item) => {
+        const node = this.nodes.get(item.nodeId);
+        if (node) this.jumpTo(node);
+      },
+      onClose: () => this.focus(),
+    });
     this.search = new SearchBar(this.root, {
       t: (key) => this.host.t(key),
       onQuery: () => this.runSearch(0),
@@ -364,6 +383,7 @@ export class MindMapCanvas {
     const resume = !reset && this.editing ? this.captureEditing() : null;
     this.endEditing(false);
     this.cancelPress();
+    this.viewer.close(false);
 
     const next = parseMarkdown(text, rootTitle);
     if (reset) {
@@ -765,6 +785,8 @@ export class MindMapCanvas {
   handleKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || this.destroyed) return false;
     const target = e.target as HTMLElement | null;
+    // 画像や動画のモーダルを開いている間は、マップのキー操作は働かせない
+    if (this.viewer.isOpen) return this.viewer.handleKey(e);
     if (this.searchKey(e)) return true;
     // 編集中に効くのは、範囲の書式のキーだけ
     if (this.editing) return target === this.editing.field && this.formatKey(e);
@@ -844,6 +866,91 @@ export class MindMapCanvas {
     if (handled) e.preventDefault();
     if (handled && !keep) this.clearPicked();
     return handled;
+  }
+
+  // ------------------------------------------------------------------ 画像と動画
+
+  /** ノードの文字の中の、表示できる画像と動画。ルートと、コード・引用・表は対象にしない。 */
+  private mediaOf(node: MapNode): { rest: string; items: { url: string; kind: MediaKind; name: string }[] } {
+    const rest = node.parent && !isBlock(node) ? splitIcon(node.text).rest : node.text;
+    if (!node.parent || isBlock(node)) return { rest, items: [] };
+    const items: { url: string; kind: MediaKind; name: string }[] = [];
+    // 見つからないファイルは、埋め込みとして扱わず、文字のまま描く
+    const refs = findMedia(rest).filter((ref) => {
+      const url = this.host.resolveMedia(ref.link);
+      if (url) items.push({ url, kind: ref.kind, name: mediaName(ref.link) });
+      return !!url;
+    });
+    return { rest: stripMedia(rest, refs), items };
+  }
+
+  /** サムネイルを描く。動画と gif は動かさず、▶ を重ねる。 */
+  private drawMedia(el: HTMLElement, items: { url: string; kind: MediaKind; name: string }[]): void {
+    const doc = this.root.ownerDocument;
+    el.textContent = "";
+    items.forEach((item, i) => {
+      const thumb = doc.createElement("div");
+      thumb.className = "hmm-thumb";
+      thumb.dataset.kind = item.kind;
+      thumb.dataset.index = String(i);
+      thumb.setAttribute("aria-label", item.name);
+      if (item.kind === "video") {
+        const video = doc.createElement("video");
+        video.muted = true;
+        video.preload = "metadata";
+        video.playsInline = true;
+        // 最初のコマを見せる
+        video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
+        thumb.appendChild(video);
+      } else {
+        const img = doc.createElement("img");
+        img.alt = item.name;
+        img.draggable = false;
+        if (item.kind === "motion") {
+          // gif は、読み込んだら 1 コマ目をキャンバスに写して、動かないサムネイルにする
+          img.addEventListener("load", () => {
+            const canvas = doc.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            const context = canvas.getContext("2d");
+            if (!context || !canvas.width || !canvas.height) return;
+            try {
+              context.drawImage(img, 0, 0);
+            } catch {
+              return;
+            }
+            img.replaceWith(canvas);
+          });
+        }
+        img.src = item.url;
+        thumb.appendChild(img);
+      }
+      if (item.kind !== "image") {
+        const play = doc.createElement("span");
+        play.className = "hmm-thumb-play";
+        play.innerHTML = lineIcon(TOOL_SVG.play);
+        thumb.appendChild(play);
+      }
+      el.appendChild(thumb);
+    });
+  }
+
+  /** マップ全体の画像と動画。文書の順（折りたたみの中も含む）。 */
+  private allMedia(): ViewerItem[] {
+    const all: ViewerItem[] = [];
+    walk(this.doc.root, (n) => {
+      for (const item of this.mediaOf(n).items) all.push({ ...item, nodeId: n.id });
+    });
+    return all;
+  }
+
+  /** ノードの index 番目の画像や動画を、モーダルで開く。 */
+  openViewer(node: MapNode, index = 0): void {
+    this.endEditing(true);
+    const all = this.allMedia();
+    const first = all.findIndex((item) => item.nodeId === node.id);
+    if (first < 0) return;
+    this.viewer.open(all, first + index);
   }
 
   // ------------------------------------------------------------------ 検索
@@ -1013,6 +1120,7 @@ export class MindMapCanvas {
     this.hits = [];
     this.paintHits();
     this.search.destroy();
+    this.viewer.close(false);
     this.nodeObserver.disconnect();
     this.rootObserver.disconnect();
     this.win.cancelAnimationFrame(this.frame);
@@ -1945,17 +2053,19 @@ export class MindMapCanvas {
       iconEl.className = "hmm-icon";
       const titleEl = doc.createElement("div");
       titleEl.dataset.placeholder = this.host.t("untitled");
+      const mediaEl = doc.createElement("div");
+      mediaEl.className = "hmm-media";
       const foldEl = doc.createElement("div");
       foldEl.className = "hmm-fold";
       // 縦に長いコード・引用・表の、下の中央に出す開閉の印
       const moreEl = doc.createElement("div");
       moreEl.className = "hmm-more";
       moreEl.innerHTML = MORE_SVG;
-      el.append(labelEl, checkEl, iconEl, titleEl, foldEl, moreEl);
+      el.append(labelEl, checkEl, iconEl, titleEl, mediaEl, foldEl, moreEl);
       this.world.appendChild(el);
       this.nodeObserver.observe(el);
       view = {
-        el, labelEl, checkEl, iconEl, titleEl, foldEl, text: null, kind: null, label: null, check: null, icon: null,
+        el, labelEl, checkEl, iconEl, titleEl, mediaEl, foldEl, text: null, kind: null, label: null, check: null, icon: null,
         dispose: null,
         x: 0, y: 0, w: 0, h: 0, placed: false,
       };
@@ -2023,13 +2133,16 @@ export class MindMapCanvas {
       view.kind = node.kind;
       view.titleEl.className = block ? "hmm-block markdown-rendered" : "hmm-title";
       view.titleEl.textContent = "";
+      // 画像と動画の埋め込みは、文字から除いて、後ろにサムネイルで見せる
+      const media = this.mediaOf(node);
+      this.drawMedia(view.mediaEl, media.items);
       if (block) {
         view.dispose = this.render(node.text, view.titleEl);
-      } else if (MARKDOWN_CHARS.test(split.rest)) {
+      } else if (MARKDOWN_CHARS.test(media.rest)) {
         // 見出しとして描画することで、行内の書式だけが解釈される
-        view.dispose = this.render("# " + split.rest, view.titleEl);
+        view.dispose = this.render("# " + media.rest, view.titleEl);
       } else {
-        view.titleEl.textContent = split.rest;
+        view.titleEl.textContent = media.rest;
       }
     }
   }
@@ -2136,7 +2249,11 @@ export class MindMapCanvas {
     }
     if (this.centerId !== null) {
       this.center(this.centerId, animate);
+      this.centerKeep = { id: this.centerId, until: this.now() + 1500 };
       this.centerId = null;
+    } else if (this.centerKeep) {
+      if (this.now() < this.centerKeep.until && this.centerKeep.id === this.selectedId) this.center(this.centerKeep.id, animate);
+      else this.centerKeep = null;
     }
     if (this.search.isOpen) this.paintHits();
     this.applyTransform();
@@ -2352,6 +2469,7 @@ export class MindMapCanvas {
 
   private onPointerDown(e: PointerEvent): void {
     const target = e.target as HTMLElement;
+    this.centerKeep = null;
     if (e.button === 2 || target.closest(".hmm-field, .hmm-suggest")) return;
     const node = this.nodeFromEvent(target);
     if (node && e.button === 0) {
@@ -2370,11 +2488,21 @@ export class MindMapCanvas {
       const group = this.picked.includes(current.id);
       const wasSelected = !group && current.id === this.selectedId;
       if (!group) this.select(current);
-      const zone = target.closest(".hmm-fold, .hmm-more") ? "fold" : target.closest(".hmm-check") ? "check" : "node";
+      const thumb = target.closest<HTMLElement>(".hmm-thumb");
+      const zone = thumb
+        ? "media"
+        : target.closest(".hmm-fold, .hmm-more")
+          ? "fold"
+          : target.closest(".hmm-check")
+            ? "check"
+            : "node";
       this.press = {
         kind: "node", pointerId: e.pointerId, id: current.id, ids: [current.id], x: e.clientX, y: e.clientY,
-        dragging: false, wasSelected, group, zone, onLink, ghost: null, target: null,
+        dragging: false, wasSelected, group, zone, mediaIndex: Number(thumb?.dataset.index ?? 0), onLink,
+        ghost: null, target: null,
       };
+      // サムネイルからのドラッグを、ブラウザの画像のドラッグにしない
+      if (thumb) e.preventDefault();
       return;
     }
     this.endEditing(true);
@@ -2475,7 +2603,8 @@ export class MindMapCanvas {
       if (clicked.group) this.select(node);
       // 四角のクリックはチェック、右端の丸と下の印のクリックは開閉。
       // 選んでいるノードのクリックは、子がいれば折りたたみの切り替え、いなければ編集（ルートは F2 だけ）
-      if (clicked.zone === "check") this.toggleCheck(node);
+      if (clicked.zone === "media") this.openViewer(node, clicked.mediaIndex);
+      else if (clicked.zone === "check") this.toggleCheck(node);
       else if (clicked.zone === "fold") this.toggleFold(node);
       else if (clicked.wasSelected && !clicked.onLink) {
         if (node.children.length) this.toggleFold(node);
@@ -2534,6 +2663,7 @@ export class MindMapCanvas {
     const field = (e.target as HTMLElement).closest?.("textarea");
     if (field && field.scrollHeight > field.clientHeight) return;
     e.preventDefault();
+    this.centerKeep = null;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.root.clientHeight : 1;
     if (e.ctrlKey || e.metaKey) {
       this.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * unit * 0.0015));

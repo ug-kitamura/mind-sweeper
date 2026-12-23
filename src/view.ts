@@ -190,6 +190,7 @@ export class MindMapView extends TextFileView {
       notify: (message) => void new Notice(message),
       showNodeMenu: (node, at) => this.showNodeMenu(node, at),
       showEditMenu: (menu, at) => this.showEditMenu(menu, at),
+      resolveMedia: (link) => this.resolveMedia(link),
       onPaletteToggle: (open) => this.plugin.setPaletteOpen(open),
       renameRoot: (title) => void this.renameFile(title),
       t: this.plugin.t,
@@ -256,6 +257,19 @@ export class MindMapView extends TextFileView {
       add(t("remove"), "trash-2", () => canvas.deleteSelection());
     }
     menu.showAtPosition(at);
+  }
+
+  /** 画像や動画の埋め込みの先から、表示に使う URL を得る。保管庫に無ければ null。 */
+  private resolveMedia(link: string): string | null {
+    if (/^https?:\/\//i.test(link)) return link;
+    let path = link;
+    try {
+      path = decodeURIComponent(link);
+    } catch {
+      // そのまま探す
+    }
+    const file = this.app.metadataCache.getFirstLinkpathDest(path, this.file?.path ?? "");
+    return file ? this.app.vault.getResourcePath(file) : null;
   }
 
   /** 編集中の入力欄のメニュー。貼り付けは載せない（Ctrl+V を使う）。 */

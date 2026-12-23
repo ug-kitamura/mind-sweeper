@@ -813,3 +813,157 @@ textarea.hmm-block-field:focus {
 ::highlight(hmm-search) {
   background-color: rgba(255, 138, 0, 0.5);
 }
+
+/* ---- 画像と動画のサムネイル。文字の後ろに、同じ行に並べる ---- */
+
+.hmm-media {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  align-self: center;
+  margin: 2px 0;
+}
+
+.hmm-media:empty,
+.hmm-node.is-editing > .hmm-media {
+  display: none;
+}
+
+.hmm-thumb {
+  position: relative;
+  display: flex;
+  height: 72px;
+  min-width: 24px;
+  max-width: 160px;
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: zoom-in;
+  background: var(--background-secondary);
+  outline: 1px solid var(--background-modifier-border);
+  outline-offset: -1px;
+}
+
+.hmm-thumb > :is(img, canvas, video) {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 160px;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* 動画と gif の印。小さな丸に ▶ */
+.hmm-thumb-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  pointer-events: none;
+}
+
+.hmm-thumb-play .hmm-line-icon {
+  width: 12px;
+  height: 12px;
+  margin-left: 1px;
+  fill: currentColor;
+}
+
+/* ---- 画像と動画を拡大して見るモーダル。ウィンドウ全体に重ねる ---- */
+
+.hmm-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.72);
+  outline: none;
+}
+
+.hmm-viewer-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 56px 72px;
+  box-sizing: border-box;
+}
+
+.hmm-viewer-media {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--background-primary);
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+}
+
+.hmm-viewer-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: var(--font-ui-small, 13px);
+  pointer-events: none;
+}
+
+.hmm-viewer-count {
+  color: rgba(255, 255, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+.hmm-viewer .hmm-viewer-button {
+  all: unset;
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+
+.hmm-viewer .hmm-viewer-button:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.hmm-viewer-button .hmm-line-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.hmm-viewer .hmm-viewer-close {
+  top: 14px;
+  right: 16px;
+}
+
+.hmm-viewer .hmm-viewer-prev {
+  left: 16px;
+  top: 50%;
+  margin-top: -20px;
+}
+
+.hmm-viewer .hmm-viewer-next {
+  right: 16px;
+  top: 50%;
+  margin-top: -20px;
+}

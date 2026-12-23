@@ -14,6 +14,7 @@ import {
   toggleMark,
   toggleMarkRange,
 } from "../src/core/markdown";
+import { findMedia, mediaKind, mediaName, stripMedia } from "../src/core/media";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/core/icons";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/core/model";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/core/ops";
@@ -405,6 +406,29 @@ test("範囲の書式を切り替える", () => {
   assert.equal(run("`npm` を実行", "npm", "code"), "npm を実行 | npm");
   // 逆向きに選んでも同じ
   assert.deepEqual(toggleMarkRange("背景と目的", 5, 3, "bold"), { text: "背景と**目的**", start: 5, end: 7 });
+});
+
+test("画像と動画の埋め込みを読む", () => {
+  const read = (text: string) => findMedia(text).map((r) => r.kind + ":" + r.link);
+  assert.deepEqual(read("構成の図 ![[構成図.png]]"), ["image:構成図.png"]);
+  assert.deepEqual(read("![[img/a.JPG|200]] と ![[b.gif]] と ![[c.mp4#t=3]]"), ["image:img/a.JPG", "motion:b.gif", "video:c.mp4"]);
+  assert.deepEqual(read("![横長](img/wide.jpg) ![](<a b.webm> \"題\") ![x](https://example.com/p.png?w=10)"), [
+    "image:img/wide.jpg",
+    "video:a b.webm",
+    "image:https://example.com/p.png?w=10",
+  ]);
+  // 画像でも動画でもない埋め込み、ふつうのリンク、コードの中は読まない
+  assert.deepEqual(read("![[メモ]] ![[資料.pdf]] [[構成図.png]] [図](a.png) `![[a.png]]` ``![](b.png)``"), []);
+  assert.equal(mediaKind("a.PNG"), "image");
+  assert.equal(mediaKind("a.png.txt"), null);
+  assert.equal(mediaName("img/a%20b.png?x=1"), "a b.png");
+  // 記法を除いた文字。前後の空白は 1 つにまとめる
+  const text = "写真 ![横長](img/wide.jpg) と ![[構成図.png|200]]";
+  assert.equal(stripMedia(text, findMedia(text)), "写真 と");
+  assert.equal(stripMedia("![[a.png]]", findMedia("![[a.png]]")), "");
+  assert.equal(stripMedia("a  b", []), "a  b");
+  // 見つからなかった物は残す
+  assert.equal(stripMedia(text, findMedia(text).slice(1)), "写真 ![横長](img/wide.jpg) と");
 });
 
 test("記号だけの空のノードを読み書きできる", () => {

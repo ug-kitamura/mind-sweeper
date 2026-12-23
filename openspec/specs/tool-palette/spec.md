@@ -1,7 +1,8 @@
 # tool-palette Specification
 
 ## Purpose
-TBD - created by archiving change add-icon-palette-and-edit-menu. Update Purpose after archive.
+マップの右上のパネルから、ノードのアイコンと書式を付け外しする。入力中は、選んだ範囲の書式と右クリックのメニューを扱う。
+
 ## Requirements
 ### Requirement: パネルの置き場所と並び
 マップの画面の右上に、道具とアイコンのパネルを、マップの上に重ねて置く MUST。パネルは 4 列で、上の 1 段に道具（検索、太字、斜体、ハイライト）、その下にアイコンを並べる MUST。アイコンは次の 18 個で、この順に並べる: 💡 ⭐ ❗ ❓ ⚠️ ✔️ ❌ 👍 🙏 ❤️ 🔥 🤖 🙂 😃 😐 😞 🚩 📌。パネルの上でのクリック・ドラッグ・ホイールは、マップの移動や選択にならない MUST。

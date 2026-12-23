@@ -1,7 +1,8 @@
 # search Specification
 
 ## Purpose
-TBD - created by archiving change add-search. Update Purpose after archive.
+マップの中の文字を探し、一致したノードへ順に飛ぶ。
+
 ## Requirements
 ### Requirement: 検索の欄
 マップの上部の中央に、検索の欄を出せる MUST。ふだんは出さず、`Ctrl+F` か、パネルの検索のボタンで出す MUST。出したら、入力欄にフォーカスを置き、前の文字が残っていれば全部を選ぶ MUST。欄には、入力欄、件数、前へ・次へ・閉じるのボタンを置く MUST。`Esc`（欄の中でも、マップの上でも）か、閉じるのボタンで閉じる MUST。閉じたら、キーワードの色を消し、フォーカスをマップに戻し、選択はそのままにする MUST。欄の上でのクリック・ドラッグ・ホイールは、マップの操作にならない MUST。編集中に `Ctrl+F` を押したときは、編集を確定してから出す MUST。検索はファイルを変えない MUST。

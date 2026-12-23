@@ -175,13 +175,20 @@
   display: none;
 }
 
-.hmm-label[data-label="bullet"]::before {
-  content: "";
+/* バレットの丸。行の箱の中央ではなく、文字の並ぶ線（ベースライン）から測って置く（書体によって、文字は箱の中で下に寄る）。
+   丸の中心は、ベースラインから 0.38em 上（英字の大文字や日本語の文字の、高さの中央あたり） */
+.hmm-label[data-label="bullet"] {
+  display: block;
+}
+
+.hmm-dot {
+  display: inline-block;
   width: 0.3em;
   height: 0.3em;
   margin: 0 1px;
-  border-radius: 50%;
-  background: currentColor;
+  vertical-align: 0.23em;
+  overflow: visible;
+  fill: currentColor;
 }
 
 /* ---- チェックつきの項目。未チェックは薄い四角、チェック済みはアクセント色で塗った四角に白抜きのチェック ---- */

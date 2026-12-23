@@ -182,6 +182,9 @@ const CHECK_SVG =
   '<path class="hmm-check-mark" d="m8 12 3 3 5-6"/></svg>';
 
 /** 縦に長いコード・引用・表の開閉の印（下向きの山形。開いているときは CSS で上向きにする）。 */
+/** バレットの丸。CSS の角丸の四角は、大きさが画素の端数になると楕円になるので、SVG の円で描く。 */
+const DOT_SVG = '<svg class="hmm-dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/></svg>';
+
 const MORE_SVG =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
@@ -1569,7 +1572,7 @@ export class MindMapCanvas {
     if (node.parent && node.kind === "heading") el.dataset.level = String(levelOf(node));
     else delete el.dataset.level;
 
-    // 種類のラベルはバレットと番号だけ。番号は実際の数字を出す。バレットの丸は CSS で描く。
+    // 種類のラベルはバレットと番号だけ。番号は実際の数字を出す。バレットの丸は SVG の円。
     // チェックつきのバレットは四角だけにする。見出しはラベルを付けず、枠で囲む
     const label = !node.parent
       ? ""
@@ -1581,7 +1584,8 @@ export class MindMapCanvas {
     if (view.label !== label) {
       view.label = label;
       view.labelEl.dataset.label = label;
-      view.labelEl.textContent = node.kind === "ordered" ? label : "";
+      if (label === "bullet") view.labelEl.innerHTML = DOT_SVG;
+      else view.labelEl.textContent = node.kind === "ordered" ? label : "";
     }
 
     const check = node.parent ? node.checked : null;

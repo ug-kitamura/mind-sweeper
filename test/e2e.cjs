@@ -206,14 +206,30 @@ const step = async (name, fn) => {
       const muted = getComputedStyle(probe).color;
       probe.remove();
       const bullet = document.querySelector('.hmm-label[data-label="bullet"]');
-      const dot = getComputedStyle(bullet, "::before");
+      const dotEl = bullet.querySelector("svg.hmm-dot");
+      const dot = getComputedStyle(dotEl);
+      const dotBox = dotEl.getBoundingClientRect();
+      // 丸の右の文字の、1 行目の並ぶ線（ベースライン）の高さ
+      const baseline = (() => {
+        const probe = document.createElement("span");
+        probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+        const first = bullet.parentElement.children[2].querySelector("p") ?? bullet.parentElement.children[2];
+        first.prepend(probe);
+        const y = probe.getBoundingClientRect().bottom;
+        probe.remove();
+        return y;
+      })();
       const number = [...document.querySelectorAll(".hmm-kind-ordered .hmm-label")][0];
       const node = bullet.parentElement;
       return {
         muted,
         base: parseFloat(getComputedStyle(node).fontSize),
         dot: parseFloat(dot.width),
-        dotColor: dot.backgroundColor,
+        dotHeight: parseFloat(dot.height),
+        dotShape: dotEl.querySelector("circle") ? [dotBox.width, dotBox.height] : null,
+        dotColor: dot.fill,
+        // 丸の中心が、ベースラインからどれだけ上にあるか
+        dotRise: baseline - (dotBox.top + dotBox.height / 2),
         numberSize: parseFloat(getComputedStyle(number).fontSize),
         numberColor: getComputedStyle(number).color,
         // 番号と、その右の文字の 1 行目の、上下の中央のずれ
@@ -237,6 +253,11 @@ const step = async (name, fn) => {
       };
     });
     assert.ok(Math.abs(look.dot - look.base * 0.3) < 0.01, "丸の大きさ: " + look.dot);
+    // 丸は SVG の円で、縦と横が同じ長さ（CSS の角丸の四角は、端数の大きさで楕円になる）
+    assert.ok(look.dotShape && Math.abs(look.dotShape[0] - look.dotShape[1]) < 0.01, "丸の形: " + look.dotShape);
+    assert.ok(Math.abs(look.dotHeight - look.dot) < 0.01);
+    // 丸の中心は、文字の並ぶ線から 0.38em ほど上（行の箱の中央ではなく、文字に合わせる）
+    assert.ok(Math.abs(look.dotRise - look.base * 0.38) < 0.6, "丸の高さ: " + look.dotRise + " / " + look.base);
     assert.equal(look.dotColor, look.muted);
     assert.ok(Math.abs(look.numberSize - look.base * 0.92) < 0.01, "番号の大きさ: " + look.numberSize);
     assert.equal(look.numberColor, look.muted);

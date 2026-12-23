@@ -26,6 +26,9 @@ jobs:
       # 配る物（main.js）に入る依存に、既知の脆弱性が無いこと（開発にだけ使う依存は見ない）
       - name: Check dependencies for known vulnerabilities
         run: npm run check:deps
+      # 配る物に入る依存が、許したライセンスで、THIRD-PARTY-NOTICES.md に名前と版の表示があること
+      - name: Check licenses of bundled dependencies
+        run: npm run check:licenses
       # Obsidian の公式のルール（コミュニティの自動審査と同じ目）で、書き方を確かめる
       - name: Lint
         run: npm run lint
@@ -38,11 +41,6 @@ jobs:
           grep -q "Copyright (c) 2017-2026 W.Y." main.js
           grep -q "Lucide Icons and Contributors" main.js
           grep -q "Copyright (c) 2013-present Cole Bemis" main.js
-      # 同梱している html-to-image の版を上げたら、THIRD-PARTY-NOTICES.md の版（と著作権の表示）も直すこと
-      - name: Check bundled versions in THIRD-PARTY-NOTICES.md
-        run: |
-          version="$(node -p "JSON.parse(require('fs').readFileSync('node_modules/html-to-image/package.json', 'utf8')).version")"
-          grep -q "^## html-to-image $version\$" THIRD-PARTY-NOTICES.md
       # 落とした zip を開くと mind-sweeper/ のフォルダが出て、そのまま保管庫の .obsidian/plugins/ に置ける
       - name: Collect plugin files
         run: |

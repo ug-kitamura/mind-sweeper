@@ -13,7 +13,8 @@
     "test:e2e": "node test/e2e.cjs",
     "test": "npm run test:unit && npm run test:e2e",
     "lint": "eslint . --max-warnings 4",
-    "check:deps": "npm audit --omit=dev"
+    "check:deps": "npm audit --omit=dev",
+    "check:licenses": "node test/check-licenses.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

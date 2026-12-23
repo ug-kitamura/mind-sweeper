@@ -790,6 +790,7 @@ textarea.hmm-block-field:focus {
   overflow-wrap: anywhere;
   cursor: pointer;
   /* フェードインで出て、フェードアウトで消える（時間は canvas.ts の MESSAGE_FADE_MS と合わせる） */
+  /* OS の「動きを減らす」設定のときも、フェードする（動く効果ではなく、濃さが変わるだけなので） */
   opacity: 0;
   transition: opacity 0.2s ease-out;
 }
@@ -802,12 +803,6 @@ textarea.hmm-block-field:focus {
   opacity: 0;
   transition-duration: 0.4s;
   pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hmm-toast {
-    transition: none;
-  }
 }
 
 /* ---- 検索の欄。上部の中央に、使う時だけ出す ---- */

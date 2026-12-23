@@ -4127,6 +4127,26 @@ const step = async (name, fn) => {
       return { first, later };
     });
     assert.deepEqual(fresh, { first: 0, later: 1 });
+    // OS の「動きを減らす」設定のときも、フェードインで出て、フェードアウトで消える
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const reduced = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.h.view.canvas.showMessage("動きを減らす", 0);
+      const el = [...document.querySelectorAll(".hmm-toast")].at(-1);
+      const first = Number(getComputedStyle(el).opacity);
+      await wait(120);
+      const rising = Number(getComputedStyle(el).opacity);
+      await wait(300);
+      const shown = Number(getComputedStyle(el).opacity);
+      el.click();
+      await wait(150);
+      const falling = Number(getComputedStyle(el).opacity);
+      await wait(500);
+      return { reduce, first, rising: rising > 0 && rising < 1, shown, falling: falling > 0 && falling < 1, gone: !el.isConnected };
+    });
+    await page.emulateMedia({ reducedMotion: null });
+    assert.deepEqual(reduced, { reduce: true, first: 0, rising: true, shown: 1, falling: true, gone: true });
     assert.ok(await toast());
     await page.waitForTimeout(5000);
     assert.equal(await toast(), null);

@@ -1,7 +1,8 @@
 import type { StringKey } from "../i18n";
-import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "./layout";
-import { TOOL_SVG, hasIcon, lineIcon, setSvg, splitIcon, toggleIcon } from "./icons";
-import { MediaKind, findMedia, mediaName, stripMedia } from "./media";
+import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "../domain/layout";
+import { hasIcon, splitIcon, toggleIcon } from "../domain/icons";
+import { TOOL_SVG, lineIcon, setSvg } from "../ui/icon-svg";
+import { MediaKind, findMedia, mediaName, stripMedia } from "../domain/media";
 import { MediaViewer, ViewerItem } from "./viewer";
 import {
   Mark,
@@ -18,13 +19,12 @@ import {
   serializeNodes,
   toggleMark,
   toggleMarkRange,
-} from "./markdown";
+} from "../domain/markdown";
 import {
   MapDoc,
   MapNode,
   NodeKind,
   cloneTree,
-  depthOf,
   indexNodes,
   isAncestorOrSelf,
   isBlock,
@@ -32,13 +32,31 @@ import {
   levelOf,
   reconcile,
   relink,
-  titlePath,
   walk,
-} from "./model";
-import * as ops from "./ops";
+} from "../domain/tree";
+import * as ops from "../domain/operations";
+import {
+  Direction,
+  isSamePlace,
+  lastVisible,
+  nearestChild,
+  nodeAt,
+  pathOf,
+  verticalNeighbour,
+} from "../domain/navigation";
+import {
+  extendSelection,
+  keptSelection,
+  rangeSelection,
+  selectedTops,
+  selectionAfterRemoval,
+  toggleSelection,
+} from "../domain/selection";
+import { findMatches, nextMatch } from "../domain/search";
+import { applyFolds, foldedPaths } from "../domain/folds";
 import { Palette, PaletteTool, shield } from "./palette";
 import { SearchBar } from "./search";
-import { autolink, mapProseLines } from "./links";
+import { autolink, mapProseLines } from "../domain/links";
 import { ExportImage, renderWorld } from "./export";
 
 export interface CanvasOptions {
@@ -258,8 +276,6 @@ const MENU_KEY_WAIT_MS = 150;
 const MENU_KEY_WATCH_MS = 600;
 /** 「[[」の候補を一度に見せる数。 */
 const SUGGEST_LIMIT = 8;
-/** 折りたたみ状態の保存で、ルートを表す名前（ノードの文字の並びとは重ならない）。 */
-const ROOT_FOLD = "\u0000";
 /**
  * 日本語入力の変換中のキーか。isComposing だけでは、変換を確定する Enter を取りこぼす環境があるので、keyCode の 229 も見る。
  */
@@ -483,12 +499,7 @@ export class MindMapCanvas {
 
     const next = parseMarkdown(text, rootTitle);
     if (reset) {
-      const folded = new Set(opts.folded ?? []);
-      if (folded.size) {
-        walk(next.root, (n) => {
-          if (n.children.length && folded.has(foldKey(n))) n.collapsed = true;
-        });
-      }
+      applyFolds(next.root, opts.folded ?? []);
       this.needsFit = true;
       this.fitDeadline = this.now() + 600;
       // 前のファイルの状態を、新しいファイルのものとして知らせない
@@ -510,14 +521,14 @@ export class MindMapCanvas {
     if (reset || !this.nodes.has(this.selectedId)) this.selectedId = next.root.id;
     if (reset && this.pendingView) {
       // 前回選んでいたノード。折りたたみの中にあれば、いちばん上の折りたたんだ先祖にする
-      let node = this.nodeAt(this.pendingView.selected) ?? next.root;
+      let node = nodeAt(next.root, this.pendingView.selected) ?? next.root;
       for (let n = node.parent; n; n = n.parent) if (n.collapsed) node = n;
       this.selectedId = node.id;
     }
     this.refresh();
 
     if (resume) {
-      const node = this.nodeAt(resume.path);
+      const node = nodeAt(this.doc.root, resume.path);
       if (node && (resume.kind === "block") === isBlock(node)) this.startEdit(node, resume.kind, resume.text, true);
     }
   }
@@ -541,11 +552,7 @@ export class MindMapCanvas {
   }
 
   getFoldedPaths(): string[] {
-    const paths: string[] = [];
-    walk(this.doc.root, (n) => {
-      if (n.collapsed && n.children.length) paths.push(foldKey(n));
-    });
-    return paths;
+    return foldedPaths(this.doc.root);
   }
 
   /** 今の倍率・位置・選択。画面に出ていないときは null。 */
@@ -559,7 +566,7 @@ export class MindMapCanvas {
       scale: Math.round(this.scale * 1000) / 1000,
       x: Math.round(((width / 2 - tx) / this.scale) * 10) / 10,
       y: Math.round(((height / 2 - ty) / this.scale) * 10) / 10,
-      selected: this.pathOf(this.selected),
+      selected: pathOf(this.selected),
     };
   }
 
@@ -725,15 +732,7 @@ export class MindMapCanvas {
 
   /** 選んでいるノード。複数選んでいるときは、ほかの選んだノードの子孫を除いて、文書の順に並べる。 */
   selection(): MapNode[] {
-    if (this.picked.length < 2) return [this.selected];
-    const ids = new Set(this.picked);
-    const out: MapNode[] = [];
-    const visit = (node: MapNode) => {
-      if (ids.has(node.id)) out.push(node);
-      else for (const c of node.children) visit(c);
-    };
-    visit(this.doc.root);
-    return out;
+    return selectedTops(this.doc.root, this.picked, this.selected);
   }
 
   /** クリップボードに入れる文字。選んでいるノードを子ごと Markdown にする。ルートを選んでいるときは全部のノード。 */
@@ -858,7 +857,7 @@ export class MindMapCanvas {
     if (zone === "child" && isBlock(target)) {
       return false;
     }
-    if (this.isSamePlace(node, target, zone)) return false;
+    if (isSamePlace(node, target, zone)) return false;
     const done = this.mutate(() => {
       if (!ops.moveNode(this.doc.root, node, target, zone)) return false;
       if (zone === "child") target.collapsed = false;
@@ -886,15 +885,6 @@ export class MindMapCanvas {
       return serializeMarkdown(this.doc) !== before;
     });
     return done;
-  }
-
-  /** 動かしても場所が変わらない移動かどうか。 */
-  private isSamePlace(node: MapNode, target: MapNode, zone: ops.Zone): boolean {
-    if (zone === "child") return target.children[target.children.length - 1] === node;
-    if (node.parent !== target.parent) return false;
-    const sibs = node.parent!.children;
-    const i = sibs.indexOf(node);
-    return sibs[i + (zone === "before" ? 1 : -1)] === target;
   }
 
   /**
@@ -965,7 +955,7 @@ export class MindMapCanvas {
     }
     else if (e.key.startsWith("Arrow") && mod && !e.altKey && !e.shiftKey) this.shift(e.key.slice(5) as Direction);
     else if (e.key === "Home" && mod && !e.altKey && !e.shiftKey) this.select(this.doc.root, true);
-    else if (e.key === "End" && mod && !e.altKey && !e.shiftKey) this.select(this.lastVisible(), true);
+    else if (e.key === "End" && mod && !e.altKey && !e.shiftKey) this.select(lastVisible(this.doc.root), true);
     else if ((e.key === "Home" || e.key === "End") && plain) {
       // 同じ親の兄弟の中で、いちばん上・いちばん下へ
       const sibs = node.parent?.children;
@@ -1009,7 +999,7 @@ export class MindMapCanvas {
       else if (node.parent) this.navigate("Left");
     } else if (e.key.startsWith("Arrow") && plain) this.navigate(e.key.slice(5) as Direction);
     else if (e.key === "Home" && modOnly) this.select(this.doc.root, true);
-    else if (e.key === "End" && modOnly) this.select(this.lastVisible(), true);
+    else if (e.key === "End" && modOnly) this.select(lastVisible(this.doc.root), true);
     else if ((e.key === "Home" || e.key === "End") && plain) {
       const sibs = node.parent?.children;
       if (sibs) this.select(sibs[e.key === "Home" ? 0 : sibs.length - 1], true);
@@ -1389,21 +1379,9 @@ export class MindMapCanvas {
     return handled;
   }
 
-  /** 文書の順に並べた、全部のノード。 */
-  private docOrder(): MapNode[] {
-    const order: MapNode[] = [];
-    walk(this.doc.root, (n) => void order.push(n));
-    return order;
-  }
-
   /** 検索の文字に一致するノードを数え直す。大文字と小文字は区別しない。 */
   private findHits(): void {
-    const query = this.search.query.toLowerCase();
-    this.hits = query
-      ? this.docOrder()
-          .filter((n) => n.text.toLowerCase().includes(query))
-          .map((n) => n.id)
-      : [];
+    this.hits = findMatches(this.doc.root, this.search.query);
   }
 
   /**
@@ -1414,17 +1392,8 @@ export class MindMapCanvas {
     if (!this.search.isOpen) return;
     this.endEditing(true);
     this.findHits();
-    const count = this.hits.length;
-    if (count) {
-      const order = this.docOrder().map((n) => n.id);
-      const here = order.indexOf(this.selectedId);
-      const at = this.hits.indexOf(this.selectedId);
-      let next: number;
-      if (dir === 0) next = this.hits.find((id) => order.indexOf(id) >= here) ?? this.hits[0];
-      else if (at >= 0) next = this.hits[(at + dir + count) % count];
-      else if (dir === 1) next = this.hits.find((id) => order.indexOf(id) > here) ?? this.hits[0];
-      else next = [...this.hits].reverse().find((id) => order.indexOf(id) < here) ?? this.hits[count - 1];
-      const node = this.nodes.get(next);
+    if (this.hits.length) {
+      const node = this.nodes.get(nextMatch(this.doc.root, this.hits, this.selectedId, dir));
       if (node) this.jumpTo(node);
     }
     this.updateSearchCount();
@@ -1586,16 +1555,9 @@ export class MindMapCanvas {
   /** Shift+↑↓: ↑↓ と同じ決まりで隣へ移り、通ったノードを選択に足す。来た方向へ戻ると外れる。 */
   private extend(up: boolean): void {
     const node = this.selected;
-    const next = node.parent ? this.verticalNeighbour(node, up) : null;
+    const next = node.parent ? verticalNeighbour(node, up) : null;
     if (!next) return;
-    const list = this.picked.length ? [...this.picked] : [node.id];
-    if (list.length > 1 && list[list.length - 2] === next.id) list.pop();
-    else {
-      const at = list.indexOf(next.id);
-      if (at >= 0) list.splice(at, 1);
-      list.push(next.id);
-    }
-    this.setSelection(list);
+    this.setSelection(extendSelection(this.picked, node.id, next.id));
     this.revealId = next.id;
     this.scheduleLayout();
   }
@@ -1603,25 +1565,14 @@ export class MindMapCanvas {
   /** Ctrl+クリック: 選択に足す。選んであれば外す（最後の 1 つは外さない）。ルートは複数の選択に入れない。 */
   private togglePick(node: MapNode): void {
     if (!node.parent) return this.select(node);
-    const list = (this.picked.length ? [...this.picked] : [this.selectedId]).filter((id) => id !== this.doc.root.id);
-    const at = list.indexOf(node.id);
-    if (at < 0) list.push(node.id);
-    else if (list.length > 1) list.splice(at, 1);
-    this.setSelection(list);
+    this.setSelection(toggleSelection(this.picked, this.selectedId, this.doc.root.id, node.id));
   }
 
   /** Shift+クリック: 最初に選んだノードからこのノードまで、見えているノードを文書の順でまとめて選ぶ。 */
   private pickRange(node: MapNode): void {
-    const order: number[] = [];
-    const visit = (n: MapNode) => {
-      if (n.parent) order.push(n.id);
-      for (const c of this.visibleKids(n)) visit(c);
-    };
-    visit(this.doc.root);
-    const a = order.indexOf(this.picked[0] ?? this.selectedId);
-    const b = order.indexOf(node.id);
-    if (a < 0 || b < 0) return this.select(node);
-    this.setSelection(a <= b ? order.slice(a, b + 1) : order.slice(b, a + 1).reverse());
+    const range = rangeSelection(this.doc.root, this.picked, this.selectedId, node.id);
+    if (!range) return this.select(node);
+    this.setSelection(range);
   }
 
   /** ノードを子ごと取り除く。あとは、下の兄弟、無ければ上の兄弟、無ければ親を選ぶ。 */
@@ -1629,12 +1580,7 @@ export class MindMapCanvas {
     const list = nodes.filter((n) => n.parent);
     if (!list.length) return;
     this.endEditing(true);
-    const gone = new Set(list.map((n) => n.id));
-    const last = list[list.length - 1];
-    const sibs = last.parent!.children;
-    const i = sibs.indexOf(last);
-    const left = (s: MapNode) => !gone.has(s.id);
-    const next = sibs.slice(i + 1).find(left) ?? sibs.slice(0, i).reverse().find(left) ?? last.parent!;
+    const next = selectionAfterRemoval(list);
     this.mutate(() => {
       for (const n of list) ops.removeNode(n);
       this.selectedId = next.id;
@@ -1795,23 +1741,7 @@ export class MindMapCanvas {
     this.host.onFoldChange();
   }
 
-  private pathOf(node: MapNode): number[] {
-    const path: number[] = [];
-    for (let n = node; n.parent; n = n.parent) path.unshift(n.parent.children.indexOf(n));
-    return path;
-  }
-
-  private nodeAt(path: number[]): MapNode | null {
-    let node: MapNode | undefined = this.doc.root;
-    for (const i of path) node = node?.children[i];
-    return node ?? null;
-  }
-
   // ------------------------------------------------------------------ キーボードでの移動
-
-  private visibleKids(node: MapNode): MapNode[] {
-    return node.collapsed ? [] : node.children;
-  }
 
   private navigate(dir: Direction): void {
     const node = this.selected;
@@ -1824,47 +1754,16 @@ export class MindMapCanvas {
         return;
       }
       // 画面の上で縦の距離がいちばん近い子へ
-      const here = this.pos.get(node.id);
-      const cy = here ? here.y + here.h / 2 : 0;
-      let best = Infinity;
-      for (const kid of this.visibleKids(node)) {
-        const p = this.pos.get(kid.id);
-        const d = p ? Math.abs(p.y + p.h / 2 - cy) : Infinity;
-        if (!next || d < best) {
-          best = d;
-          next = kid;
-        }
-      }
+      next = nearestChild(node, this.pos);
       if (!next) return this.panBy(-PAN_STEP, 0);
     } else if (dir === "Left") {
       next = node.parent;
       if (!next) return this.panBy(PAN_STEP, 0);
     } else {
-      next = this.verticalNeighbour(node, dir === "Up");
+      next = verticalNeighbour(node, dir === "Up");
       if (!next) return this.panBy(0, dir === "Up" ? PAN_STEP : -PAN_STEP);
     }
     this.select(next, true);
-  }
-
-  /**
-   * 真上・真下の並びにある同じ階層のノード。親が違っていても移る。
-   * その枝に同じ階層のノードが見えていなければ、見えている中のいちばん深いノード。
-   */
-  private verticalNeighbour(node: MapNode, up: boolean): MapNode | null {
-    const depth = depthOf(node);
-    for (let x = node; x.parent; x = x.parent) {
-      const sibs = x.parent.children;
-      const sib = sibs[sibs.indexOf(x) + (up ? -1 : 1)];
-      if (!sib) continue;
-      let cur = sib;
-      for (let d = depthOf(sib); d < depth; d++) {
-        const kids = this.visibleKids(cur);
-        if (!kids.length) break;
-        cur = up ? kids[kids.length - 1] : kids[0];
-      }
-      return cur;
-    }
-    return null;
   }
 
   /** 表示位置を送る（マップが dx, dy だけ動く）。 */
@@ -1908,16 +1807,6 @@ export class MindMapCanvas {
     this.selectedId = this.nodes.has(id) ? id : this.selectedId;
     this.revealId = this.selectedId;
     this.refresh();
-  }
-
-  /** 見えているノードのうち、いちばん下の並びのいちばん深いノード。 */
-  private lastVisible(): MapNode {
-    let node = this.doc.root;
-    for (;;) {
-      const kids = this.visibleKids(node);
-      if (!kids.length) return node;
-      node = kids[kids.length - 1];
-    }
   }
 
   /** 選んでいるノードのメニューを、ノードのそばに開く（アプリケーションキー、Shift+F10）。 */
@@ -1982,7 +1871,7 @@ export class MindMapCanvas {
     const node = ed && this.nodes.get(ed.id);
     if (!ed || !node || this.draft) return null;
     const text = ed.kind === "title" ? (ed.field.textContent ?? "") : (ed.field as HTMLTextAreaElement).value;
-    return { path: this.pathOf(node), kind: ed.kind, text };
+    return { path: pathOf(node), kind: ed.kind, text };
   }
 
   private endEditing(commit: boolean): void {
@@ -2495,8 +2384,7 @@ export class MindMapCanvas {
     if (this.destroyed) return;
     if (this.picked.length) {
       // 選択が別のノードへ移った、選んでいたノードが無くなった、というときは複数の選択をやめる
-      const kept = this.picked.filter((id) => this.nodes.has(id));
-      this.picked = kept.length > 1 && kept[kept.length - 1] === this.selectedId ? kept : [];
+      this.picked = keptSelection(this.picked, this.selectedId, (id) => this.nodes.has(id));
     }
     const visible = new Set<number>();
     const visit = (node: MapNode, depth: number) => {
@@ -3208,7 +3096,6 @@ export class MindMapCanvas {
   }
 }
 
-type Direction = "Left" | "Right" | "Up" | "Down";
 
 /**
  * 親の右端 (x1, y1) から子の左端 (x2, y2) までの枝。両端で水平になる 3 次ベジェ曲線 1 本で、下線となめらかにつながる。
@@ -3226,11 +3113,6 @@ function curve(x1: number, y1: number, x2: number, y2: number): string {
 /** 枠で囲んで見せるノード（ルートと見出し）。下線を引かず、枝は枠の左右の中央につなぐ。 */
 function isBoxed(node: MapNode): boolean {
   return !node.parent || node.kind === "heading";
-}
-
-/** 折りたたみ状態を覚えるときの、ノードの名前。 */
-function foldKey(node: MapNode): string {
-  return node.parent ? titlePath(node) : ROOT_FOLD;
 }
 
 const r = (n: number): number => Math.round(n * 100) / 100;

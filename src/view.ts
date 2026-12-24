@@ -14,10 +14,11 @@ import {
   setIcon,
 } from "obsidian";
 import { CanvasHost, EditMenu, LinkSuggestion, MapMessage, MindMapCanvas } from "./core/canvas";
-import { ExportFormat, exportName, pdfBytes, pngBytes } from "./core/export";
-import { mediaKind } from "./core/media";
-import { isBlock } from "./core/model";
-import type { MapNode } from "./core/model";
+import { ExportFormat, pdfBytes, pngBytes } from "./core/export";
+import { exportName } from "./domain/names";
+import { mediaKind } from "./domain/media";
+import { isBlock } from "./domain/tree";
+import type { MapNode } from "./domain/tree";
 import { desktopWindow, droppedFilePath, saveWithDialog } from "./desktop";
 import type MindSweeperPlugin from "./main";
 import { draggedVaultFiles } from "./vault-drag";

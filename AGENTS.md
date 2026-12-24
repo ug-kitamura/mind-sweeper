@@ -23,10 +23,10 @@ Markdown ノートを、見出し・箇条書き・文をノードとする左�
 - コードを直す前に、`docs/design-notes.md` の触る所の節を読む（実物でつまずいた落とし穴が書いてある）。作りの理由が新しくできたら、そこに足す。
 - 使い方が変わったら `README.md` を直す。README は Obsidian を使い始めた人のための説明書なので、細かい決まりや作りの話は書かない（`openspec/specs/documentation`）。
 - Obsidian の実物でしか分からない点は、`docs/verification.md` に足す。
-- `src/core/` では `obsidian` を import しない（ブラウザ単体でテストするため）。
+- ソースを 4 つの層に組み替えている途中（`openspec/changes/restructure-architecture`）。層の決まり（依存の向き、外の物に触れる場所、1 ファイル 500 行）は `npm run check:structure` が見る。新しいコードは、できている層に書く。段階の PR が開いている間は、ほかの変更で `src/` を触らない。
 - ビルドに入る物を足したとき、版を上げたときは、`THIRD-PARTY-NOTICES.md` を直す（名前、著作権の表示、ライセンスの全文。文は元のファイルから写す）。
 - Lint は、誤り 0、警告はわざと残した 4 件まで。警告は行のコメントでは切れない（公式の設定が許していない）。新しい所で `keyCode` `execCommand` `innerHTML` を使わない。
-- `core` の挙動を変えたらテストも足す。
+- `src/domain/` の決まりを足す・変えるときは、単体テストも足す。`src/core/` の挙動を変えたら、操作テストも足す。
 
 ## コマンド
 
@@ -35,11 +35,12 @@ npm install
 npm run build      # 型チェック + main.js の出力
 npm run dev        # 監視ビルド
 npm run lint       # Obsidian の公式のルール。誤り 0、警告は 4 件まで
-npm run test:unit  # markdown.ts / model.ts のテスト（ランダムテストを含む）
+npm run check:structure  # ソースの構成の決まり（層、依存の向き、1 ファイル 500 行）
+npm run test:unit  # 画面を使わないテスト（Markdown、木、移動先、選択、検索。ランダムテストを含む）
 npm run test:e2e   # ブラウザでの操作テスト。初回だけ npx playwright install chromium が必要
 ```
 
-- 変更したら `npm run lint` と `npm run build` と両方のテストを通す。コミットの前に、必ず `npm run lint` を流す（コミット前フックは無い）。
+- 変更したら `npm run lint` と `npm run build` と `npm run check:structure` と両方のテストを通す。コミットの前に、必ず `npm run lint` を流す（コミット前フックは無い）。
 - プルリクエストでは GitHub Actions（`.github/workflows/test.yml`）が同じ物を実行し、ビルドした 3 ファイルを成果物 `mind-sweeper` として残す。
 - リリース: `manifest.json` と `package.json` の `version` を手で上げてコミットし、同じ番号のタグ（`0.2.0` の形。`v` は付けない）を push すると、`.github/workflows/release.yml` がリリースを作る。
 - 実際のノートでの確認: `npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <保管庫のフォルダ>` で、全ファイルが無変更で完全一致するかを見られる。
@@ -47,7 +48,9 @@ npm run test:e2e   # ブラウザでの操作テスト。初回だけ npx playwr
 
 ## 構成
 
-- `src/core/` — Obsidian に依存しないマップ本体（解析と書き戻し、木の操作、レイアウト、描画と操作）
+- `src/domain/` — Markdown と木の決まり（解析と書き戻し、木の操作、レイアウト、移動先、選択、検索）。画面も Obsidian も使わない
+- `src/ui/` — 画面と操作（組み替えの途中）
+- `src/core/` — まだ組み替えていないマップ本体（描画と操作）。`obsidian` を import しない
 - `src/view.ts` `src/main.ts` `src/settings.ts` `src/i18n.ts` `src/desktop.ts` — Obsidian との接続（ビュー、コマンド、設定、文言、デスクトップだけの API）
 - `styles.css` — 見た目。色や文字サイズは Obsidian のテーマ変数を使う
 - `test/` — 単体テスト、ブラウザでの操作テスト、実際のノートでの確認

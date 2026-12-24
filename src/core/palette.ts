@@ -1,5 +1,6 @@
 import type { StringKey } from "../i18n";
-import { NODE_ICONS, TOOL_SVG, lineIcon, setSvg } from "./icons";
+import { NODE_ICONS } from "../domain/icons";
+import { TOOL_SVG, lineIcon, setSvg } from "../ui/icon-svg";
 
 export type PaletteTool = "bold" | "italic" | "highlight";
 

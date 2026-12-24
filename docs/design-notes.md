@@ -8,18 +8,33 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 
 ## ソースの構成
 
-- `src/core/` — Obsidian に依存しないマップ本体。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。外側とは `CanvasHost` 経由でやり取りする。
-  - `model.ts` 木の型、種類の決まり（`normalizeKinds`、`renumberAround`）
-  - `markdown.ts` 行単位の解析と書き戻し。ノードごとに元の行（`RawInfo`）を持つ。入力欄の 1 行の読み分け（`parseLine`、`linePrefix`）。クリップボードの文字（`serializeNodes`、`parseClipboard`、`outlineToMarkdown`）。文字全体の書式（`toggleMark`、`hasMark`）と範囲の書式（`toggleMarkRange`）
-  - `ops.ts` 追加・削除・移動・貼り付け（`pasteNodes`）・記号の書き換え（`applyLine`）・チェックの切り替えと `settle`
-  - `icons.ts` ノードのアイコン（絵文字と線画の対応、`splitIcon` `toggleIcon`）、道具の線画、`setSvg`
+ソースを 4 つの層（`domain` `editor` `ui` `obsidian`）に組み替えている途中です（openspec の変更 `restructure-architecture`。段階 1 まで済み）。層の決まり（依存の向き、外の物に触れる場所、1 ファイル 500 行）は、その変更の `design.md` と仕様の差分にあり、`npm run check:structure`（`test/check-structure.mjs`）が見ます。新しいコードは、できている層に書きます。
+
+- `src/domain/` — Markdown と木の決まり。画面（DOM）も Obsidian も使わない（`tsconfig.core.json` の型検査が見る）。決まりを足す・変えるときは、単体テストも足す。
+  - `tree.ts` 木の型、たどる・写す・比べる、id の引き継ぎ（`reconcile`）
+  - `kinds.ts` 種類の決まり（`normalizeKinds`、`renumberAround`）
+  - `operations.ts` 追加・削除・移動・貼り付け（`pasteNodes`）・記号の書き換え（`applyLine`）・チェックの切り替えと `settle`
+  - `markdown/` 行単位の解析と書き戻し。ノードごとに元の行（`RawInfo`）を持つ。外からは `markdown/index.ts` を通して読む
+    - `line.ts` 1 行の読み方と、入力欄の 1 行の読み分け（`parseLine`、`linePrefix`）
+    - `marks.ts` 文字全体の書式（`toggleMark`、`hasMark`）と範囲の書式（`toggleMarkRange`）
+    - `parse.ts` Markdown → 木、`serialize.ts` 木 → Markdown
+    - `clipboard.ts` クリップボードの文字（`serializeNodes`、`parseClipboard`、`outlineToMarkdown`）
+  - `layout.ts` 右側だけのレイアウト
+  - `navigation.ts` 移動先の計算（上下の隣、右でいちばん近い子、見えている最後のノード、道筋）
+  - `selection.ts` 複数の選択の並びの計算、取り除いたあとに選ぶノード
+  - `search.ts` 検索の一致と、次に飛ぶ一致
+  - `folds.ts` 折りたたみの覚え方（`data.json` に入る名前）
+  - `icons.ts` ノードのアイコン（絵文字と線画の対応、`splitIcon` `toggleIcon`）
+  - `media.ts` 画像と動画の埋め込みの読み方（`findMedia` `stripMedia`）
+  - `links.ts` 裸のアドレスを表示のときだけリンクにする（`autolink`）
+  - `names.ts` エクスポートするファイルの名前（`exportName`）
+- `src/ui/` — 画面と操作（段階 3 で `src/core/` から移す。今は一部だけ）
+  - `icon-svg.ts` 道具の線画と、線画を画面に入れる `setSvg`
+- `src/core/` — まだ組み替えていない、マップ本体。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。外側とは `CanvasHost` 経由でやり取りする。
   - `palette.ts` 右上のパネルと、重ねる部品の共通の処理（`shield`）
   - `search.ts` 検索の欄
-  - `media.ts` 画像と動画の埋め込みの読み方（`findMedia` `stripMedia`）
   - `viewer.ts` 画像と動画を大きく見せるモーダル
-  - `links.ts` 裸のアドレスを表示のときだけリンクにする（`autolink`）
-  - `export.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）、ファイルの名前（`exportName`）
-  - `layout.ts` 右側だけのレイアウト
+  - `export.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）
   - `canvas.ts` 描画・キーボード・マウス・選択・クリップボード・Undo/Redo・入力欄（`[[` の候補を含む）
 - `src/desktop.ts` — デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
 - `src/vault-drag.ts` — Obsidian の中のドラッグ（ファイルの一覧からなど）で運んでいる保管庫のファイルを、公開されていない `app.dragManager` から読む
@@ -27,9 +42,9 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - `src/main.ts` — プラグイン本体（ビュー登録、コマンド、表示の切り替え、折りたたみと表示の状態の保存）
 - `src/settings.ts` / `src/i18n.ts` — 設定画面、日本語・英語の文言
 - `styles.css` — 色や文字サイズは Obsidian のテーマ変数を使う
-- `test/` — 単体テスト（`markdown.test.ts`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
+- `test/` — 単体テスト（`markdown.test.ts` `domain.test.ts`。`run-unit.mjs` がまとめて流す）、構成の確かめ（`check-structure.mjs`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
 
-## Markdown と木（`markdown.ts` `model.ts` `ops.ts`）
+## Markdown と木（`domain/markdown/` `domain/tree.ts` `domain/kinds.ts` `domain/operations.ts`）
 
 - 木を変える操作のあとは、必ず `ops.settle`（書き出して読み直し、id を引き継ぐ）を通す。マップとファイルの読み方が食い違わないようにするため。
 - 変更していないノードは、元の行（`RawInfo`）をそのまま出力する（Git の差分を最小にするため）。
@@ -46,7 +61,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
   - 子として足すノードを「子の見出しの手前に入れて種類を保つ」案。置く場所（必ず子の末尾）を優先することにした（本人、2026-12-23）。
   - 項目の下の既定の種類を文にする案。項目の下の字下げした文は、Markdown では親の文の続きとして読まれるので、バレットにした（本人、2026-12-22）。
 
-## 見た目（`styles.css` `layout.ts` `canvas.ts`）
+## 見た目（`styles.css` `domain/layout.ts` `canvas.ts`）
 
 - 下線は、枝と同じ SVG のパスとして 1 本で描く（HTML の枠線と別々に描くと、つなぎ目がずれる）。大きさは端数のまま測り、100% のときは位置を整数にそろえる。
 - 枝は、両端で水平になる 3 次ベジェ曲線 1 本。制御点の位置は上下の離れ方で変える（`curve`。近い相手は幅の 5 割、離れた相手は 7.8 割。9 割では丸すぎると本人。全部を大きくすると、近い相手が途中で折れて見える）。親子の横の間隔は 36px。
@@ -82,9 +97,9 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 長押し（`LONG_PRESS_MS` = 0.5 秒）で編集に入る（`onLongPress`）。タイマーは `press.timer` に持ち、ドラッグになったとき（6px）と `cancelPress` で止める。入ったら `press` を消すので、離してもクリックの動き（開閉）は起きない。子のあるノードは、クリックが開閉なので、マウスでの編集の入り口はこれと右クリックのメニューだけ（本人の要望、2026-12-24）。ルートは、意図せず名前を変えないよう `F2` だけのまま。
 - 長押しで選ぶ範囲は、記号（`linePrefix`）の後ろから末尾まで。押した時点では入力欄ではなかったので、離すまでのマウスの動きで範囲が崩れることがあり、`pointerup` でもう一度選び直す（その前に打ち始めていたら、しない）。
 
-## アイコンとパネル（`icons.ts` `palette.ts`）
+## アイコンとパネル（`domain/icons.ts` `ui/icon-svg.ts` `palette.ts`）
 
-- アイコンは `core/icons.ts` の 18 個。マップでは専用の要素（`.hmm-icon`）に線画を描く。線画の元が lucide に無い絵文字は入れない（本人、2026-12-23。追加は lucide の名前で指定される）。チェックは `- [x]` の四角と紛れないよう、囲みの無い ✔ にした。
+- アイコンは `domain/icons.ts` の 18 個。マップでは専用の要素（`.hmm-icon`）に線画を描く。線画の元が lucide に無い絵文字は入れない（本人、2026-12-23。追加は lucide の名前で指定される）。チェックは `- [x]` の四角と紛れないよう、囲みの無い ✔ にした。
 - 線画は `setSvg`（SVG として読んだ要素を写す）で描く。`innerHTML` は使わない。
 - パネルの開閉は `data.json` の `paletteOpen`（全ノート共通）。パネルと検索の欄は `shield` で、マップの操作（移動、選択）とフォーカスの移動を止める。
 - ヘッダーのボタンは `addAction` で足す。あとに足した物ほど左に並ぶ。
@@ -96,7 +111,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 色をオレンジにしたのは、`==ハイライト==` の黄色と見分けるため（本人の心配）。
 - 飛ぶ処理は `jumpTo`（先祖を開いて選び、`centerId` で中央に置く。倍率は変えない）。モーダルの前後の切り替えも同じ道を通る。
 
-## 画像と動画（`media.ts` `viewer.ts`）
+## 画像と動画（`domain/media.ts` `viewer.ts`）
 
 - ファイルの場所は外側に聞く（`CanvasHost.resolveMedia`）。見つからない物、ルート、コードブロック、行内のコードの中は、外側の描画に任せる。
 - 動画は最初のコマ、gif は 1 コマ目をキャンバスに写して、動かないサムネイルにする。
@@ -108,7 +123,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - Obsidian のファイルの一覧からのドラッグは、ブラウザのファイル（`dataTransfer.files`）を運ばない。運んでいる物は `app.dragManager.draggable`（`type` が `file` `files` `link` `folder`）にあるので、そこから読む（`vault-drag.ts`。Kanban なども同じ所を読んでいる）。公開の API ではないので、形を 1 つずつ確かめ、読めなければ何もしない。1.16.1 からの `getDraggable(event)` があれば、そちらを使う。`dataTransfer` の `obsidian://` の URL を読む案は、`dragover` の間は中身が読めず、落とす先の色を変えられないのでやめた。
 - 上のドラッグでは、`dragover` は `preventDefault` だけにして伝わりは止めず（Obsidian が運んでいる物の表示を続けられるように）、`dropEffect` も決めない（運ぶ側の `effectAllowed` と合わないと落とせなくなる）。`drop` は外のファイルと同じく `stopPropagation` もする。実物ではまだ確かめていない（`docs/verification.md`）。
 - ドロップと貼り付けの中のフォルダは、`webkitGetAsEntry().isDirectory` で見分けて除く（`carriedFiles`）。除かないと、中身を読めずに「取り込めませんでした」の通知が出る。
-- 裸のアドレスのリンクは、描く前に `<…>` で囲んで外側に渡すだけ（`core/links.ts` の `autolink`）。ファイルも入力欄も元のまま（本人の心配: ただの文字として書いた物を書き換えたくない）。
+- 裸のアドレスのリンクは、描く前に `<…>` で囲んで外側に渡すだけ（`domain/links.ts` の `autolink`）。ファイルも入力欄も元のまま（本人の心配: ただの文字として書いた物を書き換えたくない）。
 
 ## プレゼンモード（`view.ts` `canvas.ts`）
 
@@ -149,6 +164,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 依存の脆弱性は、配る物に入る依存だけを見る（`npm run check:deps` = `npm audit --omit=dev`。GitHub Actions のテストとリリースで流す。本人が grill で「自動チェックを足す」を選んだ、2026-12-24）。開発にだけ使う依存は、使う人の PC では動かないので、失敗にしない。入れた時点で、開発用に中程度が 4 件あった（`eslint-plugin-obsidianmd` が使う `minimatch`。直すには公式の Lint を古い版に下げるしかないので、上流を待つ）。
 - 依存の更新は Dependabot（`.github/dependabot.yml`）が週に 1 回、PR で知らせる。開発用は 1 つにまとめ、TypeScript と ESLint のメジャー更新は除く（公式の Lint が未対応。対応したら外す）。マージは本人で、自動ではマージしない。html-to-image の版が上がったら、`THIRD-PARTY-NOTICES.md` の版と著作権の表示を直す（直さないと `npm run check:licenses` が失敗する）。
 - 同梱する依存のライセンスは、`npm run check:licenses`（`test/check-licenses.mjs`）が見る（本人が grill で「自動チェックを足す」を選んだ、2026-12-24）。配る物に入る依存（`package-lock.json` で開発用の印の無い物。間接の依存も）が、許したライセンス（MIT、ISC、BSD-2-Clause、BSD-3-Clause、0BSD、Apache-2.0）で、`THIRD-PARTY-NOTICES.md` に `## 名前 版` の見出しがあること。許す物を足すときは、本人に確かめる。見出しがあることだけを見るので、ライセンスの全文は、人が元のファイルから写す。写して入れた物（Lucide の線画の形）は、依存ではないので、この確かめにはかからない。足すときは、人が見る。
+- ソースの構成の決まりは、`npm run check:structure`（`test/check-structure.mjs`）が見る（本人が grill で「向きと大きさを自動で守る」を選んだ、2026-12-24）。Lint のルールを足さない決まりなので、別のスクリプトにした。import の読み取りには、開発用に入っている TypeScript を使う（道具は足さない）。画面（DOM）を使わない層は、DOM の型を読み込まない型検査（`tsconfig.core.json`。`npm run build` が流す）で見る。
 - プラグインのコードは、外へ通信しない（`fetch` `requestUrl` などを使わない）。`eval` と `new Function` も使わない。足すときは、本人に確かめる（README の「ファイルと通信の扱い」に書いてあることが変わる）。
 - コミット前フックは入れていない。関所は GitHub Actions（本人に、1 つだけならそちらと答えた、2026-12-24）。
 - リリースは、バージョンの番号だけのタグ（`0.2.0` の形。`manifest.json` の `version` と同じ）の push で `.github/workflows/release.yml` が作る。バージョンは手で上げる。

@@ -20,5 +20,5 @@
 - [x] 4.1 `npm run lint` `npm run build` `npm run check:structure` `npm run test:unit` `npm run test:e2e`
 - [x] 4.2 `README.md`、`docs/design-notes.md`、`docs/backlog.md`（入れた 3 件を消す）
 - [x] 4.3 本人のカードの答え（プレゼン中の表示を引き継ぐ）に、設計と仕様を合わせる
-- [ ] 4.4 実物（Obsidian）で確かめ、`docs/verification.md` に書く（全画面への切り替えのあとに、全体が収まるか）
+- [x] 4.4 実物（Obsidian）で確かめ、`docs/verification.md` に書く（全画面への切り替えのあとに、全体が収まるか）
 - [ ] 4.5 archive して `openspec/specs/` に反映する

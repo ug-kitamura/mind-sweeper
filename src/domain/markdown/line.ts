@@ -1,5 +1,5 @@
 /** 1 行の読み方: 見出し、項目、チェック、字下げの桁。1 行の入力から種類を読む所も、ここ。 */
-import { MapNode, NodeKind, levelOf } from "../tree";
+import { NodeKind, ReadonlyNode, levelOf } from "../tree";
 
 /**
  * ATX 見出し（# 〜 ######）だけを見出しとして扱う。
@@ -156,7 +156,7 @@ export function parseLine(input: string): LineInfo {
 }
 
 /** 編集中の入力欄で、文字の前に見せる記号（「## 」「- 」「3. 」「- [ ] 」）。文とルートには無い。 */
-export function linePrefix(node: MapNode): string {
+export function linePrefix(node: ReadonlyNode): string {
   if (!node.parent) return "";
   if (node.kind === "heading") return "#".repeat(levelOf(node)) + " ";
   const box = node.checked === null ? "" : node.checked ? "[x] " : "[ ] ";

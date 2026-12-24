@@ -1,4 +1,4 @@
-import { MapNode } from "./tree";
+import { NodeOf } from "./tree";
 
 export interface Placed {
   x: number;
@@ -28,19 +28,19 @@ export const DEFAULT_LAYOUT: LayoutOptions = {
  * FreeMind 風の横方向ツリーレイアウト。
  * ルートを左に置き、子を右へ並べる。子は親の高さの中央にそろえて縦に並べる。
  */
-export function layoutTree(
-  root: MapNode,
-  sizeOf: (node: MapNode) => { w: number; h: number },
-  childrenOf: (node: MapNode) => MapNode[],
+export function layoutTree<N extends NodeOf<N>>(
+  root: N,
+  sizeOf: (node: N) => { w: number; h: number },
+  childrenOf: (node: N) => readonly N[],
   opts: LayoutOptions,
 ): Map<number, Placed> {
   const placed = new Map<number, Placed>();
   const heights = new Map<number, number>();
 
-  const stackHeight = (kids: MapNode[]): number =>
+  const stackHeight = (kids: readonly N[]): number =>
     kids.reduce((sum, k) => sum + heights.get(k.id)!, 0) + opts.vgap * Math.max(0, kids.length - 1);
 
-  const measure = (node: MapNode): number => {
+  const measure = (node: N): number => {
     const kids = childrenOf(node);
     for (const k of kids) measure(k);
     const own = sizeOf(node).h;
@@ -49,7 +49,7 @@ export function layoutTree(
     return total;
   };
 
-  const place = (node: MapNode, x: number, centerY: number, depth: number) => {
+  const place = (node: N, x: number, centerY: number, depth: number) => {
     const { w, h } = sizeOf(node);
     placed.set(node.id, { x, y: centerY - h / 2, w, h, depth });
     const kids = childrenOf(node);

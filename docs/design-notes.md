@@ -8,7 +8,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 
 ## ソースの構成
 
-ソースを 4 つの層（`domain` `editor` `ui` `obsidian`）に組み替えている途中です（openspec の変更 `restructure-architecture`。段階 1 まで済み）。層の決まり（依存の向き、外の物に触れる場所、1 ファイル 500 行）は、その変更の `design.md` と仕様の差分にあり、`npm run check:structure`（`test/check-structure.mjs`）が見ます。新しいコードは、できている層に書きます。
+ソースを 4 つの層（`domain` `editor` `ui` `obsidian`）に組み替えている途中です（openspec の変更 `restructure-architecture`。段階 2 まで済み）。層の決まり（依存の向き、外の物に触れる場所、1 ファイル 500 行）は、その変更の `design.md` と仕様の差分にあり、`npm run check:structure`（`test/check-structure.mjs`）が見ます。新しいコードは、できている層に書きます。
 
 - `src/domain/` — Markdown と木の決まり。画面（DOM）も Obsidian も使わない（`tsconfig.core.json` の型検査が見る）。決まりを足す・変えるときは、単体テストも足す。
   - `tree.ts` 木の型、たどる・写す・比べる、id の引き継ぎ（`reconcile`）
@@ -28,6 +28,12 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
   - `media.ts` 画像と動画の埋め込みの読み方（`findMedia` `stripMedia`）
   - `links.ts` 裸のアドレスを表示のときだけリンクにする（`autolink`）
   - `names.ts` エクスポートするファイルの名前（`exportName`）
+- `src/editor/` — 開いているノートの状態の持ち主と、木を変える命令。画面（DOM）も Obsidian も使わない。木・選択・折りたたみを変える道は、ここの命令だけ。命令を足す・変えるときは、単体テスト（`test/editor.test.ts`）も足す。
+  - `state.ts` 状態（文書、索引、選択、元に戻す記録、下書き、見るだけのモード）と、命令の流れ（`EditorState`）。読み込み、選択、折りたたみ、元に戻す・やり直す
+  - `editor.ts` 木を変える命令（足す、消す、コピー・切り取り・貼り付け、書式、アイコン、チェック、動かす）と、入力の確定（`finishLine` `finishBlock`）。外から使うのは、この `Editor`
+  - `line-commit.ts` 1 行の入力をノードにどう反映するかの判断（`planLine`）
+  - `history.ts` 元に戻す・やり直すの記録（100 回まで）
+  - `input-rules.ts` 命令や画面の動きの前に、入力中の欄を「確定する・捨てる・そのまま」のどれにするかの表
 - `src/ui/` — 画面と操作（段階 3 で `src/core/` から移す。今は一部だけ）
   - `icon-svg.ts` 道具の線画と、線画を画面に入れる `setSvg`
 - `src/core/` — まだ組み替えていない、マップ本体。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。外側とは `CanvasHost` 経由でやり取りする。
@@ -35,14 +41,14 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
   - `search.ts` 検索の欄
   - `viewer.ts` 画像と動画を大きく見せるモーダル
   - `export.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）
-  - `canvas.ts` 描画・キーボード・マウス・選択・クリップボード・Undo/Redo・入力欄（`[[` の候補を含む）
+  - `canvas.ts` 描画・キーボード・マウス・クリップボード・入力欄（`[[` の候補を含む）。木・選択・折りたたみは自分では書き換えず、`Editor` の命令を呼び、知らせ（`onEditorChange`）を受けて画面を合わせる
 - `src/desktop.ts` — デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
 - `src/vault-drag.ts` — Obsidian の中のドラッグ（ファイルの一覧からなど）で運んでいる保管庫のファイルを、公開されていない `app.dragManager` から読む
 - `src/view.ts` — `TextFileView` を継承したビュー。`CanvasHost` の実装（Markdown の描画、ノートの名前の検索、ファイルの取り込みと保存）、メニュー、キーのスコープ登録
 - `src/main.ts` — プラグイン本体（ビュー登録、コマンド、表示の切り替え、折りたたみと表示の状態の保存）
 - `src/settings.ts` / `src/i18n.ts` — 設定画面、日本語・英語の文言
 - `styles.css` — 色や文字サイズは Obsidian のテーマ変数を使う
-- `test/` — 単体テスト（`markdown.test.ts` `domain.test.ts`。`run-unit.mjs` がまとめて流す）、構成の確かめ（`check-structure.mjs`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
+- `test/` — 単体テスト（`markdown.test.ts` `domain.test.ts` `editor.test.ts`。`run-unit.mjs` がまとめて流す）、構成の確かめ（`check-structure.mjs`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
 
 ## Markdown と木（`domain/markdown/` `domain/tree.ts` `domain/kinds.ts` `domain/operations.ts`）
 
@@ -85,10 +91,10 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 新しいキーを決めるときの注意: 本人の PC では `Ctrl+Enter` と `Alt+矢印` が OS 側の別の役割に割り当て済みで、`Ctrl+L` は `F5` として届く。これらは避ける（`Ctrl+L` はほかの人向けに残してある）。
 - 日本語入力の変換確定の `Enter`（`isComposing` / keyCode 229）では確定しない。選んだまま日本語入力で打ち始めたら、空の入力欄で編集に入る（keydown の既定の動作は止めない）。`keyCode` を見るのは `isImeKey` だけ。
 - コピー・カット・貼り付けは、キーではなく DOM の `copy` `cut` `paste` のイベントで扱う。`Scope` に `Ctrl+C` などを登録しない（登録して既定の動作を止めると、イベントが出ない）。
-- クリップボードの文字は `serializeNodes`。貼り付けは `ops.pasteNodes`。このマップでコピーした物は、文字を読み直さず、コピーした時の木を使う（`lastCopy`）。記号の無い字下げだけの文字は `outlineToMarkdown` でバレットの入れ子にする（本人が FreeMind からの貼り付けの決まりを変えるかもしれないので、この関数だけ切り離してある）。
+- クリップボードの文字は `serializeNodes`。貼り付けは `ops.pasteNodes`。このマップでコピーした物は、文字を読み直さず、コピーした時の木を使う（`editor/editor.ts` の `lastCopy`）。記号の無い字下げだけの文字は `outlineToMarkdown` でバレットの入れ子にする（本人が FreeMind からの貼り付けの決まりを変えるかもしれないので、この関数だけ切り離してある）。
 - 右クリックのメニューの切り取り・コピー・貼り付けは `navigator.clipboard` を使い、結果はキーと同じにする（`copyText` `cutText` `pasteText`）。
 - メニューのキー（アプリケーションキー、`Shift+F10`）は、keydown では開かない。キーを離したあとに届く contextmenu を右クリックと同じ所で受けて 1 回だけ開き、届かない環境では 150ms 待ってから開く（keydown で開くと、Windows ではあとから来る contextmenu でメニューが閉じ、押しっぱなしで何枚も重なる）。
-- 選択は「最後に選んだ 1 つ」（`selectedId`、キーの操作の相手）と、複数選んでいる間だけ持つ「選んだ順の並び」（`picked`、末尾が `selectedId`）。
+- 選択は「最後に選んだ 1 つ」（`selectedId`、キーの操作の相手）と、複数選んでいる間だけ持つ「選んだ順の並び」（`picked`、末尾が `selectedId`）。持ち主は `editor` の層（`EditorState`）。
 - 範囲の書式（`toggleMarkRange`）のあとの入力欄の書き換えは、変わった所だけを `execCommand` で打ち直す（入力欄の「元に戻す」に残すため）。`execCommand` を使うのは `execInsert` `execDelete` だけ。
 - 入力中の右クリックのメニューは外側（`showEditMenu`）が開く。開いている間は `editHold` に範囲を覚え、フォーカスが外れても確定しない。右ボタンの mousedown は既定の動作を止め、選んでいた範囲を保つ。入力中のメニューの「貼り付け」は、最初は「載せない」だったが、範囲を選んでいないときだけ押せる形にした（本人、2026-12-23）。
 - 入力中の `[[` の候補は、一覧の中身を `CanvasHost.suggestLinks` で外側に頼む。入れる文字は `generateMarkdownLink`（Obsidian の設定に従う）。
@@ -128,7 +134,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 ## プレゼンモード（`view.ts` `canvas.ts`）
 
 - ビュー（`view.ts` の `setPresenting`）が、ペーンから `body` の手前までの先祖に `hmm-present-path` を付け、目印の無い兄弟を CSS で隠して、ペーンをウィンドウいっぱいにする。`position: fixed` で重ねる案は、Obsidian のペーンの `contain` と重なりの順に左右されるので取らない。ヘッダーに残すボタンは `hmm-present-keep`。
-- マップ（`canvas.setPresenting`）は読み取り専用で、入り口ごと（`presentKey`、クリック、ドラッグ、メニュー、クリップボード、ファイルのドロップ）に止め、さらに `mutate` `startEdit` `insertNew` `undo` `redo` でも止める。
+- マップ（`canvas.setPresenting`）は読み取り専用で、入り口ごと（`presentKey`、クリック、ドラッグ、メニュー、クリップボード、ファイルのドロップ）に止め、さらに `editor` の層の命令の流れ（`EditorState.mutate`、下書きを足す所、`prepareEdit`、`undo` `redo`）でも止める。
 - リンクは CSS（`pointer-events: none`）で押せなくし、ノードのクリックとして扱う。
 - `Esc` の順番（検索とモーダルが先、最後にプレゼン）は `CanvasHost.onPresentExit` で守る。
 - 全画面は `view.ts` の `setFullScreen`（ペーンのいるウィンドウの `electronWindow`、無ければ `remote.getCurrentWindow()`）。こちらで全画面にしたときだけ、終わるときに戻す（`madeFullScreen`）。HTML の `requestFullscreen` は使わない（`Esc` をブラウザが先に取り、検索とモーダルを先に閉じる順番が守れない）。

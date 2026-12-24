@@ -75,12 +75,58 @@
 - **失敗は理由の名前で返す。** 文言にするのは `ui`（文言の表は `ui` に置く）。`editor` は文言を知らない。
 - **見るだけのモードの持ち主は `editor` の 1 か所。** 今は `view.ts` と `canvas.ts` が別々に持つ。プレゼンの画面（全画面、ヘッダー）は `obsidian` の層が、`editor` の状態に合わせて変える。
 
+#### 段階 2 で作った形
+
+**ファイル:** `state.ts`（状態の持ち主、読み込み、選択、折りたたみ、元に戻す、命令の流れ。`EditorState`）と `editor.ts`（木を変える命令と入力の確定。`Editor` が `EditorState` を継ぐ）に分けた（1 つにすると 500 行を超えるため）。ほかに `history.ts`（記録）、`line-commit.ts`（1 行の入力の判断 `planLine`）、`input-rules.ts`（下の表）。
+
+**入力中の欄の片付けの表（`input-rules.ts` の `INPUT_RULES`）。** 組み替える前の `canvas.ts` には `endEditing` の呼び出しが 25 か所あり、それを名前つきの 1 か所（`Editor.settleInput`）にまとめた。命令は自分の名前で頼み、画面だけの動きも同じ入り口を通る。動きは前のまま。
+
+| 名前 | 入力中の欄 | 前の呼び出し（`canvas.ts`） |
+| --- | --- | --- |
+| `addChild` `addSibling` | 確定する | `insertNew` |
+| `delete` | 確定する | `deleteNode` `deleteSelection` `removeNodes` |
+| `cut` | 確定する | `cutText` |
+| `paste` | 確定する | `pasteText` |
+| `toggleFormat` `toggleIcon` `toggleCheck` | 確定する | 同じ名前のメソッド |
+| `undo` `redo` | 確定する（見るだけのモードでは、その前に断る） | `undo` `redo` |
+| `toggleFold` `foldAll` | 確定する | `toggleFold` `setAllCollapsed` |
+| `edit` | 確定する（ほかのノードの入力を終えてから、入る） | `startEdit` |
+| `present` `close` | 確定する | `setPresenting` `destroy` |
+| `load` | 捨てる（外で書き換えられたファイルの読み直しでは、画面の側が先に中身を控え、読み直したあとに同じノードで続ける） | `load` |
+| `showWholeBlock` `openViewer` `exportImage` `openSearch` `search` `pressNode` `pressCanvas` `nodeMenu`（画面だけの動き） | 確定する | `toggleFold`（縦に長いノード）`openViewer` `exportImage` `openSearch` `runSearch` `onPointerDown`（ノード、背景）`onContextMenu` |
+| `move` `reorder` | そのまま（入力中には届かない。キーは入力欄が受け、ドラッグは押した時点で確定している） | 呼んでいなかった |
+| `select` | そのまま（選ぶ前の片付けは、押した時点の `pressNode` などが済ませている） | 呼んでいなかった |
+| `finishLine` `finishBlock` | そのまま（入力の確定そのもの） | 入力欄の `finish` |
+
+**選択を書き換える所。** 前は `canvas.ts` の 13 か所（`load`、`pasteText`、`toggleFold`、`restore`、`setSelection`、`removeNodes`、`commit`、`insertNew`、`setAllCollapsed`、`shift`、`refresh`、`onPointerUp`、最初の値）。全部を `editor` の中に移した。
+
+| 書き換える道 | `editor` の命令 | 知らせ |
+| --- | --- | --- |
+| 選び直す（クリック、矢印、Shift+↑↓、Ctrl+クリック、Shift+クリック、Esc） | `select` `extendSelection` `togglePick` `pickRange` `clearPicked` | 選択だけ（前に選んでいたノードを渡す。画面は印だけを付け替える） |
+| 見せて選ぶ（検索で飛ぶ、編集に入る） | `revealAndSelect` `prepareEdit` | 木と選択。検索で飛ぶときだけ、開いた折りたたみを覚える（前のまま） |
+| 命令の結果（足した下書き、消したあとの隣、貼った先、動かした 1 つ、折りたたんだ先祖、全部を折りたたんだときのいちばん上の先祖） | それぞれの命令の中 | 木（1 回） |
+| 記録に戻す（元に戻す、やり直す、断られた命令、下書きの取り消し） | `undo` `redo` と命令の流れ | 木と「戻した」（画面は、選んでいるノードが見える位置へ送る） |
+| 読み込み（前回の選択、無くなったノード） | `load` | 木 |
+| 複数の選択の片付け（選択が別のノードへ移った、選んでいたノードが無くなった） | 知らせの直前（`emit`） | その知らせに含む |
+
+**知らせの中身（`EditorChange`）。** `tree`（画面のノードを合わせ直す）、`content`（保存を頼む）、`folds`（折りたたみを覚える）、`restored`（記録に戻した）、`selectionBefore`（選択だけを置き換えた）。画面の側は、受けた 1 か所（`onEditorChange`）で、画面、保存、折りたたみの順に流す。
+
+**そのまま残した、前の動き（直さない。動きは変えない決まり）。**
+
+- 命令は、片付けのあと、ノードを番号で引き直す（前は、片付けの前のノードをそのまま使う所があった。片付けで木が置き換わる（`settle`）ので、番号で引くほうが正しい。画面から届く道では、結果は同じ）。
+- まとめて動かす命令（`moveAll`）は、「後ろ」へ動かすと逆の順になる。ドラッグで落とせるのは「前」と「子の末尾」だけなので、届かない。
+- 見るだけのモードで、動かす命令は `failed`、入力の確定は `cannotPlace` を返す。画面の側がその前に止めているので、届かない。
+- 1 行の入力が「置けない」になる道（`applyLine` が断る）は、今の決まりでは、コード・引用・表のノードだけ。画面はそれらを複数行の入力欄で開くので、届かない。
+
 ### 3. 木は、外からは読み取り専用の型で見せる
 
 `editor` が外に見せる木は、読み取り専用の型にする（ノードの項目と、子の並びの両方）。`ui` と `obsidian` で `node.text = …` や `node.collapsed = …` と書くと、型検査（`npm run build`）が失敗する。あわせて、木を変える関数のファイル（今の `ops.ts`）を import できるのは `editor` だけにする（構成の確かめで見る）。
 
 - 型だけの変更なので、動くコードは変わらない。
 - `domain` の「読むだけ」の関数（移動先の計算、検索の一致など）は、読み取り専用の木を受け取る形にする。
+- 段階 2 で作った形: `domain/tree.ts` に、書き換えられるノード `MapNode`、書き換えられないノード `ReadonlyNode`、読むだけの関数が受け取る形 `NodeOf<N>` を置いた。ノードを返す読むだけの関数（`verticalNeighbour` `nodeAt` `walk` `layoutTree` など）は `<N extends NodeOf<N>>` と書き、渡した型のまま返す（`editor` は書き換えられる木を、画面は書き換えられない木を受け取る）。`Editor` が外へ見せる物（`root` `node()` `selected` `selection()` `markable()` `picked`）は、どれも書き換えられない型。
+- 確かめ: `test/editor.test.ts` に、書くと型検査で止まる行（`@ts-expect-error`）を置いた。止まらなくなると、ビルドが失敗する。`canvas.ts` に `this.editor.root.text = "x"` を書くと `npm run build` が失敗することも、手で確かめた。構成の確かめは、木を変える関数のファイルの import を、まだ組み替えていないファイルでも見る。
+- 見るだけのモードは、段階 2 では `editor` と `canvas.ts` の間で 1 つにした。`view.ts` が別に持つ印は、段階 4（`obsidian` の層）で `editor` の状態を読む形にする。
 
 ### 4. `ui` は部品に分け、まとめ役がつなぐ
 
@@ -132,11 +178,12 @@ src/domain/
   media.ts  links.ts           画像と動画、リンク（今のまま）
   icons.ts                     アイコンの一覧と、行頭の絵文字の読み書き
   names.ts                     ファイル名とフォルダの決まり（3 か所と 5 か所の写しを 1 つに）
-src/editor/
-  editor.ts                    状態の持ち主と、命令の流れ
-  commands.ts                  命令（足す、消す、動かす、貼る、書式、アイコン、チェック、折りたたみ）
-  line-commit.ts               1 行の入力と、コード・引用・表の確定
-  history.ts                   元に戻す・やり直す、下書き
+src/editor/                    （段階 2 で作った形）
+  state.ts                     状態の持ち主と、命令の流れ（読み込み、選択、折りたたみ、元に戻す）
+  editor.ts                    木を変える命令（足す、消す、動かす、貼る、書式、アイコン、チェック）と、入力の確定
+  line-commit.ts               1 行の入力の判断
+  history.ts                   元に戻す・やり直すの記録
+  input-rules.ts               入力中の欄の片付けの表
 src/ui/
   map-view.ts                  まとめ役（外向きの口）
   ports.ts                     外への窓口の型

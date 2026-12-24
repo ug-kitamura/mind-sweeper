@@ -24,6 +24,17 @@ import の向きは、`obsidian` → `ui` → `editor` → `domain` だけにす
 - **WHEN** 同じ層の 2 つのファイルが、互いに値を import し合う
 - **THEN** 構成の確かめが失敗し、輪になっているファイルの並びが出る
 
+### Requirement: 画面の部品は互いを読まない
+`ui` の層のうち、マップの状態を持つ部品は `src/ui/parts/` に置く MUST。部品は、ほかの部品と、部品をつなぐまとめ役（`src/ui/mind-map.ts`）を import しない MUST（型だけの import も含む）。部品どうしのやりとりは、まとめ役が渡す窓口（`src/ui/ports.ts` の型）を通す MUST。部品を作ってつなぐのは、まとめ役だけにする MUST。
+
+#### Scenario: 部品から、ほかの部品を読む
+- **WHEN** `src/ui/parts/` のファイルから、`src/ui/parts/` の別のファイルを import して PR を出す
+- **THEN** 構成の確かめが失敗し、ファイルの名前、行、合わない決まりが出る
+
+#### Scenario: 部品を単独で読む
+- **WHEN** 部品のファイルを 1 つ開く
+- **THEN** 冒頭に、その部品が使う相手と、その中の使う口だけが書いてあり、ほかの部品のファイルを開かずに、何に頼っているかが分かる
+
 ### Requirement: 外の物に触れる場所を限る
 `obsidian` と `electron` を import できるのは、`obsidian` の層だけにする MUST。配る物に入れる外のライブラリを import できるのは、`ui` の層だけにする MUST。`domain` と `editor` の層は、画面の物（DOM）を使わない MUST。これは、DOM の型を読み込まない型検査で確かめる MUST。
 
@@ -76,7 +87,7 @@ import の向きは、`obsidian` → `ui` → `editor` → `domain` だけにす
 - **THEN** ブラウザを立ち上げずに、`editor` の命令（足す、消す、動かす、貼る、元に戻す）のあとの Markdown と選択が確かめられる
 
 ### Requirement: 構成の確かめを自動で流す
-層の置き場所、依存の向き、外の物に触れる場所、木を変える関数を読める場所、ファイルの大きさを、`npm run check:structure` で確かめられる MUST。PR と main への push のたびに GitHub Actions で流し、合わない所が 1 つでもあれば、ワークフローを失敗にする MUST。リリースのタグでも流し、失敗したらリリースを作らない MUST。失敗のときは、どのファイルの、どの行が、どの決まりに合わないかを出す MUST。例外にするファイルの一覧を持たない MUST。
+層の置き場所、依存の向き、外の物に触れる場所、木を変える関数を読める場所、画面の部品どうしの import、ファイルの大きさを、`npm run check:structure` で確かめられる MUST。PR と main への push のたびに GitHub Actions で流し、合わない所が 1 つでもあれば、ワークフローを失敗にする MUST。リリースのタグでも流し、失敗したらリリースを作らない MUST。失敗のときは、どのファイルの、どの行が、どの決まりに合わないかを出す MUST。例外にするファイルの一覧を持たない MUST。
 
 #### Scenario: すべて合っている
 - **WHEN** main のコードで `npm run check:structure` を流す

@@ -34,21 +34,39 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
   - `line-commit.ts` 1 行の入力をノードにどう反映するかの判断（`planLine`）
   - `history.ts` 元に戻す・やり直すの記録（100 回まで）
   - `input-rules.ts` 命令や画面の動きの前に、入力中の欄を「確定する・捨てる・そのまま」のどれにするかの表
-- `src/ui/` — 画面と操作（段階 3 で `src/core/` から移す。今は一部だけ）
+- `src/ui/` — 画面と操作。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。木・選択・折りたたみは自分では書き換えず、`Editor` の命令を呼び、知らせを受けて画面を合わせる。
+  - `mind-map.ts` まとめ役（`MindMap`）。部品を作ってつなぐ、根の要素のイベントを部品に配る、`editor` の知らせを画面と外側へ渡す（`refresh`）、外向きの口（`load` `getText` `handleKey` `setPresenting` `exportImage` `showMessage` など）
+  - `stage.ts` 土台（`Stage`）。根の要素、ノードの要素の表（`views`）、位置の表（`pos`）、`editor`、設定。どの部品も使う物だけ
+  - `ports.ts` 窓口の型。外への窓口（`MapHost`。目的ごとに 8 つ）と、部品どうしの窓口
+  - `keymap.ts` キーとモードの表（`KEYMAP`）、表を引く（`findKey` `mapKey`）、Obsidian に登録するキー（`registeredKeys`）。画面を使わない
+  - `text-field.ts` 入力欄の道具（`isImeKey`、`execInsert` `execDelete`、文字数で数えた範囲）。`keyCode` と `execCommand` は、ここだけ
+  - `dom.ts` 画面の小さな道具（運ばれたファイル `carriedFiles`、重ねた部品の上の操作を止める `shield`）
+  - `palette.ts` 右上のパネル、`search-bar.ts` 検索の欄、`viewer.ts` 画像と動画を大きく見せるモーダル（どれも、マップを知らない）
+  - `export-image.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）
   - `icon-svg.ts` 道具の線画と、線画を画面に入れる `setSvg`
-- `src/core/` — まだ組み替えていない、マップ本体。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。外側とは `CanvasHost` 経由でやり取りする。
-  - `palette.ts` 右上のパネルと、重ねる部品の共通の処理（`shield`）
-  - `search.ts` 検索の欄
-  - `viewer.ts` 画像と動画を大きく見せるモーダル
-  - `export.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）
-  - `canvas.ts` 描画・キーボード・マウス・クリップボード・入力欄（`[[` の候補を含む）。木・選択・折りたたみは自分では書き換えず、`Editor` の命令を呼び、知らせ（`onEditorChange`）を受けて画面を合わせる
+  - `i18n.ts` 日本語・英語の文言
+  - `parts/` — 部品。マップの状態を持つ物。ほかの部品とまとめ役を import しない（型だけでも。`check:structure` が見る）。冒頭の `Needs` に、使う相手と口を書く
+    - `node-renderer.ts` ノードの要素を木に合わせる、選択の印、縦に長いコード・引用・表の開閉の覚え
+    - `node-media.ts` サムネイル、モーダルを開く
+    - `edges.ts` 線
+    - `layout-runner.ts` 大きさを測る、置く、動かす。次に見せるノード・中央に置くノードの予約
+    - `viewport.ts` 倍率、送る、合わせる、ホイール、外側に覚えてもらう表示の状態
+    - `inline-editor.ts` 1 行と複数行の入力欄、`field-range.ts` 入力欄の範囲と書式とメニュー、`link-suggest.ts` 「[[」の候補
+    - `keyboard.ts` キーの振り分け（表を引く順、働きの中身）、メニューのキーの見張り
+    - `pointer.ts` 押す、運ぶ、長押し、右クリック
+    - `clipboard.ts` コピー・カット・貼り付け、`file-drop.ts` ファイルとリンクの持ち込み
+    - `commands.ts` 画面からの命令（`Editor` の命令に、見える位置に入れる・入力を始める・知らせる、を足した物）。キー、ポインター、メニュー、パネルが同じ命令を呼ぶ
+    - `tool-panel.ts` パネルと、選んでいるノードの映し
+    - `messages.ts` 右下のメッセージ
+    - `search-controller.ts` 検索（飛ぶ、件数、色づけ）
+    - `exporter.ts` エクスポートする枝を絵にする段取り
 - `src/desktop.ts` — デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
 - `src/vault-drag.ts` — Obsidian の中のドラッグ（ファイルの一覧からなど）で運んでいる保管庫のファイルを、公開されていない `app.dragManager` から読む
-- `src/view.ts` — `TextFileView` を継承したビュー。`CanvasHost` の実装（Markdown の描画、ノートの名前の検索、ファイルの取り込みと保存）、メニュー、キーのスコープ登録
+- `src/view.ts` — `TextFileView` を継承したビュー。`MapHost` の実装（Markdown の描画、ノートの名前の検索、ファイルの取り込みと保存）、メニュー、キーのスコープ登録
 - `src/main.ts` — プラグイン本体（ビュー登録、コマンド、表示の切り替え、折りたたみと表示の状態の保存）
-- `src/settings.ts` / `src/i18n.ts` — 設定画面、日本語・英語の文言
+- `src/settings.ts` — 設定画面
 - `styles.css` — 色や文字サイズは Obsidian のテーマ変数を使う
-- `test/` — 単体テスト（`markdown.test.ts` `domain.test.ts` `editor.test.ts`。`run-unit.mjs` がまとめて流す）、構成の確かめ（`check-structure.mjs`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
+- `test/` — 単体テスト（`markdown.test.ts` `domain.test.ts` `editor.test.ts` `keymap.test.ts`。`run-unit.mjs` がまとめて流す）、構成の確かめ（`check-structure.mjs`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
 
 ## Markdown と木（`domain/markdown/` `domain/tree.ts` `domain/kinds.ts` `domain/operations.ts`）
 
@@ -67,7 +85,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
   - 子として足すノードを「子の見出しの手前に入れて種類を保つ」案。置く場所（必ず子の末尾）を優先することにした（本人、2026-12-23）。
   - 項目の下の既定の種類を文にする案。項目の下の字下げした文は、Markdown では親の文の続きとして読まれるので、バレットにした（本人、2026-12-22）。
 
-## 見た目（`styles.css` `domain/layout.ts` `canvas.ts`）
+## 見た目（`styles.css` `domain/layout.ts` `ui/parts/` の `node-renderer.ts` `edges.ts` `layout-runner.ts` `viewport.ts` `messages.ts`）
 
 - 下線は、枝と同じ SVG のパスとして 1 本で描く（HTML の枠線と別々に描くと、つなぎ目がずれる）。大きさは端数のまま測り、100% のときは位置を整数にそろえる。
 - 枝は、両端で水平になる 3 次ベジェ曲線 1 本。制御点の位置は上下の離れ方で変える（`curve`。近い相手は幅の 5 割、離れた相手は 7.8 割。9 割では丸すぎると本人。全部を大きくすると、近い相手が途中で折れて見える）。親子の横の間隔は 36px。
@@ -83,11 +101,13 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 縦に長いコード・引用・表の伸び縮みを `↑` `↓` に割り当てないのは、上下の移動が止まるため。伸ばした状態は `expanded` に、開いている間だけ覚える。
 - 中央に置いたノードは 1.5 秒のあいだ中央に保つ（`centerKeep`）。開いた先のサムネイルがあとから読み込まれて、ノードの幅が変わるため。選択が移るか、ドラッグやホイールで動かしたらやめる。
 - 設定「アニメーション」（`animate`）は、ノードの位置の動きと、右下のメッセージのフェードの両方を切り替える。
-- 知らせは、すべてマップの右下のメッセージ（`canvas.showMessage`）に出す。Obsidian の通知（`Notice`）は使わない（本人、2026-12-24「メッセージは全て右下に揃えます」）。外側は `view.ts` の `message` から出す。出す場面と出さない場面の一覧は `openspec/specs/messages`。本人の方針は「過度な表示は控える」なので、成功の知らせを足すときは、先に本人に聞く。
+- 知らせは、すべてマップの右下のメッセージ（`MindMap.showMessage`。中身は `parts/messages.ts`）に出す。Obsidian の通知（`Notice`）は使わない（本人、2026-12-24「メッセージは全て右下に揃えます」）。外側は `view.ts` の `message` から出す。出す場面と出さない場面の一覧は `openspec/specs/messages`。本人の方針は「過度な表示は控える」なので、成功の知らせを足すときは、先に本人に聞く。
 - 同じ文の箱は重ねない（`timedMessages`。時間で消える箱どうしに限り、出ている箱の時間を数え直す）。置けない移動を繰り返したときに、箱が積み上がらないようにするため。箱がまだ画面にあるか（`isConnected`）も見る。
 
-## キーと入力（`canvas.ts`）
+## キーと入力（`ui/keymap.ts` `ui/text-field.ts` `ui/parts/` の `keyboard.ts` `inline-editor.ts` `field-range.ts` `link-suggest.ts` `clipboard.ts`）
 
+- マップが受け取るキーは、`ui/keymap.ts` の表（`KEYMAP`）に 1 行ずつ書く。キーを足す・変えるときは、表を直す（Obsidian への登録は、表から作られる）。表を引く順（モーダル → 検索 → 編集中 → プレゼン中 → ふつう）と、働きの中の場合分け（`Esc`、`Backspace` など）は `parts/keyboard.ts`。日本語入力の打ち始めと、1 文字のキーで編集に入る決まりは、表のあとの決まりとして `keymap.ts` の `mapKey` に 1 か所。入力欄の中だけのキー（確定、取り消し、候補の上下、複数行の欄の改行と字下げ）は、表ではなく `parts/inline-editor.ts`。
+- プレゼン中の「止めるだけ」の行は、修飾キーを問わない書き方（`"*"` など）がある。前のコードが、修飾キーを見ずに止めていたのを、そのまま写した。
 - 新しいキーを決めるときの注意: 本人の PC では `Ctrl+Enter` と `Alt+矢印` が OS 側の別の役割に割り当て済みで、`Ctrl+L` は `F5` として届く。これらは避ける（`Ctrl+L` はほかの人向けに残してある）。
 - 日本語入力の変換確定の `Enter`（`isComposing` / keyCode 229）では確定しない。選んだまま日本語入力で打ち始めたら、空の入力欄で編集に入る（keydown の既定の動作は止めない）。`keyCode` を見るのは `isImeKey` だけ。
 - コピー・カット・貼り付けは、キーではなく DOM の `copy` `cut` `paste` のイベントで扱う。`Scope` に `Ctrl+C` などを登録しない（登録して既定の動作を止めると、イベントが出ない）。
@@ -97,13 +117,13 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 選択は「最後に選んだ 1 つ」（`selectedId`、キーの操作の相手）と、複数選んでいる間だけ持つ「選んだ順の並び」（`picked`、末尾が `selectedId`）。持ち主は `editor` の層（`EditorState`）。
 - 範囲の書式（`toggleMarkRange`）のあとの入力欄の書き換えは、変わった所だけを `execCommand` で打ち直す（入力欄の「元に戻す」に残すため）。`execCommand` を使うのは `execInsert` `execDelete` だけ。
 - 入力中の右クリックのメニューは外側（`showEditMenu`）が開く。開いている間は `editHold` に範囲を覚え、フォーカスが外れても確定しない。右ボタンの mousedown は既定の動作を止め、選んでいた範囲を保つ。入力中のメニューの「貼り付け」は、最初は「載せない」だったが、範囲を選んでいないときだけ押せる形にした（本人、2026-12-23）。
-- 入力中の `[[` の候補は、一覧の中身を `CanvasHost.suggestLinks` で外側に頼む。入れる文字は `generateMarkdownLink`（Obsidian の設定に従う）。
+- 入力中の `[[` の候補は、一覧の中身を `MapHost.links.suggestLinks` で外側に頼む。入れる文字は `generateMarkdownLink`（Obsidian の設定に従う）。
 - コード・引用・表に子を足す・上に貼る操作を、通知なしで何もしない形にしたのは、本人が「通知は邪魔」としたため。通知するのは `Ctrl+矢印` での移動だけ。
 
 - 長押し（`LONG_PRESS_MS` = 0.5 秒）で編集に入る（`onLongPress`）。タイマーは `press.timer` に持ち、ドラッグになったとき（6px）と `cancelPress` で止める。入ったら `press` を消すので、離してもクリックの動き（開閉）は起きない。子のあるノードは、クリックが開閉なので、マウスでの編集の入り口はこれと右クリックのメニューだけ（本人の要望、2026-12-24）。ルートは、意図せず名前を変えないよう `F2` だけのまま。
 - 長押しで選ぶ範囲は、記号（`linePrefix`）の後ろから末尾まで。押した時点では入力欄ではなかったので、離すまでのマウスの動きで範囲が崩れることがあり、`pointerup` でもう一度選び直す（その前に打ち始めていたら、しない）。
 
-## アイコンとパネル（`domain/icons.ts` `ui/icon-svg.ts` `palette.ts`）
+## アイコンとパネル（`domain/icons.ts` `ui/icon-svg.ts` `ui/palette.ts` `ui/parts/tool-panel.ts`）
 
 - アイコンは `domain/icons.ts` の 18 個。マップでは専用の要素（`.hmm-icon`）に線画を描く。線画の元が lucide に無い絵文字は入れない（本人、2026-12-23。追加は lucide の名前で指定される）。チェックは `- [x]` の四角と紛れないよう、囲みの無い ✔ にした。
 - 線画は `setSvg`（SVG として読んだ要素を写す）で描く。`innerHTML` は使わない。
@@ -111,51 +131,51 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - ヘッダーのボタンは `addAction` で足す。あとに足した物ほど左に並ぶ。
 - 色は本人の方針で 1 色（カラフルにしない、デザイン重視）。
 
-## 検索（`search.ts`）
+## 検索（`domain/search.ts` `ui/search-bar.ts` `ui/parts/search-controller.ts`）
 
 - キーワードの色は、CSS Custom Highlight API（`::highlight(hmm-search)`）で塗り、描いた DOM は書き換えない。書式の境目をまたぐ一致は色が付かない。
 - 色をオレンジにしたのは、`==ハイライト==` の黄色と見分けるため（本人の心配）。
 - 飛ぶ処理は `jumpTo`（先祖を開いて選び、`centerId` で中央に置く。倍率は変えない）。モーダルの前後の切り替えも同じ道を通る。
 
-## 画像と動画（`domain/media.ts` `viewer.ts`）
+## 画像と動画（`domain/media.ts` `ui/viewer.ts` `ui/parts/` の `node-media.ts` `file-drop.ts`）
 
-- ファイルの場所は外側に聞く（`CanvasHost.resolveMedia`）。見つからない物、ルート、コードブロック、行内のコードの中は、外側の描画に任せる。
+- ファイルの場所は外側に聞く（`MapHost.resources.resolveMedia`）。見つからない物、ルート、コードブロック、行内のコードの中は、外側の描画に任せる。
 - 動画は最初のコマ、gif は 1 コマ目をキャンバスに写して、動かないサムネイルにする。
 - 表と引用の中の埋め込みは、外側に描かせる前に記法を目印（私用領域の文字 U+E000 と U+E001 で挟んだ番号）に置き換え、描き終わってからサムネイルに差し替える（`placeThumbs`。Obsidian が埋め込みをどう描くかに頼らない）。
 - モーダルは `document.body` に置く（ウィンドウ全体に重ねるため）。大きさの変更は `viewer.ts` の `resize`（`width` `height` を px で付け、前後に切り替えたら消す）。▶ の大きさは `watchPlaySize` が `ResizeObserver` で見て、枠に `--hmm-play-size` を付ける。
 - コピーの知らせは、1 回の持ち込みにつき 1 つ（`view.ts` の `importFiles`。最初の名前と「、ほか n 個」）。「コピーしています…」は、0.5 秒（`COPYING_WAIT_MS`）たっても終わらないときだけ出し、終わったら同じ箱を結果に変える（すぐ終わるコピーで出すと、ちらつくだけ）。
-- 外のファイルの取り込みは `addFiles`（編集中は `insertFiles`）。コピーと、ノードに書く文字（画像と動画は埋め込み、ほかはリンク）を作るのは外側（`CanvasHost.importFiles` → `view.ts` の `copyIntoVault` と `linkTo`）。コピー先をノートと同じフォルダにしたのは、本人の言う「作業フォルダ」をそう読んだため（設定にはしていない）。ノードは、貼り付けと同じ道（`pasteText`）で足す。決まりは `openspec/specs/file-import`。
+- 外のファイルの取り込みは `parts/file-drop.ts` の `addFiles`（編集中は `insertFiles`）。コピーと、ノードに書く文字（画像と動画は埋め込み、ほかはリンク）を作るのは外側（`MapHost.files.importFiles` → `view.ts` の `copyIntoVault` と `linkTo`）。コピー先をノートと同じフォルダにしたのは、本人の言う「作業フォルダ」をそう読んだため（設定にはしていない）。ノードは、貼り付けと同じ道（`pasteText`）で足す。決まりは `openspec/specs/file-import`。
 - 埋め込みかリンクかは、拡張子（`mediaKind`）だけで決める。`fileManager.generateMarkdownLink` は、ノート以外に `!` を付けて返すので、いったん除いてから、画像と動画にだけ付け直す（`linkTo`）。PDF や音声は Obsidian なら埋め込めるが、本人の指定でリンクにしている。
 - Obsidian のファイルの一覧からのドラッグは、ブラウザのファイル（`dataTransfer.files`）を運ばない。運んでいる物は `app.dragManager.draggable`（`type` が `file` `files` `link` `folder`）にあるので、そこから読む（`vault-drag.ts`。Kanban なども同じ所を読んでいる）。公開の API ではないので、形を 1 つずつ確かめ、読めなければ何もしない。1.16.1 からの `getDraggable(event)` があれば、そちらを使う。`dataTransfer` の `obsidian://` の URL を読む案は、`dragover` の間は中身が読めず、落とす先の色を変えられないのでやめた。
 - 上のドラッグでは、`dragover` は `preventDefault` だけにして伝わりは止めず（Obsidian が運んでいる物の表示を続けられるように）、`dropEffect` も決めない（運ぶ側の `effectAllowed` と合わないと落とせなくなる）。`drop` は外のファイルと同じく `stopPropagation` もする。実物ではまだ確かめていない（`docs/verification.md`）。
 - ドロップと貼り付けの中のフォルダは、`webkitGetAsEntry().isDirectory` で見分けて除く（`carriedFiles`）。除かないと、中身を読めずに「取り込めませんでした」の通知が出る。
 - 裸のアドレスのリンクは、描く前に `<…>` で囲んで外側に渡すだけ（`domain/links.ts` の `autolink`）。ファイルも入力欄も元のまま（本人の心配: ただの文字として書いた物を書き換えたくない）。
 
-## プレゼンモード（`view.ts` `canvas.ts`）
+## プレゼンモード（`view.ts` `ui/mind-map.ts` `ui/keymap.ts`）
 
 - ビュー（`view.ts` の `setPresenting`）が、ペーンから `body` の手前までの先祖に `hmm-present-path` を付け、目印の無い兄弟を CSS で隠して、ペーンをウィンドウいっぱいにする。`position: fixed` で重ねる案は、Obsidian のペーンの `contain` と重なりの順に左右されるので取らない。ヘッダーに残すボタンは `hmm-present-keep`。
-- マップ（`canvas.setPresenting`）は読み取り専用で、入り口ごと（`presentKey`、クリック、ドラッグ、メニュー、クリップボード、ファイルのドロップ）に止め、さらに `editor` の層の命令の流れ（`EditorState.mutate`、下書きを足す所、`prepareEdit`、`undo` `redo`）でも止める。
+- マップ（`MindMap.setPresenting`）は読み取り専用で、入り口ごと（キーの表の場面 `present`、クリック、ドラッグ、メニュー、クリップボード、ファイルのドロップ）に止め、さらに `editor` の層の命令の流れ（`EditorState.mutate`、下書きを足す所、`prepareEdit`、`undo` `redo`）でも止める。
 - リンクは CSS（`pointer-events: none`）で押せなくし、ノードのクリックとして扱う。
-- `Esc` の順番（検索とモーダルが先、最後にプレゼン）は `CanvasHost.onPresentExit` で守る。
+- `Esc` の順番（検索とモーダルが先、最後にプレゼン）は、キーの働き `exitPresent`（検索の欄が出ていれば閉じ、出ていなければ `MapHost.presentation.exit`）で守る。
 - 全画面は `view.ts` の `setFullScreen`（ペーンのいるウィンドウの `electronWindow`、無ければ `remote.getCurrentWindow()`）。こちらで全画面にしたときだけ、終わるときに戻す（`madeFullScreen`）。HTML の `requestFullscreen` は使わない（`Esc` をブラウザが先に取り、検索とモーダルを先に閉じる順番が守れない）。
 - プレゼン中は `body` に `hmm-presenting` を付け、Obsidian が描くウィンドウのボタン（`.titlebar-button-container`）を隠す。Obsidian のクラス名に頼っている。
 - 終了のボタンは lucide の `pause`（本人、2026-12-24。最初は `square`）。
 
-## エクスポート（`export.ts` `canvas.ts` `view.ts`）
+## エクスポート（`ui/export-image.ts` `ui/parts/exporter.ts` `view.ts`）
 
 - メニューを PNG と PDF の 2 項目に分けたのは、Obsidian の公開の API にサブメニューが無いため。
-- `canvas.exportImage` が、ノードと見えている子孫だけを `html-to-image` で絵にする（`renderWorld`）。枝の外のノードと線は `filter` で除き、枝の先頭の線は下線だけにする（`exportTop`）。選択の色は外す（`exporting`）。
+- `MindMap.exportImage`（`parts/exporter.ts`）が、ノードと見えている子孫だけを `html-to-image` で絵にする（`renderWorld`）。枝の外のノードと線は `filter` で除き、枝の先頭の線は下線だけにする（`exportTop`）。選択の色は外す（`exporting`）。
 - 余白は 24px、解像度は 2 倍（上限は 1 辺 16000px、5000 万画素）。書体の埋め込みはしない（`skipFonts`）。読み出せない動画やキャンバス（ほかの出どころ）は除き、それでも失敗したらサムネイルを除いてもう一度。
 - PDF は、同じ絵を 1 ページに置いた物を自前で書く（`buildPdf`。Flate、96px = 72pt）。
 - 保存は `view.ts`。設定 `exportTo` の「毎回選ぶ」（`ask`）を残したのは AI の案（本人の要望は「既定はノートと同じフォルダ」）。ダイアログは Electron の `remote.dialog.showSaveDialog`、最初の場所は `dialogPath`（`FileSystemAdapter.getBasePath()` + ノートのフォルダ + 名前）。
-- メッセージは Obsidian の `Notice` ではなく `canvas.showMessage`（`.hmm-toasts`）。`Notice` は場所を選べないため。位置の「下の端から 44px」は、Obsidian のステータスバーが右下のペーンに重なるための決め打ち（高さは測っていない）。フェードの時間は `MESSAGE_FADE_MS` と `styles.css` を合わせる。経過の文は、終わったらその場で結果に変える（`MapMessage.set`。消して出し直すと、がたつく）。
+- メッセージは Obsidian の `Notice` ではなく `MindMap.showMessage`（`.hmm-toasts`）。`Notice` は場所を選べないため。位置の「下の端から 44px」は、Obsidian のステータスバーが右下のペーンに重なるための決め打ち（高さは測っていない）。フェードの時間は `MESSAGE_FADE_MS` と `styles.css` を合わせる。経過の文は、終わったらその場で結果に変える（`MapMessage.set`。消して出し直すと、がたつく）。
 - メッセージをフェードするかどうかは、プラグインの設定「アニメーション」（`options.animate`）で決め、OS の「動きを減らす」設定（`prefers-reduced-motion`）は見ない（本人、2026-12-24）。経緯: 本人の PC は Windows の「アニメーション効果」がオフで、最初は「フェードが動作していない」となった。OS の設定に従う形と、従わない形を行き来したあと、プラグインの設定で決める形に落ち着いた。
 - 遅さ: クラウドの headless で、300 ノードで 7 秒、1000 ノードで 29 秒かかる（高速化の候補）。
 
 ## Obsidian とのつなぎ（`view.ts` `main.ts`）
 
 - 表示の切り替えの相手は、操作中のペーンがノートでなければ `getMostRecentLeaf()`（サイドバーを触ったあとでも働くように）。
-- 折りたたみは `data.json` の `folds`、倍率・位置・選択は `views` に、ファイルごとに保存する。位置は画面の中央に見えているマップ上の点、選択はルートからの子の番号の並び（ノートの文字はデータに写さない）。変化は 0.4 秒待ってまとめて知らせる（`CanvasHost.onViewChange`）。
+- 折りたたみは `data.json` の `folds`、倍率・位置・選択は `views` に、ファイルごとに保存する。位置は画面の中央に見えているマップ上の点、選択はルートからの子の番号の並び（ノートの文字はデータに写さない）。変化は 0.4 秒待ってまとめて知らせる（`MapHost.store.onViewChange`。待つのは `ui/parts/viewport.ts`）。
 - フロントマターは表示しない。Obsidian 標準の「プロパティビュー」がマップでも働く（本人が 2026-12-22 に確認）。
 
 ## 配る物（ライセンス、Lint、リリース）

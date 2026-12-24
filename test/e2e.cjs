@@ -4373,7 +4373,7 @@ const step = async (name, fn) => {
 
   await step("コメント: 文の途中のコメントは、そこだけ薄い色で見える。プレゼン中は、コメントのノードも、文の途中のコメントも見せない", async () => {
     const NOTE =
-      "# 章\n\n<!-- メモのノード -->\n\n- 項目 <!-- 途中 --> 続き\n- **太字** %% 非公開 %%\n- `<!-- コード -->` の話\n- <!-- 項目のメモ -->\n  - 隠れる子\n- 最後\n\n| 表 | 値 <!-- 表のメモ --> |\n| --- | --- |\n| a | b |\n";
+      "# 章\n\n<!-- メモのノード -->\n\n- 項目 <!-- 途中 --> 続き\n- **太字** %% 非公開 %%\n- `<!-- コード -->` の話\n- <!-- 項目のメモ -->\n  - 残る子\n- <!-- 子の無いメモ -->\n- 最後\n\n| 表 | 値 <!-- 表のメモ --> |\n| --- | --- |\n| a | b |\n";
     await load(NOTE);
     const faint = await faintColor();
     const bodyColor = (title) =>
@@ -4395,13 +4395,17 @@ const step = async (name, fn) => {
     await key("Control+z");
     assert.equal(await text(), NOTE);
 
-    // プレゼンに入ると、コメントのノードと、文字がコメントだけの項目（子ごと）は外れ、文の途中のコメントは消える
-    await select("隠れる子");
+    // プレゼンに入ると、コメントのノードと、文字がコメントだけで子の無い項目は外れ、文の途中のコメントは消える
+    await select("<!-- 子の無いメモ -->");
     const scaleNow = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a);
     const wide = (await need("項目 <!-- 途中 --> 続き")).w / (await scaleNow());
     await page.evaluate(() => window.h.view.setPresenting(true));
     await page.waitForTimeout(700);
-    for (const title of ["<!-- メモのノード -->", "<!-- 項目のメモ -->", "隠れる子"]) assert.equal(await box(title), null, title);
+    for (const title of ["<!-- メモのノード -->", "<!-- 子の無いメモ -->"]) assert.equal(await box(title), null, title);
+    // 文字がコメントだけでも、子のある項目は残す。文字の無い「・」だけのノードになり、子はその下に見える
+    assert.deepEqual(await commentSpans("<!-- 項目のメモ -->"), [{ text: "<!-- 項目のメモ -->", color: faint, shown: false }]);
+    assert.ok((await need("<!-- 項目のメモ -->")).w / (await scaleNow()) < 40);
+    assert.ok((await need("残る子")).x > (await need("<!-- 項目のメモ -->")).x);
     assert.deepEqual(await commentSpans("項目 <!-- 途中 --> 続き"), [{ text: "<!-- 途中 -->", color: faint, shown: false }]);
     assert.deepEqual(await commentSpans("表値 <!-- 表のメモ -->ab"), [{ text: "<!-- 表のメモ -->", color: faint, shown: false }]);
     assert.ok((await need("項目 <!-- 途中 --> 続き")).w / (await scaleNow()) < wide - 20);
@@ -4409,14 +4413,16 @@ const step = async (name, fn) => {
     assert.equal(await selected(), "章");
     await click("最後");
     await key("ArrowUp");
-    assert.equal(await selected(), "<!-- コード --> の話");
+    assert.equal(await selected(), "<!-- 項目のメモ -->");
+    await key("ArrowRight");
+    assert.equal(await selected(), "残る子");
     // 残ったノードの全体が、画面に収まっている
     assertFitted(await fitInfo(), "コメントを隠したあと");
     assert.equal(await text(), NOTE);
     // 終えると、元どおり見える
     await page.evaluate(() => window.h.view.setPresenting(false));
     await page.waitForTimeout(500);
-    for (const title of ["<!-- メモのノード -->", "<!-- 項目のメモ -->", "隠れる子"]) assert.ok(await box(title), title);
+    for (const title of ["<!-- メモのノード -->", "<!-- 項目のメモ -->", "残る子", "<!-- 子の無いメモ -->"]) assert.ok(await box(title), title);
     assert.deepEqual(await commentSpans("項目 <!-- 途中 --> 続き"), [{ text: "<!-- 途中 -->", color: faint, shown: true }]);
     assert.equal(await text(), NOTE);
   });

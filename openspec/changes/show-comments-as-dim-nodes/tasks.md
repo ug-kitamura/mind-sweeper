@@ -18,5 +18,6 @@
 - [x] 3.6 文字がコメントだけの項目・見出しに、書式とアイコンを付けない: `editor/state.ts` の `markTargets`、入力欄の `formats`、単体テストと操作テスト
 - [x] 3.7 文の途中のコメントを薄い色で見せる: `domain/comments.ts` の `markComments`、`node-renderer.ts`、`styles.css`、単体テストと操作テスト
 - [x] 3.8 プレゼン中はコメントを見せない: ノードの印 `hidden`、`visibleKids`、`EditorState.markHidden`、検索、入った直後の合わせ直し、単体テストと操作テスト
+- [x] 3.9 本人の指摘に合わせる: 文字がコメントだけでも、見せる子があれば、プレゼン中も残す（`hidesWhenPresenting`、単体テストと操作テスト、仕様）
 - [ ] 3.4 実物（Obsidian）で確かめ、`docs/verification.md` に書く
 - [ ] 3.5 archive して `openspec/specs/` に反映する

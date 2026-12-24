@@ -22,9 +22,13 @@ export function markComments(text: string, found: string[]): string {
 }
 
 /**
- * プレゼン中に見せないノード: コメントのノードと、文字がコメントだけの項目・見出し（子も一緒に隠れる）。
+ * プレゼン中に見せないノード: コメントのノードと、文字がコメントだけで、見せる子の無い項目・見出し。
+ * 文字がコメントだけでも、見せる子があれば、ノードは残す（文字の無いノードの下に、子が見える。
+ * コメントでない子が、知らないうちに見えなくなるのを避ける）。
  * 文の途中のコメントは、ノードは見せて、コメントの所だけを隠す（CSS）。
  */
 export function hidesWhenPresenting(node: ReadonlyNode): boolean {
-  return !!node.parent && (node.kind === "comment" || isCommentOnly(node.text));
+  if (!node.parent) return false;
+  if (node.kind === "comment") return true;
+  return isCommentOnly(node.text) && node.children.every(hidesWhenPresenting);
 }

@@ -676,20 +676,25 @@ test("見るだけのモードでは、木を変える命令をどれも断る�
 });
 
 test("見るだけのモードの間は、コメントのノードを隠す。選んでいたら、見えている先祖を選ぶ。出ると戻る", () => {
-  const NOTE = "# 章\n\n<!-- メモ -->\n\n- <!-- 項目のメモ -->\n  - 子\n- 項目 <!-- 途中 -->\n";
+  const NOTE = "# 章\n\n<!-- メモ -->\n\n- <!-- 項目のメモ -->\n  - <!-- 子のメモ -->\n- <!-- 親のメモ -->\n  - 子\n- 項目 <!-- 途中 -->\n";
   const { ed, find } = setup(NOTE);
   const hidden = () => {
     const out: string[] = [];
     walk(ed.root, (n) => void (n.hidden && out.push(n.text)));
     return out;
   };
+  // 文字がコメントだけでも、見せる子があれば残す（「親のメモ」と「子」）
   ed.select([find("子").id]);
   ed.setReadOnly(true);
-  assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->"]);
+  assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "<!-- 子のメモ -->"]);
+  assert.equal(ed.selectedId, find("子").id);
+  ed.setReadOnly(false);
+  ed.select([find("<!-- 子のメモ -->").id]);
+  ed.setReadOnly(true);
   assert.equal(ed.selectedId, find("章").id);
   // 外でファイルが書き換わって読み直しても、隠したまま
   ed.load(NOTE + "\n%% 追記 %%\n", "Memo", { reset: false });
-  assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "%% 追記 %%"]);
+  assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "<!-- 子のメモ -->", "%% 追記 %%"]);
   ed.setReadOnly(false);
   assert.deepEqual(hidden(), []);
   assert.equal(ed.text(), NOTE + "\n%% 追記 %%\n");

@@ -92,23 +92,26 @@ test("文の途中のコメント: 閉じているコメントを目印に置き
   assert.deepEqual(mark("ふつうの文"), ["ふつうの文"]);
 });
 
-test("プレゼン中に隠すノード: コメントと、文字がコメントだけの項目。隠したノードは、移動先にも検索にも出ない", () => {
-  const doc = load("# A\n\n<!-- メモ -->\n\n- a1 <!-- 途中 -->\n- <!-- 項目のメモ -->\n  - 子\n- a2\n\n## %% 見出しのメモ %%\n");
+test("プレゼン中に隠すノード: コメントと、文字がコメントだけで見せる子の無い項目。隠したノードは、移動先にも検索にも出ない", () => {
+  const doc = load(
+    "# A\n\n<!-- メモ -->\n\n- a1 <!-- 途中 -->\n- <!-- 項目のメモ -->\n- <!-- 親のメモ -->\n  - 子\n- <!-- 中もメモ -->\n  - %% 孫のメモ %%\n- a2\n\n## %% 見出しのメモ %%\n",
+  );
   const hide = docOrder(doc.root).filter(hidesWhenPresenting);
-  assert.deepEqual(names(hide), ["<!-- メモ -->", "<!-- 項目のメモ -->", "%% 見出しのメモ %%"]);
+  // 文字がコメントだけでも、見せる子（「子」）があれば隠さない。子がコメントだけなら、まとめて隠す
+  assert.deepEqual(names(hide), ["<!-- メモ -->", "<!-- 項目のメモ -->", "<!-- 中もメモ -->", "%% 孫のメモ %%", "%% 見出しのメモ %%"]);
   assert.equal(hidesWhenPresenting(doc.root), false);
   for (const n of hide) n.hidden = true;
-  assert.deepEqual(names(visibleKids(find(doc, "A"))), ["a1 <!-- 途中 -->", "a2"]);
-  assert.deepEqual(names(visibleOrder(doc.root)), ["A", "a1 <!-- 途中 -->", "a2"]);
+  assert.deepEqual(names(visibleKids(find(doc, "A"))), ["a1 <!-- 途中 -->", "<!-- 親のメモ -->", "a2"]);
+  assert.deepEqual(names(visibleOrder(doc.root)), ["A", "a1 <!-- 途中 -->", "<!-- 親のメモ -->", "子", "a2"]);
   assert.equal(lastVisible(doc.root).text, "a2");
-  assert.equal(verticalNeighbour(find(doc, "a1 <!-- 途中 -->"), false)?.text, "a2");
-  assert.equal(verticalNeighbour(find(doc, "a2"), true)?.text, "a1 <!-- 途中 -->");
-  // 隠したノードと、その子は、検索に当たらない。文の途中のコメントは当たる
-  assert.deepEqual(texts(doc, findMatches(doc.root, "メモ")), []);
-  assert.deepEqual(texts(doc, findMatches(doc.root, "子")), []);
+  assert.equal(verticalNeighbour(find(doc, "a1 <!-- 途中 -->"), false)?.text, "<!-- 親のメモ -->");
+  assert.equal(verticalNeighbour(find(doc, "a2"), true)?.text, "<!-- 親のメモ -->");
+  // 隠したノードは、検索に当たらない。残したノード、その子、文の途中のコメントは当たる
+  assert.deepEqual(texts(doc, findMatches(doc.root, "メモ")), ["<!-- 親のメモ -->"]);
+  assert.deepEqual(texts(doc, findMatches(doc.root, "子")), ["子"]);
   assert.deepEqual(texts(doc, findMatches(doc.root, "途中")), ["a1 <!-- 途中 -->"]);
   for (const n of hide) n.hidden = false;
-  assert.equal(findMatches(doc.root, "メモ").length, 3);
+  assert.equal(findMatches(doc.root, "メモ").length, 6);
 });
 
 // ---------------------------------------------------------------- 移動先

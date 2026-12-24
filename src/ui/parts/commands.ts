@@ -2,7 +2,7 @@
 // キー、ポインター、メニュー、パネル、Obsidian のコマンドが、同じ命令を呼ぶ。
 import type { Mark } from "../../domain/markdown";
 import { Direction, nearestChild, verticalNeighbour } from "../../domain/navigation";
-import { ReadonlyNode, Zone, isBlock } from "../../domain/tree";
+import { ReadonlyNode, Zone, isMultiline } from "../../domain/tree";
 import type { Failure } from "../../editor/editor";
 import type { CommandsPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, Translate, ViewportPort } from "../ports";
 import type { Stage } from "../stage";
@@ -50,9 +50,9 @@ export class Commands implements CommandsPort {
     if (node) this.to.input.start(node, "title");
   }
 
-  /** 編集に入る。コード・引用・表は複数行の入力欄、ほかは 1 行の入力欄。 */
+  /** 編集に入る。コード・引用・表・コメントは複数行の入力欄、ほか（区切り線も）は 1 行の入力欄。 */
   edit(node: ReadonlyNode = this.stage.editor.selected, initial?: string): void {
-    this.to.input.start(node, isBlock(node) ? "block" : "title", initial);
+    this.to.input.start(node, isMultiline(node) ? "block" : "title", initial);
   }
 
   /** 選んでいるノードを全部、子ごと削除する。 */
@@ -149,7 +149,7 @@ export class Commands implements CommandsPort {
   /** ノードへ飛ぶ。折りたたまれた先祖を開き、選び、画面の中央に置く。倍率は変えない。 */
   jumpTo(node: ReadonlyNode): void {
     // 縦に長いコード・引用・表は、切られた先に目当てがあるかもしれないので、全体を見せる
-    if (isBlock(node)) this.to.nodes.expand(node.id);
+    if (isMultiline(node)) this.to.nodes.expand(node.id);
     this.to.layout.centerOn(node.id);
     this.stage.editor.revealAndSelect(node, true);
   }

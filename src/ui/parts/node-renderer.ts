@@ -3,7 +3,7 @@ import { splitIcon } from "../../domain/icons";
 import { autolink, mapProseLines } from "../../domain/links";
 import { COMMENT_MARK, markComments } from "../../domain/comments";
 import { visibleKids } from "../../domain/navigation";
-import { ReadonlyNode, isBlock, levelOf } from "../../domain/tree";
+import { ReadonlyNode, isBlock, isMultiline, levelOf } from "../../domain/tree";
 import { lineIcon, setSvg } from "../icon-svg";
 import type { EdgesPort, InputPort, LayoutPort, MarkdownPort, NodesPort, ThumbsPort, Translate } from "../ports";
 import type { Stage } from "../stage";
@@ -78,7 +78,7 @@ export class NodeRenderer implements NodesPort {
 
   /** 縦に長いコード・引用・表（最大の高さを超える物）かどうか。 */
   isLong(node: ReadonlyNode): boolean {
-    return isBlock(node) && this.stage.views.get(node.id)?.el.classList.contains("is-long") === true;
+    return isMultiline(node) && this.stage.views.get(node.id)?.el.classList.contains("is-long") === true;
   }
 
   /** 開いているか。子のあるノードは折りたたんでいないとき、縦に長いコード・引用・表は全体を見せているとき。 */
@@ -148,7 +148,8 @@ export class NodeRenderer implements NodesPort {
     }
     const { el } = view;
     const editing = this.to.input.editing?.id === node.id ? this.to.input.editing.kind : null;
-    const block = isBlock(node);
+    const block = isMultiline(node);
+    const rule = node.kind === "rule";
     el.className =
       `mind-sweeper-node mind-sweeper-kind-${node.kind}` +
       (depth === 0 ? " mind-sweeper-root-node" : "") +
@@ -193,7 +194,7 @@ export class NodeRenderer implements NodesPort {
     }
 
     // 行頭のアイコン（絵文字）は、線画で見せて、文字からは除く。編集中は CSS で隠す
-    const split = node.parent && !block ? splitIcon(node.text) : { icon: null, rest: node.text };
+    const split = node.parent && !isBlock(node) ? splitIcon(node.text) : { icon: null, rest: node.text };
     const icon = split.icon?.id ?? null;
     if (view.icon !== icon) {
       view.icon = icon;
@@ -214,7 +215,8 @@ export class NodeRenderer implements NodesPort {
       const comment = node.kind === "comment";
       view.titleEl.className =
         (block ? (comment ? "mind-sweeper-block" : "mind-sweeper-block markdown-rendered") : "mind-sweeper-title") +
-        (comment ? " is-comment" : "");
+        (comment ? " is-comment" : "") +
+        (rule ? " mind-sweeper-rule" : "");
       const titleEl = view.titleEl;
       // 文の途中のコメントは、目印に置き換えて描き、描いたあとで薄い色の文字に差し替える
       const comments: string[] = [];
@@ -222,7 +224,10 @@ export class NodeRenderer implements NodesPort {
         if (block && media.items.length) this.to.thumbs.placeIn(titleEl, media.items);
         if (comments.length) this.placeComments(titleEl, comments);
       };
-      if (comment) {
+      if (rule) {
+        // 区切り線は、文字を出さず、1 本の線として見せる（CSS）。書いた記号は、編集のときに見える
+        titleEl.textContent = "";
+      } else if (comment) {
         titleEl.textContent = media.rest;
       } else if (block) {
         // 表と引用は、裸のアドレスをリンクにし、埋め込みの目印をサムネイルに差し替える。コードはそのまま

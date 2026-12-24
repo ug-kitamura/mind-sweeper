@@ -56,7 +56,9 @@ export function kindForChild(parent: MapNode): NodeKind {
  * 木を Markdown として書ける形に整える。木を変える操作のあとに必ず通す。
  * 動かしたノードや貼り付けたノードの種類は、書ける限り元のまま保つ（隣の兄弟には合わせない）。変えるのは次のときだけ。
  * - 見出しはルートか見出しの子にしかなれず、7 段目以降にもなれない。なれない見出しはバレットにする
- * - 見出しの子の並びは「見出し以外が先、見出しが後」。崩れた所は moved（今動かしたノード）の種類を変えて直す
+ * - 見出しの子の並びは「見出し以外が先、見出しが後」。崩れた所は moved（今動かしたノード）の種類を変えて直す。
+ *   区切り線は、見出しの間にも置ける。最後の見出しのすぐ後ろが区切り線のときは、その後ろに見出し以外が続いてもよい
+ *   （ノートの最後の「線 + 締めの文」。実際にどの見出しの下に入るかは、書き出して読み直した形で決まる）
  * - 文は子を持てない。子ができたらバレットにする
  * - 項目や文の子になるよう動かした文（moved）は、項目にする
  * 直せない形（ブロックが見出しの後ろにある、ブロックに子がある）が残ったら false を返す。
@@ -91,9 +93,13 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
       for (let guard = 0; guard < kids.length + 1; guard++) {
         const firstHeading = kids.findIndex((k) => k.kind === "heading");
         if (firstHeading < 0) break;
+        let lastHeading = kids.length - 1;
+        while (kids[lastHeading].kind !== "heading") lastHeading--;
+        // 最後の見出しのすぐ後ろが区切り線なら、そこから後ろは、見出し以外でもよい
+        const tail = kids[lastHeading + 1]?.kind === "rule" ? lastHeading : kids.length;
         let lastContent = -1;
-        for (let i = kids.length - 1; i > firstHeading; i--) {
-          if (kids[i].kind !== "heading") {
+        for (let i = Math.min(kids.length - 1, tail); i > firstHeading; i--) {
+          if (kids[i].kind !== "heading" && kids[i].kind !== "rule") {
             lastContent = i;
             break;
           }
@@ -115,7 +121,10 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
           ok = false;
           break;
         }
-        const prev = kids[lastContent - 1];
+        // レベルは、すぐ前の見出しに合わせる（間の区切り線は飛ばす）
+        let before = lastContent - 1;
+        while (before > firstHeading && kids[before].kind === "rule") before--;
+        const prev = kids[before];
         k.kind = "heading";
         k.marker = "";
         k.checked = null;

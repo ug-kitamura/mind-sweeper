@@ -159,7 +159,7 @@ export class InlineEditor implements InputPort {
     field.addEventListener("mousedown", keepRange);
     const input: PendingInput = { id: node.id, finish: (commit) => finish(commit) };
     // ルートと、文字がコメントだけのノードには、範囲の書式を出さない
-    this.editing = { id: node.id, kind: "title", field, formats: !!node.parent && !commentInner(node.text) };
+    this.editing = { id: node.id, kind: "title", field, formats: !!node.parent && node.kind !== "rule" && !commentInner(node.text) };
     this.stage.editor.beginInput(input);
 
     field.focus({ preventScroll: true });

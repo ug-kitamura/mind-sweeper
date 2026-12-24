@@ -67,7 +67,8 @@ export function stripCols(line: string, n: number): string {
   return line.slice(i);
 }
 
-const THEMATIC = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** 区切り線の行（`---` `***` `___`。間に空白があってもよい）。 */
+export const THEMATIC = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
 export const FENCE_CLOSE = /^(`{3,}|~{3,})[ \t]*$/;
 /** 項目の文字の頭にあるチェック。[ ] [x] [X] だけを読む。 */
@@ -127,7 +128,7 @@ export function parseItem(rest: string, cols: number): Item | null {
 
 /** 入力欄の 1 行を読み分けた結果。 */
 export interface LineInfo {
-  kind: "heading" | "bullet" | "ordered" | "text";
+  kind: "heading" | "bullet" | "ordered" | "text" | "rule";
   /** 見出しのレベル。見出し以外は 0。 */
   level: number;
   marker: string;
@@ -141,6 +142,8 @@ export function parseLine(input: string): LineInfo {
   const line = input.replace(/\s*[\r\n]+\s*/g, " ").trim();
   const heading = matchHeading(line);
   if (heading) return { kind: "heading", level: heading.level, marker: "", number: 1, checked: null, text: heading.title };
+  // 区切り線。文字として、書いたとおりの記号を持つ
+  if (THEMATIC.test(line)) return { kind: "rule", level: 0, marker: "", number: 1, checked: null, text: line };
   const item = parseItem(line, 0);
   if (item) {
     return {

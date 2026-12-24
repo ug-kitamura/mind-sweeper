@@ -4427,6 +4427,97 @@ const step = async (name, fn) => {
     assert.equal(await text(), NOTE);
   });
 
+  await step("区切り線: 紫のやや太い線で見せ、次の見出しと同じ並びに置く。最後の線と締めの文は、いちばん上の並びのいちばん下に来る", async () => {
+    const NOTE = "### 要約\n\n要約の文\n\n---\n\n### 仕組み\n\n#### 層\n\n- 項目\n\n---\n\n締めの文\n";
+    await load(NOTE);
+    const rules = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.mind-sweeper-node[data-kind="rule"]')].map((n) => {
+          const bar = n.children[3].getBoundingClientRect();
+          const r = n.getBoundingClientRect();
+          const m = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform);
+          return {
+            text: n.children[3].textContent,
+            w: Math.round(bar.width / m.a),
+            h: Math.round(bar.height / m.a),
+            color: getComputedStyle(n.children[3]).backgroundColor,
+            x: Math.round(r.x),
+            y: Math.round(r.y),
+          };
+        }),
+      );
+    const accent = await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-root-node")).backgroundColor);
+    const shown = await rules();
+    assert.equal(shown.length, 2);
+    // 文字は出さず、アクセント色の、やや太い線
+    for (const r of shown) assert.deepEqual({ text: r.text, w: r.w, h: r.h, color: r.color }, { text: "", w: 144, h: 3, color: accent });
+    // 2 本の線と締めの文は、いちばん上の見出しと同じ並び（左端がそろい、上から 要約 → 線 → 仕組み → 線 → 締めの文）
+    const top = [await need("要約"), shown[0], await need("仕組み"), shown[1], await need("締めの文")];
+    for (const b of top) assert.ok(Math.abs(b.x - top[0].x) < 1.5, JSON.stringify(top.map((t) => t.x)));
+    for (let i = 1; i < top.length; i++) assert.ok(top[i].y > top[i - 1].y, JSON.stringify(top.map((t) => t.y)));
+    assert.ok((await need("要約の文")).x > top[0].x + 20);
+    await page.screenshot({ path: path.join(shots, "23-rule.png") });
+
+    // 選べる。F2 では、書いた記号が 1 行の入力欄に出る。太字やアイコンは付かない
+    await click("");
+    assert.ok((await need("")).cls.includes("is-selected"));
+    await key("F2");
+    assert.deepEqual(await field(), { text: "---", picked: "", focused: true });
+    await key("Escape");
+    await key("Control+b");
+    assert.equal(await text(), NOTE);
+    assert.equal((await rules()).length, 2);
+    // 子は足せない（Tab）。ファイルは変わらない
+    await key("Tab");
+    await settle();
+    assert.equal(await editing(), 0);
+    assert.equal(await text(), NOTE);
+
+    // 見出しの間の線で Enter を押すと、同じ並びの見出しが足される
+    await key("Enter");
+    await type("追加");
+    assert.equal(await text(), NOTE.replace("### 仕組み", "### 追加\n\n### 仕組み"));
+    await key("Control+z");
+    assert.equal(await text(), NOTE);
+
+    // 文の後ろで Enter を押して --- と書くと、線になる。すぐ後ろが見出しなので、見出しの間の線になる
+    await select("要約の文");
+    await key("Enter");
+    await type("***");
+    assert.equal(await text(), NOTE.replace("要約の文\n\n---", "要約の文\n\n***\n\n---"));
+    assert.equal((await rules()).length, 3);
+    assert.ok(Math.abs((await rules())[0].x - top[0].x) < 1.5);
+    await key("Control+z");
+    assert.equal(await text(), NOTE);
+
+    // 線を項目の右半分へ落とすと、項目の子の線になる（「- ---」という文にはならない）。元に戻せる
+    await drag("", "項目", "right");
+    await settle();
+    assert.equal(await text(), "### 要約\n\n要約の文\n\n### 仕組み\n\n#### 層\n\n- 項目\n\n  ---\n\n---\n\n締めの文\n");
+    const itemX = (await need("項目")).x;
+    const under = (await rules()).find((r) => r.x > itemX);
+    assert.ok(under, "項目の子の線が無い");
+    await key("Control+z");
+    assert.equal(await text(), NOTE);
+
+    // 最後の線を消すと、締めの文は、前の見出しの下に入る（見出しには変わらない）
+    await page.mouse.click(shown[1].x + 60, shown[1].y + 8);
+    await key("Delete");
+    assert.equal(await text(), NOTE.replace("- 項目\n\n---\n\n締めの文", "- 項目\n\n締めの文"));
+    assert.equal((await need("締めの文")).kind, "text");
+    assert.ok((await need("締めの文")).x > (await need("層")).x + 20);
+    await key("Control+z");
+    assert.equal(await text(), NOTE);
+
+    // プレゼン中も、線は同じに見える
+    await page.evaluate(() => window.h.view.setPresenting(true));
+    await page.waitForTimeout(700);
+    assert.deepEqual((await rules()).map((r) => [r.w, r.h, r.color]), [[144, 3, accent], [144, 3, accent]]);
+    await page.evaluate(() => window.h.view.setPresenting(false));
+    await page.waitForTimeout(500);
+    assert.equal(await text(), NOTE);
+  });
+
   /** プレゼンに入る前の倍率と、ペーンの中央に見えていたマップ上の点。 */
   let entered = null;
   const centerPoint = () =>

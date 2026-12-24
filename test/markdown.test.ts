@@ -50,6 +50,7 @@ const SHORT: Record<NodeKind, string> = {
   quote: "Q",
   table: "B",
   comment: "M",
+  rule: "R",
 };
 const label = (c: MapNode) =>
   (c.kind === "ordered" ? String(c.number) + c.marker : SHORT[c.kind]) + (c.checked === null ? "" : c.checked ? "[x]" : "[ ]");
@@ -181,9 +182,9 @@ test("親子の決まり方", () => {
   // チェックつきの項目は、チェックの状態を持つバレットとして読む
   const task = parseMarkdown("- [ ] やること\n- [x] 済み\n", "t");
   assert.equal(outline(task.root), "-[ ] やること\n-[x] 済み\n");
-  // 区切り線と「#タグ」は文
+  // 区切り線は、区切り線のノード。「#タグ」は文
   const misc = parseMarkdown("---\n#tag\n* * *\n-ではない\n", "t");
-  assert.equal(outline(misc.root), "T ---\nT #tag\nT * * *\nT -ではない\n");
+  assert.equal(outline(misc.root), "R ---\nT #tag\nR * * *\nT -ではない\n");
 });
 
 const ROUND_TRIP = [
@@ -1150,6 +1151,123 @@ test("コピーした文字を貼ると、同じ形の枝になる", () => {
   }
 });
 
+// ---- 区切り線 ----
+
+test("区切り線は、次の見出しと同じ階層の切れ目として読む。最後の線と締めの文は、区切ってきた見出しと同じ並びに置く", () => {
+  const same = (src: string, expected: string) => {
+    const doc = parseMarkdown(src, "t");
+    assert.equal(outline(doc.root), expected, src);
+    assert.equal(serializeMarkdown(doc), src);
+    assert.equal(serializeMarkdown(settle(doc)), src);
+    return doc;
+  };
+  // 見出しが ### から始まるノート。線は ### どうしの間に、最後の線と文は、いちばん上の並びのいちばん下に
+  same("### A\n\na\n\n---\n\n### B\n\n#### B1\n\nb\n\n---\n\n締め\n", "H A\n  T a\nR ---\nH B\n  H B1\n    T b\nR ---\nT 締め\n");
+  // # の下の ## を区切る線。最後の線と、その後ろの中身（文も項目も）は、## と同じ並びに
+  same("# T\n\n## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n- x\n", "H T\n  H A\n    T a\n  R ---\n  H B\n    T b\n  R ---\n  T 締め\n  - x\n");
+  // 深い見出しの下から、次の見出しの階層まで上がる。空行が無くても、記号が違っても同じ
+  same("# T\n## A\n### A1\na\n\n***\n## B\n### B1\n___\n### B2\n", "H T\n  H A\n    H A1\n      T a\n  R ***\n  H B\n    H B1\n    R ___\n    H B2\n");
+  // 続けて並んだ線は、まとめて動く
+  same("## A\n\n---\n* * *\n\n## B\n", "H A\nR ---\nR * * *\nH B\n");
+  // 線だけがノートの最後にあるときも、区切ってきた見出しと同じ並び
+  same("## A\n\na\n\n---\n\n## B\n\nb\n\n---\n", "H A\n  T a\nR ---\nH B\n  T b\nR ---\n");
+  // 文と文の間の線は、その文と同じ並び。後ろに見出しがあっても、見出しを区切ってきた線が無くても同じ
+  same("# T\n\na\n\n---\n\nb\n", "H T\n  T a\n  R ---\n  T b\n");
+  same("# T\n\na\n\n---\n\nb\n\n## U\n\n---\n\n## V\n", "H T\n  T a\n  R ---\n  T b\n  H U\n  R ---\n  H V\n");
+  same("a\n\n---\n\nb\n", "T a\nR ---\nT b\n");
+  // 区切ってきた見出しより浅い所の線は、動かない（# の下の文の間）
+  same("# T\n\n## A\n\n---\n\n## B\n\n# U\n\nu\n\n---\n\n締め\n", "H T\n  H A\n  R ---\n  H B\nH U\n  T u\n  R ---\n  T 締め\n");
+  // 文のすぐ下の --- は、Markdown では文を見出しにする下線なので、線にしない（文のまま）。項目の中も同じ。空行をはさめば線
+  same("文\n---\n\n- 項目\n  ---\n\n- 項目 2\n\n  ---\n", "T 文\nT ---\n- 項目\n  T ---\n- 項目 2\n  R ---\n");
+  // 項目の中の線は動かない。リストのあとの、字下げの無い線は、リストを終える
+  same("## A\n\n- a\n\n  ---\n\n- b\n---\n\n## B\n", "H A\n  - a\n    R ---\n  - b\nR ---\nH B\n");
+  // 先頭の --- の組は、今までどおりフロントマター
+  const front = same("---\ntags: [a]\n---\n\n# T\n\n---\n\n# U\n", "H T\nR ---\nH U\n");
+  assert.equal(front.frontMatter.length, 3);
+});
+
+test("区切り線を書く・動かす・消す: 子は持てず、項目の下では字下げした線になり、置き場所は読み直した形に合わせる", () => {
+  const land = (doc: MapDoc): MapDoc => {
+    const text = serializeMarkdown(doc);
+    const next = settle(doc);
+    assert.equal(serializeMarkdown(next), text);
+    assert.ok(sameTree(next.root, settle(next).root));
+    return next;
+  };
+  const nth = (doc: MapDoc, text: string, at: number): MapNode => {
+    const hits: MapNode[] = [];
+    walk(doc.root, (n) => void (n.parent && n.text === text && hits.push(n)));
+    assert.ok(hits[at], text);
+    return hits[at];
+  };
+  // 入力欄の --- は、区切り線として読む（記号も文字も、書いたとおりに持つ）
+  assert.deepEqual(parseLine("---"), { kind: "rule", level: 0, marker: "", number: 1, checked: null, text: "---" });
+  assert.equal(parseLine("* * *").kind, "rule");
+  assert.equal(parseLine("- - -").kind, "rule");
+  assert.equal(parseLine("--").kind, "text");
+  assert.equal(parseLine("- --- x").kind, "bullet");
+
+  // 文の後ろに足したノードに --- と書くと、線になる。前後は空行で区切る（下線として読まれない）
+  let doc = parseMarkdown("## A\n\n- a1\n- a2\n\n## B\n\nb\n", "t", "space2");
+  const fresh = insertSibling(doc.root, find(doc, "b"), false)!;
+  assert.ok(applyLine(doc.root, fresh, parseLine("---")));
+  const lineId = fresh.id;
+  doc = land(doc);
+  assert.equal(serializeMarkdown(doc), "## A\n\n- a1\n- a2\n\n## B\n\nb\n\n---\n");
+  assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nH B\n  T b\n  R ---\n");
+  // 見出しの後ろへ動かすと、見出しの間の線になる
+  assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "A"), "after"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nR ---\nH B\n  T b\n");
+  assert.equal(find(doc, "---").id, lineId);
+  // 見出しの中の最後に落としても、すぐ後ろが見出しなら、読み直した形（見出しの間）になる。id は引き継ぐ
+  assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "A"), "child"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nR ---\nH B\n  T b\n");
+  assert.equal(find(doc, "---").id, lineId);
+  // 項目の子に落とすと、字下げした線になる（「- ---」という文にはならない）
+  assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "a1"), "child"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  - a1\n    R ---\n  - a2\nH B\n  T b\n");
+  assert.equal(serializeMarkdown(doc), "## A\n\n- a1\n\n  ---\n\n- a2\n\n## B\n\nb\n");
+  // 線は子を持てない
+  assert.equal(moveNode(doc.root, find(doc, "a2"), find(doc, "---"), "child"), false);
+  doc = parseMarkdown(serializeMarkdown(land(parseMarkdown("## A\n\n- a1\n\n  ---\n", "t"))), "t");
+  assert.equal(insertChild(doc.root, find(doc, "---")), null);
+  assert.equal(pasteNodes(doc.root, find(doc, "---"), parseClipboard("- x")), null);
+
+  // 見出しの間の線で兄弟を足すと、同じレベルの見出しになる。ほかの見出しのレベルは変わらない
+  const NOTE = "## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n";
+  doc = parseMarkdown(NOTE, "t");
+  fill(insertSibling(doc.root, nth(doc, "---", 0), false), "新");
+  doc = land(doc);
+  assert.equal(serializeMarkdown(doc), NOTE.replace("## B", "## 新\n\n## B"));
+  // 最後の線の後ろに足した兄弟は、文のまま
+  doc = parseMarkdown(NOTE, "t");
+  fill(insertSibling(doc.root, nth(doc, "---", 1), false), "追記");
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  T a\nR ---\nH B\n  T b\nR ---\nT 追記\nT 締め\n");
+  // 最後の線を消すと、締めの文は、Markdown の読み方どおり、前の見出しの下に入る
+  doc = parseMarkdown(NOTE, "t");
+  removeNode(nth(doc, "---", 1));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  T a\nR ---\nH B\n  T b\n  T 締め\n");
+  // 線の文字を書き直すと、ふつうのノードになる。記号だけを変えれば、線のまま
+  doc = parseMarkdown(NOTE, "t");
+  assert.ok(applyLine(doc.root, nth(doc, "---", 1), parseLine("***")));
+  doc = land(doc);
+  assert.equal(serializeMarkdown(doc), NOTE.replace("b\n\n---", "b\n\n***"));
+  assert.ok(applyLine(doc.root, find(doc, "***"), parseLine("- まとめ")));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  T a\nR ---\nH B\n  T b\n  - まとめ\n  T 締め\n");
+  // コピーした線を貼ると、線のまま
+  doc = parseMarkdown("## A\n\n---\n\n## B\n\n- b\n", "t", "space2");
+  assert.equal(serializeNodes(doc, [find(doc, "---")]), "---");
+  assert.ok(pasteNodes(doc.root, find(doc, "b"), parseClipboard("---")));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\nR ---\nH B\n  - b\n    R ---\n");
+});
+
 // ---- ランダムテスト ----
 let seed = 12345;
 const rand = () => {
@@ -1164,6 +1282,7 @@ test("ランダムな Markdown は無変更で元に戻る", () => {
     "", "", "text", "```", "~~~", "```js", "    # indented", "> # quote", "## T ##", "#", "##  ", "---",
     "1. one", "| a | b |", "| - | - |", "$$", "%% c %%", "\t- tab", "    - four", "  text2", "* star", "2) two",
     "   - three", "      deep", "-", "> q2", " ", "<!-- c -->", "<!--", "-->", "  <!-- d", "e --> f", "%%",
+    "***", "- - -", "  ---", "___", "",
   ];
   for (let n = 0; n < 4000; n++) {
     const lines: string[] = [];
@@ -1176,7 +1295,8 @@ test("ランダムな Markdown は無変更で元に戻る", () => {
   }
 });
 
-function randomSource(): string {
+/** rules は、区切り線の行を混ぜるか。 */
+function randomSource(rules = false): string {
   const src: string[] = [];
   const count = 1 + Math.floor(rand() * 14);
   let depth = 0;
@@ -1211,12 +1331,18 @@ function randomSource(): string {
       src.push("", "| a" + i + " |", "| - |", "");
       depth = 0;
     }
+    if (rules && rand() < 0.25) src.push(...(rand() < 0.7 ? ["", pick(["---", "***", "- - -"]), ""] : [pick(["---", "  ---"])]));
     if (rand() < 0.2) src.push("");
   }
   return src.join("\n") + "\n";
 }
 
-test("ランダムな編集後も、書き出して読み直すと同じ木になる", () => {
+/**
+ * rules が false: 操作のあとの木が、そのまま、書き出して読み直した木と同じ。
+ * rules が true（区切り線を混ぜる）: 区切り線の置き場所は読み直した形で決まるので、操作のあとの木は読み直すと変わってよい。
+ * 書き出した文字が読み直しても変わらないことと、読み直した木がもう変わらないことを確かめる。
+ */
+function randomEdits(rules: boolean): void {
   let moves = 0;
   let rewrites = 0;
   let pastes = 0;
@@ -1225,7 +1351,7 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
     return false;
   };
   for (let n = 0; n < 3000; n++) {
-    let doc = parseMarkdown(randomSource(), "t");
+    let doc = parseMarkdown(randomSource(rules), "t");
     for (let step = 0; step < 8; step++) {
       const all: MapNode[] = [];
       walk(doc.root, (x) => all.push(x));
@@ -1252,7 +1378,7 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
         else if (rand() < 0.2) ok = toggleCheck(node);
         else {
           const prefix = pick(["", "- ", "* [ ] ", "1. ", "4) [x] ", "# ", "## ", "### ", "#### ", "###### "]);
-          ok = applyLine(doc.root, node, parseLine(prefix + "re" + step));
+          ok = applyLine(doc.root, node, parseLine(rules && rand() < 0.2 ? pick(["---", "***"]) : prefix + "re" + step));
           if (ok) rewrites++;
         }
       } else if (op === 5 && node.parent) {
@@ -1272,7 +1398,21 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
       }
       // できない操作のあとは、元のテキストから読み直して続ける
       try {
-        doc = ok ? commit(doc) : parseMarkdown(snapshot, "t");
+        if (!ok) doc = parseMarkdown(snapshot, "t");
+        else if (!rules) doc = commit(doc);
+        else {
+          const text = serializeMarkdown(doc);
+          doc = settle(doc);
+          assert.equal(serializeMarkdown(doc), text, "読み直すと文字が変わる");
+          const again = settle(doc);
+          assert.ok(sameTree(doc.root, again.root), "読み直した木が、もう一度読み直すと変わる:\n" + text);
+          // 読み直しで id が増えたり重なったりしない
+          const ids = new Set<number>();
+          walk(doc.root, (x) => {
+            assert.ok(!ids.has(x.id), "id が重なった");
+            ids.add(x.id);
+          });
+        }
       } catch (e) {
         console.error("op", op, "node", node.text, "before:\n" + snapshot);
         throw e;
@@ -1286,7 +1426,11 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
   assert.ok(moves > 1000, "移動が十分に試されていない: " + moves);
   assert.ok(rewrites > 1000, "記号の書き換えが十分に試されていない: " + rewrites);
   assert.ok(pastes > 1000, "貼り付けが十分に試されていない: " + pastes);
-});
+}
+
+test("ランダムな編集後も、書き出して読み直すと同じ木になる", () => randomEdits(false));
+
+test("区切り線を混ぜたランダムな編集: 書き出した文字は読み直しても変わらず、読み直した木はもう変わらない", () => randomEdits(true));
 
 test("エクスポートの名前: 全体はノートの名前、枝は「ノートの名前 - ノードの文字」", () => {
   assert.equal(exportName("検討メモ", null), "検討メモ");

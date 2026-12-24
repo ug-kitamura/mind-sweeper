@@ -96,6 +96,26 @@
   background-clip: border-box;
 }
 
+/* 区切り線（--- など）: 文字を出さず、アクセント色の、やや太い 1 本の線で見せる。下線は引かず、枝は線の左端につなぐ。
+   編集中は、ふつうの入力欄にして、書いた記号を見せる */
+.mind-sweeper-node[data-kind="rule"] {
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: none;
+}
+
+.mind-sweeper-node[data-kind="rule"]:not(.is-editing) > .mind-sweeper-rule {
+  width: 144px;
+  height: 3px;
+  min-height: 0;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+}
+
+.mind-sweeper-node[data-kind="rule"].is-editing {
+  padding: 1px 6px 1px 3px;
+}
+
 /* ルート（ファイル名）: アクセント色の楕円に白抜きの太字。枠線も下線も付けない */
 .mind-sweeper-root-node {
   padding: 4px 16px;

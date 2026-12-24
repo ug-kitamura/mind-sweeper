@@ -2,7 +2,7 @@
 // editor の知らせを画面と外側へ渡す。外向きの口（Obsidian のビューが呼ぶ物）も、ここ。
 import type { Mark } from "../domain/markdown";
 import { nodeAt } from "../domain/navigation";
-import { ReadonlyNode, isBlock } from "../domain/tree";
+import { ReadonlyNode, isMultiline } from "../domain/tree";
 import { Editor, EditorChange } from "../editor/editor";
 import type { ExportImage } from "./export-image";
 import { HelpDialog } from "./help";
@@ -170,7 +170,7 @@ export class MindMap implements MapPort {
 
     if (resume) {
       const node = nodeAt(this.editor.root, resume.path);
-      if (node && (resume.kind === "block") === isBlock(node)) p.input.start(node, resume.kind, resume.text, true);
+      if (node && (resume.kind === "block") === isMultiline(node)) p.input.start(node, resume.kind, resume.text, true);
     }
   }
 

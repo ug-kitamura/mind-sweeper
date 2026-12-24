@@ -1,6 +1,6 @@
 // キー。押されたキーを、今の場面に合わせて、表（keymap.ts）から働きに振り分ける。メニューのキーの見張り。
 import { Direction, lastVisible } from "../../domain/navigation";
-import { isBlock } from "../../domain/tree";
+import { isMultiline } from "../../domain/tree";
 import { Command, KeyPress, findKey, mapKey } from "../keymap";
 import type {
   CommandsPort, FinderPort, InputPort, KeysPort, MenuPort, NodesPort, PresentationPort, RangePort, ThumbsPort,
@@ -121,7 +121,7 @@ export class Keyboard implements KeysPort {
   private mapKey(e: KeyboardEvent): boolean {
     const { editor } = this.stage;
     const node = editor.selected;
-    const typable = !isBlock(node) && !!node.parent;
+    const typable = !isMultiline(node) && !!node.parent;
     const run = mapKey(pressOf(e), isImeKey(e) || e.key === "Process", typable);
     if (run === null) return false;
     if (run === "imeStart") {

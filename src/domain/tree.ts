@@ -3,9 +3,10 @@ export const MAX_LEVEL = 6;
 
 /**
  * ノードの種類。
- * heading / bullet / ordered / text は 1 行が 1 ノード。code / quote / table はブロック全体で 1 ノード。
+ * heading / bullet / ordered / text は 1 行が 1 ノード。code / quote / table / comment はブロック全体で 1 ノード。
+ * rule は区切り線（`---` など）の 1 行。子を持てず、前後を空行で区切って書く点はブロックと同じ。
  */
-export type NodeKind = "heading" | "bullet" | "ordered" | "text" | "code" | "quote" | "table" | "comment";
+export type NodeKind = "heading" | "bullet" | "ordered" | "text" | "code" | "quote" | "table" | "comment" | "rule";
 
 /** ファイルから読み込んだ時点の元の行。変更のない部分をそのまま書き戻すために保持する。書き換えない。 */
 export interface RawInfo {
@@ -122,7 +123,13 @@ export function createNode(text: string, kind: NodeKind = "heading", parent: Map
   };
 }
 
+/** 子を持てず、前後を空行で区切って書くノード（コード・引用・表・コメントと、区切り線）。 */
 export function isBlock(node: Pick<ReadonlyNode, "kind">): boolean {
+  return isMultiline(node) || node.kind === "rule";
+}
+
+/** 複数行になれるブロック（コード・引用・表・コメント）。複数行の入力欄で書く。区切り線は 1 行なので入らない。 */
+export function isMultiline(node: Pick<ReadonlyNode, "kind">): boolean {
   return node.kind === "code" || node.kind === "quote" || node.kind === "table" || node.kind === "comment";
 }
 

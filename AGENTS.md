@@ -23,7 +23,7 @@ Markdown ノートを、見出し・箇条書き・文をノードとする左�
 - コードを直す前に、`docs/design-notes.md` の触る所の節を読む（実物でつまずいた落とし穴が書いてある）。作りの理由が新しくできたら、そこに足す。
 - 使い方が変わったら `README.md` を直す。README は Obsidian を使い始めた人のための説明書なので、細かい決まりや作りの話は書かない（`openspec/specs/documentation`）。
 - Obsidian の実物でしか分からない点は、`docs/verification.md` に足す。
-- ソースは 4 つの層。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）は `npm run check:structure` が、例外なしで見る。組み替え（`openspec/changes/restructure-architecture`）の段階の PR が開いている間は、ほかの変更で `src/` を触らない。
+- ソースは 4 つの層。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）と、CSS のクラスと変数の接頭辞（`mind-sweeper-`）は `npm run check:structure` が、例外なしで見る。組み替え（`openspec/changes/restructure-architecture`）の段階の PR が開いている間は、ほかの変更で `src/` を触らない。
 - ビルドに入る物を足したとき、版を上げたときは、`THIRD-PARTY-NOTICES.md` を直す（名前、著作権の表示、ライセンスの全文。文は元のファイルから写す）。
 - Lint は、誤り 0、警告はわざと残した 4 件まで。警告は行のコメントでは切れない（公式の設定が許していない）。新しい所で `keyCode` `execCommand` `innerHTML` を使わない。
 - `src/domain/` の決まりや `src/editor/` の命令を足す・変えるときは、単体テストも足す。`src/ui/` の挙動を変えたら、操作テストも足す。キーを足す・変えるときは、キーの表（`src/ui/keymap.ts`）を直す。
@@ -35,7 +35,7 @@ npm install
 npm run build      # 型チェック + main.js の出力
 npm run dev        # 監視ビルド
 npm run lint       # Obsidian の公式のルール。誤り 0、警告は 4 件まで
-npm run check:structure  # ソースの構成の決まり（層、依存の向き、部品どうしの import、1 ファイル 500 行）
+npm run check:structure  # ソースの構成の決まり（層、依存の向き、部品どうしの import、1 ファイル 500 行、CSS の接頭辞）
 npm run test:unit  # 画面を使わないテスト（Markdown、木、移動先、選択、検索、編集の命令、キーの表。ランダムテストを含む）
 npm run test:e2e   # ブラウザでの操作テスト。初回だけ npx playwright install chromium が必要
 ```

@@ -8,7 +8,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 
 ## ソースの構成
 
-ソースは 4 つの層（`domain` `editor` `ui` `obsidian`）に分かれています。import は、上の層から下の層へだけ向けます（`obsidian` → `ui` → `editor` → `domain`）。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）は、仕様 `architecture`（組み替えの間は openspec の変更 `restructure-architecture` の仕様の差分）にあり、`npm run check:structure`（`test/check-structure.mjs`）が、`src/` の全部のファイルを例外なしで見ます。CSS のクラスの接頭辞（`hmm-`）は、組み替えの最後の段階で `mind-sweeper-` に変えます。
+ソースは 4 つの層（`domain` `editor` `ui` `obsidian`）に分かれています。import は、上の層から下の層へだけ向けます（`obsidian` → `ui` → `editor` → `domain`）。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）は、仕様 `architecture`（組み替えの間は openspec の変更 `restructure-architecture` の仕様の差分）にあり、`npm run check:structure`（`test/check-structure.mjs`）が、`src/` の全部のファイルを例外なしで見ます。CSS のクラスと変数の接頭辞は `mind-sweeper-`（プラグインの id と同じ）。前の接頭辞 `hmm-` が `src/` と `styles.css` に残っていないことも、同じ確かめが見ます。
 
 - `src/domain/` — Markdown と木の決まり。画面（DOM）も Obsidian も使わない（`tsconfig.core.json` の型検査が見る）。決まりを足す・変えるときは、単体テストも足す。
   - `tree.ts` 木の型、たどる・写す・比べる、id の引き継ぎ（`reconcile`）
@@ -123,7 +123,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 選択の色は `--text-selection` を 6 割に薄めた色。行内のコードの四角は、文字の色を 6% 重ねた半透明。ハイライトは `--text-highlight-bg`。
 - 見出しの枠の太さを `#` の数で変える案は、試して本人が元に戻した。
 - ルートの折りたたみを保存するときの名前は `\u0000`。
-- コード・引用・表の入力欄の幅は、同じ書体の見えない写し（`.hmm-block-mirror`）で測り、打つたびに `width` を付け直す。
+- コード・引用・表の入力欄の幅は、同じ書体の見えない写し（`.mind-sweeper-block-mirror`）で測り、打つたびに `width` を付け直す。
 - 縦に長いコード・引用・表の伸び縮みを `↑` `↓` に割り当てないのは、上下の移動が止まるため。伸ばした状態は `expanded` に、開いている間だけ覚える。
 - 中央に置いたノードは 1.5 秒のあいだ中央に保つ（`centerKeep`）。開いた先のサムネイルがあとから読み込まれて、ノードの幅が変わるため。選択が移るか、ドラッグやホイールで動かしたらやめる。
 - 設定「アニメーション」（`animate`）は、ノードの位置の動きと、右下のメッセージのフェードの両方を切り替える。
@@ -151,7 +151,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 
 ## アイコンとパネル（`domain/icons.ts` `ui/icon-svg.ts` `ui/palette.ts` `ui/parts/tool-panel.ts`）
 
-- アイコンは `domain/icons.ts` の 18 個。マップでは専用の要素（`.hmm-icon`）に線画を描く。線画の元が lucide に無い絵文字は入れない（本人、2026-12-23。追加は lucide の名前で指定される）。チェックは `- [x]` の四角と紛れないよう、囲みの無い ✔ にした。
+- アイコンは `domain/icons.ts` の 18 個。マップでは専用の要素（`.mind-sweeper-icon`）に線画を描く。線画の元が lucide に無い絵文字は入れない（本人、2026-12-23。追加は lucide の名前で指定される）。チェックは `- [x]` の四角と紛れないよう、囲みの無い ✔ にした。
 - 線画は `setSvg`（SVG として読んだ要素を写す）で描く。`innerHTML` は使わない。
 - パネルの開閉は `data.json` の `paletteOpen`（全ノート共通）。パネルと検索の欄は `shield` で、マップの操作（移動、選択）とフォーカスの移動を止める。
 - ヘッダーのボタンは `addAction` で足す。あとに足した物ほど左に並ぶ。
@@ -159,7 +159,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 
 ## 検索（`domain/search.ts` `ui/search-bar.ts` `ui/parts/search-controller.ts`）
 
-- キーワードの色は、CSS Custom Highlight API（`::highlight(hmm-search)`）で塗り、描いた DOM は書き換えない。書式の境目をまたぐ一致は色が付かない。
+- キーワードの色は、CSS Custom Highlight API（`::highlight(mind-sweeper-search)`）で塗り、描いた DOM は書き換えない。書式の境目をまたぐ一致は色が付かない。
 - 色をオレンジにしたのは、`==ハイライト==` の黄色と見分けるため（本人の心配）。
 - 飛ぶ処理は `jumpTo`（先祖を開いて選び、`centerId` で中央に置く。倍率は変えない）。モーダルの前後の切り替えも同じ道を通る。
 
@@ -168,7 +168,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - ファイルの場所は外側に聞く（`MapHost.resources.resolveMedia`）。見つからない物、ルート、コードブロック、行内のコードの中は、外側の描画に任せる。
 - 動画は最初のコマ、gif は 1 コマ目をキャンバスに写して、動かないサムネイルにする。
 - 表と引用の中の埋め込みは、外側に描かせる前に記法を目印（私用領域の文字 U+E000 と U+E001 で挟んだ番号）に置き換え、描き終わってからサムネイルに差し替える（`placeThumbs`。Obsidian が埋め込みをどう描くかに頼らない）。
-- モーダルは `document.body` に置く（ウィンドウ全体に重ねるため）。大きさの変更は `viewer.ts` の `resize`（`width` `height` を px で付け、前後に切り替えたら消す）。▶ の大きさは `watchPlaySize` が `ResizeObserver` で見て、枠に `--hmm-play-size` を付ける。
+- モーダルは `document.body` に置く（ウィンドウ全体に重ねるため）。大きさの変更は `viewer.ts` の `resize`（`width` `height` を px で付け、前後に切り替えたら消す）。▶ の大きさは `watchPlaySize` が `ResizeObserver` で見て、枠に `--mind-sweeper-play-size` を付ける。
 - コピーの知らせは、1 回の持ち込みにつき 1 つ（`obsidian/file-import.ts` の `importFiles`。最初の名前と「、ほか n 個」）。「コピーしています…」は、0.5 秒（`COPYING_WAIT_MS`）たっても終わらないときだけ出し、終わったら同じ箱を結果に変える（すぐ終わるコピーで出すと、ちらつくだけ）。
 - 外のファイルの取り込みは `parts/file-drop.ts` の `addFiles`（編集中は `insertFiles`）。コピーと、ノードに書く文字（画像と動画は埋め込み、ほかはリンク）を作るのは外側（`MapHost.files.importFiles` → `view.ts` の `copyIntoVault` と `linkTo`）。コピー先をノートと同じフォルダにしたのは、本人の言う「作業フォルダ」をそう読んだため（設定にはしていない）。ノードは、貼り付けと同じ道（`pasteText`）で足す。決まりは `openspec/specs/file-import`。
 - 埋め込みかリンクかは、拡張子（`mediaKind`）だけで決める。`fileManager.generateMarkdownLink` は、ノート以外に `!` を付けて返すので、いったん除いてから、画像と動画にだけ付け直す（`linkTo`）。PDF や音声は Obsidian なら埋め込めるが、本人の指定でリンクにしている。
@@ -179,13 +179,13 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 
 ## プレゼンモード（`obsidian/presentation.ts` `obsidian/view.ts` `ui/mind-map.ts` `ui/keymap.ts`）
 
-- プレゼンの画面（`obsidian/presentation.ts` の `PresentationScreen.show`。呼ぶのは `obsidian/view.ts` の `setPresenting`）が、ペーンから `body` の手前までの先祖に `hmm-present-path` を付け、目印の無い兄弟を CSS で隠して、ペーンをウィンドウいっぱいにする。`position: fixed` で重ねる案は、Obsidian のペーンの `contain` と重なりの順に左右されるので取らない。ヘッダーに残すボタンは `hmm-present-keep`。
+- プレゼンの画面（`obsidian/presentation.ts` の `PresentationScreen.show`。呼ぶのは `obsidian/view.ts` の `setPresenting`）が、ペーンから `body` の手前までの先祖に `mind-sweeper-present-path` を付け、目印の無い兄弟を CSS で隠して、ペーンをウィンドウいっぱいにする。`position: fixed` で重ねる案は、Obsidian のペーンの `contain` と重なりの順に左右されるので取らない。ヘッダーに残すボタンは `mind-sweeper-present-keep`。
 - マップ（`MindMap.setPresenting`）は読み取り専用で、入り口ごと（キーの表の場面 `present`、クリック、ドラッグ、メニュー、クリップボード、ファイルのドロップ）に止め、さらに `editor` の層の命令の流れ（`EditorState.mutate`、下書きを足す所、`prepareEdit`、`undo` `redo`）でも止める。
 - リンクは CSS（`pointer-events: none`）で押せなくし、ノードのクリックとして扱う。
 - `Esc` の順番（検索とモーダルが先、最後にプレゼン）は、キーの働き `exitPresent`（検索の欄が出ていれば閉じ、出ていなければ `MapHost.presentation.exit`）で守る。
 - プレゼン中かどうかの持ち主は、`editor` の見るだけのモード 1 つ。ビューの `isPresenting` は、マップ（`MindMap.isPresenting`）を読むだけで、別の印を持たない（前は、ビューとマップが別々に持っていて、合わせる行が要った）。プレゼンの画面が持つのは、画面の側の事（目印のクラス、こちらで全画面にしたか、ヘッダーのボタン）だけ。
 - 全画面は `obsidian/presentation.ts` の `setFullScreen`（ペーンのいるウィンドウの `electronWindow`、無ければ `remote.getCurrentWindow()`）。こちらで全画面にしたときだけ、終わるときに戻す（`madeFullScreen`）。HTML の `requestFullscreen` は使わない（`Esc` をブラウザが先に取り、検索とモーダルを先に閉じる順番が守れない）。
-- プレゼン中は `body` に `hmm-presenting` を付け、Obsidian が描くウィンドウのボタン（`.titlebar-button-container`）を隠す。Obsidian のクラス名に頼っている。
+- プレゼン中は `body` に `mind-sweeper-presenting` を付け、Obsidian が描くウィンドウのボタン（`.titlebar-button-container`）を隠す。Obsidian のクラス名に頼っている。
 - 終了のボタンは lucide の `pause`（本人、2026-12-24。最初は `square`）。
 
 ## エクスポート（`ui/export-image.ts` `ui/parts/exporter.ts` `obsidian/export-save.ts`）
@@ -195,7 +195,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 余白は 24px、解像度は 2 倍（上限は 1 辺 16000px、5000 万画素）。書体の埋め込みはしない（`skipFonts`）。読み出せない動画やキャンバス（ほかの出どころ）は除き、それでも失敗したらサムネイルを除いてもう一度。
 - PDF は、同じ絵を 1 ページに置いた物を自前で書く（`buildPdf`。Flate、96px = 72pt）。
 - 保存は `obsidian/export-save.ts`。設定 `exportTo` の「毎回選ぶ」（`ask`）を残したのは AI の案（本人の要望は「既定はノートと同じフォルダ」）。ダイアログは Electron の `remote.dialog.showSaveDialog`、最初の場所は `dialogPath`（保管庫の場所 `vaultBasePath` + ノートのフォルダ + 名前）。
-- メッセージは Obsidian の `Notice` ではなく `MindMap.showMessage`（`.hmm-toasts`）。`Notice` は場所を選べないため。位置の「下の端から 44px」は、Obsidian のステータスバーが右下のペーンに重なるための決め打ち（高さは測っていない）。フェードの時間は `MESSAGE_FADE_MS` と `styles.css` を合わせる。経過の文は、終わったらその場で結果に変える（`MapMessage.set`。消して出し直すと、がたつく）。
+- メッセージは Obsidian の `Notice` ではなく `MindMap.showMessage`（`.mind-sweeper-toasts`）。`Notice` は場所を選べないため。位置の「下の端から 44px」は、Obsidian のステータスバーが右下のペーンに重なるための決め打ち（高さは測っていない）。フェードの時間は `MESSAGE_FADE_MS` と `styles.css` を合わせる。経過の文は、終わったらその場で結果に変える（`MapMessage.set`。消して出し直すと、がたつく）。
 - メッセージをフェードするかどうかは、プラグインの設定「アニメーション」（`options.animate`）で決め、OS の「動きを減らす」設定（`prefers-reduced-motion`）は見ない（本人、2026-12-24）。経緯: 本人の PC は Windows の「アニメーション効果」がオフで、最初は「フェードが動作していない」となった。OS の設定に従う形と、従わない形を行き来したあと、プラグインの設定で決める形に落ち着いた。
 - 遅さ: クラウドの headless で、300 ノードで 7 秒、1000 ノードで 29 秒かかる（高速化の候補）。
 

@@ -1,7 +1,7 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import * as obsidian from "obsidian";
 import { StringKey, translator } from "../ui/i18n";
-import { MindmapSettingTab, SettingsOwner } from "./settings-tab";
+import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";
 import { PluginData, StoredData } from "./stored-data";
 import { MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner } from "./view";
 
@@ -26,7 +26,7 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     await this.store.load();
 
     this.registerView(VIEW_TYPE, (leaf) => new MindMapView(leaf, this));
-    this.addSettingTab(new MindmapSettingTab(this.app, this));
+    this.addSettingTab(new MindSweeperSettingTab(this.app, this));
 
     this.addRibbonIcon(VIEW_ICON, this.t("toggleView"), () => void this.toggleActive());
 

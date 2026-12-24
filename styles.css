@@ -1,23 +1,23 @@
 /* Mind Sweeper — 色や文字サイズは Obsidian のテーマ変数に合わせる */
 
 .workspace-leaf-content[data-type="mind-sweeper"] .view-content,
-.hmm-view {
+.mind-sweeper-view {
   padding: 0;
   overflow: hidden;
 }
 
-.hmm-root {
+.mind-sweeper-root {
   /* 1 行に収める幅。em はノードの文字の大きさが基準（全角 1 文字が 1em）。設定から上書きする */
-  --hmm-node-max-width: 50em;
-  --hmm-body-max-height: 220px;
-  --hmm-line: var(--text-faint);
+  --mind-sweeper-node-max-width: 50em;
+  --mind-sweeper-body-max-height: 220px;
+  --mind-sweeper-line: var(--text-faint);
   /* 選んでいるノードの色。テーマの文字の選択の色（薄いアクセント色）を、さらに 6 割に薄める（表の線が埋もれないように） */
-  --hmm-selected: color-mix(
+  --mind-sweeper-selected: color-mix(
     in srgb,
     var(--text-selection, color-mix(in srgb, var(--interactive-accent) 20%, transparent)) 60%,
     transparent
   );
-  --hmm-drop: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+  --mind-sweeper-drop: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
   position: relative;
   width: 100%;
   height: 100%;
@@ -30,25 +30,25 @@
   background-color: var(--background-primary);
 }
 
-.hmm-root.is-panning,
-.hmm-root.is-dragging {
+.mind-sweeper-root.is-panning,
+.mind-sweeper-root.is-dragging {
   cursor: grabbing;
 }
 
-.hmm-world {
+.mind-sweeper-world {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
 }
 
-.hmm-root.is-loading .hmm-world {
+.mind-sweeper-root.is-loading .mind-sweeper-world {
   visibility: hidden;
 }
 
 /* ---- 枝。色分けはせず、テーマの 1 色で引く ---- */
 
-.hmm-edges {
+.mind-sweeper-edges {
   position: absolute;
   left: 0;
   top: 0;
@@ -58,16 +58,16 @@
   pointer-events: none;
 }
 
-.hmm-edge {
+.mind-sweeper-edge {
   fill: none;
-  stroke: var(--hmm-line);
+  stroke: var(--mind-sweeper-line);
   stroke-width: 1px;
 }
 
 /* ---- ノード。箱で囲まず、文字の下に細い線を引く。
    下線は枝と同じ SVG の線として描く（つなぎ目をずらさないため）。ここでは線の分の高さだけを空けておく ---- */
 
-.hmm-node {
+.mind-sweeper-node {
   position: absolute;
   left: 0;
   top: 0;
@@ -88,7 +88,7 @@
 /* 文字の大きさは、ルートも見出しも文も同じにする */
 
 /* 見出し: ラベルを付けず、角の丸い枠で囲む。枠はアクセント色、中は背景の色。# の数によらず同じ見た目 */
-.hmm-node[data-kind="heading"] {
+.mind-sweeper-node[data-kind="heading"] {
   padding: 1px 8px;
   border: 1px solid var(--interactive-accent);
   border-radius: 6px;
@@ -97,7 +97,7 @@
 }
 
 /* ルート（ファイル名）: アクセント色の楕円に白抜きの太字。枠線も下線も付けない */
-.hmm-root-node {
+.mind-sweeper-root-node {
   padding: 4px 16px;
   border: none;
   border-radius: 999px;
@@ -107,51 +107,51 @@
 }
 
 /* 複数選んでいるとき（is-picked）も、同じ色にする */
-.hmm-node.is-selected,
-.hmm-node.is-picked {
-  background: var(--hmm-selected);
+.mind-sweeper-node.is-selected,
+.mind-sweeper-node.is-picked {
+  background: var(--mind-sweeper-selected);
 }
 
-.hmm-root:not(:focus-within) .hmm-node.is-selected,
-.hmm-root:not(:focus-within) .hmm-node.is-picked {
+.mind-sweeper-root:not(:focus-within) .mind-sweeper-node.is-selected,
+.mind-sweeper-root:not(:focus-within) .mind-sweeper-node.is-picked {
   background: var(--background-modifier-hover);
 }
 
-.hmm-root .hmm-root-node.is-selected {
+.mind-sweeper-root .mind-sweeper-root-node.is-selected {
   background: var(--interactive-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 35%, transparent);
 }
 
-.hmm-root:not(:focus-within) .hmm-root-node.is-selected {
+.mind-sweeper-root:not(:focus-within) .mind-sweeper-root-node.is-selected {
   background: var(--interactive-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
 }
 
-.hmm-node.is-dragging {
+.mind-sweeper-node.is-dragging {
   opacity: 0.4;
 }
 
 /* ドロップ先: 右半分は「子の末尾」、上半分は「1 つ上の兄弟」。境目はぼかす */
-.hmm-node.hmm-drop-child {
-  background-image: linear-gradient(to right, transparent 35%, var(--hmm-drop) 65%);
+.mind-sweeper-node.mind-sweeper-drop-child {
+  background-image: linear-gradient(to right, transparent 35%, var(--mind-sweeper-drop) 65%);
 }
 
-.hmm-node.hmm-drop-before {
-  background-image: linear-gradient(to bottom, var(--hmm-drop) 35%, transparent 65%);
+.mind-sweeper-node.mind-sweeper-drop-before {
+  background-image: linear-gradient(to bottom, var(--mind-sweeper-drop) 35%, transparent 65%);
 }
 
 /* 枠のあるノードは、枠が編集中の目印を兼ねる */
-.hmm-root .hmm-node[data-kind="heading"].is-editing {
+.mind-sweeper-root .mind-sweeper-node[data-kind="heading"].is-editing {
   box-shadow: none;
 }
 
-.hmm-root .hmm-root-node.hmm-drop-child {
+.mind-sweeper-root .mind-sweeper-root-node.mind-sweeper-drop-child {
   background-image: linear-gradient(to right, transparent 35%, rgba(255, 255, 255, 0.45) 65%);
 }
 
 /* ---- 種類のラベル。バレットの丸と、番号 ---- */
 
-.hmm-label {
+.mind-sweeper-label {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -165,23 +165,23 @@
 }
 
 /* 番号は文字より少し小さく。行の高さは元の文字の大きさで測り、文字の 1 行目と中央をそろえる */
-.hmm-kind-ordered > .hmm-label {
+.mind-sweeper-kind-ordered > .mind-sweeper-label {
   font-size: 0.92em;
   min-height: calc(1.35em / 0.92);
   line-height: calc(1.35 / 0.92);
 }
 
-.hmm-label[data-label=""] {
+.mind-sweeper-label[data-label=""] {
   display: none;
 }
 
 /* バレットの丸。行の箱の中央ではなく、文字の並ぶ線（ベースライン）から測って置く（書体によって、文字は箱の中で下に寄る）。
    丸の中心は、ベースラインから 0.38em 上（英字の大文字や日本語の文字の、高さの中央あたり） */
-.hmm-label[data-label="bullet"] {
+.mind-sweeper-label[data-label="bullet"] {
   display: block;
 }
 
-.hmm-dot {
+.mind-sweeper-dot {
   display: inline-block;
   width: 0.3em;
   height: 0.3em;
@@ -193,7 +193,7 @@
 
 /* ---- チェックつきの項目。未チェックは薄い四角、チェック済みはアクセント色で塗った四角に白抜きのチェック ---- */
 
-.hmm-check {
+.mind-sweeper-check {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -204,28 +204,28 @@
   cursor: pointer;
 }
 
-.hmm-check:empty {
+.mind-sweeper-check:empty {
   display: none;
 }
 
-.hmm-check-icon {
+.mind-sweeper-check-icon {
   width: 1.05em;
   height: 1.05em;
 }
 
-.hmm-check-mark {
+.mind-sweeper-check-mark {
   display: none;
 }
 
-.hmm-check.is-on {
+.mind-sweeper-check.is-on {
   color: var(--interactive-accent);
 }
 
-.hmm-check.is-on .hmm-check-icon {
+.mind-sweeper-check.is-on .mind-sweeper-check-icon {
   fill: var(--interactive-accent);
 }
 
-.hmm-check.is-on .hmm-check-mark {
+.mind-sweeper-check.is-on .mind-sweeper-check-mark {
   display: inline;
   fill: none;
   stroke: var(--text-on-accent, #fff);
@@ -233,45 +233,45 @@
 }
 
 /* チェック済みは、文字をやや薄くして取り消し線を引く。編集中は、どちらも付けない */
-.hmm-node.is-checked:not(.is-editing) > .hmm-title {
+.mind-sweeper-node.is-checked:not(.is-editing) > .mind-sweeper-title {
   color: var(--text-muted);
   text-decoration: line-through;
 }
 
 /* 編集中は入力欄に記号（- や [ ]）が出るので、ラベルと四角は隠す */
-.hmm-node.is-editing > .hmm-label,
-.hmm-node.is-editing > .hmm-check {
+.mind-sweeper-node.is-editing > .mind-sweeper-label,
+.mind-sweeper-node.is-editing > .mind-sweeper-check {
   display: none;
 }
 
 /* ---- 文字 ---- */
 
-.hmm-title {
+.mind-sweeper-title {
   min-width: 1em;
-  max-width: var(--hmm-node-max-width);
+  max-width: var(--mind-sweeper-node-max-width);
   min-height: 1.35em;
   overflow-wrap: anywhere;
 }
 
 /* 文字は見出しとして描画されるので、見出しの装飾を打ち消す */
-.hmm-title :is(h1, h2, h3, h4, h5, h6, p) {
+.mind-sweeper-title :is(h1, h2, h3, h4, h5, h6, p) {
   all: unset;
 }
 
-.hmm-title .heading-collapse-indicator,
-.hmm-title .collapse-indicator {
+.mind-sweeper-title .heading-collapse-indicator,
+.mind-sweeper-title .collapse-indicator {
   display: none;
 }
 
 /* 見出しとして描画すると、リンクが見出しの太さを引き継いで太字になる。周りの文字と同じ太さにする */
-.hmm-node a {
+.mind-sweeper-node a {
   font-weight: inherit;
   cursor: pointer;
 }
 
 /* 文字の中のコード（`xxx`）は、どのノードでも同じ薄い四角で囲む。色は半透明にして下の色を透かす。
    白い所では薄いグレー、選んでいるノードの中ではやや濃い紫、ハイライトの中ではやや濃い黄色に見える（Obsidian の編集画面と同じ） */
-.hmm-root .hmm-node :is(.hmm-title, .hmm-block) :not(pre) > code {
+.mind-sweeper-root .mind-sweeper-node :is(.mind-sweeper-title, .mind-sweeper-block) :not(pre) > code {
   padding: 0.05em 0.3em;
   border-radius: 4px;
   background-color: color-mix(in srgb, var(--text-normal) 6%, transparent);
@@ -281,25 +281,25 @@
 }
 
 /* ハイライト（==文字==）は、Obsidian と同じ控えめな黄色（ブラウザの既定の濃い黄色にしない） */
-.hmm-root .hmm-node mark {
+.mind-sweeper-root .mind-sweeper-node mark {
   background-color: var(--text-highlight-bg, rgba(255, 208, 0, 0.4));
   color: inherit;
 }
 
 /* ---- コード・引用・表 ---- */
 
-.hmm-block {
+.mind-sweeper-block {
   min-width: 2em;
-  max-width: var(--hmm-node-max-width);
-  max-height: var(--hmm-body-max-height);
+  max-width: var(--mind-sweeper-node-max-width);
+  max-height: var(--mind-sweeper-body-max-height);
   overflow: hidden;
   overflow-wrap: anywhere;
 }
 
 /* 文字の大きさ・書体・行の高さは周りのノードと同じにする。
    Obsidian やテーマが、描いた Markdown（.markdown-rendered）や表・段落・引用に付ける指定は使わない */
-.hmm-root .hmm-block,
-.hmm-root .hmm-block :is(p, li, blockquote, table, thead, tbody, tr, th, td, pre) {
+.mind-sweeper-root .mind-sweeper-block,
+.mind-sweeper-root .mind-sweeper-block :is(p, li, blockquote, table, thead, tbody, tr, th, td, pre) {
   font-family: inherit;
   font-size: inherit;
   font-style: inherit;
@@ -307,68 +307,68 @@
 }
 
 /* 等幅の文字は同じ大きさでも大きく見えるので、コードだけ少し小さくする */
-.hmm-root .hmm-block code {
+.mind-sweeper-root .mind-sweeper-block code {
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
   line-height: inherit;
 }
 
-.hmm-block.is-clamped {
+.mind-sweeper-block.is-clamped {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
 }
 
-.hmm-block > :first-child {
+.mind-sweeper-block > :first-child {
   margin-top: 0;
 }
 
-.hmm-block > :last-child {
+.mind-sweeper-block > :last-child {
   margin-bottom: 0;
 }
 
-.hmm-block pre {
+.mind-sweeper-block pre {
   margin: 0;
   padding: 4px 6px;
   white-space: pre-wrap;
 }
 
-.hmm-block blockquote {
+.mind-sweeper-block blockquote {
   margin: 0;
 }
 
-.hmm-block p {
+.mind-sweeper-block p {
   margin: 0 0 0.3em;
 }
 
-.hmm-block table {
+.mind-sweeper-block table {
   margin: 0;
   border-collapse: collapse;
 }
 
-.hmm-block :is(th, td) {
+.mind-sweeper-block :is(th, td) {
   padding: 1px 6px;
   border: 1px solid var(--background-modifier-border);
 }
 
-.hmm-block :is(img, video, table) {
+.mind-sweeper-block :is(img, video, table) {
   max-width: 100%;
 }
 
 /* Obsidian がコードに付けるコピーのボタンは、マップでは使わない */
-.hmm-block .copy-code-button {
+.mind-sweeper-block .copy-code-button {
   display: none;
 }
 
-.hmm-block input {
+.mind-sweeper-block input {
   pointer-events: none;
 }
 
 /* 縦に長いコード・引用・表は最大の高さで切り、下の中央に開閉の印を出す。開いたら全体を見せる */
-.hmm-node.is-expanded > .hmm-block {
+.mind-sweeper-node.is-expanded > .mind-sweeper-block {
   max-height: none;
 }
 
-.hmm-more {
+.mind-sweeper-more {
   display: none;
   position: absolute;
   left: 50%;
@@ -379,7 +379,7 @@
   height: 13px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--hmm-line);
+  border: 1px solid var(--mind-sweeper-line);
   border-radius: 7px;
   background: var(--background-primary);
   color: var(--text-muted);
@@ -387,44 +387,44 @@
   cursor: pointer;
 }
 
-.hmm-more svg {
+.mind-sweeper-more svg {
   width: 11px;
   height: 11px;
 }
 
-.hmm-node.is-long > .hmm-more {
+.mind-sweeper-node.is-long > .mind-sweeper-more {
   display: flex;
 }
 
-.hmm-node.is-expanded > .hmm-more svg {
+.mind-sweeper-node.is-expanded > .mind-sweeper-more svg {
   transform: rotate(180deg);
 }
 
-.hmm-root .hmm-node .hmm-more:hover {
+.mind-sweeper-root .mind-sweeper-node .mind-sweeper-more:hover {
   border-color: var(--interactive-accent);
   color: var(--interactive-accent);
 }
 
-.hmm-node.is-editing > .hmm-more,
-.hmm-root.is-dragging .hmm-more {
+.mind-sweeper-node.is-editing > .mind-sweeper-more,
+.mind-sweeper-root.is-dragging .mind-sweeper-more {
   display: none;
 }
 
 /* ---- 入力欄 ---- */
 
-.hmm-field {
+.mind-sweeper-field {
   cursor: text;
   user-select: text;
   -webkit-user-select: text;
 }
 
-.hmm-title.hmm-field {
+.mind-sweeper-title.mind-sweeper-field {
   min-width: 3em;
   outline: none;
   white-space: pre-wrap;
 }
 
-.hmm-root .hmm-node.is-editing {
+.mind-sweeper-root .mind-sweeper-node.is-editing {
   background: var(--background-primary);
   color: var(--text-normal);
   box-shadow: 0 0 0 1px var(--interactive-accent);
@@ -432,20 +432,20 @@
 
 /* コード・引用・表の入力欄の幅は、いちばん長い行に合わせる（写しで測って、入力欄に px で付ける）。上限を超える行は折り返す */
 /* コード・引用・表の編集中は、描いた中身を隠して、入力欄だけを見せる */
-.hmm-node.is-editing-block > :is(.hmm-title, .hmm-block) {
+.mind-sweeper-node.is-editing-block > :is(.mind-sweeper-title, .mind-sweeper-block) {
   display: none;
 }
 
-.hmm-node.is-editing-block {
-  max-width: min(var(--hmm-node-max-width), 40em);
+.mind-sweeper-node.is-editing-block {
+  max-width: min(var(--mind-sweeper-node-max-width), 40em);
 }
 
-.hmm-root textarea.hmm-block-field {
+.mind-sweeper-root textarea.mind-sweeper-block-field {
   min-width: 8em;
   max-width: 100%;
 }
 
-.hmm-block-mirror {
+.mind-sweeper-block-mirror {
   position: absolute;
   left: 0;
   top: 0;
@@ -457,24 +457,24 @@
   line-height: inherit;
 }
 
-.hmm-node[data-kind="code"] .hmm-block-mirror {
+.mind-sweeper-node[data-kind="code"] .mind-sweeper-block-mirror {
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
 }
 
 /* 入力欄の文字も、周りのノードと同じ書体と大きさにする（表と引用）。コードだけは、表示と同じ等幅の少し小さい文字 */
-.hmm-root textarea.hmm-block-field {
+.mind-sweeper-root textarea.mind-sweeper-block-field {
   font-family: inherit;
   font-size: inherit;
   line-height: inherit;
 }
 
-.hmm-root .hmm-node[data-kind="code"] textarea.hmm-block-field {
+.mind-sweeper-root .mind-sweeper-node[data-kind="code"] textarea.mind-sweeper-block-field {
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
 }
 
-textarea.hmm-block-field {
+textarea.mind-sweeper-block-field {
   display: block;
   flex: none;
   box-sizing: border-box;
@@ -489,19 +489,19 @@ textarea.hmm-block-field {
   color: var(--text-normal);
 }
 
-textarea.hmm-block-field,
-textarea.hmm-block-field:hover,
-textarea.hmm-block-field:focus {
+textarea.mind-sweeper-block-field,
+textarea.mind-sweeper-block-field:hover,
+textarea.mind-sweeper-block-field:focus {
   border: none;
   box-shadow: none;
   outline: none;
 }
 
 /* ---- 折りたたみの丸。
-   .hmm-fold は枝がつながる所（下線の右端）を囲む透明な当たり範囲で、丸は ::before で描く。
+   .mind-sweeper-fold は枝がつながる所（下線の右端）を囲む透明な当たり範囲で、丸は ::before で描く。
    折りたたんでいれば小さな丸、ポインタを乗せると大きな丸。外すと 0.5 秒かけて元へ戻る ---- */
 
-.hmm-fold {
+.mind-sweeper-fold {
   position: absolute;
   right: -13px;
   bottom: -3px;
@@ -511,16 +511,16 @@ textarea.hmm-block-field:focus {
   cursor: pointer;
 }
 
-.hmm-node.has-children .hmm-fold {
+.mind-sweeper-node.has-children .mind-sweeper-fold {
   display: block;
 }
 
-.hmm-node.is-editing .hmm-fold,
-.hmm-root.is-dragging .hmm-fold {
+.mind-sweeper-node.is-editing .mind-sweeper-fold,
+.mind-sweeper-root.is-dragging .mind-sweeper-fold {
   display: none;
 }
 
-.hmm-fold::before {
+.mind-sweeper-fold::before {
   content: "";
   position: absolute;
   /* 丸の中心は、下線の右端から 4px 右（下線の高さ） */
@@ -529,7 +529,7 @@ textarea.hmm-block-field:focus {
   box-sizing: border-box;
   width: 0;
   height: 0;
-  border: 1px solid var(--hmm-line);
+  border: 1px solid var(--mind-sweeper-line);
   border-radius: 50%;
   background: var(--background-primary);
   opacity: 0;
@@ -541,29 +541,29 @@ textarea.hmm-block-field:focus {
 }
 
 /* 枠のあるノード（ルートと見出し）は、枝が枠の右の中央から出るので、丸もそこに置く */
-.hmm-node:is(.hmm-root-node, [data-kind="heading"]) .hmm-fold {
+.mind-sweeper-node:is(.mind-sweeper-root-node, [data-kind="heading"]) .mind-sweeper-fold {
   top: calc(50% - 7.5px);
   bottom: auto;
 }
 
-.hmm-node:is(.hmm-root-node, [data-kind="heading"]) .hmm-fold::before {
+.mind-sweeper-node:is(.mind-sweeper-root-node, [data-kind="heading"]) .mind-sweeper-fold::before {
   bottom: 7.5px;
 }
 
 /* 見出しは、丸が枠の右の線（1px）をまたぐように、丸の中心を線の外側の端から 3px 外に置く。
    丸は線より手前で、重なった所の線は丸に隠れる
    （枠の線の内側の端から、当たり範囲の右端まで 13px。丸の中心は、当たり範囲の左端から 7px） */
-.hmm-node[data-kind="heading"] .hmm-fold {
+.mind-sweeper-node[data-kind="heading"] .mind-sweeper-fold {
   right: -13px;
 }
 
-.hmm-node.is-collapsed .hmm-fold::before {
+.mind-sweeper-node.is-collapsed .mind-sweeper-fold::before {
   width: 8px;
   height: 8px;
   opacity: 1;
 }
 
-.hmm-root .hmm-node .hmm-fold:hover::before {
+.mind-sweeper-root .mind-sweeper-node .mind-sweeper-fold:hover::before {
   width: 14px;
   height: 14px;
   opacity: 1;
@@ -572,7 +572,7 @@ textarea.hmm-block-field:focus {
 
 /* ---- ドラッグ中の表示 ---- */
 
-.hmm-ghost {
+.mind-sweeper-ghost {
   position: absolute;
   left: 0;
   top: 0;
@@ -593,7 +593,7 @@ textarea.hmm-block-field:focus {
 
 /* ---- 「[[」で出すリンク先の候補 ---- */
 
-.hmm-suggest {
+.mind-sweeper-suggest {
   position: absolute;
   left: 0;
   top: 0;
@@ -611,7 +611,7 @@ textarea.hmm-block-field:focus {
   cursor: default;
 }
 
-.hmm-suggest-item {
+.mind-sweeper-suggest-item {
   overflow: hidden;
   padding: 3px 8px;
   border-radius: 4px;
@@ -619,11 +619,11 @@ textarea.hmm-block-field:focus {
   white-space: nowrap;
 }
 
-.hmm-suggest-item.is-selected {
+.mind-sweeper-suggest-item.is-selected {
   background: var(--background-modifier-hover);
 }
 
-.hmm-suggest-note {
+.mind-sweeper-suggest-note {
   margin-left: 8px;
   color: var(--text-faint);
   font-size: 0.9em;
@@ -631,7 +631,7 @@ textarea.hmm-block-field:focus {
 
 /* ---- 行頭のアイコン。絵文字の色は使わず、線画をアクセント色の 1 色で見せる ---- */
 
-.hmm-icon {
+.mind-sweeper-icon {
   flex: none;
   align-self: flex-start;
   display: flex;
@@ -640,24 +640,24 @@ textarea.hmm-block-field:focus {
   color: var(--interactive-accent);
 }
 
-.hmm-icon:empty,
-.hmm-node.is-editing > .hmm-icon {
+.mind-sweeper-icon:empty,
+.mind-sweeper-node.is-editing > .mind-sweeper-icon {
   display: none;
 }
 
-.hmm-icon .hmm-line-icon {
+.mind-sweeper-icon .mind-sweeper-line-icon {
   width: 1.05em;
   height: 1.05em;
   stroke-width: 1.9;
 }
 
-.hmm-root-node > .hmm-icon {
+.mind-sweeper-root-node > .mind-sweeper-icon {
   color: inherit;
 }
 
 /* ---- マップの上に重ねる部品（パネル、検索の欄）---- */
 
-.hmm-ui {
+.mind-sweeper-ui {
   position: absolute;
   z-index: 5;
   cursor: default;
@@ -671,35 +671,35 @@ textarea.hmm-block-field:focus {
 
 /* ---- 右上の、道具とアイコンのパネル。3 列。線画はグレーの 1 色で、載せた時と付いている物だけアクセント色 ---- */
 
-.hmm-palette {
+.mind-sweeper-palette {
   top: 10px;
   right: 10px;
   padding: 4px;
 }
 
-.hmm-palette-body {
+.mind-sweeper-palette-body {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.hmm-palette.is-closed .hmm-palette-body {
+.mind-sweeper-palette.is-closed .mind-sweeper-palette-body {
   display: none;
 }
 
-.hmm-palette-grid {
+.mind-sweeper-palette-grid {
   display: grid;
   grid-template-columns: repeat(3, 28px);
   gap: 2px;
 }
 
 /* 道具の段（太字、斜体、ハイライト）。アイコンとは細い線で分ける */
-.hmm-palette-tools {
+.mind-sweeper-palette-tools {
   padding-bottom: 4px;
   border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.hmm-root .hmm-palette-button {
+.mind-sweeper-root .mind-sweeper-palette-button {
   all: unset;
   box-sizing: border-box;
   display: flex;
@@ -712,24 +712,24 @@ textarea.hmm-block-field:focus {
   cursor: pointer;
 }
 
-.hmm-palette-button .hmm-line-icon {
+.mind-sweeper-palette-button .mind-sweeper-line-icon {
   width: 17px;
   height: 17px;
   stroke-width: 1.75;
 }
 
-.hmm-root .hmm-palette-button:hover {
+.mind-sweeper-root .mind-sweeper-palette-button:hover {
   color: var(--interactive-accent);
   background: var(--background-modifier-hover);
 }
 
-.hmm-root .hmm-palette-button.is-active {
+.mind-sweeper-root .mind-sweeper-palette-button.is-active {
   color: var(--interactive-accent);
   background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
 }
 
 /* たたむボタンは、パネルの外の左上の角に小さく付ける。たたんだら、開くボタン 1 つだけが残る */
-.hmm-root .hmm-palette-toggle {
+.mind-sweeper-root .mind-sweeper-palette-toggle {
   position: absolute;
   top: 6px;
   left: -13px;
@@ -741,16 +741,16 @@ textarea.hmm-block-field:focus {
   color: var(--text-faint);
 }
 
-.hmm-palette-toggle .hmm-line-icon {
+.mind-sweeper-palette-toggle .mind-sweeper-line-icon {
   width: 13px;
   height: 13px;
 }
 
-.hmm-palette.is-closed {
+.mind-sweeper-palette.is-closed {
   padding: 2px;
 }
 
-.hmm-root .hmm-palette.is-closed .hmm-palette-toggle {
+.mind-sweeper-root .mind-sweeper-palette.is-closed .mind-sweeper-palette-toggle {
   position: static;
   width: 28px;
   height: 28px;
@@ -758,7 +758,7 @@ textarea.hmm-block-field:focus {
   color: var(--text-muted);
 }
 
-.hmm-palette.is-closed .hmm-palette-toggle .hmm-line-icon {
+.mind-sweeper-palette.is-closed .mind-sweeper-palette-toggle .mind-sweeper-line-icon {
   width: 17px;
   height: 17px;
 }
@@ -766,7 +766,7 @@ textarea.hmm-block-field:focus {
 /* ---- 右下のメッセージ（エクスポートの経過と結果）。下から上へ積む。見た目は Obsidian の通知に寄せる。
    Obsidian のステータスバー（ウィンドウの右下に重なる。高さ 25px ほど）と重ならないよう、下を空ける ---- */
 
-.hmm-toasts {
+.mind-sweeper-toasts {
   position: absolute;
   right: 16px;
   bottom: 44px;
@@ -779,7 +779,7 @@ textarea.hmm-block-field:focus {
   cursor: default;
 }
 
-.hmm-toast {
+.mind-sweeper-toast {
   padding: 10px 14px;
   border-radius: 8px;
   font-size: var(--font-ui-medium, 15px);
@@ -794,15 +794,15 @@ textarea.hmm-block-field:focus {
 
 /* 設定「アニメーション」がオンのときだけ、フェードインで出て、フェードアウトで消える
    （canvas.ts が is-fading を付ける。時間は MESSAGE_FADE_MS と合わせる。OS の「動きを減らす」設定は見ない） */
-.hmm-toast.is-fading {
+.mind-sweeper-toast.is-fading {
   transition: opacity 0.2s ease-out;
 }
 
-.hmm-toast.is-shown {
+.mind-sweeper-toast.is-shown {
   opacity: 1;
 }
 
-.hmm-toast.is-leaving {
+.mind-sweeper-toast.is-leaving {
   opacity: 0;
   transition-duration: 0.4s;
   pointer-events: none;
@@ -810,7 +810,7 @@ textarea.hmm-block-field:focus {
 
 /* ---- 検索の欄。上部の中央に、使う時だけ出す ---- */
 
-.hmm-search {
+.mind-sweeper-search {
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
@@ -820,22 +820,22 @@ textarea.hmm-block-field:focus {
   padding: 4px 4px 4px 8px;
 }
 
-.hmm-search[hidden] {
+.mind-sweeper-search[hidden] {
   display: none;
 }
 
-.hmm-search-glass {
+.mind-sweeper-search-glass {
   display: flex;
   color: var(--text-faint);
 }
 
-.hmm-search-glass .hmm-line-icon,
-.hmm-search-button .hmm-line-icon {
+.mind-sweeper-search-glass .mind-sweeper-line-icon,
+.mind-sweeper-search-button .mind-sweeper-line-icon {
   width: 16px;
   height: 16px;
 }
 
-.hmm-root input.hmm-search-input {
+.mind-sweeper-root input.mind-sweeper-search-input {
   all: unset;
   box-sizing: border-box;
   width: 220px;
@@ -848,11 +848,11 @@ textarea.hmm-block-field:focus {
   -webkit-user-select: text;
 }
 
-.hmm-search-input::placeholder {
+.mind-sweeper-search-input::placeholder {
   color: var(--text-faint);
 }
 
-.hmm-search-count {
+.mind-sweeper-search-count {
   min-width: 3.2em;
   padding: 0 6px;
   color: var(--text-faint);
@@ -861,11 +861,11 @@ textarea.hmm-block-field:focus {
   white-space: nowrap;
 }
 
-.hmm-search.is-none .hmm-search-count {
+.mind-sweeper-search.is-none .mind-sweeper-search-count {
   color: var(--color-red, #e93147);
 }
 
-.hmm-root .hmm-search-button {
+.mind-sweeper-root .mind-sweeper-search-button {
   all: unset;
   box-sizing: border-box;
   display: flex;
@@ -878,19 +878,19 @@ textarea.hmm-block-field:focus {
   cursor: pointer;
 }
 
-.hmm-root .hmm-search-button:hover {
+.mind-sweeper-root .mind-sweeper-search-button:hover {
   color: var(--interactive-accent);
   background: var(--background-modifier-hover);
 }
 
 /* 検索のキーワード。ハイライト（==文字==）の黄色と見分けられるよう、オレンジにする */
-::highlight(hmm-search) {
+::highlight(mind-sweeper-search) {
   background-color: rgba(255, 138, 0, 0.5);
 }
 
 /* ---- 画像と動画のサムネイル。文字の後ろに、同じ行に並べる ---- */
 
-.hmm-media {
+.mind-sweeper-media {
   flex: none;
   display: flex;
   align-items: flex-end;
@@ -899,12 +899,12 @@ textarea.hmm-block-field:focus {
   margin: 2px 0;
 }
 
-.hmm-media:empty,
-.hmm-node.is-editing > .hmm-media {
+.mind-sweeper-media:empty,
+.mind-sweeper-node.is-editing > .mind-sweeper-media {
   display: none;
 }
 
-.hmm-thumb {
+.mind-sweeper-thumb {
   position: relative;
   display: flex;
   height: 72px;
@@ -918,7 +918,7 @@ textarea.hmm-block-field:focus {
   outline-offset: -1px;
 }
 
-.hmm-thumb > :is(img, canvas, video) {
+.mind-sweeper-thumb > :is(img, canvas, video) {
   display: block;
   height: 100%;
   width: auto;
@@ -928,14 +928,14 @@ textarea.hmm-block-field:focus {
 }
 
 /* 表と引用の中のサムネイルは、書いた場所に並べる */
-.hmm-block .hmm-thumb {
+.mind-sweeper-block .mind-sweeper-thumb {
   display: inline-flex;
   vertical-align: middle;
   margin: 2px 4px 2px 0;
 }
 
 /* 動画と gif の印。小さな丸に ▶ */
-.hmm-thumb-play {
+.mind-sweeper-thumb-play {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -951,7 +951,7 @@ textarea.hmm-block-field:focus {
   pointer-events: none;
 }
 
-.hmm-thumb-play .hmm-line-icon {
+.mind-sweeper-thumb-play .mind-sweeper-line-icon {
   width: 12px;
   height: 12px;
   margin-left: 1px;
@@ -960,7 +960,7 @@ textarea.hmm-block-field:focus {
 
 /* ---- 画像と動画を拡大して見るモーダル。ウィンドウ全体に重ねる ---- */
 
-.hmm-viewer {
+.mind-sweeper-viewer {
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -972,7 +972,7 @@ textarea.hmm-block-field:focus {
   outline: none;
 }
 
-.hmm-viewer-stage {
+.mind-sweeper-viewer-stage {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -983,7 +983,7 @@ textarea.hmm-block-field:focus {
 }
 
 /* 透明な所のある画像の後ろにマップが透けないよう、下地を敷く。影で、マップから浮かせる */
-.hmm-viewer-media {
+.mind-sweeper-viewer-media {
   display: block;
   max-width: calc(100vw - 144px);
   max-height: calc(100vh - 112px);
@@ -995,12 +995,12 @@ textarea.hmm-block-field:focus {
     0 10px 40px rgba(0, 0, 0, 0.35);
 }
 
-.hmm-viewer-frame {
+.mind-sweeper-viewer-frame {
   position: relative;
   display: flex;
 }
 
-.hmm-viewer .hmm-viewer-play {
+.mind-sweeper-viewer .mind-sweeper-viewer-play {
   all: unset;
   position: absolute;
   left: 50%;
@@ -1009,9 +1009,9 @@ textarea.hmm-block-field:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 大きさは、動画の見えている短い辺の 16%（viewer.ts が --hmm-play-size を付ける） */
-  width: var(--hmm-play-size, 76px);
-  height: var(--hmm-play-size, 76px);
+  /* 大きさは、動画の見えている短い辺の 16%（viewer.ts が --mind-sweeper-play-size を付ける） */
+  width: var(--mind-sweeper-play-size, 76px);
+  height: var(--mind-sweeper-play-size, 76px);
   transform: translate(-50%, -50%);
   border-radius: 50%;
   color: #fff;
@@ -1019,18 +1019,18 @@ textarea.hmm-block-field:focus {
   cursor: pointer;
 }
 
-.hmm-viewer .hmm-viewer-play:hover {
+.mind-sweeper-viewer .mind-sweeper-viewer-play:hover {
   background: rgba(0, 0, 0, 0.72);
 }
 
-.hmm-viewer-play .hmm-line-icon {
+.mind-sweeper-viewer-play .mind-sweeper-line-icon {
   width: 45%;
   height: 45%;
   margin-left: 5%;
   fill: currentColor;
 }
 
-.hmm-viewer-caption {
+.mind-sweeper-viewer-caption {
   position: absolute;
   left: 50%;
   bottom: 14px;
@@ -1046,13 +1046,13 @@ textarea.hmm-block-field:focus {
   pointer-events: none;
 }
 
-.hmm-viewer-count {
+.mind-sweeper-viewer-count {
   color: rgba(255, 255, 255, 0.7);
   font-variant-numeric: tabular-nums;
 }
 
 /* 明るい背景の上でも読めるよう、濃い丸に白で描く */
-.hmm-viewer .hmm-viewer-button {
+.mind-sweeper-viewer .mind-sweeper-viewer-button {
   all: unset;
   position: absolute;
   box-sizing: border-box;
@@ -1067,70 +1067,70 @@ textarea.hmm-block-field:focus {
   cursor: pointer;
 }
 
-.hmm-viewer .hmm-viewer-button:hover {
+.mind-sweeper-viewer .mind-sweeper-viewer-button:hover {
   background: rgba(0, 0, 0, 0.7);
 }
 
-.hmm-viewer-button .hmm-line-icon {
+.mind-sweeper-viewer-button .mind-sweeper-line-icon {
   width: 22px;
   height: 22px;
 }
 
-.hmm-viewer .hmm-viewer-close {
+.mind-sweeper-viewer .mind-sweeper-viewer-close {
   top: 14px;
   right: 16px;
 }
 
-.hmm-viewer .hmm-viewer-prev {
+.mind-sweeper-viewer .mind-sweeper-viewer-prev {
   left: 16px;
   top: 50%;
   margin-top: -20px;
 }
 
-.hmm-viewer .hmm-viewer-next {
+.mind-sweeper-viewer .mind-sweeper-viewer-next {
   right: 16px;
   top: 50%;
   margin-top: -20px;
 }
 
 /* ---- プレゼンモード。そのペーンだけをウィンドウいっぱいに見せる ----
-   ペーンから body の手前までの先祖に .hmm-present-path が付く。その子のうち、目印の無い物（サイドバー、リボン、
+   ペーンから body の手前までの先祖に .mind-sweeper-present-path が付く。その子のうち、目印の無い物（サイドバー、リボン、
    タブの見出し、ステータスバー、ほかのペーン）を隠すと、残ったペーンが flex の並びのまま広がる */
 
-.hmm-present-path > :not(.hmm-present-path):not(.hmm-present-target) {
+.mind-sweeper-present-path > :not(.mind-sweeper-present-path):not(.mind-sweeper-present-target) {
   display: none !important;
 }
 
 /* 分割したペーンは、割合（flex-grow）を持っている。残った 1 つが全部を使うようにする */
-.hmm-present-path {
+.mind-sweeper-present-path {
   flex-grow: 1 !important;
 }
 
 /* ヘッダーに残すのは、検索・終了・すべて展開・すべて折りたたむ・全体を表示だけ。戻る・進むも隠し、名前は押せなくする */
-.hmm-present-target .view-actions > :not(.hmm-present-keep),
-.hmm-present-target .view-header-nav-buttons,
-.hmm-present-target .view-header-left {
+.mind-sweeper-present-target .view-actions > :not(.mind-sweeper-present-keep),
+.mind-sweeper-present-target .view-header-nav-buttons,
+.mind-sweeper-present-target .view-header-left {
   display: none !important;
 }
 
-.hmm-present-target .view-header-title-container {
+.mind-sweeper-present-target .view-header-title-container {
   pointer-events: none;
 }
 
 /* プレゼン中のマップ。パネルは出さず、リンクは押せない（ノードのクリックとして扱う） */
 /* プレゼン中は、Obsidian が描くウィンドウのボタン（最小化、最大化、閉じる）を隠す。目印は body に付く */
-body.hmm-presenting .titlebar-button-container {
+body.mind-sweeper-presenting .titlebar-button-container {
   display: none !important;
 }
 
-.hmm-root.is-presenting .hmm-palette {
+.mind-sweeper-root.is-presenting .mind-sweeper-palette {
   display: none;
 }
 
-.hmm-root.is-presenting .hmm-node a {
+.mind-sweeper-root.is-presenting .mind-sweeper-node a {
   pointer-events: none;
 }
 
-.hmm-root.is-presenting .hmm-check {
+.mind-sweeper-root.is-presenting .mind-sweeper-check {
   cursor: default;
 }

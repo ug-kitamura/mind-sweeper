@@ -306,6 +306,14 @@ src/obsidian/
 - クラスや型の名前（`MindMapCanvas` `MindMapView` など、前の名前の名残）は、組み替えでファイルを移すときに、新しい役割の名前にする。
 - ビューの種類の id（`mind-sweeper`）、`data.json` の項目、コマンドの id は変えない。
 
+**段階 5 でした事。**
+
+- `hmm-` を `mind-sweeper-` に、`src/`（19 ファイル）`styles.css` `test/e2e.cjs` `test/harness.ts` `docs/design-notes.md` で一度に置き換えた（560 行）。ほかの字は変えていない。置き換えの前（組み替える前の main）と後で、27 場面の Markdown、接頭辞を読み替えた DOM の形、全部の要素の位置と大きさが同じ。
+- 構成の確かめに決まり「名前」を足した。`src/` のソースと `styles.css` に `hmm-` で始まる名前があると失敗する（ほかの語の途中の `hmm-` は数えない）。
+- 前の名前の名残を検索した。`MindMapCanvas` は段階 3 で `MindMap` に、`src/core/` と `canvas.ts` は段階 3 で無くなっている。設定の画面のクラス `MindmapSettingTab` を `MindSweeperSettingTab` に、ビューの中だけの `ensureCanvas` を `ensureMap` に変えた。
+- そのまま残した名前: ビューのクラス `MindMapView`（マップ `MindMap` のビュー、という今の役割の名前として合っている）。ビューの変数 `canvas`（操作テストが `view.canvas` を読む。操作テストは、クラス名の置き換えのほかは変えない決まり）。入力中の欄の片付けの名前 `pressCanvas`（マップの空いている所を押した、という意味で、前のクラスの名前ではない）。`html-to-image` の `toCanvas` と、絵を描く要素の `canvas` は、ブラウザの言葉。
+- ビューの種類の id（`mind-sweeper`）、コマンドの id（`toggle-view` など）、`data.json` の項目は、変わっていない（操作テストと、実物の `data.json` で確かめた）。
+
 ### 11. 動きが同じことの確かめ方（どの段階でも）
 
 1. `npm run lint`（誤り 0、警告 4）、`npm run build`、`npm run check:structure`

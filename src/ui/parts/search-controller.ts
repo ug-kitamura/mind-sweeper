@@ -12,7 +12,7 @@ type Needs = {
 };
 
 /** 検索のキーワードの色づけ（CSS Custom Highlight API）の名前。 */
-const SEARCH_HIGHLIGHT = "hmm-search";
+const SEARCH_HIGHLIGHT = "mind-sweeper-search";
 
 export class SearchController implements FinderPort {
   private search: SearchBar;

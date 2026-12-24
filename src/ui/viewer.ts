@@ -51,16 +51,16 @@ export class MediaViewer {
     this.index = Math.max(0, Math.min(index, items.length - 1));
     const doc = this.doc;
     const el = doc.createElement("div");
-    el.className = "hmm-viewer";
+    el.className = "mind-sweeper-viewer";
     el.tabIndex = -1;
     const stage = doc.createElement("div");
-    stage.className = "hmm-viewer-stage";
+    stage.className = "mind-sweeper-viewer-stage";
     const caption = doc.createElement("div");
-    caption.className = "hmm-viewer-caption";
+    caption.className = "mind-sweeper-viewer-caption";
     const button = (key: string, svg: string, label: StringKey, run: () => void): HTMLButtonElement => {
       const b = doc.createElement("button");
       b.type = "button";
-      b.className = "hmm-viewer-button hmm-viewer-" + key;
+      b.className = "mind-sweeper-viewer-button mind-sweeper-viewer-" + key;
       b.dataset.key = key;
       b.setAttribute("aria-label", this.host.t(label));
       setSvg(b, lineIcon(svg));
@@ -146,7 +146,7 @@ export class MediaViewer {
    * 最小は、サムネイルの枠の 2 倍（幅 320px・高さ 144px）に収まる大きさ。
    */
   private resize(factor: number): void {
-    const media = this.stage?.querySelector<HTMLElement>(".hmm-viewer-media");
+    const media = this.stage?.querySelector<HTMLElement>(".mind-sweeper-viewer-media");
     const win = this.doc.defaultView;
     if (!media || !win) return;
     const rect = media.getBoundingClientRect();
@@ -172,7 +172,7 @@ export class MediaViewer {
       const side = Math.min(rect.width, rect.height);
       if (!side) return;
       const size = Math.max(PLAY_MIN, side * PLAY_RATIO);
-      frame.style.setProperty("--hmm-play-size", Math.round(size * 100) / 100 + "px");
+      frame.style.setProperty("--mind-sweeper-play-size", Math.round(size * 100) / 100 + "px");
     };
     const Observer = this.doc.defaultView?.ResizeObserver;
     if (Observer) {
@@ -203,14 +203,14 @@ export class MediaViewer {
     if (item.kind === "video") {
       // 開いただけでは再生しない。最初のコマの上に ▶ を出し、押したら再生する
       const frame = this.doc.createElement("div");
-      frame.className = "hmm-viewer-frame";
+      frame.className = "mind-sweeper-viewer-frame";
       const video = this.doc.createElement("video");
       video.playsInline = true;
       video.preload = "metadata";
       video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
       const play = this.doc.createElement("button");
       play.type = "button";
-      play.className = "hmm-viewer-play";
+      play.className = "mind-sweeper-viewer-play";
       play.dataset.key = "play";
       play.setAttribute("aria-label", this.host.t("viewerPlay"));
       setSvg(play, lineIcon(TOOL_SVG.play));
@@ -246,15 +246,15 @@ export class MediaViewer {
       media = img;
       shown = img;
     }
-    media.className = "hmm-viewer-media";
+    media.className = "mind-sweeper-viewer-media";
     media.dataset.kind = item.kind;
     this.stage.appendChild(shown);
     this.caption.textContent = "";
     const name = this.doc.createElement("span");
-    name.className = "hmm-viewer-name";
+    name.className = "mind-sweeper-viewer-name";
     name.textContent = item.name;
     const count = this.doc.createElement("span");
-    count.className = "hmm-viewer-count";
+    count.className = "mind-sweeper-viewer-count";
     count.textContent = `${this.index + 1} / ${this.items.length}`;
     this.caption.append(name, count);
   }

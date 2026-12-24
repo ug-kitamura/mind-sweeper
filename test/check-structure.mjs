@@ -23,6 +23,9 @@ const TREE_WRITER = "src/domain/operations.ts";
 /** 画面の部品のフォルダと、部品をつなぐまとめ役。部品は、ほかの部品とまとめ役を読めない（型だけでも）。 */
 const UI_PARTS = "src/ui/parts/";
 const UI_COORDINATOR = "src/ui/mind-map.ts";
+/** CSS のクラスと変数の、前の接頭辞。今は `mind-sweeper-`。ソースとスタイルに残さない。 */
+const OLD_PREFIX = /(^|[^a-z])hmm-/;
+const STYLES = "styles.css";
 
 const problems = [];
 const report = (file, line, rule, message) => problems.push({ file, line, rule, message });
@@ -94,6 +97,13 @@ function resolveImport(from, spec) {
   return null;
 }
 
+/** 前の接頭辞が残っている行を出す。 */
+function reportOldPrefix(file, text) {
+  text.split("\n").forEach((line, i) => {
+    if (OLD_PREFIX.test(line)) report(file, i + 1, "名前", "CSS のクラスと変数は mind-sweeper- で始める（前の hmm- は使わない）");
+  });
+}
+
 const files = listSources(join(root, SRC));
 /** 値の import の向き（輪を探すため）。 */
 const valueEdges = new Map(files.map((f) => [f, []]));
@@ -105,6 +115,7 @@ for (const file of files) {
   if (!layer && file !== ENTRY) {
     report(file, 1, "置き場所", `src/ のソースは ${LAYERS.map((l) => `src/${l}/`).join(" ")} のどれかに置く`);
   }
+  reportOldPrefix(file, text);
   const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
   if (lines > MAX_LINES) report(file, lines, "大きさ", `${lines} 行ある。1 ファイルは ${MAX_LINES} 行まで`);
 
@@ -137,6 +148,8 @@ for (const file of files) {
     }
   }
 }
+
+if (existsSync(join(root, STYLES))) reportOldPrefix(STYLES, readFileSync(join(root, STYLES), "utf8"));
 
 // 値の import の輪（型だけの import は数えない）
 const state = new Map();

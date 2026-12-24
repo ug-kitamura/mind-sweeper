@@ -64,7 +64,7 @@ export class MindMapView extends TextFileView {
   protected async onOpen(): Promise<void> {
     await super.onOpen();
     const t = this.owner.t;
-    this.ensureCanvas();
+    this.ensureMap();
     // あとに足したボタンほど左に並ぶ。左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
@@ -109,7 +109,7 @@ export class MindMapView extends TextFileView {
   }
 
   setViewData(data: string, clear: boolean): void {
-    const canvas = this.ensureCanvas();
+    const canvas = this.ensureMap();
     // 自分が保存した内容がそのまま戻ってきた場合は何もしない
     if (!clear && data === canvas.getText()) return;
     canvas.load(data, this.file?.basename ?? "", {
@@ -148,7 +148,7 @@ export class MindMapView extends TextFileView {
       }
     }
     this.screen.show(on, inherited);
-    this.ensureCanvas().setPresenting(on);
+    this.ensureMap().setPresenting(on);
     this.screen.showButton(on);
     this.canvas?.focus();
   }
@@ -164,9 +164,9 @@ export class MindMapView extends TextFileView {
     super.onPaneMenu(menu, source);
   }
 
-  private ensureCanvas(): MindMap {
+  private ensureMap(): MindMap {
     if (this.canvas && !this.canvas.isDestroyed) return this.canvas;
-    this.contentEl.classList.add("hmm-view");
+    this.contentEl.classList.add("mind-sweeper-view");
     this.canvas = new MindMap(this.contentEl, this.createHost(), this.owner.store.data);
     return this.canvas;
   }

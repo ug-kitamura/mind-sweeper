@@ -91,7 +91,7 @@ export class LayoutRunner implements LayoutPort {
       const rect = view.el.getBoundingClientRect();
       view.w = Math.round((rect.width * 1000) / scale) / 1000 || view.el.offsetWidth;
       view.h = Math.round((rect.height * 1000) / scale) / 1000 || view.el.offsetHeight;
-      if (view.kind && view.kind !== "heading" && view.titleEl.classList.contains("hmm-block")) {
+      if (view.kind && view.kind !== "heading" && view.titleEl.classList.contains("mind-sweeper-block")) {
         const max = stage.options.bodyMaxHeight;
         const long = max > 0 && view.titleEl.scrollHeight > max + 1;
         // is-long は、開閉の印を出すかどうか。大きさは変えないので、測ったあとに付けてよい

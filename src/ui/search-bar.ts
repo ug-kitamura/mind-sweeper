@@ -22,17 +22,17 @@ export class SearchBar {
   constructor(parent: HTMLElement, host: SearchHost) {
     const doc = parent.ownerDocument;
     this.el = doc.createElement("div");
-    this.el.className = "hmm-ui hmm-search";
+    this.el.className = "mind-sweeper-ui mind-sweeper-search";
     this.el.hidden = true;
     shield(this.el, false);
 
     const glass = doc.createElement("span");
-    glass.className = "hmm-search-glass";
+    glass.className = "mind-sweeper-search-glass";
     setSvg(glass, lineIcon(TOOL_SVG.search));
 
     this.input = doc.createElement("input");
     this.input.type = "text";
-    this.input.className = "hmm-search-input";
+    this.input.className = "mind-sweeper-search-input";
     this.input.placeholder = host.t("search");
     this.input.spellcheck = false;
     this.input.addEventListener("input", () => host.onQuery(this.input.value));
@@ -43,12 +43,12 @@ export class SearchBar {
     });
 
     this.countEl = doc.createElement("span");
-    this.countEl.className = "hmm-search-count";
+    this.countEl.className = "mind-sweeper-search-count";
 
     const button = (key: string, svg: string, label: StringKey, run: () => void): HTMLButtonElement => {
       const b = doc.createElement("button");
       b.type = "button";
-      b.className = "hmm-search-button";
+      b.className = "mind-sweeper-search-button";
       b.tabIndex = -1;
       b.dataset.key = key;
       b.setAttribute("aria-label", host.t(label));

@@ -55,7 +55,7 @@ const step = async (name, fn) => {
 
   const open = async (query = "") => {
     await page.goto(url + query);
-    await page.waitForFunction(() => window.h && !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => window.h && !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(100);
   };
   const text = () => page.evaluate(() => window.h.text());
@@ -66,12 +66,12 @@ const step = async (name, fn) => {
   /** マップの右下に出たメッセージの数（消えた物も数える）。 */
   const messages = () => page.evaluate(() => window.h.log.toasts.length);
   /** 今、右下に出ているメッセージ（消えかけは除く）。 */
-  const shownMessages = () => page.evaluate(() => [...document.querySelectorAll(".hmm-root > .hmm-toasts > .hmm-toast:not(.is-leaving)")].map((t) => t.textContent));
+  const shownMessages = () => page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-root > .mind-sweeper-toasts > .mind-sweeper-toast:not(.is-leaving)")].map((t) => t.textContent));
   const settle = () => page.waitForTimeout(260);
   // ノードは、文字の 1 行目で探す
   const box = (title) =>
     page.evaluate((t) => {
-      const el = [...document.querySelectorAll(".hmm-node")].find(
+      const el = [...document.querySelectorAll(".mind-sweeper-node")].find(
         (n) => n.children[3].textContent.trim().split("\n")[0] === t,
       );
       if (!el) return null;
@@ -107,7 +107,7 @@ const step = async (name, fn) => {
     assert.equal(await selected(), title);
   };
   const selected = () =>
-    page.evaluate(() => document.querySelector(".hmm-node.is-selected")?.children[3].textContent.trim().split("\n")[0] ?? null);
+    page.evaluate(() => document.querySelector(".mind-sweeper-node.is-selected")?.children[3].textContent.trim().split("\n")[0] ?? null);
   const key = async (k) => {
     await page.keyboard.press(k);
     await settle();
@@ -116,7 +116,7 @@ const step = async (name, fn) => {
     await page.keyboard.type(s);
     if (commit) await key(commit);
   };
-  const editing = () => page.locator(".hmm-title.hmm-field").count();
+  const editing = () => page.locator(".mind-sweeper-title.mind-sweeper-field").count();
   /** 入力欄の行頭の記号を打ち替える。remove 文字ぶん消して、add を打つ。 */
   const retype = async (remove, add) => {
     await page.keyboard.press("Home");
@@ -126,15 +126,15 @@ const step = async (name, fn) => {
   /** 右端の丸の大きさ（px）。消えていれば 0。 */
   const foldSize = (title) =>
     page.evaluate((t) => {
-      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
-      const style = getComputedStyle(el.querySelector(".hmm-fold"), "::before");
+      const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
+      const style = getComputedStyle(el.querySelector(".mind-sweeper-fold"), "::before");
       // 消えているとき（不透明度 0）は 0 とする
       return Number(style.opacity) === 0 ? 0 : parseFloat(style.width);
     }, title);
-  const fieldText = () => page.evaluate(() => document.querySelector(".hmm-title.hmm-field")?.textContent ?? null);
+  const fieldText = () => page.evaluate(() => document.querySelector(".mind-sweeper-title.mind-sweeper-field")?.textContent ?? null);
   const pan = () =>
     page.evaluate(() => {
-      const m = new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform);
+      const m = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform);
       return { x: m.e, y: m.f };
     });
   const diff = (before, after) => {
@@ -174,7 +174,7 @@ const step = async (name, fn) => {
   await step("読み込んだ直後は元のテキストと完全に同じで、保存も要求しない", async () => {
     assert.equal(await text(), SAMPLE);
     assert.equal(await saves(), 0);
-    assert.equal(await page.locator(".hmm-node").count(), 30);
+    assert.equal(await page.locator(".mind-sweeper-node").count(), 30);
     assert.equal(await selected(), "検討メモ");
   });
   await page.screenshot({ path: path.join(shots, "01-light.png") });
@@ -188,7 +188,7 @@ const step = async (name, fn) => {
       const b = await need(t);
       assert.equal(b.label, "", t);
       assert.equal(b.labelText, "", t);
-      assert.equal(await page.locator(".hmm-node", { hasText: t }).first().locator(".hmm-label:visible").count(), 0, t);
+      assert.equal(await page.locator(".mind-sweeper-node", { hasText: t }).first().locator(".mind-sweeper-label:visible").count(), 0, t);
     }
     assert.equal((await need("コードと表はまとめて 1 つ。")).kind, "text");
     // 番号だけは実際の数字を出す
@@ -200,7 +200,7 @@ const step = async (name, fn) => {
     // ルートにはラベルを付けない
     assert.equal((await need("検討メモ")).labelText, "");
     // 表は表の形で見せる
-    assert.equal(await page.locator(".hmm-kind-table table tr").count(), 2);
+    assert.equal(await page.locator(".mind-sweeper-kind-table table tr").count(), 2);
   });
 
   await step("バレットの丸と番号は、文字より少し小さく、少し薄いグレーで、文字との間を詰める", async () => {
@@ -210,8 +210,8 @@ const step = async (name, fn) => {
       document.body.appendChild(probe);
       const muted = getComputedStyle(probe).color;
       probe.remove();
-      const bullet = document.querySelector('.hmm-label[data-label="bullet"]');
-      const dotEl = bullet.querySelector("svg.hmm-dot");
+      const bullet = document.querySelector('.mind-sweeper-label[data-label="bullet"]');
+      const dotEl = bullet.querySelector("svg.mind-sweeper-dot");
       const dot = getComputedStyle(dotEl);
       const dotBox = dotEl.getBoundingClientRect();
       // 丸の右の文字の、1 行目の並ぶ線（ベースライン）の高さ
@@ -224,7 +224,7 @@ const step = async (name, fn) => {
         probe.remove();
         return y;
       })();
-      const number = [...document.querySelectorAll(".hmm-kind-ordered .hmm-label")][0];
+      const number = [...document.querySelectorAll(".mind-sweeper-kind-ordered .mind-sweeper-label")][0];
       const node = bullet.parentElement;
       return {
         muted,
@@ -273,7 +273,7 @@ const step = async (name, fn) => {
 
   await step("すべてのノードが重ならず、ルートの右側に並ぶ", async () => {
     const rects = await page.evaluate(() =>
-      [...document.querySelectorAll(".hmm-node")].map((n) => {
+      [...document.querySelectorAll(".mind-sweeper-node")].map((n) => {
         const r = n.getBoundingClientRect();
         return [r.left, r.top, r.right, r.bottom, n.children[3].textContent];
       }),
@@ -293,13 +293,13 @@ const step = async (name, fn) => {
   });
 
   await step("枝は色分けせず、選んでいるノードだけ色が付く", async () => {
-    const strokes = await page.evaluate(() => [...new Set([...document.querySelectorAll(".hmm-edge")].map((p) => getComputedStyle(p).stroke))]);
+    const strokes = await page.evaluate(() => [...new Set([...document.querySelectorAll(".mind-sweeper-edge")].map((p) => getComputedStyle(p).stroke))]);
     assert.equal(strokes.length, 1);
     await click("仕様");
     await click("見出しと箇条書きと文。");
     const bg = () =>
       page.evaluate(() =>
-        [...document.querySelectorAll(".hmm-node")].map((n) => [n.dataset.kind, getComputedStyle(n).backgroundColor, n.children[3].textContent]),
+        [...document.querySelectorAll(".mind-sweeper-node")].map((n) => [n.dataset.kind, getComputedStyle(n).backgroundColor, n.children[3].textContent]),
       );
     const white = "rgb(255, 255, 255)";
     // 見出しは背景の色（白）で塗る。ほかは、選んでいるノードだけ色が付く
@@ -325,12 +325,12 @@ const step = async (name, fn) => {
         const s = getComputedStyle(el);
         return [parseFloat(s.fontSize), s.fontFamily, s.lineHeight, s.fontStyle].join(" / ");
       };
-      const node = document.querySelector(".hmm-kind-text");
+      const node = document.querySelector(".mind-sweeper-kind-text");
       return {
         node: look(node),
-        blocks: [...document.querySelectorAll(".hmm-block, .hmm-block :is(td, th, p, blockquote, pre)")].map(look),
-        code: [...document.querySelectorAll(".hmm-block code")].map((el) => parseFloat(getComputedStyle(el).fontSize)),
-        codeFont: [...document.querySelectorAll(".hmm-block code")].map((el) => getComputedStyle(el).fontFamily),
+        blocks: [...document.querySelectorAll(".mind-sweeper-block, .mind-sweeper-block :is(td, th, p, blockquote, pre)")].map(look),
+        code: [...document.querySelectorAll(".mind-sweeper-block code")].map((el) => parseFloat(getComputedStyle(el).fontSize)),
+        codeFont: [...document.querySelectorAll(".mind-sweeper-block code")].map((el) => getComputedStyle(el).fontFamily),
       };
     });
     assert.ok(inner.blocks.length >= 8);
@@ -353,8 +353,8 @@ const step = async (name, fn) => {
           borderColor: [...new Set([s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor])].join(" "),
         };
       };
-      const heading = (level) => look(document.querySelector('.hmm-node[data-level="' + level + '"]:not(.is-selected)'));
-      return { accent, root: look(document.querySelector(".hmm-root-node")), h1: heading(1), h2: heading(2) };
+      const heading = (level) => look(document.querySelector('.mind-sweeper-node[data-level="' + level + '"]:not(.is-selected)'));
+      return { accent, root: look(document.querySelector(".mind-sweeper-root-node")), h1: heading(1), h2: heading(2) };
     });
     assert.ok(style.root.weight >= 700);
     assert.ok(style.root.radius > 20);
@@ -371,23 +371,23 @@ const step = async (name, fn) => {
     // 編集中も同じ大きさ
     await select("仕様");
     await key("F2");
-    assert.equal(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".hmm-title.hmm-field")).fontSize)), base);
+    assert.equal(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".mind-sweeper-title.mind-sweeper-field")).fontSize)), base);
     await key("Escape");
   });
 
   await step("文字の中のリンクは太字にしない", async () => {
     const weights = await page.evaluate(() => {
-      const link = document.querySelector(".hmm-title a.internal-link");
-      return [getComputedStyle(link).fontWeight, getComputedStyle(link.closest(".hmm-node")).fontWeight];
+      const link = document.querySelector(".mind-sweeper-title a.internal-link");
+      return [getComputedStyle(link).fontWeight, getComputedStyle(link.closest(".mind-sweeper-node")).fontWeight];
     });
     assert.deepEqual(weights, ["400", "400"]);
   });
 
   await step("1 行に全角 50 文字まで収め、それより長い文字は折り返す。設定で変えられる", async () => {
-    const width = () => page.evaluate(() => getComputedStyle(document.querySelector(".hmm-kind-bullet .hmm-title")).maxWidth);
+    const width = () => page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-kind-bullet .mind-sweeper-title")).maxWidth);
     const base = (await need("Git の差分を小さく保つ")).fontSize;
     assert.equal(await width(), base * 50 + "px");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-block")).maxWidth), base * 50 + "px");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-block")).maxWidth), base * 50 + "px");
     await page.evaluate(async () => {
       window.h.plugin.data.nodeMaxChars = 20;
       await window.h.plugin.saveSettings();
@@ -415,17 +415,17 @@ const step = async (name, fn) => {
   /** 下線と枝が 1 本の線としてつながっているか。ずれの最大値（px）を返す。 */
   const joints = () =>
     page.evaluate(() => {
-      const world = document.querySelector(".hmm-world");
+      const world = document.querySelector(".mind-sweeper-world");
       const scale = new DOMMatrix(getComputedStyle(world).transform).a;
       const geo = new Map();
-      for (const el of document.querySelectorAll(".hmm-node")) {
+      for (const el of document.querySelectorAll(".mind-sweeper-node")) {
         const m = new DOMMatrix(el.style.transform);
         const r = el.getBoundingClientRect();
         // 枠で囲むノード（ルートと見出し）は下線が無く、枝は枠の左右の中央につながる
-        const boxed = el.classList.contains("hmm-root-node") || el.dataset.kind === "heading";
+        const boxed = el.classList.contains("mind-sweeper-root-node") || el.dataset.kind === "heading";
         geo.set(el.dataset.id, { x: m.e, y: m.f, w: r.width / scale, h: r.height / scale, boxed });
       }
-      const paths = [...document.querySelectorAll(".hmm-edge")];
+      const paths = [...document.querySelectorAll(".mind-sweeper-edge")];
       let worst = 0;
       let grid = 0;
       let bend = true;
@@ -471,7 +471,7 @@ const step = async (name, fn) => {
     assert.equal(j.tx, Math.round(j.tx));
     assert.equal(j.ty, Math.round(j.ty));
     // 下線は HTML の枠線では描かない
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-kind-bullet")).borderBottomColor), "rgba(0, 0, 0, 0)");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-kind-bullet")).borderBottomColor), "rgba(0, 0, 0, 0)");
   });
 
   // ---------- keyboard-operations: 矢印 ----------
@@ -807,7 +807,7 @@ const step = async (name, fn) => {
     assert.equal(await editing(), 1);
     assert.equal(await fieldText(), "- k");
     // 編集中は、ラベルを隠す（入力欄に記号が出ているため）
-    assert.equal(await page.locator(".hmm-node.is-editing > .hmm-label:visible").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-node.is-editing > .mind-sweeper-label:visible").count(), 0);
     await type("ey", "Escape");
     assert.equal(await text(), SAMPLE);
     assert.equal(await selected(), "Tab: 子ノード");
@@ -821,7 +821,7 @@ const step = async (name, fn) => {
     await select("Tab: 子ノード");
     await page.evaluate(() => {
       const e = new KeyboardEvent("keydown", { key: "Process", isComposing: true, bubbles: true, cancelable: true });
-      document.querySelector(".hmm-root").dispatchEvent(e);
+      document.querySelector(".mind-sweeper-root").dispatchEvent(e);
       window.__prevented = e.defaultPrevented;
     });
     await settle();
@@ -832,7 +832,7 @@ const step = async (name, fn) => {
     assert.equal(await fieldText(), "- かな");
     // 変換の確定の Enter では確定しない
     await page.evaluate(() => {
-      const field = document.querySelector(".hmm-title.hmm-field");
+      const field = document.querySelector(".mind-sweeper-title.mind-sweeper-field");
       field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
     });
     assert.equal(await editing(), 1);
@@ -905,14 +905,14 @@ const step = async (name, fn) => {
   await step("表は F2 か Alt+Enter で開き、Enter で確定、Alt+Enter で改行", async () => {
     await select("種類単位見出し1 行");
     await key("Alt+Enter");
-    const area = page.locator("textarea.hmm-block-field");
+    const area = page.locator("textarea.mind-sweeper-block-field");
     assert.equal(await area.count(), 1);
     assert.equal(await area.inputValue(), "| 種類 | 単位 |\n| --- | --- |\n| 見出し | 1 行 |");
     await area.fill("| 種類 | 単位 |\n| --- | --- |\n| 見出し | 一行 |");
     // 編集中の枠は 1 本だけ（入力欄には枠を重ねない）
     const frame = await page.evaluate(() => {
-      const a = getComputedStyle(document.querySelector("textarea.hmm-block-field"));
-      const n = getComputedStyle(document.querySelector(".hmm-node.is-editing-block"));
+      const a = getComputedStyle(document.querySelector("textarea.mind-sweeper-block-field"));
+      const n = getComputedStyle(document.querySelector(".mind-sweeper-node.is-editing-block"));
       return { area: a.borderTopWidth + " " + a.boxShadow + " " + a.outlineStyle, node: n.boxShadow };
     });
     assert.equal(frame.area, "0px none none");
@@ -923,7 +923,7 @@ const step = async (name, fn) => {
         const s = getComputedStyle(el);
         return [parseFloat(s.fontSize), s.fontFamily, s.lineHeight].join(" / ");
       };
-      return [look(document.querySelector("textarea.hmm-block-field")), look(document.querySelector(".hmm-kind-text"))];
+      return [look(document.querySelector("textarea.mind-sweeper-block-field")), look(document.querySelector(".mind-sweeper-kind-text"))];
     });
     assert.equal(fonts[0], fonts[1]);
     await page.screenshot({ path: path.join(shots, "05-block-edit.png") });
@@ -945,11 +945,11 @@ const step = async (name, fn) => {
     await undoAll();
     await select("# これはコメント");
     await key("F2");
-    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 1);
     // コードの入力欄は、表示と同じ等幅の少し小さい文字
     const code = await page.evaluate(() => {
-      const s = getComputedStyle(document.querySelector("textarea.hmm-block-field"));
-      return { size: parseFloat(s.fontSize), font: s.fontFamily, base: parseFloat(getComputedStyle(document.querySelector(".hmm-kind-text")).fontSize) };
+      const s = getComputedStyle(document.querySelector("textarea.mind-sweeper-block-field"));
+      return { size: parseFloat(s.fontSize), font: s.fontFamily, base: parseFloat(getComputedStyle(document.querySelector(".mind-sweeper-kind-text")).fontSize) };
     });
     assert.ok(Math.abs(code.size - code.base * 0.9) < 0.01, "コードの入力欄: " + code.size);
     assert.ok(/mono/i.test(code.font), code.font);
@@ -962,7 +962,7 @@ const step = async (name, fn) => {
     await select("種類単位見出し1 行");
     await page.keyboard.type("a");
     assert.equal(await editing(), 0);
-    assert.equal(await page.locator("textarea.hmm-block-field").count(), 0);
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 0);
     const n = await messages();
     await key("Tab");
     assert.equal(await editing(), 0);
@@ -1163,8 +1163,8 @@ const step = async (name, fn) => {
     // 四角をクリックするとチェックが付く
     const icon = async (title) => {
       const r = await page.evaluate((t) => {
-        const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
-        const c = el.querySelector(".hmm-check").getBoundingClientRect();
+        const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
+        const c = el.querySelector(".mind-sweeper-check").getBoundingClientRect();
         return { x: c.x + c.width / 2, y: c.y + c.height / 2 };
       }, title);
       await page.mouse.click(r.x, r.y);
@@ -1177,16 +1177,16 @@ const step = async (name, fn) => {
     assert.ok(b.cls.includes("is-checked"));
     const deco = () =>
       page.evaluate(() => {
-        const el = document.querySelector(".hmm-node.is-checked");
-        const accent = getComputedStyle(document.querySelector(".hmm-root-node")).backgroundColor;
+        const el = document.querySelector(".mind-sweeper-node.is-checked");
+        const accent = getComputedStyle(document.querySelector(".mind-sweeper-root-node")).backgroundColor;
         const probe = document.createElement("div");
         probe.style.color = "var(--text-muted)";
         document.body.appendChild(probe);
         const muted = getComputedStyle(probe).color;
         probe.remove();
         const title = getComputedStyle(el.children[3]);
-        const icon = el.querySelector(".hmm-check-icon");
-        const mark = getComputedStyle(el.querySelector(".hmm-check-mark"));
+        const icon = el.querySelector(".mind-sweeper-check-icon");
+        const mark = getComputedStyle(el.querySelector(".mind-sweeper-check-mark"));
         return {
           line: title.textDecorationLine, color: title.color, muted, accent,
           fill: getComputedStyle(icon).fill, stroke: getComputedStyle(icon.querySelector("rect")).stroke,
@@ -1215,7 +1215,7 @@ const step = async (name, fn) => {
     // 編集中は [x] を文字のまま見せ、書き換えると変わる
     await key("F2");
     assert.equal(await fieldText(), "- [x] F2: 編集");
-    assert.equal(await page.locator(".hmm-node.is-editing > .hmm-check:visible").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-node.is-editing > .mind-sweeper-check:visible").count(), 0);
     await key("Escape");
     // チェックつきのノードで Enter を押すと、新しいノードも未チェックのチェックつき
     await key("Enter");
@@ -1228,7 +1228,7 @@ const step = async (name, fn) => {
     await type("子");
     assert.ok((await text()).includes("- [x] F2: 編集\n  - 子\n- [ ] 次にやること\n"), await text());
     assert.equal(await page.evaluate(() => {
-      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent === "子");
+      const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent === "子");
       return getComputedStyle(el.children[3]).textDecorationLine;
     }), "none");
     await page.screenshot({ path: path.join(shots, "06-check.png") });
@@ -1247,7 +1247,7 @@ const step = async (name, fn) => {
     assert.equal(b.labelText, "3.");
     assert.equal(b.check, "off");
     // 未チェックの四角には、チェックの印を描かない
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-check:not(.is-on) .hmm-check-mark")).display), "none");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-check:not(.is-on) .mind-sweeper-check-mark")).display), "none");
     assert.ok((await text()).includes("3. [ ] 文\n"));
     await undoAll();
   });
@@ -1303,7 +1303,7 @@ const step = async (name, fn) => {
   await step("「[[」を打つとノートの候補が出て、選ぶとリンクが入る", async () => {
     const items = () =>
       page.evaluate(() =>
-        [...document.querySelectorAll(".hmm-suggest-item")].map((el) => ({
+        [...document.querySelectorAll(".mind-sweeper-suggest-item")].map((el) => ({
           title: el.children[0].textContent,
           note: el.children[1]?.textContent ?? "",
           on: el.classList.contains("is-selected"),
@@ -1323,7 +1323,7 @@ const step = async (name, fn) => {
     // 候補は「[[」のすぐ下に、マップの中に収まるように出る
     const place = await page.evaluate(() => {
       const r = (el) => el.getBoundingClientRect();
-      const [list, field, root] = [".hmm-suggest", ".hmm-title.hmm-field", ".hmm-root"].map((q) => r(document.querySelector(q)));
+      const [list, field, root] = [".mind-sweeper-suggest", ".mind-sweeper-title.mind-sweeper-field", ".mind-sweeper-root"].map((q) => r(document.querySelector(q)));
       return { below: list.top - field.bottom, inside: list.left >= root.left && list.right <= root.right && list.bottom <= root.bottom, left: list.left - field.left };
     });
     assert.ok(place.below >= 0 && place.below < 12, "位置: " + place.below);
@@ -1355,7 +1355,7 @@ const step = async (name, fn) => {
     await page.keyboard.press("Tab");
     assert.equal(await fieldText(), "- F2: 編集[[README]]");
     await page.keyboard.type("[[定例");
-    await page.locator(".hmm-suggest-item", { hasText: "2026-12-08" }).click();
+    await page.locator(".mind-sweeper-suggest-item", { hasText: "2026-12-08" }).click();
     assert.equal(await fieldText(), "- F2: 編集[[README]][[2026-12-08 定例]]");
     assert.equal(await editing(), 1);
     // Esc は候補だけを閉じる。もう 1 回の Esc で編集をやめる
@@ -1381,13 +1381,13 @@ const step = async (name, fn) => {
     assert.equal((await titles()).length, 5);
     await page.mouse.click(700, 12);
     await settle();
-    assert.equal(await page.locator(".hmm-suggest").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-suggest").count(), 0);
     await undoAll();
     // ルート（ファイル名）では出さない
     await select("検討メモ");
     await key("F2");
     await page.keyboard.type("[[");
-    assert.equal(await page.locator(".hmm-suggest").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-suggest").count(), 0);
     await key("Escape");
     assert.equal(await text(), SAMPLE);
   });
@@ -1415,20 +1415,20 @@ const step = async (name, fn) => {
   });
 
   await step("ルートも、ほかのノードと同じようにたためる", async () => {
-    const count = await page.locator(".hmm-node").count();
+    const count = await page.locator(".mind-sweeper-node").count();
     await select("検討メモ");
     await key("Space");
     assert.ok((await need("検討メモ")).cls.includes("is-collapsed"));
-    assert.equal(await page.locator(".hmm-node").count(), 1);
-    assert.equal(await page.locator(".hmm-edge").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-node").count(), 1);
+    assert.equal(await page.locator(".mind-sweeper-edge").count(), 0);
     // 折りたたんでいる間は、右端に小さな丸が出る。丸は楕円の右の中央にある
     await page.mouse.move(700, 10);
     await page.waitForTimeout(650);
     assert.equal(await foldSize("検討メモ"), 8);
     const at = await page.evaluate(() => {
-      const el = document.querySelector(".hmm-root-node");
+      const el = document.querySelector(".mind-sweeper-root-node");
       const r = el.getBoundingClientRect();
-      const f = el.querySelector(".hmm-fold").getBoundingClientRect();
+      const f = el.querySelector(".mind-sweeper-fold").getBoundingClientRect();
       return { x: r.right + 4, y: r.top + r.height / 2, foldMid: f.top + f.height / 2 };
     });
     assert.ok(Math.abs(at.foldMid - at.y) < 0.6, "丸の高さ: " + at.foldMid + " / " + at.y);
@@ -1437,20 +1437,20 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
     // → で開く。選んでいるルートのクリックと、丸のクリックでも開閉する
     await key("ArrowRight");
-    assert.equal(await page.locator(".hmm-node").count(), count);
+    assert.equal(await page.locator(".mind-sweeper-node").count(), count);
     assert.equal(await selected(), "検討メモ");
     await click("検討メモ");
-    assert.equal(await page.locator(".hmm-node").count(), 1);
+    assert.equal(await page.locator(".mind-sweeper-node").count(), 1);
     await page.mouse.click(at.x, at.y);
     await settle();
-    assert.equal(await page.locator(".hmm-node").count(), count);
+    assert.equal(await page.locator(".mind-sweeper-node").count(), count);
     // ルートの中のノードを選んでいるときにたたむと、ルートが選ばれる
     await select("目的");
     const root = await need("検討メモ");
     await page.mouse.click(root.x + root.w + 4, root.y + root.h / 2);
     await settle();
     assert.equal(await selected(), "検討メモ");
-    assert.equal(await page.locator(".hmm-node").count(), 1);
+    assert.equal(await page.locator(".mind-sweeper-node").count(), 1);
     // たたんだルートに子を足すと開く
     await key("Tab");
     assert.equal(await editing(), 1);
@@ -1463,7 +1463,7 @@ const step = async (name, fn) => {
     assert.ok(await box("目的"));
     await page.getByRole("button", { name: "すべて展開" }).click();
     await settle();
-    assert.equal(await page.locator(".hmm-node").count(), count);
+    assert.equal(await page.locator(".mind-sweeper-node").count(), count);
     assert.equal(await page.evaluate(() => window.h.plugin.data.folds["検討メモ.md"]), undefined);
     assert.equal(await text(), SAMPLE);
   });
@@ -1503,9 +1503,9 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
     // コード・引用・表も同じ
     await click("種類単位見出し1 行");
-    assert.equal(await page.locator("textarea.hmm-block-field").count(), 0);
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 0);
     await click("種類単位見出し1 行");
-    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 1);
     await key("Escape");
     assert.equal(await text(), SAMPLE);
   });
@@ -1549,7 +1549,7 @@ const step = async (name, fn) => {
     assert.ok(!(await need("マウス")).cls.includes("is-collapsed"));
     assert.ok(await box("ドラッグで移動"));
     // 子のいないノードには出ない
-    assert.equal(await page.locator(".hmm-node:not(.has-children) .hmm-fold:visible").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-node:not(.has-children) .mind-sweeper-fold:visible").count(), 0);
     await page.mouse.move(700, 10);
     assert.equal(await text(), SAMPLE);
   });
@@ -1569,23 +1569,23 @@ const step = async (name, fn) => {
 
   await step("右半分に落とすと子の末尾になり、ドラッグ中は右半分の色が変わる", async () => {
     await drag("書き戻し", "目的", "right", async () => {
-      assert.ok((await need("目的")).cls.includes("hmm-drop-child"));
+      assert.ok((await need("目的")).cls.includes("mind-sweeper-drop-child"));
       // 色の境目はぼかす
-      const image = await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-drop-child")).backgroundImage);
+      const image = await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-drop-child")).backgroundImage);
       assert.ok(/linear-gradient\(to right, .* 35%, .* 65%\)/.test(image), image);
       await page.screenshot({ path: path.join(shots, "02-drag-child.png") });
     });
     const t = await text();
     assert.ok(t.includes("- Git の差分を小さく保つ\n\n## 書き戻し\n\n変更のない部分は **元のまま** 出力する。\n\n# 仕様\n"), t);
     assert.equal(await selected(), "書き戻し");
-    assert.equal(await page.locator(".hmm-drop-child, .hmm-drop-before").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-drop-child, .mind-sweeper-drop-before").count(), 0);
     await key("Control+z");
     assert.equal(await text(), SAMPLE);
   });
 
   await step("左半分に落とすと 1 つ上の兄弟になり、ドラッグ中は上半分の色が変わる", async () => {
     await drag("ホイールでスクロール", "Tab: 子ノード", "left", async () => {
-      assert.ok((await need("Tab: 子ノード")).cls.includes("hmm-drop-before"));
+      assert.ok((await need("Tab: 子ノード")).cls.includes("mind-sweeper-drop-before"));
       await page.screenshot({ path: path.join(shots, "03-drag-before.png") });
     });
     assert.ok((await text()).includes("## キーボード\n- ホイールでスクロール\n- Tab: 子ノード\n"), await text());
@@ -1608,7 +1608,7 @@ const step = async (name, fn) => {
   });
 
   await step("自分の子孫・背景・ルートの左半分・子を持てないノードには落とせず、色も変わらない", async () => {
-    const none = async () => assert.equal(await page.locator(".hmm-drop-child, .hmm-drop-before").count(), 0);
+    const none = async () => assert.equal(await page.locator(".mind-sweeper-drop-child, .mind-sweeper-drop-before").count(), 0);
     await drag("キーボード", "Enter: 兄弟ノード", "right", none);
     await drag("キーボード", "Shift+Enter: 上に足す", "left", none);
     await drag("キーボード", "検討メモ", "left", none);
@@ -1626,15 +1626,15 @@ const step = async (name, fn) => {
 
   await step("落としても場所が変わらない相手でも色は変わり、落としても何も変わらない", async () => {
     const n = await saves();
-    await drag("キーボード", "マウス", "left", async () => assert.ok((await need("マウス")).cls.includes("hmm-drop-before")));
-    await drag("F2: 編集", "キーボード", "right", async () => assert.ok((await need("キーボード")).cls.includes("hmm-drop-child")));
+    await drag("キーボード", "マウス", "left", async () => assert.ok((await need("マウス")).cls.includes("mind-sweeper-drop-before")));
+    await drag("F2: 編集", "キーボード", "right", async () => assert.ok((await need("キーボード")).cls.includes("mind-sweeper-drop-child")));
     // ただ 1 つの子を、親の右半分へ
     await drag("Shift+Enter: 上に足す", "Enter: 兄弟ノード", "right", async () =>
-      assert.ok((await need("Enter: 兄弟ノード")).cls.includes("hmm-drop-child")),
+      assert.ok((await need("Enter: 兄弟ノード")).cls.includes("mind-sweeper-drop-child")),
     );
     assert.equal(await text(), SAMPLE);
     assert.equal(await saves(), n);
-    assert.equal(await page.locator(".hmm-drop-child, .hmm-drop-before").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-drop-child, .mind-sweeper-drop-before").count(), 0);
   });
 
   await step("コード・引用・表は、見出しより後ろへは動かせず、右下にメッセージが出る。同じ文は重ねない", async () => {
@@ -1655,13 +1655,13 @@ const step = async (name, fn) => {
     assert.equal(await messages(), n + 1);
     assert.equal(await notices(), 0);
     // クリックで消える。消えたあとは、また出せる
-    await page.locator(".hmm-toast").click();
-    await page.waitForFunction(() => !document.querySelector(".hmm-toast"));
+    await page.locator(".mind-sweeper-toast").click();
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-toast"));
     await key("Control+ArrowLeft");
     assert.deepEqual(await shownMessages(), [CANNOT]);
     assert.equal(await messages(), n + 2);
-    await page.locator(".hmm-toast").click();
-    await page.waitForFunction(() => !document.querySelector(".hmm-toast"));
+    await page.locator(".mind-sweeper-toast").click();
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-toast"));
     assert.equal(await text(), SAMPLE);
   });
 
@@ -1728,7 +1728,7 @@ const step = async (name, fn) => {
     await key("Shift+ArrowDown");
     const b = await need("Enter: 兄弟ノード");
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
-    assert.equal(await page.locator(".hmm-node.is-selected, .hmm-node.is-picked").count(), 2);
+    assert.equal(await page.locator(".mind-sweeper-node.is-selected, .mind-sweeper-node.is-picked").count(), 2);
     assert.deepEqual((await lastMenu()).items, ["切り取り", "コピー", "太字", "斜体", "ハイライト", "削除"]);
     await pick("コピー");
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "- Tab: 子ノード\n- Enter: 兄弟ノード\n  - Shift+Enter: 上に足す");
@@ -1740,7 +1740,7 @@ const step = async (name, fn) => {
     // 選んでいないノードを右クリックすると、そのノードだけを選ぶ
     const c = await need("F2: 編集");
     await page.mouse.click(c.x + 30, c.y + c.h / 2, { button: "right" });
-    assert.equal(await page.locator(".hmm-node.is-selected, .hmm-node.is-picked").count(), 1);
+    assert.equal(await page.locator(".mind-sweeper-node.is-selected, .mind-sweeper-node.is-picked").count(), 1);
     assert.equal(await selected(), "F2: 編集");
     assert.equal((await lastMenu()).items.length, 12);
   });
@@ -1774,7 +1774,7 @@ const step = async (name, fn) => {
     await key("Shift+ArrowDown");
     await menu("Enter: 兄弟ノード", "太字");
     assert.ok((await text()).includes("- **Tab: 子ノード**\n- **Enter: 兄弟ノード**\n"), await text());
-    assert.equal(await page.locator(".hmm-node.is-selected, .hmm-node.is-picked").count(), 2);
+    assert.equal(await page.locator(".mind-sweeper-node.is-selected, .mind-sweeper-node.is-picked").count(), 2);
     await menu("Enter: 兄弟ノード", "太字");
     assert.ok((await text()).includes("- Tab: 子ノード\n- Enter: 兄弟ノード\n"), await text());
     await key("Control+z");
@@ -1791,10 +1791,10 @@ const step = async (name, fn) => {
     const shut = await need("line 1");
     assert.ok(shut.cls.includes("is-long") && !shut.cls.includes("is-expanded"), shut.cls);
     // 印が出るのは、最大の高さを超える物だけ
-    assert.equal(await page.locator(".hmm-node.is-long").count(), 1);
+    assert.equal(await page.locator(".mind-sweeper-node.is-long").count(), 1);
     const more = () =>
       page.evaluate(() => {
-        const el = document.querySelector(".hmm-node.is-long > .hmm-more");
+        const el = document.querySelector(".mind-sweeper-node.is-long > .mind-sweeper-more");
         const r = el.getBoundingClientRect();
         const node = el.parentElement.getBoundingClientRect();
         return { x: r.x + r.width / 2, y: r.y + r.height / 2, shown: getComputedStyle(el).display !== "none", mid: node.x + node.width / 2, bottom: node.bottom };
@@ -1825,10 +1825,10 @@ const step = async (name, fn) => {
     await page.mouse.click(m2.x, m2.y);
     await settle();
     assert.ok((await need("line 1")).cls.includes("is-expanded"));
-    assert.equal(await page.locator("textarea.hmm-block-field").count(), 0);
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 0);
     // 選んでいるコードそのもののクリックは、伸び縮みではなく編集。縮んでいても同じ
     await click("line 1");
-    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 1);
     await key("Escape");
     assert.ok((await need("line 1")).cls.includes("is-expanded"));
     // Backspace: 伸ばしていれば縮め、縮んでいれば親へ移る
@@ -1836,7 +1836,7 @@ const step = async (name, fn) => {
     assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
     assert.equal(await selected(), "line 1");
     await click("line 1");
-    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 1);
     await key("Escape");
     assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
     await key("Backspace");
@@ -1852,7 +1852,7 @@ const step = async (name, fn) => {
     await key("Control+v");
     // 見出しの枠は、# の数によらず同じ
     const frames = await page.evaluate(() =>
-      [...document.querySelectorAll('.hmm-node[data-kind="heading"]')].map((n) => {
+      [...document.querySelectorAll('.mind-sweeper-node[data-kind="heading"]')].map((n) => {
         const cs = getComputedStyle(n);
         return cs.borderTopWidth + " " + cs.boxShadow;
       }),
@@ -1861,7 +1861,7 @@ const step = async (name, fn) => {
     assert.deepEqual([...new Set(frames)], ["1px none"]);
     const code = (text) =>
       page.evaluate((t) => {
-        const el = [...document.querySelectorAll(".hmm-title code")].find((c) => c.textContent === t);
+        const el = [...document.querySelectorAll(".mind-sweeper-title code")].find((c) => c.textContent === t);
         const cs = getComputedStyle(el);
         return { bg: cs.backgroundColor, radius: cs.borderRadius };
       }, text);
@@ -1875,9 +1875,9 @@ const step = async (name, fn) => {
     assert.deepEqual(await code("abc"), plain);
     assert.deepEqual(await code("def"), plain);
     // 選んでいるノードの色は、文字の選択の色（0.2）を 6 割に薄めた、薄いアクセント色
-    const chosen = await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-node.is-selected")).backgroundColor);
+    const chosen = await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-node.is-selected")).backgroundColor);
     assert.ok(Math.abs(alpha(chosen) - 0.12) < 0.001, chosen);
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-title mark")).backgroundColor), "rgba(255, 208, 0, 0.4)");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-title mark")).backgroundColor), "rgba(255, 208, 0, 0.4)");
     await page.screenshot({ path: path.join(shots, "15-code-highlight.png") });
     // 表を選んでも、線が見える
     await select("種類単位見出し1 行");
@@ -1887,7 +1887,7 @@ const step = async (name, fn) => {
       await page.evaluate(() => {
         const b = document.createElement("button");
         b.className = "copy-code-button";
-        document.querySelector(".hmm-block").appendChild(b);
+        document.querySelector(".mind-sweeper-block").appendChild(b);
         const shown = getComputedStyle(b).display;
         b.remove();
         return shown;
@@ -1903,7 +1903,7 @@ const step = async (name, fn) => {
     const fire = (type, init) =>
       page.evaluate(([t, i]) => {
         const Event = t === "contextmenu" ? MouseEvent : KeyboardEvent;
-        document.querySelector(".hmm-root").dispatchEvent(new Event(t, { bubbles: true, cancelable: true, ...i }));
+        document.querySelector(".mind-sweeper-root").dispatchEvent(new Event(t, { bubbles: true, cancelable: true, ...i }));
       }, [type, init]);
     // 押しっぱなし（キーの繰り返し）の間は、何も開かない
     let n = await menus();
@@ -1967,8 +1967,8 @@ const step = async (name, fn) => {
     const fitted = await need("検討メモ");
     assert.ok(Math.abs(fitted.w - before.w) < 1, "倍率が戻る");
     const outside = await page.evaluate(() => {
-      const view = document.querySelector(".hmm-root").getBoundingClientRect();
-      return [...document.querySelectorAll(".hmm-node")].filter((n) => {
+      const view = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      return [...document.querySelectorAll(".mind-sweeper-node")].filter((n) => {
         const r = n.getBoundingClientRect();
         return r.left < view.left || r.right > view.right || r.top < view.top || r.bottom > view.bottom;
       }).length;
@@ -2031,7 +2031,7 @@ const step = async (name, fn) => {
 
   await step("リンクをクリックすると開き、ノードの開閉にはならない", async () => {
     await select("今後");
-    const link = page.locator(".hmm-node a.internal-link");
+    const link = page.locator(".mind-sweeper-node a.internal-link");
     await link.click();
     await settle();
     assert.deepEqual(await page.evaluate(() => window.h.log.opened), ["関連ノート"]);
@@ -2044,10 +2044,10 @@ const step = async (name, fn) => {
   await page.screenshot({ path: path.join(shots, "04-dark.png") });
   await step("暗いテーマでも、線と文字が背景と違う色で見える", async () => {
     const c = await page.evaluate(() => {
-      const node = document.querySelector(".hmm-node.hmm-kind-bullet");
+      const node = document.querySelector(".mind-sweeper-node.mind-sweeper-kind-bullet");
       const s = getComputedStyle(node);
-      const line = getComputedStyle(document.querySelector(".hmm-edge")).stroke;
-      return { text: s.color, line, bg: getComputedStyle(document.querySelector(".hmm-root")).backgroundColor };
+      const line = getComputedStyle(document.querySelector(".mind-sweeper-edge")).stroke;
+      return { text: s.color, line, bg: getComputedStyle(document.querySelector(".mind-sweeper-root")).backgroundColor };
     });
     assert.notEqual(c.text, c.bg);
     assert.notEqual(c.line, c.bg);
@@ -2096,7 +2096,7 @@ const step = async (name, fn) => {
   /** 選んでいるノード（複数のときは全部）の文字。画面の上からの順。 */
   const picked = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll(".hmm-node.is-selected, .hmm-node.is-picked")]
+      [...document.querySelectorAll(".mind-sweeper-node.is-selected, .mind-sweeper-node.is-picked")]
         .sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y)
         .map((n) => n.children[3].textContent.trim().split("\n")[0]),
     );
@@ -2145,7 +2145,7 @@ const step = async (name, fn) => {
     assert.deepEqual(await picked(), ["Tab: 子ノード", "Enter: 兄弟ノード"]);
     // 選んだ全部に同じ背景色が付く
     const colors = await page.evaluate(() =>
-      [...document.querySelectorAll(".hmm-node.is-selected, .hmm-node.is-picked")].map((n) => getComputedStyle(n).backgroundColor),
+      [...document.querySelectorAll(".mind-sweeper-node.is-selected, .mind-sweeper-node.is-picked")].map((n) => getComputedStyle(n).backgroundColor),
     );
     assert.equal(colors.length, 2);
     assert.equal(colors[0], colors[1]);
@@ -2367,7 +2367,7 @@ const step = async (name, fn) => {
   await step("編集中の Ctrl+C と Ctrl+V は、入力欄の文字の操作のまま", async () => {
     await select("F2: 編集");
     await key("Control+c");
-    const count = await page.locator(".hmm-node").count();
+    const count = await page.locator(".mind-sweeper-node").count();
     await select("ドラッグで移動");
     await key("F2");
     await key("Control+v");
@@ -2378,7 +2378,7 @@ const step = async (name, fn) => {
     assert.equal(await page.evaluate(() => window.clipByMap), false);
     assert.equal(await page.evaluate(() => window.getSelection().toString()), "- ドラッグで移動- F2: 編集");
     await key("Escape");
-    assert.equal(await page.locator(".hmm-node").count(), count);
+    assert.equal(await page.locator(".mind-sweeper-node").count(), count);
     assert.equal(await text(), SAMPLE);
   });
 
@@ -2387,8 +2387,8 @@ const step = async (name, fn) => {
     await key("Shift+ArrowDown");
     await drag("ドラッグで移動", "F2: 編集", "right", async () => {
       const state = await page.evaluate(() => ({
-        dragging: document.querySelectorAll(".hmm-node.is-dragging").length,
-        ghost: document.querySelector(".hmm-ghost").textContent,
+        dragging: document.querySelectorAll(".mind-sweeper-node.is-dragging").length,
+        ghost: document.querySelector(".mind-sweeper-ghost").textContent,
       }));
       assert.equal(state.dragging, 2);
       assert.ok(state.ghost.endsWith("+1"), state.ghost);
@@ -2412,7 +2412,7 @@ const step = async (name, fn) => {
     await key("Shift+ArrowDown");
     const n = await saves();
     await drag("Tab: 子ノード", "Shift+Enter: 上に足す", "right", async () => {
-      assert.equal(await page.locator(".hmm-drop-child, .hmm-drop-before").count(), 0);
+      assert.equal(await page.locator(".mind-sweeper-drop-child, .mind-sweeper-drop-before").count(), 0);
     });
     assert.equal(await text(), SAMPLE);
     // すぐ下の兄弟の左半分へ 2 つを落としても、並びは同じ
@@ -2449,7 +2449,7 @@ const step = async (name, fn) => {
       await page.waitForTimeout(900);
     };
     const scale = () =>
-      page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform).a);
+      page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a);
     const stored = () => page.evaluate((p) => window.h.plugin.data.views[p] ?? null, path);
     // 保存が無ければ、全体が収まるように表示し、ルートを選ぶ。開いただけでは保存しない
     await page.evaluate((p) => delete window.h.plugin.data.views[p], path);
@@ -2508,7 +2508,7 @@ const step = async (name, fn) => {
   // ---------- 大きなノート ----------
   await open("?big=1300");
   await step("1000 ノードを超えるノートでも、キー操作にすぐ反応する", async () => {
-    const count = await page.locator(".hmm-node").count();
+    const count = await page.locator(".mind-sweeper-node").count();
     assert.ok(count > 1000, "ノード数: " + count);
     const big = await text();
     await click("章 0");
@@ -2538,23 +2538,23 @@ const step = async (name, fn) => {
 
   // ---------------------------------------------------------------- パネル、アイコン、範囲の書式
   await open();
-  const paletteButton = (key) => page.locator(`.hmm-palette-button[data-key="${key}"]`);
+  const paletteButton = (key) => page.locator(`.mind-sweeper-palette-button[data-key="${key}"]`);
   const press = async (key) => {
     await paletteButton(key).click();
     await settle();
   };
   const active = () =>
-    page.evaluate(() => [...document.querySelectorAll(".hmm-palette-button.is-active")].map((b) => b.dataset.key));
+    page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-palette-button.is-active")].map((b) => b.dataset.key));
   const nodeIcon = (title) =>
     page.evaluate((t) => {
-      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
-      const icon = el && el.querySelector(":scope > .hmm-icon");
+      const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
+      const icon = el && el.querySelector(":scope > .mind-sweeper-icon");
       return icon && icon.querySelector("svg") && getComputedStyle(icon).display !== "none" ? icon.dataset.icon : null;
     }, title);
   /** 入力欄の中の文字を選ぶ。 */
   const selectIn = (part) =>
     page.evaluate((part) => {
-      const f = document.querySelector(".hmm-field");
+      const f = document.querySelector(".mind-sweeper-field");
       if (f.tagName === "TEXTAREA") {
         const i = f.value.indexOf(part);
         f.setSelectionRange(i, i + part.length);
@@ -2583,14 +2583,14 @@ const step = async (name, fn) => {
     }, part);
   const field = () =>
     page.evaluate(() => {
-      const f = document.querySelector(".hmm-field");
+      const f = document.querySelector(".mind-sweeper-field");
       if (!f) return null;
       if (f.tagName === "TEXTAREA") return { text: f.value, picked: f.value.slice(f.selectionStart, f.selectionEnd), focused: document.activeElement === f };
       return { text: f.textContent, picked: getSelection().toString(), focused: document.activeElement === f };
     });
   const rightClickField = async () => {
     const r = await page.evaluate(() => {
-      const b = document.querySelector(".hmm-field").getBoundingClientRect();
+      const b = document.querySelector(".mind-sweeper-field").getBoundingClientRect();
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     });
     await page.mouse.click(r.x, r.y, { button: "right" });
@@ -2605,11 +2605,11 @@ const step = async (name, fn) => {
 
   await step("右上にパネルがある。道具 3 つが 1 段、その下にアイコン 18 個が 3 列。線画で、絵文字は見せない", async () => {
     const info = await page.evaluate(() => {
-      const root = document.querySelector(".hmm-root").getBoundingClientRect();
-      const panel = document.querySelector(".hmm-palette").getBoundingClientRect();
+      const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      const panel = document.querySelector(".mind-sweeper-palette").getBoundingClientRect();
       const rects = (sel) => [...document.querySelectorAll(sel)].map((b) => b.getBoundingClientRect());
-      const tools = rects(".hmm-palette-tools .hmm-palette-button");
-      const icons = rects(".hmm-palette-icons .hmm-palette-button");
+      const tools = rects(".mind-sweeper-palette-tools .mind-sweeper-palette-button");
+      const icons = rects(".mind-sweeper-palette-icons .mind-sweeper-palette-button");
       return {
         right: root.right - panel.right,
         top: panel.top - root.top,
@@ -2618,17 +2618,17 @@ const step = async (name, fn) => {
         icons: icons.length,
         columns: new Set(icons.map((r) => r.left)).size,
         rows: new Set(icons.map((r) => r.top)).size,
-        text: document.querySelector(".hmm-palette").textContent,
-        svgs: document.querySelectorAll(".hmm-palette-button svg").length,
-        labels: [...document.querySelectorAll(".hmm-palette-tools .hmm-palette-button")].map((b) => b.getAttribute("aria-label")),
-        color: getComputedStyle(document.querySelector('.hmm-palette-button[data-key="idea"]')).color,
+        text: document.querySelector(".mind-sweeper-palette").textContent,
+        svgs: document.querySelectorAll(".mind-sweeper-palette-button svg").length,
+        labels: [...document.querySelectorAll(".mind-sweeper-palette-tools .mind-sweeper-palette-button")].map((b) => b.getAttribute("aria-label")),
+        color: getComputedStyle(document.querySelector('.mind-sweeper-palette-button[data-key="idea"]')).color,
       };
     });
     assert.ok(info.right >= 0 && info.right < 20 && info.top >= 0 && info.top < 20, JSON.stringify(info));
     assert.deepEqual([info.tools, info.toolRows, info.icons, info.columns, info.rows], [3, 1, 18, 3, 6]);
     assert.equal(info.text, "");
     assert.equal(info.svgs, 22);
-    assert.equal(await page.locator('.hmm-palette-button[data-key="search"]').count(), 0);
+    assert.equal(await page.locator('.mind-sweeper-palette-button[data-key="search"]').count(), 0);
     assert.deepEqual(info.labels, ["太字", "斜体", "ハイライト"]);
     assert.equal(info.color, "rgb(92, 92, 92)");
     // パネルの上でドラッグしても、ホイールを回しても、マップは動かない
@@ -2654,7 +2654,7 @@ const step = async (name, fn) => {
     assert.equal(await selected(), "F2: 編集");
     assert.equal(await nodeIcon("F2: 編集"), "idea");
     assert.deepEqual(await active(), ["idea"]);
-    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".hmm-root")));
+    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".mind-sweeper-root")));
     await page.screenshot({ path: path.join(shots, "17-palette-icon.png") });
     await press("star");
     assert.ok((await text()).includes("- ⭐ F2: 編集\n"), await text());
@@ -2662,7 +2662,7 @@ const step = async (name, fn) => {
     // 編集中は線画を隠し、絵文字の文字を見せる
     await key("F2");
     assert.equal(await fieldText(), "- ⭐ F2: 編集");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-node.is-editing > .hmm-icon")).display), "none");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-node.is-editing > .mind-sweeper-icon")).display), "none");
     await key("Escape");
     await press("star");
     assert.equal(await text(), SAMPLE);
@@ -2690,7 +2690,7 @@ const step = async (name, fn) => {
     await press("idea");
     assert.ok((await text()).includes("- 💡 Tab: 子ノード\n- 💡 Enter: 兄弟ノード\n"), await text());
     assert.deepEqual(await active(), ["idea"]);
-    assert.equal(await page.locator(".hmm-node.is-selected, .hmm-node.is-picked").count(), 2);
+    assert.equal(await page.locator(".mind-sweeper-node.is-selected, .mind-sweeper-node.is-picked").count(), 2);
     // 全部に付いていれば、全部から外す
     await press("idea");
     assert.equal(await text(), SAMPLE);
@@ -2793,7 +2793,7 @@ const step = async (name, fn) => {
     assert.deepEqual(await menuState(), EDIT_MENU);
     assert.equal((await field()).picked, "移動");
     // メニューにフォーカスが移っても確定しない。項目は、開く前の範囲に効く
-    await page.evaluate(() => document.querySelector(".hmm-field").blur());
+    await page.evaluate(() => document.querySelector(".mind-sweeper-field").blur());
     assert.equal(await editing(), 1);
     await pick("太字");
     await hideMenu();
@@ -2824,7 +2824,7 @@ const step = async (name, fn) => {
     // 選ばずに閉じても、編集は続き、範囲はそのまま
     await selectIn("移動");
     await rightClickField();
-    await page.evaluate(() => document.querySelector(".hmm-field").blur());
+    await page.evaluate(() => document.querySelector(".mind-sweeper-field").blur());
     await hideMenu();
     assert.deepEqual(await field(), { text: "- **`移動`**", picked: "移動", focused: true });
     assert.equal(await text(), SAMPLE);
@@ -2835,7 +2835,7 @@ const step = async (name, fn) => {
     // メニューを閉じたあとは、フォーカスが外れると確定する（元の動き）
     await key("F2");
     await page.keyboard.type("!");
-    await page.evaluate(() => document.querySelector(".hmm-field").blur());
+    await page.evaluate(() => document.querySelector(".mind-sweeper-field").blur());
     await settle();
     assert.equal(await editing(), 0);
     assert.ok((await text()).includes("- ドラッグで移動!\n"), await text());
@@ -2866,7 +2866,7 @@ const step = async (name, fn) => {
     await select("種類単位見出し1 行");
     await key("F2");
     await page.evaluate(() => {
-      const f = document.querySelector(".hmm-field");
+      const f = document.querySelector(".mind-sweeper-field");
       f.setSelectionRange(f.value.length, f.value.length);
     });
     await page.evaluate(() => navigator.clipboard.writeText("| 文 | 1 行 |\n| 表 | まとめて |"));
@@ -2914,11 +2914,11 @@ const step = async (name, fn) => {
   });
 
   await step("パネルはたためて、開閉を覚える", async () => {
-    const visible = () => page.locator(".hmm-palette-icons").isVisible();
+    const visible = () => page.locator(".mind-sweeper-palette-icons").isVisible();
     assert.equal(await visible(), true);
     await press("toggle");
     assert.equal(await visible(), false);
-    assert.equal(await page.locator(".hmm-palette-button:visible").count(), 1);
+    assert.equal(await page.locator(".mind-sweeper-palette-button:visible").count(), 1);
     assert.equal(await page.evaluate(() => window.h.plugin.data.paletteOpen), false);
     // 開き直しても、たたんだまま
     await page.evaluate(() => {
@@ -2926,7 +2926,7 @@ const step = async (name, fn) => {
       view.canvas.destroy();
       view.setViewData(SAMPLE, true);
     });
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     assert.equal(await visible(), false);
     await page.screenshot({ path: path.join(shots, "18-palette-closed.png") });
     await press("toggle");
@@ -2936,23 +2936,23 @@ const step = async (name, fn) => {
 
   // ---------------------------------------------------------------- 検索
   await open();
-  const searchOpen = () => page.locator(".hmm-search").isVisible();
-  const count = () => page.evaluate(() => document.querySelector(".hmm-search-count").textContent);
+  const searchOpen = () => page.locator(".mind-sweeper-search").isVisible();
+  const count = () => page.evaluate(() => document.querySelector(".mind-sweeper-search-count").textContent);
   const painted = () =>
     page.evaluate(() => {
-      const h = CSS.highlights.get("hmm-search");
+      const h = CSS.highlights.get("mind-sweeper-search");
       return h ? [...h].map((r) => r.toString()) : [];
     });
   const centered = async (title) => {
     const b = await need(title);
     const root = await page.evaluate(() => {
-      const r = document.querySelector(".hmm-root").getBoundingClientRect();
+      const r = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
     assert.ok(Math.abs(b.x + b.w / 2 - root.x) < 2 && Math.abs(b.y + b.h / 2 - root.y) < 2, title + " が中央に無い: " + JSON.stringify([b, root]));
   };
-  const scale = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform).a);
-  const searchFocused = () => page.evaluate(() => document.activeElement === document.querySelector(".hmm-search-input"));
+  const scale = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a);
+  const searchFocused = () => page.evaluate(() => document.activeElement === document.querySelector(".mind-sweeper-search-input"));
 
   await step("検索: Ctrl+F で上部の中央に欄が出る。打つたびに探し、飛んだ先を選んで中央に置く。倍率は変えない", async () => {
     assert.equal(await searchOpen(), false);
@@ -2967,8 +2967,8 @@ const step = async (name, fn) => {
     assert.equal(await searchOpen(), true);
     assert.equal(await searchFocused(), true);
     const place = await page.evaluate(() => {
-      const r = document.querySelector(".hmm-root").getBoundingClientRect();
-      const b = document.querySelector(".hmm-search").getBoundingClientRect();
+      const r = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      const b = document.querySelector(".mind-sweeper-search").getBoundingClientRect();
       return { dx: b.x + b.width / 2 - (r.x + r.width / 2), top: b.y - r.y };
     });
     assert.ok(Math.abs(place.dx) < 2 && place.top >= 0 && place.top < 20, JSON.stringify(place));
@@ -3014,19 +3014,19 @@ const step = async (name, fn) => {
     await key("Shift+F3");
     assert.equal(await selected(), "Tab: 子ノード");
     // 前へ・次へのボタン。押しても入力欄のフォーカスは動かない
-    await page.locator('.hmm-search-button[data-key="next"]').click();
+    await page.locator('.mind-sweeper-search-button[data-key="next"]').click();
     await settle();
     assert.equal(await selected(), "Enter: 兄弟ノード");
-    await page.locator('.hmm-search-button[data-key="prev"]').click();
+    await page.locator('.mind-sweeper-search-button[data-key="prev"]').click();
     await settle();
     assert.equal(await selected(), "Tab: 子ノード");
     assert.equal(await searchFocused(), true);
     assert.deepEqual(await painted(), ["ノード", "ノード", "ノード"]);
     // 見つけたノードは選択の色、キーワードはオレンジ（ハイライトの黄色とは別の色）
     const colors = await page.evaluate(() => {
-      const title = document.querySelector(".hmm-node.is-selected").children[3];
+      const title = document.querySelector(".mind-sweeper-node.is-selected").children[3];
       return {
-        hit: getComputedStyle(title, "::highlight(hmm-search)").backgroundColor,
+        hit: getComputedStyle(title, "::highlight(mind-sweeper-search)").backgroundColor,
         mark: getComputedStyle(document.body).getPropertyValue("--text-highlight-bg").trim(),
       };
     });
@@ -3073,7 +3073,7 @@ const step = async (name, fn) => {
     assert.equal(await searchOpen(), true);
     assert.equal(await searchFocused(), true);
     // 前の文字が残っていて、全部選ばれている。そのまま打つと置き換わる
-    assert.equal(await page.evaluate(() => document.querySelector(".hmm-search-input").value), "ノード");
+    assert.equal(await page.evaluate(() => document.querySelector(".mind-sweeper-search-input").value), "ノード");
     await page.keyboard.type("ドラッグ");
     await settle();
     assert.equal(await selected(), "ドラッグで移動");
@@ -3097,20 +3097,20 @@ const step = async (name, fn) => {
     assert.equal(await selected(), "検討メモ");
     // 欄の上でドラッグしても、マップは動かない
     const before = await pan();
-    const b = await page.locator(".hmm-search-count").boundingBox();
+    const b = await page.locator(".mind-sweeper-search-count").boundingBox();
     await page.mouse.move(b.x + 3, b.y + 3);
     await page.mouse.down();
     await page.mouse.move(b.x + 150, b.y + 200, { steps: 3 });
     await page.mouse.up();
     await settle();
     assert.deepEqual(await pan(), before);
-    await page.locator(".hmm-search-input").click();
+    await page.locator(".mind-sweeper-search-input").click();
     await key("Escape");
     assert.equal(await searchOpen(), false);
-    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".hmm-root")));
+    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".mind-sweeper-root")));
     await page.locator('.mock-action[data-icon="search"]').click();
     await settle();
-    await page.locator('.hmm-search-button[data-key="close"]').click();
+    await page.locator('.mind-sweeper-search-button[data-key="close"]').click();
     await settle();
     assert.equal(await searchOpen(), false);
     assert.equal(await text(), SAMPLE);
@@ -3134,20 +3134,20 @@ const step = async (name, fn) => {
   const MEDIA_SAMPLE = await page.evaluate(() => window.h.MEDIA_SAMPLE);
   const loadMedia = async () => {
     await page.evaluate(() => window.h.view.setViewData(window.h.MEDIA_SAMPLE, true));
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     // サムネイルの読み込みと、並べ直しを待つ
-    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-thumb img")].every((i) => i.complete) && !document.querySelector('.hmm-thumb[data-kind="motion"] img'));
+    await page.waitForFunction(() => [...document.querySelectorAll(".mind-sweeper-thumb img")].every((i) => i.complete) && !document.querySelector('.mind-sweeper-thumb[data-kind="motion"] img'));
     await page.waitForTimeout(300);
   };
   const thumbs = (title) =>
     page.evaluate((t) => {
-      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
-      return [...el.querySelectorAll(":scope > .hmm-media > .hmm-thumb")].map((th) => {
+      const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
+      return [...el.querySelectorAll(":scope > .mind-sweeper-media > .mind-sweeper-thumb")].map((th) => {
         const r = th.getBoundingClientRect();
         return {
           kind: th.dataset.kind,
           tag: th.firstElementChild.tagName,
-          play: !!th.querySelector(".hmm-thumb-play"),
+          play: !!th.querySelector(".mind-sweeper-thumb-play"),
           x: r.x + r.width / 2,
           y: r.y + r.height / 2,
           w: Math.round(r.width),
@@ -3157,16 +3157,16 @@ const step = async (name, fn) => {
     }, title);
   const viewer = () =>
     page.evaluate(() => {
-      const el = document.querySelector(".hmm-viewer");
+      const el = document.querySelector(".mind-sweeper-viewer");
       if (!el) return null;
-      const media = el.querySelector(".hmm-viewer-media");
+      const media = el.querySelector(".mind-sweeper-viewer-media");
       return {
         tag: media.tagName,
         src: media.getAttribute("src").replace(/^.*\//, "").replace(/#.*$/, ""),
         controls: media.tagName === "VIDEO" ? media.controls : null,
-        name: el.querySelector(".hmm-viewer-name").textContent,
-        count: el.querySelector(".hmm-viewer-count").textContent,
-        buttons: [...el.querySelectorAll(".hmm-viewer-button")].map((b) => b.dataset.key),
+        name: el.querySelector(".mind-sweeper-viewer-name").textContent,
+        count: el.querySelector(".mind-sweeper-viewer-count").textContent,
+        buttons: [...el.querySelectorAll(".mind-sweeper-viewer-button")].map((b) => b.dataset.key),
         focused: document.activeElement === el,
       };
     });
@@ -3183,13 +3183,13 @@ const step = async (name, fn) => {
     assert.deepEqual((await thumbs("デモ")).map((t) => [t.kind, t.tag, t.play]), [["video", "VIDEO", true]]);
     // gif は、1 コマ目を写した動かない絵
     assert.deepEqual((await thumbs("操作")).map((t) => [t.kind, t.tag, t.play]), [["motion", "CANVAS", true]]);
-    assert.equal(await page.evaluate(() => document.querySelector(".hmm-thumb video").paused), true);
+    assert.equal(await page.evaluate(() => document.querySelector(".mind-sweeper-thumb video").paused), true);
     // 見つからないファイルと、コードの中は、サムネイルにしない
-    assert.equal(await page.locator(".hmm-thumb").count(), 5);
+    assert.equal(await page.locator(".mind-sweeper-thumb").count(), 5);
     assert.equal(
       await page.evaluate(() => {
-        const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.includes("と書く"));
-        return el.children[3].textContent.includes("構成図.png") + "|" + el.querySelectorAll(".hmm-thumb").length;
+        const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.includes("と書く"));
+        return el.children[3].textContent.includes("構成図.png") + "|" + el.querySelectorAll(".mind-sweeper-thumb").length;
       }),
       "true|0",
     );
@@ -3202,7 +3202,7 @@ const step = async (name, fn) => {
     await select("構成の図");
     await key("F2");
     assert.equal(await fieldText(), "- 構成の図 ![[構成図.png]]");
-    assert.equal(await page.locator(".hmm-node.is-editing .hmm-thumb:visible").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-node.is-editing .mind-sweeper-thumb:visible").count(), 0);
     await key("Escape");
     assert.equal(await text(), MEDIA_SAMPLE);
     assert.equal(await saves(), 0);
@@ -3221,8 +3221,8 @@ const step = async (name, fn) => {
     });
     assert.deepEqual(await pan(), before);
     // 幕はごく薄く、裏のマップが見える。画像には下地がある
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-viewer")).backgroundColor), "rgba(0, 0, 0, 0.1)");
-    assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector(".hmm-viewer-media")).backgroundColor), "rgba(0, 0, 0, 0)");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-viewer")).backgroundColor), "rgba(0, 0, 0, 0.1)");
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-viewer-media")).backgroundColor), "rgba(0, 0, 0, 0)");
     await page.screenshot({ path: path.join(shots, "21-viewer.png") });
     // モーダルの間、マップのキー操作は働かない
     await key("Delete");
@@ -3231,10 +3231,10 @@ const step = async (name, fn) => {
     // 画像の上のクリックでは閉じない
     await page.mouse.click(700, 410);
     assert.ok(await viewer());
-    await page.locator(".hmm-viewer-close").click();
+    await page.locator(".mind-sweeper-viewer-close").click();
     await settle();
     assert.equal(await viewer(), null);
-    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".hmm-root")));
+    assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".mind-sweeper-root")));
     assert.equal(await selected(), "構成の図");
     await key("ArrowDown");
     assert.equal(await selected(), "写真 と");
@@ -3275,8 +3275,8 @@ const step = async (name, fn) => {
     });
     const video = () =>
       page.evaluate(() => {
-        const v = document.querySelector(".hmm-viewer video");
-        const b = document.querySelector(".hmm-viewer-play");
+        const v = document.querySelector(".mind-sweeper-viewer video");
+        const b = document.querySelector(".mind-sweeper-viewer-play");
         const r = (b ?? v).getBoundingClientRect();
         const f = v.getBoundingClientRect();
         return {
@@ -3294,16 +3294,16 @@ const step = async (name, fn) => {
     const play = () =>
       page.evaluate(async () => {
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const v = document.querySelector(".hmm-viewer video").getBoundingClientRect();
-        const b = document.querySelector(".hmm-viewer-play").getBoundingClientRect();
-        const i = document.querySelector(".hmm-viewer-play .hmm-line-icon").getBoundingClientRect();
+        const v = document.querySelector(".mind-sweeper-viewer video").getBoundingClientRect();
+        const b = document.querySelector(".mind-sweeper-viewer-play").getBoundingClientRect();
+        const i = document.querySelector(".mind-sweeper-viewer-play .mind-sweeper-line-icon").getBoundingClientRect();
         return { side: Math.min(v.width, v.height), w: b.width, h: b.height, icon: i.width };
       });
     const fits = (p) => Math.abs(p.w - Math.max(24, p.side * 0.16)) < 0.6 && Math.abs(p.h - p.w) < 0.1 && Math.abs(p.icon - p.w * 0.45) < 0.6;
     const play0 = await play();
     assert.ok(fits(play0), JSON.stringify(play0));
     const overVideo = await page.evaluate(() => {
-      const r = document.querySelector(".hmm-viewer video").getBoundingClientRect();
+      const r = document.querySelector(".mind-sweeper-viewer video").getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
     await page.mouse.move(overVideo.x, overVideo.y);
@@ -3332,14 +3332,14 @@ const step = async (name, fn) => {
     await page.screenshot({ path: path.join(shots, "27-viewer-play-small.png") });
     assert.equal(await scale(), zoom);
     // ▶ を押すと、再生が始まり、操作の部品が出る。モーダルは閉じない
-    await page.locator(".hmm-viewer-play").click();
-    await page.waitForFunction(() => document.querySelector(".hmm-viewer video").played.length > 0);
+    await page.locator(".mind-sweeper-viewer-play").click();
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-viewer video").played.length > 0);
     const playing = await video();
     assert.deepEqual([playing.controls, playing.button, playing.started], [true, false, true]);
     assert.equal((await viewer()).focused, true);
     // Space で、再生と一時停止を切り替える
     await page.evaluate(() => {
-      const v = document.querySelector(".hmm-viewer video");
+      const v = document.querySelector(".mind-sweeper-viewer video");
       v.loop = true;
       return v.play();
     });
@@ -3352,19 +3352,19 @@ const step = async (name, fn) => {
     await key("ArrowRight");
     assert.deepEqual([(await video()).paused, (await video()).button], [true, true]);
     await key("Space");
-    await page.waitForFunction(() => document.querySelector(".hmm-viewer video").played.length > 0);
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-viewer video").played.length > 0);
     assert.equal((await video()).button, false);
-    await page.locator(".hmm-viewer-next").click();
+    await page.locator(".mind-sweeper-viewer-next").click();
     await settle();
     assert.deepEqual([(await viewer()).tag, (await viewer()).name, (await viewer()).focused], ["IMG", "操作.gif", true]);
-    assert.equal(await page.locator(".hmm-viewer video").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-viewer video").count(), 0);
     assert.equal(await selected(), "操作");
     // 最後の次は最初、最初の前は最後
     await key("ArrowRight");
     assert.equal((await viewer()).count, "1 / 5");
     assert.equal(await selected(), "構成の図");
     await centered("構成の図");
-    await page.locator(".hmm-viewer-prev").click();
+    await page.locator(".mind-sweeper-viewer-prev").click();
     await settle();
     assert.equal((await viewer()).count, "5 / 5");
     await key("ArrowLeft");
@@ -3388,7 +3388,7 @@ const step = async (name, fn) => {
     await key("Control+z");
     assert.equal(await text(), MEDIA_SAMPLE);
     await page.evaluate(() => window.h.view.setViewData("- 図 ![[構成図.png]]\n", true));
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading") && document.querySelector(".hmm-thumb img")?.complete);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && document.querySelector(".mind-sweeper-thumb img")?.complete);
     await page.waitForTimeout(300);
     const [only] = await thumbs("図");
     await page.mouse.click(only.x, only.y);
@@ -3405,14 +3405,14 @@ const step = async (name, fn) => {
     const BLOCKS = "- 前 ![[wide.jpg]]\n\n> 図 ![[構成図.png]] のとおり\n> 次の行\n\n| 場所 | 画像 |\n| --- | --- |\n| 表 | ![[構成図.png\\|80]] と ![[demo.mp4]] |\n\n```md\n![[構成図.png]]\n```\n";
     const saved = await saves();
     await page.evaluate((t) => window.h.view.setViewData(t, true), BLOCKS);
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading") && document.querySelectorAll(".hmm-thumb").length === 4);
-    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-thumb img")].every((i) => i.complete));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && document.querySelectorAll(".mind-sweeper-thumb").length === 4);
+    await page.waitForFunction(() => [...document.querySelectorAll(".mind-sweeper-thumb img")].every((i) => i.complete));
     await page.waitForTimeout(300);
     const info = await page.evaluate(() => {
-      const of = (kind) => document.querySelector(`.hmm-node[data-kind="${kind}"]`);
-      const thumbs = (el) => [...el.querySelectorAll(".hmm-thumb")].map((t) => [t.dataset.kind, t.dataset.index, t.parentElement.tagName, t.offsetHeight]);
+      const of = (kind) => document.querySelector(`.mind-sweeper-node[data-kind="${kind}"]`);
+      const thumbs = (el) => [...el.querySelectorAll(".mind-sweeper-thumb")].map((t) => [t.dataset.kind, t.dataset.index, t.parentElement.tagName, t.offsetHeight]);
       const q = of("quote");
-      const th = q.querySelector(".hmm-thumb");
+      const th = q.querySelector(".mind-sweeper-thumb");
       return {
         quote: thumbs(q),
         // 「図」と「のとおり」の間にある
@@ -3421,7 +3421,7 @@ const step = async (name, fn) => {
         tableText: of("table").querySelector("td:last-child").textContent.trim(),
         code: thumbs(of("code")),
         codeText: of("code").textContent.trim(),
-        marks: document.querySelector(".hmm-world").textContent.includes("\uE000"),
+        marks: document.querySelector(".mind-sweeper-world").textContent.includes("\uE000"),
       };
     });
     assert.deepEqual(info, {
@@ -3436,7 +3436,7 @@ const step = async (name, fn) => {
     await page.screenshot({ path: path.join(shots, "23-media-blocks.png") });
     // 表の中の 2 つ目（動画）から開くと、順番は文書の順（文、引用、表）
     const at = await page.evaluate(() => {
-      const r = document.querySelector('.hmm-node[data-kind="table"] .hmm-thumb[data-kind="video"]').getBoundingClientRect();
+      const r = document.querySelector('.mind-sweeper-node[data-kind="table"] .mind-sweeper-thumb[data-kind="video"]').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
     await page.mouse.click(at.x, at.y);
@@ -3447,7 +3447,7 @@ const step = async (name, fn) => {
     assert.deepEqual([(await viewer()).name, (await viewer()).count], ["構成図.png", "3 / 4"]);
     await key("ArrowLeft");
     assert.equal((await viewer()).count, "2 / 4");
-    assert.ok((await page.evaluate(() => document.querySelector(".hmm-node.is-selected").dataset.kind)) === "quote");
+    assert.ok((await page.evaluate(() => document.querySelector(".mind-sweeper-node.is-selected").dataset.kind)) === "quote");
     await key("Escape");
     // 編集に入ると、元の文字がそのまま出る
     await key("F2");
@@ -3460,7 +3460,7 @@ const step = async (name, fn) => {
   await step("外のファイル: 落とすと、ノートと同じフォルダにコピーして、落とした所のノードの子の末尾に足す。画像と動画は埋め込み、ほかはリンク", async () => {
     const START = "- 資料\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n";
     await page.evaluate((t) => window.h.view.setViewData(t, true), START);
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(200);
     await page.evaluate(() => (window.h.log.created.length = 0));
     /** ファイルを、タイトルが title のノード（無ければ背景）の上で動かす。 */
@@ -3472,8 +3472,8 @@ const step = async (name, fn) => {
             const bytes = base64 ? Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)) : new Uint8Array(4);
             data.items.add(new File([bytes], name));
           }
-          const node = title === null ? null : [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
-          const target = node ? node.children[3] : document.querySelector(".hmm-root");
+          const node = title === null ? null : [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
+          const target = node ? node.children[3] : document.querySelector(".mind-sweeper-root");
           const r = target.getBoundingClientRect();
           const init = { dataTransfer: data, bubbles: true, cancelable: true, clientX: node ? r.x + 4 : 40, clientY: node ? r.y + 4 : 300 };
           const event = new DragEvent(type, init);
@@ -3489,17 +3489,17 @@ const step = async (name, fn) => {
     };
     // 運んでいる間は、落とす先のノードの色が変わる
     assert.equal(await drag("dragover", "資料", [["写真.png", "fixtures/diagram.png"]]), true);
-    assert.ok((await need("資料")).cls.includes("hmm-drop-child"));
+    assert.ok((await need("資料")).cls.includes("mind-sweeper-drop-child"));
     assert.equal(await drag("drop", "資料", [["写真.png", "fixtures/diagram.png"]]), true);
     await added("- 資料\n  - ![[写真.png]]\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n");
-    assert.ok(!(await need("資料")).cls.includes("hmm-drop-child"));
+    assert.ok(!(await need("資料")).cls.includes("mind-sweeper-drop-child"));
     assert.deepEqual(await created(), ["写真.png"]);
     // コピーしたことを、右下に知らせる。すぐ終わるコピーでは、経過は出さない
     const toasts = () => page.evaluate(() => window.h.log.toasts.slice());
     assert.equal((await toasts()).at(-1), "コピーしました: 写真.png");
-    await page.waitForFunction(() => document.querySelector(".hmm-thumb img")?.complete);
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
     await page.waitForTimeout(400);
-    assert.equal(await page.locator(".hmm-thumb").count(), 1);
+    assert.equal(await page.locator(".mind-sweeper-thumb").count(), 1);
     // 同じ名前は、上書きせずに番号を付ける。ノードの無い所に落とすと、選んでいるノードの子の末尾
     await select("ほか");
     await drag("drop", null, [["写真.png", "fixtures/wide.jpg"]]);
@@ -3513,14 +3513,14 @@ const step = async (name, fn) => {
     assert.deepEqual((await created()).slice(2), ["絵.png", "資料.pdf", "動き.webm"]);
     // まとめて持ち込んでも、知らせは 1 つ
     assert.deepEqual((await toasts()).slice(-2), ["コピーしました: 写真 1.png", "コピーしました: 絵.png、ほか 2 個"]);
-    assert.equal(await page.locator('.hmm-thumb[data-kind="video"]').count(), 1);
+    assert.equal(await page.locator('.mind-sweeper-thumb[data-kind="video"]').count(), 1);
     // リンクのノードには、サムネイルは出ない
-    assert.equal(await page.locator(".hmm-thumb").count(), 4);
+    assert.equal(await page.locator(".mind-sweeper-thumb").count(), 4);
     await key("Control+z");
     assert.equal(await text(), "- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n\n| 表 |\n| --- |\n| 中 |\n");
     // ふつうのファイルだけでも、コピーして、リンクのノードを足す。元に戻してもファイルは残るので、同じ名前には番号が付く
     assert.equal(await drag("dragover", "資料", [["資料.pdf", null]]), true);
-    assert.ok((await need("資料")).cls.includes("hmm-drop-child"));
+    assert.ok((await need("資料")).cls.includes("mind-sweeper-drop-child"));
     assert.equal(await drag("drop", "資料", [["資料.pdf", null]]), true);
     await added("- 資料\n  - ![[写真.png]]\n  - [[資料 1.pdf]]\n- ほか\n  - ![[写真 1.png]]\n\n| 表 |\n| --- |\n| 中 |\n");
     assert.deepEqual((await created()).slice(5), ["資料 1.pdf"]);
@@ -3538,7 +3538,7 @@ const step = async (name, fn) => {
     assert.equal(await drag("drop", "資料", [["フォルダ", null]]), true);
     await page.evaluate(() => window.restoreEntry());
     await drag("dragover", "表中", [["x.png", "fixtures/diagram.png"]]);
-    assert.ok(!(await need("表中")).cls.includes("hmm-drop-child"));
+    assert.ok(!(await need("表中")).cls.includes("mind-sweeper-drop-child"));
     await drag("drop", "表中", [["x.png", "fixtures/diagram.png"]]);
     await drag("drop", "表中", [["y.pdf", null]]);
     await page.waitForTimeout(300);
@@ -3552,7 +3552,7 @@ const step = async (name, fn) => {
 
   await step("外のファイル: 貼り付けでも足せる。クリップボードの画像は Pasted image の名前。編集中はカーソルの位置に入る", async () => {
     await page.evaluate(() => window.h.view.setViewData("- 資料\n- ほか\n", true));
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(200);
     await page.evaluate(() => (window.h.log.created.length = 0));
     const paste = (selector, name) =>
@@ -3566,35 +3566,35 @@ const step = async (name, fn) => {
         { selector, name, base64: fs.readFileSync(path.join(__dirname, "fixtures/diagram.png")).toString("base64") },
       );
     await select("資料");
-    await paste(".hmm-root", "image.png");
+    await paste(".mind-sweeper-root", "image.png");
     await page.waitForFunction(() => window.h.log.created.length === 1 && window.h.text().includes("Pasted image"));
     const [name] = await page.evaluate(() => window.h.log.created.slice());
     assert.match(name, /^Pasted image \d{14}\.png$/);
     assert.equal(await text(), `- 資料\n  - ![[${name}]]\n- ほか\n`);
-    await page.waitForFunction(() => document.querySelector(".hmm-thumb img")?.complete);
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
     await page.waitForTimeout(400);
     // 編集中は、ノードを足さず、カーソルの位置に埋め込みの文字を入れる
     await select("ほか");
     await key("F2");
-    await paste(".hmm-field", "図.png");
-    await page.waitForFunction(() => document.querySelector(".hmm-field")?.textContent.includes("![["));
+    await paste(".mind-sweeper-field", "図.png");
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-field")?.textContent.includes("![["));
     assert.deepEqual(await field(), { text: "- ほか![[図.png]]", picked: "", focused: true });
     assert.equal(await editing(), 1);
     await key("Enter");
     assert.equal(await text(), `- 資料\n  - ![[${name}]]\n- ほか![[図.png]]\n`);
-    await page.waitForFunction(() => document.querySelectorAll(".hmm-thumb").length === 2);
+    await page.waitForFunction(() => document.querySelectorAll(".mind-sweeper-thumb").length === 2);
     // ふつうのファイルの貼り付けは、コピーして、リンクのノードを足す。編集中は、カーソルの位置にリンクを入れる
     await select("資料");
-    await paste(".hmm-root", "見積.xlsx");
+    await paste(".mind-sweeper-root", "見積.xlsx");
     await page.waitForFunction(() => window.h.text().includes("[[見積.xlsx]]"));
     assert.equal(await text(), `- 資料\n  - ![[${name}]]\n  - [[見積.xlsx]]\n- ほか![[図.png]]\n`);
     // 足したノードの文字が描かれるのを待つ
-    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-node")].some((n) => n.children[3].textContent.trim() === "見積.xlsx"));
+    await page.waitForFunction(() => [...document.querySelectorAll(".mind-sweeper-node")].some((n) => n.children[3].textContent.trim() === "見積.xlsx"));
     await settle();
     await select("見積.xlsx");
     await key("F2");
-    await paste(".hmm-field", "仕様.pdf");
-    await page.waitForFunction(() => document.querySelector(".hmm-field")?.textContent.includes("仕様"));
+    await paste(".mind-sweeper-field", "仕様.pdf");
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-field")?.textContent.includes("仕様"));
     assert.equal((await field()).text, "- [[見積.xlsx]][[仕様.pdf]]");
     await key("Escape");
     assert.deepEqual((await page.evaluate(() => window.h.log.created.slice())).slice(2), ["見積.xlsx", "仕様.pdf"]);
@@ -3603,7 +3603,7 @@ const step = async (name, fn) => {
   await step("保管庫のファイル: Obsidian の中から運んだファイルは、コピーせずに足す。画像と動画は埋め込み、ほかはリンク", async () => {
     const START = "- 資料\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n";
     await page.evaluate((t) => window.h.view.setViewData(t, true), START);
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(200);
     await page.evaluate(() => (window.h.log.created.length = 0));
     const shown = await messages();
@@ -3626,8 +3626,8 @@ const step = async (name, fn) => {
           window.h.app.dragManager = how === "getter" ? { draggable: null, getDraggable: () => made } : { draggable: made };
           const data = new DataTransfer();
           data.setData("text/plain", "obsidian://open?vault=v&file=x");
-          const node = title === null || title === "field" ? null : [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
-          const target = title === "field" ? document.querySelector(".hmm-field") : node ? node.children[3] : document.querySelector(".hmm-root");
+          const node = title === null || title === "field" ? null : [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
+          const target = title === "field" ? document.querySelector(".mind-sweeper-field") : node ? node.children[3] : document.querySelector(".mind-sweeper-root");
           const r = target.getBoundingClientRect();
           const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: node ? r.x + 4 : 40, clientY: node ? r.y + 4 : 300 });
           target.dispatchEvent(event);
@@ -3643,13 +3643,13 @@ const step = async (name, fn) => {
     // 画像: 運んでいる間は色が変わり、落とすと埋め込みのノードになる
     const image = { type: "file", file: "図/構成図.png" };
     assert.equal(await carry("dragover", "資料", image), true);
-    assert.ok((await need("資料")).cls.includes("hmm-drop-child"));
+    assert.ok((await need("資料")).cls.includes("mind-sweeper-drop-child"));
     assert.equal(await carry("drop", "資料", image), true);
     await added("- 資料\n  - ![[構成図.png]]\n- ほか\n" + TABLE);
-    assert.ok(!(await need("資料")).cls.includes("hmm-drop-child"));
-    await page.waitForFunction(() => document.querySelector(".hmm-thumb img")?.complete);
+    assert.ok(!(await need("資料")).cls.includes("mind-sweeper-drop-child"));
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
     await page.waitForTimeout(400);
-    assert.equal(await page.locator(".hmm-thumb").count(), 1);
+    assert.equal(await page.locator(".mind-sweeper-thumb").count(), 1);
     // ノート: リンクのノードになる。ノードの無い所に落とすと、選んでいるノードの子の末尾
     await select("ほか");
     assert.equal(await carry("drop", null, { type: "file", file: "企画/企画メモ.md" }), true);
@@ -3668,12 +3668,12 @@ const step = async (name, fn) => {
     // 受け取る物が無いとき（フォルダ、見つからないリンク、何も運んでいない文字のドラッグ）は、受け取らない
     for (const nothing of [{ type: "folder", file: "フォルダ/" }, { type: "files", files: ["フォルダ/"] }, { type: "link", linktext: "無い" }, { type: "heading" }, null]) {
       assert.equal(await carry("dragover", "資料", nothing), false);
-      assert.ok(!(await need("資料")).cls.includes("hmm-drop-child"));
+      assert.ok(!(await need("資料")).cls.includes("mind-sweeper-drop-child"));
       assert.equal(await carry("drop", "資料", nothing), false);
     }
     // 表の上は、色も変わらず、何も足さない
     await carry("dragover", "表中", image);
-    assert.ok(!(await need("表中")).cls.includes("hmm-drop-child"));
+    assert.ok(!(await need("表中")).cls.includes("mind-sweeper-drop-child"));
     assert.equal(await carry("drop", "表中", image), true);
     // プレゼン中は、何もしない
     await page.evaluate(() => window.h.view.setPresenting(true));
@@ -3682,7 +3682,7 @@ const step = async (name, fn) => {
     await page.waitForTimeout(300);
     assert.equal(await text(), before);
     // 編集中は、ノードを足さず、カーソルの位置に入れる。編集は続く
-    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-node")].some((n) => n.children[3].textContent.trim() === "企画メモ"));
+    await page.waitForFunction(() => [...document.querySelectorAll(".mind-sweeper-node")].some((n) => n.children[3].textContent.trim() === "企画メモ"));
     await select("企画メモ");
     await key("F2");
     assert.equal(await carry("drop", "field", { type: "files", files: ["資料.pdf", "wide.jpg"] }), true);
@@ -3699,7 +3699,7 @@ const step = async (name, fn) => {
 
   await step("保管庫のファイル: PC から運んだファイルが保管庫の中にあれば、ふつうのファイルでもコピーしない", async () => {
     await page.evaluate(() => window.h.view.setViewData("- 資料\n", true));
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(200);
     await page.evaluate(() => {
       window.h.log.created.length = 0;
@@ -3721,7 +3721,7 @@ const step = async (name, fn) => {
         Object.defineProperty(file, "path", { value: full });
         data.items.add(file);
       }
-      const target = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim() === "資料").children[3];
+      const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "資料").children[3];
       const r = target.getBoundingClientRect();
       target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
     });
@@ -3737,10 +3737,10 @@ const step = async (name, fn) => {
 
   await step("メッセージ: 時間のかかるコピーは経過を出して結果に変える。失敗の知らせも右下に出て、Obsidian の通知は使わない", async () => {
     await page.evaluate(() => window.h.view.setViewData("- 資料\n", true));
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(200);
     await page.evaluate(() => {
-      document.querySelectorAll(".hmm-toast").forEach((t) => t.remove());
+      document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove());
       window.h.log.created.length = 0;
       const create = window.h.app.vault.createBinary;
       window.createHow = "slow";
@@ -3756,7 +3756,7 @@ const step = async (name, fn) => {
       page.evaluate((names) => {
         const data = new DataTransfer();
         for (const name of names) data.items.add(new File([new Uint8Array(4)], name));
-        const target = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim() === "資料").children[3];
+        const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "資料").children[3];
         const r = target.getBoundingClientRect();
         target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
       }, names);
@@ -3764,28 +3764,28 @@ const step = async (name, fn) => {
     await drop(["大きい.pdf"]);
     await page.waitForTimeout(250);
     assert.deepEqual(await shownMessages(), []);
-    await page.waitForFunction(() => document.querySelector(".hmm-toast")?.textContent === "コピーしています…");
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-toast")?.textContent === "コピーしています…");
     assert.equal(await text(), "- 資料\n");
     // 終わると、同じ箱が、そのまま結果に変わる
-    await page.evaluate(() => (document.querySelector(".hmm-toast").dataset.mark = "同じ箱"));
+    await page.evaluate(() => (document.querySelector(".mind-sweeper-toast").dataset.mark = "同じ箱"));
     await page.waitForFunction(() => window.h.text().includes("[[大きい.pdf]]"));
     await settle();
     assert.deepEqual(await shownMessages(), ["コピーしました: 大きい.pdf"]);
-    assert.equal(await page.evaluate(() => document.querySelector(".hmm-toast").dataset.mark), "同じ箱");
-    await page.locator(".hmm-toast").click();
-    await page.waitForFunction(() => !document.querySelector(".hmm-toast"));
+    assert.equal(await page.evaluate(() => document.querySelector(".mind-sweeper-toast").dataset.mark), "同じ箱");
+    await page.locator(".mind-sweeper-toast").click();
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-toast"));
     // 取り込めないファイル: ノードは足さず、右下に知らせる（コンソールのエラーは、ここでは出てよい）
     const before = await text();
     const known = errors.length;
     await page.evaluate(() => (window.createHow = "fail"));
     await drop(["壊れ.pdf", "ほか.pdf"]);
-    await page.waitForFunction(() => document.querySelector(".hmm-toast"));
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-toast"));
     assert.deepEqual(await shownMessages(), ["ファイルを取り込めませんでした: 壊れ.pdf、ほか 1 個"]);
     assert.equal(await text(), before);
     errors.length = known;
     await page.evaluate(() => {
       window.restoreCreate();
-      document.querySelectorAll(".hmm-toast").forEach((t) => t.remove());
+      document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove());
     });
     // クリップボードを使えないとき
     await page.evaluate(() => Object.defineProperty(navigator.clipboard, "readText", { value: () => Promise.reject(new Error("読めない")), configurable: true }));
@@ -3803,20 +3803,20 @@ const step = async (name, fn) => {
     assert.equal(await page.evaluate(() => window.h.view.file.basename), root);
     assert.equal(await text(), before);
     assert.equal(await notices(), 0);
-    await page.evaluate(() => document.querySelectorAll(".hmm-toast").forEach((t) => t.remove()));
+    await page.evaluate(() => document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove()));
   });
 
   await step("長押し: 子のあるなしによらず編集に入り、記号を除いた文字の全体を選ぶ。動かせばドラッグ、すぐ離せばクリック", async () => {
     const START = "# 計画\n\n## 目的\n\n- 背景\n  - 理由\n- [ ] 資料を読む\n- [[企画メモ]]\n\n| 表 |\n| --- |\n| 中 |\n";
     await page.evaluate((t) => window.h.view.setViewData(t, true), START);
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(300);
     /** ノードの中の場所（part は、文字 title、右端の丸 fold、四角 check）の真ん中。 */
     const spot = (title, part = "title") =>
       page.evaluate(
         ({ title, part }) => {
-          const node = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
-          const el = part === "title" ? node.children[3] : node.querySelector(part === "fold" ? ".hmm-fold" : ".hmm-check");
+          const node = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
+          const el = part === "title" ? node.children[3] : node.querySelector(part === "fold" ? ".mind-sweeper-fold" : ".mind-sweeper-check");
           const r = el.getBoundingClientRect();
           return { x: r.x + Math.min(r.width / 2, 20), y: r.y + r.height / 2 };
         },
@@ -3870,7 +3870,7 @@ const step = async (name, fn) => {
     held = await hold("表中");
     assert.equal(held.field.text, "| 表 |\n| --- |\n| 中 |");
     assert.equal(held.field.picked, held.field.text);
-    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 1);
     await key("Escape");
     assert.equal(await text(), START);
     // ルート、右端の丸、四角、プレゼン中は、長押ししても編集に入らない
@@ -3922,13 +3922,13 @@ const step = async (name, fn) => {
     const LINKS =
       "- 詳しくは https://example.com/a を見る\n- 連絡は mailto:taro@example.com まで\n- https://example.com/bを見る。\n- (https://example.com/c_(d)) です, http://example.com/e.\n- `https://example.com/f` と書く\n- [公式](https://example.com/g) と <https://example.com/h>\n- ただの文\n\n> 引用の https://example.com/i です\n\n```\nhttps://example.com/j\n```\n";
     await page.evaluate((t) => window.h.view.setViewData(t, true), LINKS);
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(200);
     const saved = await saves();
     // テストでは、外のページを開かせない
     await page.evaluate(() => document.addEventListener("click", (e) => e.target.closest?.("a.external-link") && e.preventDefault(), true));
     const links = await page.evaluate(() =>
-      [...document.querySelectorAll(".hmm-node")].slice(1).map((n) => [...n.querySelectorAll("a")].map((a) => a.getAttribute("href"))),
+      [...document.querySelectorAll(".mind-sweeper-node")].slice(1).map((n) => [...n.querySelectorAll("a")].map((a) => a.getAttribute("href"))),
     );
     assert.deepEqual(links, [
       ["https://example.com/a"],
@@ -3949,7 +3949,7 @@ const step = async (name, fn) => {
     assert.equal(await saves(), saved);
     // リンクのクリックでは、編集にも開閉にもならない。編集中の入力欄は元の文字
     await select("詳しくは https://example.com/a を見る");
-    await page.locator('.hmm-node a[href="https://example.com/a"]').click();
+    await page.locator('.mind-sweeper-node a[href="https://example.com/a"]').click();
     await settle();
     assert.equal(await editing(), 0);
     await key("F2");
@@ -3964,7 +3964,7 @@ const step = async (name, fn) => {
   const action = (icon) => page.locator(`.mock-action[data-icon="${icon}"]`);
   const load = async (t) => {
     await page.evaluate((v) => window.h.view.setViewData(v, true), t);
-    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(250);
   };
 
@@ -3981,7 +3981,7 @@ const step = async (name, fn) => {
 
   await step("モーダル: Ctrl+ホイールで大きさを変える。最小はサムネイルの枠の 2 倍、最大は画面に収まるまで。切り替えると戻る", async () => {
     await load(MEDIA_SAMPLE);
-    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-thumb img")].every((i) => i.complete));
+    await page.waitForFunction(() => [...document.querySelectorAll(".mind-sweeper-thumb img")].every((i) => i.complete));
     await page.waitForTimeout(200);
     const zoom = await scale();
     const [t] = await thumbs("構成の図");
@@ -3989,13 +3989,13 @@ const step = async (name, fn) => {
     await settle();
     const size = () =>
       page.evaluate(() => {
-        const m = document.querySelector(".hmm-viewer-media");
+        const m = document.querySelector(".mind-sweeper-viewer-media");
         const r = m.getBoundingClientRect();
         return { w: r.width, h: r.height, ratio: r.width / r.height, set: m.style.width };
       });
     const first = await size();
     assert.equal(first.set, "");
-    await page.waitForFunction(() => document.querySelector(".hmm-viewer-media").getBoundingClientRect().width > 0);
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-viewer-media").getBoundingClientRect().width > 0);
     const start = await size();
     await page.mouse.move(700, 410);
     // Ctrl なしのホイールは何もしない
@@ -4023,7 +4023,7 @@ const step = async (name, fn) => {
     // 切り替えて戻ると、最初の大きさ
     await key("ArrowRight");
     await key("ArrowLeft");
-    await page.waitForFunction(() => document.querySelector(".hmm-viewer-media").getBoundingClientRect().width > 0);
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-viewer-media").getBoundingClientRect().width > 0);
     assert.deepEqual(await size(), start);
     await key("Escape");
     assert.equal(await text(), MEDIA_SAMPLE);
@@ -4037,9 +4037,9 @@ const step = async (name, fn) => {
     await key("F2");
     const field = () =>
       page.evaluate(() => {
-        const a = document.querySelector("textarea.hmm-block-field");
-        const n = a.closest(".hmm-node");
-        const s = new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform).a;
+        const a = document.querySelector("textarea.mind-sweeper-block-field");
+        const n = a.closest(".mind-sweeper-node");
+        const s = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a;
         return { w: a.getBoundingClientRect().width / s, node: n.getBoundingClientRect().width / s, em: parseFloat(getComputedStyle(n).fontSize), scroll: a.scrollWidth > a.clientWidth + 1 };
       });
     const a = await field();
@@ -4062,8 +4062,8 @@ const step = async (name, fn) => {
     assert.ok(c.node <= c.em * 40 + 1 && c.node > c.em * 30, JSON.stringify(c));
     assert.ok(c.w <= c.node && !c.scroll, JSON.stringify(c));
     const lines = await page.evaluate(() => {
-      const el = document.querySelector("textarea.hmm-block-field");
-      return el.getBoundingClientRect().height / new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform).a / parseFloat(getComputedStyle(el).lineHeight);
+      const el = document.querySelector("textarea.mind-sweeper-block-field");
+      return el.getBoundingClientRect().height / new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a / parseFloat(getComputedStyle(el).lineHeight);
     });
     assert.ok(lines > 4, String(lines));
     await key("Escape");
@@ -4074,7 +4074,7 @@ const step = async (name, fn) => {
   const presenting = () =>
     page.evaluate(() => ({
       view: window.h.view.isPresenting,
-      root: document.querySelector(".hmm-root").classList.contains("is-presenting"),
+      root: document.querySelector(".mind-sweeper-root").classList.contains("is-presenting"),
       icon: document.querySelector('.mock-action[data-action="present"]').dataset.icon,
       label: document.querySelector('.mock-action[data-action="present"]').getAttribute("aria-label"),
     }));
@@ -4103,7 +4103,7 @@ const step = async (name, fn) => {
     await page.waitForTimeout(200);
     await action("maximize").click();
     await settle();
-    const width = () => page.evaluate(() => document.querySelector(".hmm-root").getBoundingClientRect().width);
+    const width = () => page.evaluate(() => document.querySelector(".mind-sweeper-root").getBoundingClientRect().width);
     const before = await width();
     assert.ok(before < 700, String(before));
     assert.equal((await presenting()).icon, "play");
@@ -4121,7 +4121,7 @@ const step = async (name, fn) => {
       side: getComputedStyle(document.querySelector(".mock-side")).display,
       other: getComputedStyle(document.querySelector(".mock-other")).display,
       actions: [...document.querySelectorAll(".view-actions .mock-action")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.icon),
-      palette: getComputedStyle(document.querySelector(".hmm-palette")).display,
+      palette: getComputedStyle(document.querySelector(".mind-sweeper-palette")).display,
     }));
     assert.deepEqual(look, { side: "none", other: "none", actions: ["search", "pause", "chevrons-up-down", "chevrons-down-up", "maximize"], palette: "none" });
     await page.screenshot({ path: path.join(shots, "24-presentation.png") });
@@ -4139,9 +4139,9 @@ const step = async (name, fn) => {
     await page.keyboard.type("a");
     await page.waitForTimeout(250);
     assert.equal(await editing(), 0);
-    assert.equal(await page.locator(".hmm-field").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-field").count(), 0);
     assert.equal(await selected(), "親!");
-    assert.equal(await page.locator(".hmm-node.is-picked").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-node.is-picked").count(), 0);
     // 選んでいる、子のいないノードのクリックでも、編集に入らない
     await select("子");
     const child = await need("子");
@@ -4153,9 +4153,9 @@ const step = async (name, fn) => {
     await page.mouse.click(parent.x + parent.w / 2, parent.y + parent.h / 2, { modifiers: ["Control"] });
     await settle();
     assert.equal(await selected(), "親!");
-    assert.equal(await page.locator(".hmm-node.is-picked").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-node.is-picked").count(), 0);
     // チェックの四角
-    await page.locator('.hmm-node:has-text("やること") .hmm-check').click();
+    await page.locator('.mind-sweeper-node:has-text("やること") .mind-sweeper-check').click();
     await settle();
     // 右クリック
     await page.mouse.click(parent.x + 20, parent.y + parent.h / 2, { button: "right" });
@@ -4176,7 +4176,7 @@ const step = async (name, fn) => {
     await page.mouse.move(from.x + from.w / 2, from.y + from.h / 2);
     await page.mouse.down();
     await page.mouse.move(from.x + from.w / 2 + 20, from.y - 10, { steps: 3 });
-    assert.equal(await page.locator(".hmm-ghost").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-ghost").count(), 0);
     await page.mouse.move(to.x + to.w - 4, to.y + to.h / 2, { steps: 5 });
     await page.mouse.up();
     await settle();
@@ -4198,7 +4198,7 @@ const step = async (name, fn) => {
     page.on("popup", () => popups++);
     for (const [href, title] of [["関連ノート", "関連ノート を見る"], ["https://example.com/p", "https://example.com/p を開く"]]) {
       const r = await page.evaluate((h) => {
-        const a = [...document.querySelectorAll(".hmm-node a")].find((x) => (x.getAttribute("data-href") ?? x.getAttribute("href")) === h);
+        const a = [...document.querySelectorAll(".mind-sweeper-node a")].find((x) => (x.getAttribute("data-href") ?? x.getAttribute("href")) === h);
         const b = a.getBoundingClientRect();
         return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
       }, href);
@@ -4281,8 +4281,8 @@ const step = async (name, fn) => {
       side: getComputedStyle(document.querySelector(".mock-side")).display,
       other: getComputedStyle(document.querySelector(".mock-other")).display,
       actions: [...document.querySelectorAll(".view-actions .mock-action")].filter((b) => getComputedStyle(b).display !== "none").length,
-      palette: getComputedStyle(document.querySelector(".hmm-palette")).display,
-      path: document.querySelectorAll(".hmm-present-path, .hmm-present-target").length,
+      palette: getComputedStyle(document.querySelector(".mind-sweeper-palette")).display,
+      path: document.querySelectorAll(".mind-sweeper-present-path, .mind-sweeper-present-target").length,
     }));
     assert.deepEqual(look, { side: "block", other: "block", actions: 6, palette: "block", path: 0 });
     assert.equal(await scale(), zoomed);
@@ -4317,7 +4317,7 @@ const step = async (name, fn) => {
       page.evaluate(() => ({
         calls: window.electronWindow.calls.slice(),
         full: window.electronWindow.full,
-        body: document.body.classList.contains("hmm-presenting"),
+        body: document.body.classList.contains("mind-sweeper-presenting"),
         buttons: getComputedStyle(document.querySelector(".titlebar-button-container")).display,
       }));
     assert.deepEqual(await win(), { calls: [], full: false, body: false, buttons: "block" });
@@ -4349,7 +4349,7 @@ const step = async (name, fn) => {
     await action("play").click();
     await settle();
     await page.evaluate(() => window.h.view.onClose());
-    assert.equal(await page.evaluate(() => document.querySelectorAll(".hmm-present-path, .hmm-present-target").length), 0);
+    assert.equal(await page.evaluate(() => document.querySelectorAll(".mind-sweeper-present-path, .mind-sweeper-present-target").length), 0);
     assert.deepEqual(await win(), { calls: [true, false], full: false, body: false, buttons: "block" });
   });
 
@@ -4374,9 +4374,9 @@ const step = async (name, fn) => {
   /** 100% の大きさでの、ノードの集まりを囲む四角。 */
   const union = (titles) =>
     page.evaluate((list) => {
-      const s = new DOMMatrix(getComputedStyle(document.querySelector(".hmm-world")).transform).a;
+      const s = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a;
       let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-      for (const el of document.querySelectorAll(".hmm-node")) {
+      for (const el of document.querySelectorAll(".mind-sweeper-node")) {
         if (list && !list.includes(el.children[3].textContent.trim().split("\n")[0])) continue;
         const r = el.getBoundingClientRect();
         x1 = Math.min(x1, r.left); y1 = Math.min(y1, r.top); x2 = Math.max(x2, r.right); y2 = Math.max(y2, r.bottom);
@@ -4457,7 +4457,7 @@ const step = async (name, fn) => {
   await step("エクスポート: メッセージは、Obsidian の通知ではなく、マップの右下に出る。クリックと 5 秒で消える", async () => {
     const noticed = await notices();
     // 前の確認で出たメッセージは、片付けておく
-    await page.evaluate(() => document.querySelectorAll(".hmm-toast").forEach((t) => t.remove()));
+    await page.evaluate(() => document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove()));
     const b = await need("キーボード");
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
     await pick("枝をエクスポート（PNG）");
@@ -4465,37 +4465,37 @@ const step = async (name, fn) => {
     assert.equal(await notices(), noticed);
     const toast = () =>
       page.evaluate(() => {
-        const list = [...document.querySelectorAll(".hmm-root > .hmm-toasts > .hmm-toast:not(.is-leaving)")];
+        const list = [...document.querySelectorAll(".mind-sweeper-root > .mind-sweeper-toasts > .mind-sweeper-toast:not(.is-leaving)")];
         const el = list.at(-1);
         if (!el) return null;
         const r = el.getBoundingClientRect();
-        const root = document.querySelector(".hmm-root").getBoundingClientRect();
+        const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
         return {
           text: el.textContent, right: Math.round(root.right - r.right), bottom: Math.round(root.bottom - r.bottom), x: r.x + r.width / 2, y: r.y + r.height / 2,
-          count: list.length, all: document.querySelectorAll(".hmm-toast").length, opacity: Number(getComputedStyle(el).opacity),
+          count: list.length, all: document.querySelectorAll(".mind-sweeper-toast").length, opacity: Number(getComputedStyle(el).opacity),
         };
       });
     const shown = await toast();
     const chosen = await selected();
     // 下のステータスバーと重ならないよう、下の端から 44px 上に出る
     assert.deepEqual([shown.text, shown.right, shown.bottom], ["エクスポートしました: 検討メモ - キーボード.png", 16, 44]);
-    // 「エクスポートしています…」の箱が、その場で結果に変わる（箱は 1 つ）。絵にする範囲（.hmm-world）の外にある
+    // 「エクスポートしています…」の箱が、その場で結果に変わる（箱は 1 つ）。絵にする範囲（.mind-sweeper-world）の外にある
     assert.equal(shown.all, 1);
     assert.ok(await page.evaluate(() => window.h.log.toasts.some((t) => t.startsWith("エクスポートしています"))));
     // フェードインして、不透明になる
     await page.waitForTimeout(350);
     assert.equal((await toast()).opacity, 1);
-    assert.equal(await page.locator(".hmm-world .hmm-toast").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-world .mind-sweeper-toast").count(), 0);
     // クリックで消える。フェードアウトしてから、無くなる。マップの選択は変わらない
     await page.mouse.click(shown.x, shown.y);
     assert.equal(await toast(), null);
     const leaving = await page.evaluate(() => {
-      const el = document.querySelector(".hmm-toast.is-leaving");
+      const el = document.querySelector(".mind-sweeper-toast.is-leaving");
       return el ? { opacity: Number(getComputedStyle(el).opacity), duration: getComputedStyle(el).transitionDuration } : null;
     });
     assert.ok(leaving && leaving.opacity > 0 && leaving.duration === "0.4s", JSON.stringify(leaving));
     await page.waitForTimeout(600);
-    assert.equal(await page.locator(".hmm-toast").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-toast").count(), 0);
     assert.equal(await selected(), chosen);
     // 5 秒ほどで消える
     await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
@@ -4504,7 +4504,7 @@ const step = async (name, fn) => {
     // 出た直後は、まだ透けている（フェードイン）
     const fresh = await page.evaluate(async () => {
       window.h.view.canvas.showMessage("試し", 0);
-      const el = [...document.querySelectorAll(".hmm-toast")].at(-1);
+      const el = [...document.querySelectorAll(".mind-sweeper-toast")].at(-1);
       const first = Number(getComputedStyle(el).opacity);
       await new Promise((done) => setTimeout(done, 400));
       const later = Number(getComputedStyle(el).opacity);
@@ -4521,7 +4521,7 @@ const step = async (name, fn) => {
         window.h.plugin.data.animate = on;
         await window.h.plugin.saveSettings();
         window.h.view.canvas.showMessage("試し", 0);
-        const el = [...document.querySelectorAll(".hmm-toast")].at(-1);
+        const el = [...document.querySelectorAll(".mind-sweeper-toast")].at(-1);
         const first = Number(getComputedStyle(el).opacity);
         const seen = new Set();
         let run = true;
@@ -4552,7 +4552,7 @@ const step = async (name, fn) => {
     await page.waitForTimeout(5000);
     assert.equal(await toast(), null);
     await page.waitForTimeout(600);
-    assert.equal(await page.locator(".hmm-toast").count(), 0);
+    assert.equal(await page.locator(".mind-sweeper-toast").count(), 0);
   });
 
   await step("見出しの折りたたみの丸: 枠の右の線をまたぎ（中心は線のすぐ外）、線より手前。押すと開閉する", async () => {
@@ -4562,9 +4562,9 @@ const step = async (name, fn) => {
     await page.waitForTimeout(650);
     assert.equal(await foldSize("キーボード"), 8);
     const at = await page.evaluate(() => {
-      const el = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === "キーボード");
+      const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === "キーボード");
       const r = el.getBoundingClientRect();
-      const f = el.querySelector(".hmm-fold").getBoundingClientRect();
+      const f = el.querySelector(".mind-sweeper-fold").getBoundingClientRect();
       const k = f.width / 16;
       // 丸の中心は、当たり範囲の左端から 7px、上下の中央
       const x = f.left + 7 * k;
@@ -4573,7 +4573,7 @@ const step = async (name, fn) => {
       return { dx: x - (r.right + 3 * k), dy: y - (r.top + r.height / 2), x, y, top: document.elementFromPoint(x, y).className };
     });
     assert.ok(Math.abs(at.dx) < 0.1 && Math.abs(at.dy) < 0.6, JSON.stringify(at));
-    assert.equal(at.top, "hmm-fold");
+    assert.equal(at.top, "mind-sweeper-fold");
     await page.screenshot({ path: path.join(shots, "28-heading-fold-dot.png") });
     await page.mouse.click(at.x, at.y);
     await settle();
@@ -4653,7 +4653,7 @@ const step = async (name, fn) => {
     assert.equal(await page.evaluate(() => window.h.log.toasts.filter((n) => !n.startsWith("エクスポートしています")).length), noticed);
     assert.equal(await page.evaluate(() => window.h.log.created.length), created);
     // 「エクスポートしています…」は、取り消しでも消える
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".hmm-toast:not(.is-leaving)")].filter((t) => t.textContent.startsWith("エクスポートしています")).length), 0);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].filter((t) => t.textContent.startsWith("エクスポートしています")).length), 0);
     // 保管庫の場所が分かる環境では、ダイアログは、ノートのあるフォルダを開いて出る
     await page.evaluate(() => {
       const adapter = new window.h.FileSystemAdapter();

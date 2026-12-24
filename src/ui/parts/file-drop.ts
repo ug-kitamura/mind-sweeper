@@ -48,9 +48,9 @@ export class FileDrop implements DropPort {
 
   setFileDrop(id: number | null): void {
     if (this.fileDropId === id) return;
-    if (this.fileDropId !== null) this.stage.views.get(this.fileDropId)?.el.classList.remove("hmm-drop-child");
+    if (this.fileDropId !== null) this.stage.views.get(this.fileDropId)?.el.classList.remove("mind-sweeper-drop-child");
     this.fileDropId = id;
-    if (id !== null) this.stage.views.get(id)?.el.classList.add("hmm-drop-child");
+    if (id !== null) this.stage.views.get(id)?.el.classList.add("mind-sweeper-drop-child");
   }
 
   /** ファイルを落とした。ノードの上ならその子に、ノードの無い所なら選んでいるノードの子に足す。編集中は、カーソルの位置に入れる。 */

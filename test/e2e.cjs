@@ -137,6 +137,38 @@ const step = async (name, fn) => {
       const m = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform);
       return { x: m.e, y: m.f };
     });
+  /** 見えているノード全体の枠（ペーンの左上から）と、ペーンの大きさ、倍率。 */
+  const fitInfo = () =>
+    page.evaluate(() => {
+      const view = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      const rects = [...document.querySelectorAll(".mind-sweeper-node")].map((n) => n.getBoundingClientRect());
+      const left = Math.min(...rects.map((r) => r.left)) - view.left;
+      const right = Math.max(...rects.map((r) => r.right)) - view.left;
+      const top = Math.min(...rects.map((r) => r.top)) - view.top;
+      const bottom = Math.max(...rects.map((r) => r.bottom)) - view.top;
+      const scale = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a;
+      return { left, right, top, bottom, vw: view.width, vh: view.height, scale };
+    });
+  /** 「全体を表示」のあとの形: 余白 32px を残して全部が収まり、中央にある。縦か横がいっぱいか、倍率の上限（250%）。 */
+  const assertFitted = (f, label) => {
+    const slackX = f.vw - 64 - (f.right - f.left);
+    const slackY = f.vh - 64 - (f.bottom - f.top);
+    assert.ok(slackX > -2 && slackY > -2, label + " 収まっている: " + JSON.stringify(f));
+    assert.ok(Math.abs(f.scale - 2.5) < 0.001 || Math.min(slackX, slackY) < 3, label + " いっぱいまで: " + JSON.stringify(f));
+    assert.ok(Math.abs((f.left + f.right) / 2 - f.vw / 2) < 2 && Math.abs((f.top + f.bottom) / 2 - f.vh / 2) < 2, label + " 中央: " + JSON.stringify(f));
+  };
+  /**
+   * 表示を、ノートを初めて開いたときの形（全体が収まる。100% より大きくはしない）に戻す。
+   * 「全体を表示」のボタンは、ペーンいっぱいまで拡大するので、このあとノードを足す場面の前には使わない。選択はルートに戻る。
+   */
+  const resetView = async () => {
+    await page.evaluate(() => {
+      delete window.h.plugin.data.views["検討メモ.md"];
+      window.h.view.setViewData(window.h.text(), true);
+    });
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+    await page.waitForTimeout(300);
+  };
   const diff = (before, after) => {
     const a = before.split("\n");
     const b = after.split("\n");
@@ -561,8 +593,7 @@ const step = async (name, fn) => {
     assert.equal(await selected(), "社内向けマインドマップツールの検討メモ。");
     const up = (await pan()).y - before.y;
     assert.ok(up > 20 && up < 30, "表示が少しだけ上へ送られる: " + up);
-    await page.getByRole("button", { name: "全体を表示" }).click();
-    await settle();
+    await resetView();
     await select("今後");
     const mid = await pan();
     await key("ArrowDown");
@@ -570,8 +601,7 @@ const step = async (name, fn) => {
     const down = mid.y - (await pan()).y;
     assert.ok(down > 20 && down < 30, "表示が少しだけ下へ送られる: " + down);
     assert.equal(await text(), SAMPLE);
-    await page.getByRole("button", { name: "全体を表示" }).click();
-    await settle();
+    await resetView();
   });
 
   await step("選択が画面の外へ出たら、見える所まで表示を送る", async () => {
@@ -583,8 +613,7 @@ const step = async (name, fn) => {
     const b = await need("今後");
     assert.equal(await selected(), "今後");
     assert.ok(b.y > 0 && b.y + b.h < 820, "選んだノードが見えている");
-    await page.getByRole("button", { name: "全体を表示" }).click();
-    await settle();
+    await resetView();
   });
 
   // ---------- keyboard-operations: 足す ----------
@@ -1964,8 +1993,12 @@ const step = async (name, fn) => {
     const zoomed = await need("検討メモ");
     assert.ok(zoomed.w > before.w * 1.3);
     await page.getByRole("button", { name: "全体を表示" }).click();
+    // 全体が収まる、いちばん大きな倍率にする（100% で収まるマップは、100% より小さくならない）
     const fitted = await need("検討メモ");
-    assert.ok(Math.abs(fitted.w - before.w) < 1, "倍率が戻る");
+    assert.ok(fitted.w > before.w - 1, "倍率: " + JSON.stringify([before.w, fitted.w]));
+    const whole = await fitInfo();
+    assertFitted(whole, "全体を表示");
+    assert.ok(whole.scale < 2.49, "このマップは、上限より手前で、ペーンいっぱいになる: " + whole.scale);
     const outside = await page.evaluate(() => {
       const view = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
       return [...document.querySelectorAll(".mind-sweeper-node")].filter((n) => {
@@ -2503,10 +2536,10 @@ const step = async (name, fn) => {
     await reopen();
     assert.equal(await selected(), "検討メモ");
     const fitted = { ...(await pan()), scale: await scale() };
-    await page.getByRole("button", { name: "全体を表示" }).click();
-    await settle();
-    const again = await pan();
-    assert.ok(Math.abs(fitted.x - again.x) < 1 && Math.abs(fitted.y - again.y) < 1, "保存が無いときは全体表示");
+    // 初めて開くノートは、全体が収まるように表示する。100% より大きくはしない（「全体を表示」のボタンとは違う）
+    const first = await fitInfo();
+    assert.ok(first.left > 0 && first.top > 0 && first.right < first.vw && first.bottom < first.vh, "保存が無いときは全体が見える: " + JSON.stringify(first));
+    assert.ok(first.scale <= 1.0001, "初めて開くノートは 100% まで: " + first.scale);
     await page.waitForTimeout(500);
     assert.equal(await stored(), null);
     // 拡大し、ずらし、ノードを選ぶ
@@ -4117,6 +4150,14 @@ const step = async (name, fn) => {
     assert.equal(await text(), BLOCKS);
   });
 
+  /** プレゼンに入る前の倍率と、ペーンの中央に見えていたマップ上の点。 */
+  let entered = null;
+  const centerPoint = () =>
+    page.evaluate(() => {
+      const view = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      const m = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform);
+      return { scale: m.a, x: (view.width / 2 - m.e) / m.a, y: (view.height / 2 - m.f) / m.a };
+    });
   const PRESENT = "# 章\n\n- [ ] やること\n- [[関連ノート]] を見る\n- https://example.com/p を開く\n- 親\n  - 子\n- 図 ![[構成図.png]]\n- 図 2 ![[wide.jpg]]\n";
   const presenting = () =>
     page.evaluate(() => ({
@@ -4125,6 +4166,36 @@ const step = async (name, fn) => {
       icon: document.querySelector('.mock-action[data-action="present"]').dataset.icon,
       label: document.querySelector('.mock-action[data-action="present"]').getAttribute("aria-label"),
     }));
+
+  await step("全体を表示: とても小さなマップは 250% で止まる。ペーンの大きさが変わっても、中央に見えていた所は中央のまま", async () => {
+    await load(PRESENT);
+    await action("maximize").click();
+    await settle();
+    const small = await fitInfo();
+    assertFitted(small, "小さなマップ");
+    assert.ok(Math.abs(small.scale - 2.5) < 0.001, "倍率の上限で止まる: " + small.scale);
+    // 少し縮めて、ずらしてから、ペーンを小さくする。中央の点も倍率も変わらない
+    await page.mouse.move(700, 500);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 300);
+    await page.keyboard.up("Control");
+    await page.mouse.wheel(60, -40);
+    await settle();
+    const before = await centerPoint();
+    const same = (a, b) => Math.abs(a.scale - b.scale) < 0.001 && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size.width - 360, height: size.height - 140 });
+    await settle();
+    const narrow = await centerPoint();
+    assert.ok(same(before, narrow), "縮めたあと: " + JSON.stringify([before, narrow]));
+    await page.setViewportSize({ width: size.width + 120, height: size.height });
+    await settle();
+    const wide = await centerPoint();
+    assert.ok(same(before, wide), "広げたあと: " + JSON.stringify([before, wide]));
+    await page.setViewportSize(size);
+    await settle();
+    assert.ok(same(before, await centerPoint()));
+  });
 
   await step("プレゼン中のヘッダー: ノートの名前とボタンが大きくなる。終わると戻る", async () => {
     const header = () =>
@@ -4242,16 +4313,29 @@ const step = async (name, fn) => {
     const before = await width();
     assert.ok(before < 700, String(before));
     assert.equal((await presenting()).icon, "play");
+    // 入る前の表示: 少し縮めて、ずらしておく
+    await page.mouse.move(300, 500);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 200);
+    await page.keyboard.up("Control");
+    await page.mouse.wheel(30, 40);
+    await page.waitForTimeout(600);
     // 編集中に入ると、確定してから入る
     await select("親");
     await key("F2");
     await page.keyboard.type("!");
+    await settle();
+    entered = await centerPoint();
     await action("play").click();
     await settle();
     assert.equal(await editing(), 0);
     assert.equal(await text(), PRESENT.replace("- 親\n", "- 親!\n"));
     assert.deepEqual(await presenting(), { view: true, root: true, icon: "pause", label: "プレゼンモードを終了" });
     assert.equal(await width(), 1400);
+    // 入ると、広がったペーンに合わせて、全体を表示する
+    const shown = await fitInfo();
+    assertFitted(shown, "プレゼンに入る");
+    assert.ok(shown.scale > entered.scale * 1.2, JSON.stringify([entered, shown.scale]));
     const look = await page.evaluate(() => ({
       side: getComputedStyle(document.querySelector(".mock-side")).display,
       other: getComputedStyle(document.querySelector(".mock-other")).display,
@@ -4409,6 +4493,8 @@ const step = async (name, fn) => {
     // Esc で終わる。まわりとパネルが戻る
     const zoomed = await scale();
     const chosen = await selected();
+    assert.ok(Math.abs(zoomed - entered.scale) > 0.05, "プレゼン中の倍率は、入る前と違う: " + JSON.stringify([entered, zoomed]));
+    const mid = await centerPoint();
     await key("Escape");
     await settle();
     assert.deepEqual(await presenting(), { view: false, root: false, icon: "play", label: "プレゼンモードを開始" });
@@ -4420,7 +4506,10 @@ const step = async (name, fn) => {
       path: document.querySelectorAll(".mind-sweeper-present-path, .mind-sweeper-present-target").length,
     }));
     assert.deepEqual(look, { side: "block", other: "block", actions: 6, palette: "block", path: 0 });
-    assert.equal(await scale(), zoomed);
+    // 終えても、倍率はプレゼン中のまま。画面の中央に見えていた所が、縮んだペーンの中央に来る。選択は変えない
+    const back = await centerPoint();
+    assert.equal(back.scale, zoomed);
+    assert.ok(Math.abs(back.x - mid.x) < 1 && Math.abs(back.y - mid.y) < 1, JSON.stringify([mid, back]));
     assert.equal(await selected(), chosen);
     // 終わったあとは、編集できる
     await select("子");

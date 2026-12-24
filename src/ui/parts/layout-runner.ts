@@ -6,7 +6,7 @@ import { ANIMATION_MS, Stage } from "../stage";
 type Needs = {
   viewport: Pick<
     ViewportPort,
-    "scale" | "restoreOrFit" | "follow" | "reveal" | "settleCenter" | "applyTransform" | "markBaseline" | "stepPan"
+    "scale" | "restoreOrFit" | "resized" | "follow" | "reveal" | "settleCenter" | "applyTransform" | "markBaseline" | "stepPan"
   >;
   nodes: Pick<NodesPort, "pending">;
   edges: Pick<EdgesPort, "draw">;
@@ -120,7 +120,7 @@ export class LayoutRunner implements LayoutPort {
       this.needsFit = false;
       this.to.viewport.restoreOrFit(width, height);
       stage.root.classList.remove("is-loading");
-    }
+    } else this.to.viewport.resized(width, height);
 
     // 入力中のノードが画面上で動かないように、表示位置のほうをずらす
     const after = anchorId !== null ? stage.pos.get(anchorId) : undefined;

@@ -201,7 +201,7 @@ export class MindMap implements MapPort {
 
   /**
    * プレゼンモードに入る・終える。プレゼン中は、選択の移動・開閉・スクロール・ズーム・検索・画像と動画のモーダルだけが働く。
-   * 入るときは、編集を確定し、複数の選択を 1 つに戻す。倍率・位置・選択・開閉は変えない。
+   * 入るときは、編集を確定し、複数の選択を 1 つに戻す。選択・開閉は変えない。
    */
   setPresenting(on: boolean): void {
     if (this.editor.readOnly === on || this.stage.destroyed) return;
@@ -214,6 +214,9 @@ export class MindMap implements MapPort {
     }
     this.root.classList.toggle("is-presenting", on);
     this.editor.setReadOnly(on);
+    // 入るときは全体を表示する。終えるときは、倍率も位置もそのまま（ペーンが縮んでも、中央は保たれる）
+    if (on) this.parts.viewport.beginPresentation();
+    this.parts.layout.schedule();
   }
 
   /** 画面を片付ける。片付けたあとも getText() は使える（閉じる途中の保存のため）。 */

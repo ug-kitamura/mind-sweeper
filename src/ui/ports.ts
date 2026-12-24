@@ -180,6 +180,8 @@ export interface ViewportPort {
   releaseCenter(): void;
   /** 開いた直後の最初のレイアウトで、前回の表示の状態に戻す。無ければ、全体が収まるようにする。 */
   restoreOrFit(width: number, height: number): void;
+  /** レイアウトのたびに、ペーンの大きさを知らせる。大きさが変わっていたら、中央に見えていた点を、中央に保つ。 */
+  resized(width: number, height: number): void;
   /** マップの上で (dx, dy) だけ動いたノードが、画面の上では動かないように、表示位置をずらす。 */
   follow(dx: number, dy: number): void;
   /** ノードが画面の外にあるとき、見える位置まで表示をずらす。 */

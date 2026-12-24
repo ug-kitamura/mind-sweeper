@@ -3555,6 +3555,9 @@ const step = async (name, fn) => {
     await paste(".hmm-root", "見積.xlsx");
     await page.waitForFunction(() => window.h.text().includes("[[見積.xlsx]]"));
     assert.equal(await text(), `- 資料\n  - ![[${name}]]\n  - [[見積.xlsx]]\n- ほか![[図.png]]\n`);
+    // 足したノードの文字が描かれるのを待つ
+    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-node")].some((n) => n.children[3].textContent.trim() === "見積.xlsx"));
+    await settle();
     await select("見積.xlsx");
     await key("F2");
     await paste(".hmm-field", "仕様.pdf");
@@ -3648,6 +3651,7 @@ const step = async (name, fn) => {
     await page.waitForTimeout(300);
     assert.equal(await text(), before);
     // 編集中は、ノードを足さず、カーソルの位置に入れる。編集は続く
+    await page.waitForFunction(() => [...document.querySelectorAll(".hmm-node")].some((n) => n.children[3].textContent.trim() === "企画メモ"));
     await select("企画メモ");
     await key("F2");
     assert.equal(await carry("drop", "field", { type: "files", files: ["資料.pdf", "wide.jpg"] }), true);

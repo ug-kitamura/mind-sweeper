@@ -23,7 +23,7 @@ Markdown ノートを、見出し・箇条書き・文をノードとする左�
 - コードを直す前に、`docs/design-notes.md` の触る所の節を読む（実物でつまずいた落とし穴が書いてある）。作りの理由が新しくできたら、そこに足す。
 - 使い方が変わったら `README.md` を直す。README は Obsidian を使い始めた人のための説明書なので、細かい決まりや作りの話は書かない（`openspec/specs/documentation`）。
 - Obsidian の実物でしか分からない点は、`docs/verification.md` に足す。
-- ソースを 4 つの層に組み替えている途中（`openspec/changes/restructure-architecture`）。層の決まり（依存の向き、外の物に触れる場所、1 ファイル 500 行）は `npm run check:structure` が見る。新しいコードは、できている層に書く。段階の PR が開いている間は、ほかの変更で `src/` を触らない。
+- ソースは 4 つの層。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）は `npm run check:structure` が、例外なしで見る。組み替え（`openspec/changes/restructure-architecture`）の段階の PR が開いている間は、ほかの変更で `src/` を触らない。
 - ビルドに入る物を足したとき、版を上げたときは、`THIRD-PARTY-NOTICES.md` を直す（名前、著作権の表示、ライセンスの全文。文は元のファイルから写す）。
 - Lint は、誤り 0、警告はわざと残した 4 件まで。警告は行のコメントでは切れない（公式の設定が許していない）。新しい所で `keyCode` `execCommand` `innerHTML` を使わない。
 - `src/domain/` の決まりや `src/editor/` の命令を足す・変えるときは、単体テストも足す。`src/ui/` の挙動を変えたら、操作テストも足す。キーを足す・変えるときは、キーの表（`src/ui/keymap.ts`）を直す。
@@ -51,7 +51,7 @@ npm run test:e2e   # ブラウザでの操作テスト。初回だけ npx playwr
 - `src/domain/` — Markdown と木の決まり（解析と書き戻し、木の操作、レイアウト、移動先、選択、検索）。画面も Obsidian も使わない
 - `src/editor/` — 開いているノートの状態の持ち主（文書、選択、元に戻す記録）と、木を変える命令。木を変える道はここだけ。画面も Obsidian も使わない
 - `src/ui/` — 画面と操作。まとめ役（`mind-map.ts`）が、部品（`parts/`）を作ってつなぐ。部品どうしは import せず、窓口の型（`ports.ts`）で受け取る。キーは 1 つの表（`keymap.ts`）。`obsidian` を import しない
-- `src/view.ts` `src/main.ts` `src/settings.ts` `src/desktop.ts` `src/vault-drag.ts` — Obsidian との接続（ビュー、コマンド、設定、デスクトップだけの API）。まだ組み替えていない（段階 4）
+- `src/obsidian/` — Obsidian とのつなぎ（プラグイン、ビュー、設定、覚えておく物、メニュー、プレゼンの画面、ファイルの取り込み、エクスポートの保存）。`obsidian` と `electron` を import できるのは、ここだけ。入り口は `src/main.ts`
 - `styles.css` — 見た目。色や文字サイズは Obsidian のテーマ変数を使う
 - `test/` — 単体テスト、ブラウザでの操作テスト、実際のノートでの確認
 - `openspec/` `docs/` — 上の表のとおり

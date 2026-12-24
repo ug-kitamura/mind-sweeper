@@ -1,10 +1,10 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
-import type { CanvasOptions, ViewState } from "./core/canvas";
+import type { MapOptions, ViewState } from "./ui/ports";
 import type MindSweeperPlugin from "./main";
 
 export type ExportTarget = "note" | "ask";
 
-export interface PluginData extends CanvasOptions {
+export interface PluginData extends MapOptions {
   /** エクスポートの保存先。note: ノートと同じフォルダ、ask: 毎回、保存先を選ぶダイアログを出す。 */
   exportTo: ExportTarget;
   /** ファイルごとの、折りたたんでいるノードの一覧。 */

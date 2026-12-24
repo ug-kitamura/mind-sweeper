@@ -4,7 +4,6 @@ import {
   Keymap,
   MarkdownRenderer,
   Menu,
-  Modifier,
   Scope,
   TFile,
   TextFileView,
@@ -13,8 +12,10 @@ import {
   prepareFuzzySearch,
   setIcon,
 } from "obsidian";
-import { CanvasHost, EditMenu, LinkSuggestion, MapMessage, MindMapCanvas } from "./core/canvas";
-import { ExportFormat, pdfBytes, pngBytes } from "./core/export";
+import { ExportFormat, pdfBytes, pngBytes } from "./ui/export-image";
+import { registeredKeys } from "./ui/keymap";
+import { MindMap } from "./ui/mind-map";
+import type { EditMenu, LinkSuggestion, MapHost, MapMessage } from "./ui/ports";
 import { exportName } from "./domain/names";
 import { mediaKind } from "./domain/media";
 import { isBlock } from "./domain/tree";
@@ -44,49 +45,8 @@ const PRESENT_BODY = "hmm-presenting";
 /** プレゼン中もヘッダーに残すボタンの目印。 */
 const PRESENT_KEEP = "hmm-present-keep";
 
-/** マップが使うキー。Obsidian 側の同じキーのホットキー（F2 = 名前の変更など）より優先させる。 */
-const KEYS: [Modifier[], string][] = [
-  [[], "Tab"],
-  [[], "Insert"],
-  [[], "Enter"],
-  [["Shift"], "Enter"],
-  [["Alt"], "Enter"],
-  [[], "F2"],
-  [[], " "],
-  [[], "Delete"],
-  [[], "Backspace"],
-  [[], "ArrowLeft"],
-  [[], "ArrowRight"],
-  [[], "ArrowUp"],
-  [[], "ArrowDown"],
-  [["Shift"], "ArrowLeft"],
-  [["Shift"], "ArrowRight"],
-  [["Shift"], "ArrowUp"],
-  [["Shift"], "ArrowDown"],
-  [[], "Escape"],
-  [["Mod"], "ArrowLeft"],
-  [["Mod"], "ArrowRight"],
-  [["Mod"], "ArrowUp"],
-  [["Mod"], "ArrowDown"],
-  [["Mod"], "Home"],
-  [["Mod"], "End"],
-  [[], "Home"],
-  [[], "End"],
-  [["Mod"], "l"],
-  [[], "ContextMenu"],
-  [["Shift"], "F10"],
-  [["Mod"], "z"],
-  [["Mod", "Shift"], "z"],
-  [["Mod"], "y"],
-  [["Mod"], "b"],
-  [["Mod"], "i"],
-  [["Mod"], "f"],
-  [[], "F3"],
-  [["Shift"], "F3"],
-];
-
 export class MindMapView extends TextFileView {
-  canvas: MindMapCanvas | null = null;
+  canvas: MindMap | null = null;
   private presenting = false;
   private presentButton: HTMLElement | null = null;
   /** プレゼンに入るときに、こちらでウィンドウを全画面にしたか（終えるときに戻すため）。 */
@@ -98,7 +58,8 @@ export class MindMapView extends TextFileView {
   ) {
     super(leaf);
     this.scope = new Scope(this.app.scope);
-    for (const [modifiers, key] of KEYS) {
+    // マップが使うキーを、Obsidian 側の同じキーのホットキー（F2 = 名前の変更など）より優先させる。キーの一覧は、キーの表から作る
+    for (const [modifiers, key] of registeredKeys()) {
       this.scope.register(modifiers, key, (evt) => (this.canvas?.handleKey(evt) ? false : undefined));
     }
   }
@@ -261,44 +222,51 @@ export class MindMapView extends TextFileView {
     super.onPaneMenu(menu, source);
   }
 
-  private ensureCanvas(): MindMapCanvas {
+  private ensureCanvas(): MindMap {
     if (this.canvas && !this.canvas.isDestroyed) return this.canvas;
     this.contentEl.classList.add("hmm-view");
-    this.canvas = new MindMapCanvas(this.contentEl, this.createHost(), this.plugin.data);
+    this.canvas = new MindMap(this.contentEl, this.createHost(), this.plugin.data);
     this.canvas.setPresenting(this.presenting);
     return this.canvas;
   }
 
-  private createHost(): CanvasHost {
+  private createHost(): MapHost {
     // 折りたたみ状態はタイトルの並びで覚えるので、タイトルや構造が変わったときにも更新する
     const syncFolds = () => {
       if (this.file && this.canvas) this.plugin.setFolds(this.file.path, this.canvas.getFoldedPaths());
     };
     return {
-      renderMarkdown: (markdown, el) => {
-        const child = this.addChild(new Component());
-        const done = MarkdownRenderer.render(this.app, markdown, el, this.file?.path ?? "", child);
-        return { done, dispose: () => this.removeChild(child) };
+      markdown: {
+        renderMarkdown: (markdown, el) => {
+          const child = this.addChild(new Component());
+          const done = MarkdownRenderer.render(this.app, markdown, el, this.file?.path ?? "", child);
+          return { done, dispose: () => this.removeChild(child) };
+        },
       },
-      onChange: () => {
-        this.requestSave();
-        syncFolds();
+      resources: { resolveMedia: (link) => this.resolveMedia(link) },
+      files: {
+        importFiles: (files, pasted) => this.importFiles(files, pasted),
+        draggedLinks: (event) => this.draggedLinks(event),
       },
-      onFoldChange: syncFolds,
-      onViewChange: () => {
-        const view = this.file && this.canvas?.getViewState();
-        if (this.file && view) this.plugin.setView(this.file.path, view);
+      menus: {
+        showNodeMenu: (node, at) => this.showNodeMenu(node, at),
+        showEditMenu: (menu, at) => this.showEditMenu(menu, at),
       },
-      suggestLinks: (query) => this.suggestLinks(query),
-      notify: (message) => this.message(message),
-      showNodeMenu: (node, at) => this.showNodeMenu(node, at),
-      showEditMenu: (menu, at) => this.showEditMenu(menu, at),
-      resolveMedia: (link) => this.resolveMedia(link),
-      importFiles: (files, pasted) => this.importFiles(files, pasted),
-      draggedLinks: (event) => this.draggedLinks(event),
-      onPaletteToggle: (open) => this.plugin.setPaletteOpen(open),
-      onPresentExit: () => this.setPresenting(false),
-      renameRoot: (title) => void this.renameFile(title),
+      links: { suggestLinks: (query) => this.suggestLinks(query) },
+      store: {
+        onChange: () => {
+          this.requestSave();
+          syncFolds();
+        },
+        onFoldChange: syncFolds,
+        onViewChange: () => {
+          const view = this.file && this.canvas?.getViewState();
+          if (this.file && view) this.plugin.setView(this.file.path, view);
+        },
+        onPaletteToggle: (open) => this.plugin.setPaletteOpen(open),
+      },
+      note: { renameRoot: (title) => void this.renameFile(title) },
+      presentation: { exit: () => this.setPresenting(false) },
       t: this.plugin.t,
     };
   }

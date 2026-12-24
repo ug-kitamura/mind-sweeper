@@ -30,15 +30,15 @@
 
 ## 3. 段階 3: ui の層（PR 3）
 
-- [ ] 3.1 表示を部品にして `src/ui/` へ移す: ノードの要素、サムネイル、線、レイアウトと動き、表示位置（倍率、送る、合わせる、表示の状態）。操作テストが通り、画面の比べ（DOM の形と位置）が前と同じ
-- [ ] 3.2 入力を部品にする: 1 行と複数行の入力欄、範囲と書式、「[[」の候補。入力欄のコード（`keyCode` 229、`execCommand`）は、中身を変えずに移す。Lint の警告が 4 件のまま
-- [ ] 3.3 操作を部品にする: ポインター（押す、運ぶ、長押し、右クリック、ホイール）、クリップボード、ファイルとリンクの持ち込み
-- [ ] 3.4 キーとモードの表を作り、`handleKey` `presentKey` `searchKey` `formatKey` を、表からの振り分けに置き換える。Obsidian に登録するキーを表から作り、`view.ts` の手書きの一覧を無くす。単体テスト（`test/keymap.test.ts`）: 登録するキーが今の 37 個と同じ、プレゼン中に止めるキーが今と同じ
-- [ ] 3.5 メッセージ、検索、エクスポートの絵、パネル、モーダル、文言を `src/ui/` へ移す。外への窓口 `CanvasHost`（15 個）を、目的ごとの小さな窓口に分ける
-- [ ] 3.6 まとめ役だけが部品をつなぐ形にし、`src/core/` を無くす。構成の確かめで、部品の間に import の輪が無く、`src/ui/` のどのファイルも 500 行以内
-- [ ] 3.7 文書: `docs/design-notes.md` の「ソースの構成」と、各節の見出しのファイル名を直す。見つけた不具合を `docs/backlog.md` に書く
-- [ ] 3.8 確かめ一式が通る。PR を出し、GitHub Actions が通る
-- [ ] 3.9 実物: AI が段階 3 の一覧（キー、Obsidian のホットキーとの優先、メニューのキー、ドラッグ、長押し、右クリック、クリップボード、ファイルのドロップ、検索、モーダル、エクスポートの絵）を確かめ、結果を `docs/verification.md` に書く
+- [x] 3.1 表示を部品にして `src/ui/parts/` へ移す: ノードの要素（`node-renderer.ts`）、サムネイル（`node-media.ts`）、線（`edges.ts`）、レイアウトと動き（`layout-runner.ts`）、表示位置（`viewport.ts`。倍率、送る、合わせる、ホイール、表示の状態）。操作テストが通り、画面の比べ（DOM の形と位置）が前と同じ
+- [x] 3.2 入力を部品にする: 1 行と複数行の入力欄（`inline-editor.ts`）、範囲と書式（`field-range.ts`）、「[[」の候補（`link-suggest.ts`）。入力欄のコード（`keyCode` 229、`execCommand`）は、中身を変えずに `src/ui/text-field.ts` へ移す。Lint の警告が 4 件のまま
+- [x] 3.3 操作を部品にする: ポインター（`pointer.ts`。押す、運ぶ、長押し、右クリック）、クリップボード（`clipboard.ts`）、ファイルとリンクの持ち込み（`file-drop.ts`）、画面からの命令（`commands.ts`）
+- [x] 3.4 キーとモードの表（`src/ui/keymap.ts`）を作り、`handleKey` `presentKey` `searchKey` `formatKey` を、表からの振り分け（`parts/keyboard.ts`）に置き換える。Obsidian に登録するキーを表から作り、`view.ts` の手書きの一覧を無くす。単体テスト（`test/keymap.test.ts`）: 登録するキーが今の 37 個と同じ並び、場面ごとに全部のキーと修飾キーの組で前の条件と同じ働き、プレゼン中に止めるキーが今と同じ
+- [x] 3.5 メッセージ（`parts/messages.ts`）、検索（`search-bar.ts` `parts/search-controller.ts`）、エクスポートの絵（`export-image.ts` `parts/exporter.ts`）、パネル（`palette.ts` `parts/tool-panel.ts`）、モーダル（`viewer.ts`）、文言（`i18n.ts`）を `src/ui/` へ移す。外への窓口 `CanvasHost`（15 個）を、目的ごとの 8 つの窓口（`MapHost`）に分ける
+- [x] 3.6 まとめ役（`src/ui/mind-map.ts`）だけが部品をつなぐ形にし、`src/core/` を無くす。構成の確かめに「部品は、ほかの部品とまとめ役を import しない」を足す（仕様 `architecture` に要件を足す）。部品の間に import の輪が無く、`src/ui/` のどのファイルも 500 行以内（いちばん大きいのは `ports.ts` の 360 行）
+- [x] 3.7 文書: `docs/design-notes.md` の「ソースの構成」と、各節の見出しのファイル名を直す。`AGENTS.md` の構成を直す。見つけた不具合を `docs/backlog.md` に書く（この段階では、新しく見つけた物は無い）
+- [x] 3.8 確かめ一式が通る。PR を出し、GitHub Actions が通る
+- [x] 3.9 実物: AI が段階 3 の一覧（キー、Obsidian のホットキーとの優先、メニューのキー、ドラッグ、長押し、右クリック、クリップボード、ファイルのドロップ、検索、モーダル、エクスポートの絵）を確かめ、結果を `docs/verification.md` に書く
 
 ## 4. 段階 4: obsidian の層（PR 4）
 

@@ -37,8 +37,8 @@
 - [x] 3.5 メッセージ（`parts/messages.ts`）、検索（`search-bar.ts` `parts/search-controller.ts`）、エクスポートの絵（`export-image.ts` `parts/exporter.ts`）、パネル（`palette.ts` `parts/tool-panel.ts`）、モーダル（`viewer.ts`）、文言（`i18n.ts`）を `src/ui/` へ移す。外への窓口 `CanvasHost`（15 個）を、目的ごとの 8 つの窓口（`MapHost`）に分ける
 - [x] 3.6 まとめ役（`src/ui/mind-map.ts`）だけが部品をつなぐ形にし、`src/core/` を無くす。構成の確かめに「部品は、ほかの部品とまとめ役を import しない」を足す（仕様 `architecture` に要件を足す）。部品の間に import の輪が無く、`src/ui/` のどのファイルも 500 行以内（いちばん大きいのは `ports.ts` の 360 行）
 - [x] 3.7 文書: `docs/design-notes.md` の「ソースの構成」と、各節の見出しのファイル名を直す。`AGENTS.md` の構成を直す。見つけた不具合を `docs/backlog.md` に書く（この段階では、新しく見つけた物は無い）
-- [ ] 3.8 確かめ一式が通る。PR を出し、GitHub Actions が通る
-- [ ] 3.9 実物: AI が段階 3 の一覧（キー、Obsidian のホットキーとの優先、メニューのキー、ドラッグ、長押し、右クリック、クリップボード、ファイルのドロップ、検索、モーダル、エクスポートの絵）を確かめ、結果を `docs/verification.md` に書く
+- [x] 3.8 確かめ一式が通る。PR を出し、GitHub Actions が通る
+- [x] 3.9 実物: AI が段階 3 の一覧（キー、Obsidian のホットキーとの優先、メニューのキー、ドラッグ、長押し、右クリック、クリップボード、ファイルのドロップ、検索、モーダル、エクスポートの絵）を確かめ、結果を `docs/verification.md` に書く
 
 ## 4. 段階 4: obsidian の層（PR 4）
 

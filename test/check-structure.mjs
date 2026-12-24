@@ -144,6 +144,10 @@ for (const file of files) {
       continue;
     }
     if (!typeOnly) valueEdges.get(file).push({ target, line });
+    // まだ組み替えていないファイルでも、木を変える関数は読めない（段階 2 から）
+    if (target === TREE_WRITER && layer !== "domain" && layer !== "editor") {
+      report(file, line, "木を変える道", `木を変える関数（${TREE_WRITER}）を読めるのは editor の層だけ`);
+    }
     if (pending) continue;
     if (PENDING.has(target)) {
       report(file, line, "向き", `組み替えの済んだファイルから、まだ組み替えていない ${target} は読めない`);
@@ -151,9 +155,6 @@ for (const file of files) {
     }
     if (rankOf(target) > rankOf(file)) {
       report(file, line, "向き", `${layer} の層から、上の ${layerOf(target)} の層（${target}）は読めない`);
-    }
-    if (target === TREE_WRITER && layer !== "domain" && layer !== "editor") {
-      report(file, line, "木を変える道", `木を変える関数（${TREE_WRITER}）を読めるのは editor の層だけ`);
     }
     if (target === ENTRY) report(file, line, "向き", `入り口（${ENTRY}）は、ほかのファイルから読まない`);
   }

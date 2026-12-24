@@ -11,7 +11,18 @@ import { parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { extendSelection, keptSelection, rangeSelection, selectedTops, toggleSelection } from "../domain/selection";
-import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, MapDoc, MapNode, reconcile, relink, walk } from "../domain/tree";
+import {
+  cloneTree,
+  indexNodes,
+  isAncestorOrSelf,
+  isBlock,
+  MapDoc,
+  MapNode,
+  ReadonlyNode,
+  reconcile,
+  relink,
+  walk,
+} from "../domain/tree";
 import { History, Snapshot } from "./history";
 import { ActionName, INPUT_RULES } from "./input-rules";
 
@@ -66,13 +77,13 @@ export abstract class EditorState {
     this.selId = this.doc.root.id;
   }
 
-  // ------------------------------------------------------------------ 読む
+  // ------------------------------------------------------------------ 読む（外へは、書き換えられない型で見せる）
 
-  get root(): MapNode {
+  get root(): ReadonlyNode {
     return this.doc.root;
   }
 
-  node(id: number): MapNode | undefined {
+  node(id: number): ReadonlyNode | undefined {
     return this.nodes.get(id);
   }
 
@@ -84,7 +95,12 @@ export abstract class EditorState {
     return this.selId;
   }
 
-  get selected(): MapNode {
+  get selected(): ReadonlyNode {
+    return this.current;
+  }
+
+  /** 最後に選んだノード（命令の中で使う、書き換えられる形）。 */
+  protected get current(): MapNode {
     return this.nodes.get(this.selId) ?? this.doc.root;
   }
 
@@ -112,13 +128,21 @@ export abstract class EditorState {
   }
 
   /** 操作の相手にするノード。複数選んでいるときは、ほかの選んだノードの子孫を除いて、文書の順に並べる。 */
-  selection(): MapNode[] {
-    return selectedTops(this.doc.root, this.pickedIds, this.selected);
+  selection(): ReadonlyNode[] {
+    return this.targets();
   }
 
   /** 書式とアイコンの相手。選んでいるノード（複数なら全部）のうち、ルートと、コード・引用・表を除いたもの。 */
-  markable(): MapNode[] {
-    const picked = this.pickedIds.length > 1 ? this.pickedIds.map((id) => this.nodes.get(id)) : [this.selected];
+  markable(): ReadonlyNode[] {
+    return this.markTargets();
+  }
+
+  protected targets(): MapNode[] {
+    return selectedTops(this.doc.root, this.pickedIds, this.current);
+  }
+
+  protected markTargets(): MapNode[] {
+    const picked = this.pickedIds.length > 1 ? this.pickedIds.map((id) => this.nodes.get(id)) : [this.current];
     return picked.filter((n): n is MapNode => !!n && !!n.parent && !isBlock(n));
   }
 
@@ -201,7 +225,7 @@ export abstract class EditorState {
 
   /** ↑↓ と同じ決まりで隣へ移り、通ったノードを選択に足す。来た方向へ戻ると外れる。移った先を返す（無ければ null）。 */
   extendSelection(up: boolean): number | null {
-    const node = this.selected;
+    const node = this.current;
     const next = node.parent ? verticalNeighbour(node, up) : null;
     if (!next) return null;
     this.select(extendSelection(this.pickedIds, node.id, next.id));
@@ -230,7 +254,7 @@ export abstract class EditorState {
     const node = this.nodes.get(ref.id);
     if (!node) return false;
     node.collapsed = !node.collapsed;
-    if (node.collapsed && isAncestorOrSelf(node, this.selected)) this.selId = node.id;
+    if (node.collapsed && isAncestorOrSelf(node, this.current)) this.selId = node.id;
     this.emit({ tree: true, folds: true });
     return true;
   }
@@ -242,7 +266,7 @@ export abstract class EditorState {
       n.collapsed = collapsed && !!n.parent && n.children.length > 0;
     });
     if (collapsed) {
-      let top = this.selected;
+      let top = this.current;
       while (top.parent && top.parent.parent) top = top.parent;
       this.selId = top.id;
     }

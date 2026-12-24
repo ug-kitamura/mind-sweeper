@@ -18,7 +18,7 @@ import { ExportFormat, pdfBytes, pngBytes } from "./core/export";
 import { exportName } from "./domain/names";
 import { mediaKind } from "./domain/media";
 import { isBlock } from "./domain/tree";
-import type { MapNode } from "./domain/tree";
+import type { ReadonlyNode } from "./domain/tree";
 import { desktopWindow, droppedFilePath, saveWithDialog } from "./desktop";
 import type MindSweeperPlugin from "./main";
 import { draggedVaultFiles } from "./vault-drag";
@@ -303,7 +303,7 @@ export class MindMapView extends TextFileView {
     };
   }
 
-  private showNodeMenu(node: MapNode, at: { x: number; y: number }): void {
+  private showNodeMenu(node: ReadonlyNode, at: { x: number; y: number }): void {
     const canvas = this.canvas;
     if (!canvas) return;
     const t = this.plugin.t;
@@ -372,7 +372,7 @@ export class MindMapView extends TextFileView {
   }
 
   /** ノードと見えている子孫を、PNG か PDF にして保存する。 */
-  async exportNode(node: MapNode, format: ExportFormat): Promise<void> {
+  async exportNode(node: ReadonlyNode, format: ExportFormat): Promise<void> {
     const canvas = this.canvas;
     const file = this.file;
     if (!canvas || !file) return;

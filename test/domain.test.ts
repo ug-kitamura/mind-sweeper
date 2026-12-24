@@ -62,7 +62,7 @@ const find = (doc: MapDoc, text: string): MapNode => {
   assert.ok(hit, "ノードが見つからない: " + text);
   return hit!;
 };
-const names = (nodes: (MapNode | null)[]) => nodes.map((n) => n?.text ?? null);
+const names = (nodes: readonly (MapNode | null)[]) => nodes.map((n) => n?.text ?? null);
 const ids = (doc: MapDoc, ...texts: string[]) => texts.map((t) => find(doc, t).id);
 const texts = (doc: MapDoc, list: number[]) => list.map((id) => docOrder(doc.root).find((n) => n.id === id)!.text);
 

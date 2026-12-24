@@ -32,7 +32,8 @@ export interface RawInfo {
   childKeys: number[];
 }
 
-export interface MapNode {
+/** ノードの中身（親と子のつながりを除いた物）。 */
+interface NodeFields {
   id: number;
   kind: NodeKind;
   /** 記号を除いた 1 行の文字。ブロックは字下げを除いた全体の Markdown。ルートはファイル名。 */
@@ -46,9 +47,30 @@ export interface MapNode {
   /** チェックつきの項目（- [ ] / - [x]）の状態。チェックの無いノードは null。 */
   checked: boolean | null;
   collapsed: boolean;
+  raw: RawInfo | null;
+}
+
+export interface MapNode extends NodeFields {
   children: MapNode[];
   parent: MapNode | null;
-  raw: RawInfo | null;
+}
+
+/**
+ * 書き換えられないノード。editor の層の外（画面、Obsidian との接続）は、木をこの型で読む。
+ * `node.text = …` や `node.children.push(…)` は、型検査で止まる。木を変えるのは、editor の命令だけ。
+ */
+export interface ReadonlyNode extends Readonly<NodeFields> {
+  readonly children: readonly ReadonlyNode[];
+  readonly parent: ReadonlyNode | null;
+}
+
+/**
+ * 木を読むだけの関数が受け取る形。N は、親と子の型（`MapNode` か `ReadonlyNode`）。
+ * 受け取った型のままノードを返せるように、読むだけの関数は `<N extends NodeOf<N>>` と書く。
+ */
+export interface NodeOf<N> extends Readonly<NodeFields> {
+  readonly children: readonly N[];
+  readonly parent: N | null;
 }
 
 export interface MapDoc {
@@ -87,28 +109,28 @@ export function createNode(text: string, kind: NodeKind = "heading", parent: Map
   };
 }
 
-export function isBlock(node: MapNode): boolean {
+export function isBlock(node: Pick<ReadonlyNode, "kind">): boolean {
   return node.kind === "code" || node.kind === "quote" || node.kind === "table";
 }
 
-export function isListItem(node: MapNode): boolean {
+export function isListItem(node: Pick<ReadonlyNode, "kind">): boolean {
   return node.kind === "bullet" || node.kind === "ordered";
 }
 
 /** 見出しのレベル。仮想ルートは 0。見出し以外では意味を持たない。 */
-export function levelOf(node: MapNode): number {
+export function levelOf(node: ReadonlyNode): number {
   let level = 0;
-  for (let n: MapNode = node; n.parent; n = n.parent) level += 1 + n.skip;
+  for (let n: ReadonlyNode = node; n.parent; n = n.parent) level += 1 + n.skip;
   return level;
 }
 
-export function depthOf(node: MapNode): number {
+export function depthOf(node: ReadonlyNode): number {
   let depth = 0;
-  for (let n: MapNode = node; n.parent; n = n.parent) depth++;
+  for (let n: ReadonlyNode = node; n.parent; n = n.parent) depth++;
   return depth;
 }
 
-export function walk(node: MapNode, fn: (node: MapNode) => void): void {
+export function walk<N extends NodeOf<N>>(node: N, fn: (node: N) => void): void {
   fn(node);
   for (const child of node.children) walk(child, fn);
 }
@@ -132,8 +154,8 @@ export function freshCopy(node: MapNode): MapNode {
   return copy;
 }
 
-export function isAncestorOrSelf(ancestor: MapNode, node: MapNode): boolean {
-  for (let n: MapNode | null = node; n; n = n.parent) if (n === ancestor) return true;
+export function isAncestorOrSelf(ancestor: ReadonlyNode, node: ReadonlyNode): boolean {
+  for (let n: ReadonlyNode | null = node; n; n = n.parent) if (n === ancestor) return true;
   return false;
 }
 
@@ -144,9 +166,9 @@ export function indexNodes(root: MapNode): Map<number, MapNode> {
 }
 
 /** 折りたたみ状態の保存に使う、ルートからの文字の並び。 */
-export function titlePath(node: MapNode): string {
+export function titlePath(node: ReadonlyNode): string {
   const parts: string[] = [];
-  for (let n: MapNode = node; n.parent; n = n.parent) parts.unshift(n.text);
+  for (let n: ReadonlyNode = node; n.parent; n = n.parent) parts.unshift(n.text);
   return parts.join("\t");
 }
 

@@ -5,7 +5,7 @@ import { TOOL_SVG, lineIcon, setSvg } from "../ui/icon-svg";
 import { MediaKind, findMedia, mediaName, stripMedia } from "../domain/media";
 import { MediaViewer, ViewerItem } from "./viewer";
 import { Mark, RangeMark, hasMark, linePrefix, parseLine, toggleMarkRange } from "../domain/markdown";
-import { MapNode, NodeKind, Zone, isAncestorOrSelf, isBlock, levelOf, walk } from "../domain/tree";
+import { ReadonlyNode, NodeKind, Zone, isAncestorOrSelf, isBlock, levelOf, walk } from "../domain/tree";
 import { Editor, EditorChange, Failure, PendingInput } from "../editor/editor";
 import { Direction, lastVisible, nearestChild, nodeAt, pathOf, verticalNeighbour } from "../domain/navigation";
 import { findMatches, nextMatch } from "../domain/search";
@@ -73,7 +73,7 @@ export interface CanvasHost {
   onViewChange(): void;
   notify(message: string): void;
   /** ノードのメニューを、画面上の位置 at に開く。 */
-  showNodeMenu(node: MapNode, at: { x: number; y: number }): void;
+  showNodeMenu(node: ReadonlyNode, at: { x: number; y: number }): void;
   /** 編集中の入力欄のメニューを、画面上の位置 at に開く。 */
   showEditMenu(menu: EditMenu, at: { x: number; y: number }): void;
   /** 画像や動画の埋め込みの先から、表示に使う URL を得る。見つからなければ null。 */
@@ -509,7 +509,7 @@ export class MindMapCanvas {
     return `${this.scale}|${this.tx}|${this.ty}|${this.editor.selectedId}`;
   }
 
-  get selected(): MapNode {
+  get selected(): ReadonlyNode {
     return this.editor.selected;
   }
 
@@ -547,7 +547,7 @@ export class MindMapCanvas {
   }
 
   /** そのノードだけを選ぶ。 */
-  select(node: MapNode, reveal = false): void {
+  select(node: ReadonlyNode, reveal = false): void {
     this.editor.select([node.id]);
     if (reveal) {
       this.revealId = node.id;
@@ -555,11 +555,11 @@ export class MindMapCanvas {
     }
   }
 
-  addChild(parent: MapNode = this.selected): void {
+  addChild(parent: ReadonlyNode = this.selected): void {
     this.startDraft(this.editor.addChild(parent));
   }
 
-  addSibling(node: MapNode = this.selected, before = false): void {
+  addSibling(node: ReadonlyNode = this.selected, before = false): void {
     this.startDraft(this.editor.addSibling(node, before));
   }
 
@@ -571,11 +571,11 @@ export class MindMapCanvas {
   }
 
   /** 編集に入る。コード・引用・表は複数行の入力欄、ほかは 1 行の入力欄。 */
-  edit(node: MapNode = this.selected, initial?: string): void {
+  edit(node: ReadonlyNode = this.selected, initial?: string): void {
     this.startEdit(node, isBlock(node) ? "block" : "title", initial);
   }
 
-  deleteNode(node: MapNode = this.selected): void {
+  deleteNode(node: ReadonlyNode = this.selected): void {
     if (this.editor.remove([node])) this.revealId = this.editor.selectedId;
   }
 
@@ -612,39 +612,39 @@ export class MindMapCanvas {
   }
 
   /** 選んでいるノード。複数選んでいるときは、ほかの選んだノードの子孫を除いて、文書の順に並べる。 */
-  selection(): MapNode[] {
+  selection(): ReadonlyNode[] {
     return this.editor.selection();
   }
 
   /** クリップボードに入れる文字。選んでいるノードを子ごと Markdown にする。ルートを選んでいるときは全部のノード。 */
-  copyText(nodes?: MapNode[]): string {
+  copyText(nodes?: ReadonlyNode[]): string {
     return this.editor.copy(nodes);
   }
 
   /** 選んでいるノードをコピーして取り除き、クリップボードに入れる文字を返す。ルートは切り取れない（空の文字を返す）。 */
-  cutText(nodes?: MapNode[]): string {
+  cutText(nodes?: ReadonlyNode[]): string {
     const text = this.editor.cut(nodes);
     if (text) this.revealId = this.editor.selectedId;
     return text;
   }
 
   /** クリップボードの文字を、ノードの子の末尾に貼り付ける。結果は、右半分に落としたときと同じ。 */
-  pasteText(text: string, node: MapNode = this.selected): void {
+  pasteText(text: string, node: ReadonlyNode = this.selected): void {
     if (this.editor.paste(text, node)) this.revealId = this.editor.selectedId;
   }
 
   /** チェックを切り替える。チェックの無いバレット・番号は、未チェックのチェックつきにする。 */
-  toggleCheck(node: MapNode = this.selected): void {
+  toggleCheck(node: ReadonlyNode = this.selected): void {
     this.editor.toggleCheck(node);
   }
 
   /** 縦に長いコード・引用・表（最大の高さを超える物）かどうか。 */
-  private isLong(node: MapNode): boolean {
+  private isLong(node: ReadonlyNode): boolean {
     return isBlock(node) && this.views.get(node.id)?.el.classList.contains("is-long") === true;
   }
 
   /** 開いているか。子のあるノードは折りたたんでいないとき、縦に長いコード・引用・表は全体を見せているとき。 */
-  private isOpen(node: MapNode): boolean {
+  private isOpen(node: ReadonlyNode): boolean {
     if (node.children.length) return !node.collapsed;
     return this.isLong(node) && this.expanded.has(node.id);
   }
@@ -653,7 +653,7 @@ export class MindMapCanvas {
    * 開閉を切り替える。子のあるノードは折りたたみ、縦に長いコード・引用・表は、全体を見せるか最大の高さで切るか。
    * コード・引用・表の開閉は、開いている間だけ覚える（ファイルにもプラグインのデータにも残さない）。
    */
-  toggleFold(node: MapNode = this.selected): void {
+  toggleFold(node: ReadonlyNode = this.selected): void {
     if (!node.children.length) {
       if (!this.isLong(node)) return;
       this.editor.settleInput("showWholeBlock");
@@ -691,7 +691,7 @@ export class MindMapCanvas {
    * ノードを別の位置へ移す。zone は target に対して「前」「後ろ」「子の末尾」。
    * 置けないときは何もしない。notify は、そのときに知らせるかどうか（ドラッグでは知らせない。キーでの移動は知らせる）。
    */
-  moveNode(node: MapNode, target: MapNode, zone: Zone, notify = false): boolean {
+  moveNode(node: ReadonlyNode, target: ReadonlyNode, zone: Zone, notify = false): boolean {
     const result = this.editor.move(node, target, zone);
     if (result === "failed" && notify) this.host.notify(this.host.t("cannotPlace"));
     return result === "moved";
@@ -829,7 +829,7 @@ export class MindMapCanvas {
   // ------------------------------------------------------------------ 画像と動画
 
   /** ノードの文字の中の、表示できる画像と動画。ルートと、コード・引用・表は対象にしない。 */
-  private mediaOf(node: MapNode): { rest: string; items: { url: string; kind: MediaKind; name: string }[] } {
+  private mediaOf(node: ReadonlyNode): { rest: string; items: { url: string; kind: MediaKind; name: string }[] } {
     if (!node.parent || node.kind === "code") return { rest: node.text, items: [] };
     const items: { url: string; kind: MediaKind; name: string }[] = [];
     if (isBlock(node)) {
@@ -939,14 +939,14 @@ export class MindMapCanvas {
    * 画像と動画は埋め込み、ほかはリンクになる（文字を作るのは外側）。
    * 相手がコード・引用・表のときは、何もしない（ファイルもコピーしない）。
    */
-  async addFiles(files: File[], node: MapNode = this.selected, pasted = false): Promise<void> {
+  async addFiles(files: File[], node: ReadonlyNode = this.selected, pasted = false): Promise<void> {
     const target = this.editor.node(node.id);
     if (!files.length || !target || isBlock(target)) return;
     this.addLinks(await this.host.importFiles(files, pasted), target);
   }
 
   /** ファイルを指す文字（埋め込みやリンク）を、ノードの子の末尾に、1 つずつのノードとして足す。相手がコード・引用・表のときは、何もしない。 */
-  addLinks(texts: string[], node: MapNode = this.selected): void {
+  addLinks(texts: string[], node: ReadonlyNode = this.selected): void {
     const target = this.editor.node(node.id);
     if (this.destroyed || !texts.length || !target || isBlock(target)) return;
     this.editor.clearPicked();
@@ -989,7 +989,7 @@ export class MindMapCanvas {
   }
 
   /** ノードの index 番目の画像や動画を、モーダルで開く。 */
-  openViewer(node: MapNode, index = 0): void {
+  openViewer(node: ReadonlyNode, index = 0): void {
     this.editor.settleInput("openViewer");
     const all = this.allMedia();
     const first = all.findIndex((item) => item.nodeId === node.id);
@@ -1083,7 +1083,7 @@ export class MindMapCanvas {
    * ノードと、見えている子孫を、100% の大きさの絵にする。枝の外のノードと線、親から入ってくる線、選択の色は写さない。
    * ファイルも、選択・倍率・位置・開閉も変えない。
    */
-  async exportImage(node: MapNode = this.editor.root): Promise<ExportImage | null> {
+  async exportImage(node: ReadonlyNode = this.editor.root): Promise<ExportImage | null> {
     this.editor.settleInput("exportImage");
     const top = this.editor.node(node.id);
     if (!top || this.destroyed) return null;
@@ -1091,7 +1091,7 @@ export class MindMapCanvas {
     await this.idle();
     if (this.destroyed || !this.editor.has(top.id)) return null;
     const ids = new Set<number>();
-    const visit = (n: MapNode) => {
+    const visit = (n: ReadonlyNode) => {
       if (!this.views.has(n.id)) return;
       ids.add(n.id);
       if (!n.collapsed) n.children.forEach(visit);
@@ -1211,7 +1211,7 @@ export class MindMapCanvas {
   }
 
   /** ノードへ飛ぶ。折りたたまれた先祖を開き、選び、画面の中央に置く。倍率は変えない。 */
-  private jumpTo(node: MapNode): void {
+  private jumpTo(node: ReadonlyNode): void {
     // 縦に長いコード・引用・表は、切られた先に目当てがあるかもしれないので、全体を見せる
     if (isBlock(node)) this.expanded.add(node.id);
     this.centerId = node.id;
@@ -1441,7 +1441,7 @@ export class MindMapCanvas {
 
   private navigate(dir: Direction): void {
     const node = this.selected;
-    let next: MapNode | null = null;
+    let next: ReadonlyNode | null = null;
 
     if (dir === "Right") {
       if ((node.collapsed && node.children.length) || (this.isLong(node) && !this.isOpen(node))) {
@@ -1569,7 +1569,7 @@ export class MindMapCanvas {
   /**
    * initial は入力欄の最初の中身。1 行のノードでは、記号の後ろに置く文字（whole が true なら記号も含めた全体）。
    */
-  private startEdit(target: MapNode, kind: "title" | "block", initial?: string, whole = false): void {
+  private startEdit(target: ReadonlyNode, kind: "title" | "block", initial?: string, whole = false): void {
     if (this.editing?.id === target.id && this.editing.kind === kind) return;
     // ほかのノードの入力を確定し、折りたたまれた中にあれば見せて、選ぶ
     if (!this.editor.prepareEdit(target)) return;
@@ -1582,7 +1582,7 @@ export class MindMapCanvas {
     this.scheduleLayout();
   }
 
-  private startTitleEdit(node: MapNode, view: NodeView, initial?: string, whole = false): void {
+  private startTitleEdit(node: ReadonlyNode, view: NodeView, initial?: string, whole = false): void {
     const field = view.titleEl;
     view.dispose?.();
     view.dispose = null;
@@ -1825,7 +1825,7 @@ export class MindMapCanvas {
   }
 
   /** コード・引用・表を、Markdown のまま複数行の入力欄で編集する。 */
-  private startBlockEdit(node: MapNode, view: NodeView, initial?: string): void {
+  private startBlockEdit(node: ReadonlyNode, view: NodeView, initial?: string): void {
     const area = this.root.ownerDocument.createElement("textarea");
     area.className = "hmm-field hmm-block-field";
     area.value = initial ?? node.text;
@@ -2035,7 +2035,7 @@ export class MindMapCanvas {
   private refresh(): void {
     if (this.destroyed) return;
     const visible = new Set<number>();
-    const visit = (node: MapNode, depth: number) => {
+    const visit = (node: ReadonlyNode, depth: number) => {
       visible.add(node.id);
       this.syncView(node, depth);
       if (node.collapsed) return;
@@ -2052,7 +2052,7 @@ export class MindMapCanvas {
     this.scheduleLayout();
   }
 
-  private syncView(node: MapNode, depth: number): void {
+  private syncView(node: ReadonlyNode, depth: number): void {
     let view = this.views.get(node.id);
     if (!view) {
       const doc = this.root.ownerDocument;
@@ -2486,7 +2486,7 @@ export class MindMapCanvas {
 
   // ------------------------------------------------------------------ マウス操作
 
-  private nodeFromEvent(target: EventTarget | null): MapNode | null {
+  private nodeFromEvent(target: EventTarget | null): ReadonlyNode | null {
     const el = (target as HTMLElement | null)?.closest?.<HTMLElement>(".hmm-node");
     return el ? (this.editor.node(Number(el.dataset.id)) ?? null) : null;
   }
@@ -2621,7 +2621,7 @@ export class MindMapCanvas {
     const dragIds = press.kind === "node" ? press.ids : [];
     this.cancelPress();
     if (drop && dragId !== null) {
-      const nodes = dragIds.map((id) => this.editor.node(id)).filter((n): n is MapNode => !!n);
+      const nodes = dragIds.map((id) => this.editor.node(id)).filter((n): n is ReadonlyNode => !!n);
       const target = this.editor.node(drop.id);
       // 1 つ動かしたときは、そのノードを選ぶ。複数動かしたときは、動かした全部を選んだままにする
       if (nodes.length === dragIds.length && target && this.editor.moveAll(nodes, target, drop.zone, dragId)) {
@@ -2758,7 +2758,7 @@ function curve(x1: number, y1: number, x2: number, y2: number): string {
 }
 
 /** 枠で囲んで見せるノード（ルートと見出し）。下線を引かず、枝は枠の左右の中央につなぐ。 */
-function isBoxed(node: MapNode): boolean {
+function isBoxed(node: ReadonlyNode): boolean {
   return !node.parent || node.kind === "heading";
 }
 

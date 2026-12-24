@@ -79,7 +79,7 @@ export class Editor extends EditorState {
    */
   remove(refs?: readonly NodeRef[], action: "delete" | "cut" = "delete"): boolean {
     this.settleInput(action);
-    const nodes = refs ? refs.map((r) => this.nodes.get(r.id)).filter((n): n is MapNode => !!n) : this.selection();
+    const nodes = refs ? refs.map((r) => this.nodes.get(r.id)).filter((n): n is MapNode => !!n) : this.targets();
     const list = nodes.filter((n) => n.parent);
     if (!list.length) return false;
     const next = selectionAfterRemoval(list);
@@ -92,7 +92,7 @@ export class Editor extends EditorState {
 
   /** クリップボードに入れる文字。ノードを子ごと Markdown にする。ルートだけのときは、その子の全部。 */
   copy(refs?: readonly NodeRef[]): string {
-    const nodes = refs ? refs.map((r) => this.nodes.get(r.id)).filter((n): n is MapNode => !!n) : this.selection();
+    const nodes = refs ? refs.map((r) => this.nodes.get(r.id)).filter((n): n is MapNode => !!n) : this.targets();
     const list = nodes.length === 1 && !nodes[0].parent ? nodes[0].children : nodes;
     const text = list.length ? serializeNodes(this.doc, list) : "";
     if (text) lastCopy = { text, nodes: list.map(cloneTree) };
@@ -102,7 +102,7 @@ export class Editor extends EditorState {
   /** ノードをコピーして取り除き、クリップボードに入れる文字を返す。ルートは切り取れない（空の文字を返す）。 */
   cut(refs?: readonly NodeRef[]): string {
     this.settleInput("cut");
-    const list = (refs ?? this.selection()).map((r) => this.nodes.get(r.id)).filter((n): n is MapNode => !!n);
+    const list = (refs ?? this.targets()).map((r) => this.nodes.get(r.id)).filter((n): n is MapNode => !!n);
     if (!list.length || list.some((n) => !n.parent)) return "";
     const text = this.copy(list);
     if (text) this.remove(list, "cut");
@@ -137,7 +137,7 @@ export class Editor extends EditorState {
    */
   toggleFormat(mark: Mark): void {
     this.settleInput("toggleFormat");
-    const list = this.markable().filter((n) => n.text.trim() !== "");
+    const list = this.markTargets().filter((n) => n.text.trim() !== "");
     if (!list.length) return;
     const all = list.every((n) => hasMark(n.text, mark));
     this.mutate(() => {
@@ -154,7 +154,7 @@ export class Editor extends EditorState {
     this.settleInput("toggleIcon");
     // 新しいノードを空のまま確定して消えたときは、何もしない
     if (editingId !== null && !this.nodes.has(editingId)) return;
-    const list = this.markable();
+    const list = this.markTargets();
     if (!list.length) return;
     const all = list.every((n) => hasIcon(n.text, icon));
     this.mutate(() => {
@@ -196,6 +196,7 @@ export class Editor extends EditorState {
 
   /**
    * 複数のノードを、文書の順のまま同じ場所へ移す。1 回の「元に戻す」で戻る。
+   * zone は「前」か「子の末尾」（ドラッグで落とせる場所）。「後ろ」は 1 つずつ target の直後に入るので、逆の順になる。
    * selectAfter を渡すと、1 つだけ動かしたときに、そのノードを選ぶ。
    */
   moveAll(refs: readonly NodeRef[], targetRef: NodeRef, zone: Zone, selectAfter?: number): boolean {

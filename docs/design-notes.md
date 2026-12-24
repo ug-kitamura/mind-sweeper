@@ -22,6 +22,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
   - `layout.ts` 右側だけのレイアウト
   - `canvas.ts` 描画・キーボード・マウス・選択・クリップボード・Undo/Redo・入力欄（`[[` の候補を含む）
 - `src/desktop.ts` — デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
+- `src/vault-drag.ts` — Obsidian の中のドラッグ（ファイルの一覧からなど）で運んでいる保管庫のファイルを、公開されていない `app.dragManager` から読む
 - `src/view.ts` — `TextFileView` を継承したビュー。`CanvasHost` の実装（Markdown の描画、ノートの名前の検索、ファイルの取り込みと保存）、メニュー、キーのスコープ登録
 - `src/main.ts` — プラグイン本体（ビュー登録、コマンド、表示の切り替え、折りたたみと表示の状態の保存）
 - `src/settings.ts` / `src/i18n.ts` — 設定画面、日本語・英語の文言
@@ -96,7 +97,11 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 動画は最初のコマ、gif は 1 コマ目をキャンバスに写して、動かないサムネイルにする。
 - 表と引用の中の埋め込みは、外側に描かせる前に記法を目印（私用領域の文字 U+E000 と U+E001 で挟んだ番号）に置き換え、描き終わってからサムネイルに差し替える（`placeThumbs`。Obsidian が埋め込みをどう描くかに頼らない）。
 - モーダルは `document.body` に置く（ウィンドウ全体に重ねるため）。大きさの変更は `viewer.ts` の `resize`（`width` `height` を px で付け、前後に切り替えたら消す）。▶ の大きさは `watchPlaySize` が `ResizeObserver` で見て、枠に `--hmm-play-size` を付ける。
-- 外のファイルの取り込みは `addMediaFiles`。コピーは外側（`CanvasHost.importMedia`）。コピー先をノートと同じフォルダにしたのは、本人の言う「作業フォルダ」をそう読んだため（設定にはしていない）。ノードは、貼り付けと同じ道（`pasteText`）で足す。
+- 外のファイルの取り込みは `addFiles`（編集中は `insertFiles`）。コピーと、ノードに書く文字（画像と動画は埋め込み、ほかはリンク）を作るのは外側（`CanvasHost.importFiles` → `view.ts` の `copyIntoVault` と `linkTo`）。コピー先をノートと同じフォルダにしたのは、本人の言う「作業フォルダ」をそう読んだため（設定にはしていない）。ノードは、貼り付けと同じ道（`pasteText`）で足す。決まりは `openspec/specs/file-import`。
+- 埋め込みかリンクかは、拡張子（`mediaKind`）だけで決める。`fileManager.generateMarkdownLink` は、ノート以外に `!` を付けて返すので、いったん除いてから、画像と動画にだけ付け直す（`linkTo`）。PDF や音声は Obsidian なら埋め込めるが、本人の指定でリンクにしている。
+- Obsidian のファイルの一覧からのドラッグは、ブラウザのファイル（`dataTransfer.files`）を運ばない。運んでいる物は `app.dragManager.draggable`（`type` が `file` `files` `link` `folder`）にあるので、そこから読む（`vault-drag.ts`。Kanban なども同じ所を読んでいる）。公開の API ではないので、形を 1 つずつ確かめ、読めなければ何もしない。1.16.1 からの `getDraggable(event)` があれば、そちらを使う。`dataTransfer` の `obsidian://` の URL を読む案は、`dragover` の間は中身が読めず、落とす先の色を変えられないのでやめた。
+- 上のドラッグでは、`dragover` は `preventDefault` だけにして伝わりは止めず（Obsidian が運んでいる物の表示を続けられるように）、`dropEffect` も決めない（運ぶ側の `effectAllowed` と合わないと落とせなくなる）。`drop` は外のファイルと同じく `stopPropagation` もする。実物ではまだ確かめていない（`docs/verification.md`）。
+- ドロップと貼り付けの中のフォルダは、`webkitGetAsEntry().isDirectory` で見分けて除く（`carriedFiles`）。除かないと、中身を読めずに「取り込めませんでした」の通知が出る。
 - 裸のアドレスのリンクは、描く前に `<…>` で囲んで外側に渡すだけ（`core/links.ts` の `autolink`）。ファイルも入力欄も元のまま（本人の心配: ただの文字として書いた物を書き換えたくない）。
 
 ## プレゼンモード（`view.ts` `canvas.ts`）

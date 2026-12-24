@@ -16,10 +16,12 @@ import {
 } from "obsidian";
 import { CanvasHost, EditMenu, LinkSuggestion, MindMapCanvas } from "./core/canvas";
 import { ExportFormat, exportName, pdfBytes, pngBytes } from "./core/export";
+import { mediaKind } from "./core/media";
 import { isBlock } from "./core/model";
 import type { MapNode } from "./core/model";
 import { desktopWindow, droppedFilePath, saveWithDialog } from "./desktop";
 import type MindSweeperPlugin from "./main";
+import { draggedVaultFiles } from "./vault-drag";
 
 export const VIEW_TYPE = "mind-sweeper";
 
@@ -289,7 +291,8 @@ export class MindMapView extends TextFileView {
       showNodeMenu: (node, at) => this.showNodeMenu(node, at),
       showEditMenu: (menu, at) => this.showEditMenu(menu, at),
       resolveMedia: (link) => this.resolveMedia(link),
-      importMedia: (files, pasted) => this.importMedia(files, pasted),
+      importFiles: (files, pasted) => this.importFiles(files, pasted),
+      draggedLinks: (event) => this.draggedLinks(event),
       onPaletteToggle: (open) => this.plugin.setPaletteOpen(open),
       onPresentExit: () => this.setPresenting(false),
       renameRoot: (title) => void this.renameFile(title),
@@ -438,8 +441,11 @@ export class MindMapView extends TextFileView {
     return file ? this.app.vault.getResourcePath(file) : null;
   }
 
-  /** 外の画像や動画のファイルを、ノートと同じフォルダに取り込み、ファイルごとの埋め込みの文字を返す。 */
-  private async importMedia(files: File[], pasted: boolean): Promise<string[]> {
+  /**
+   * 持ち込まれたファイルを、ノードに書く文字（埋め込みかリンク）にして、ファイルごとに返す。
+   * 保管庫の外のファイルは、ノートと同じフォルダにコピーする。
+   */
+  private async importFiles(files: File[], pasted: boolean): Promise<string[]> {
     const source = this.file;
     if (!source) return [];
     const links: string[] = [];
@@ -447,14 +453,27 @@ export class MindMapView extends TextFileView {
       try {
         // 保管庫の中のファイルは、コピーせずにそのまま指す
         const target = this.vaultFileOf(file) ?? (await this.copyIntoVault(file, source, pasted));
-        const link = this.app.fileManager.generateMarkdownLink(target, source.path);
-        links.push(link.startsWith("!") ? link : "!" + link);
+        links.push(this.linkTo(target, source));
       } catch (error) {
         console.error(error);
         new Notice(this.plugin.t("importFailed") + file.name);
       }
     }
     return links;
+  }
+
+  /** ファイルを指す文字。画像と動画は埋め込み（![[名前]]）、ほかはリンク（[[名前]]）。書き方は Obsidian の設定に従う。 */
+  private linkTo(file: TFile, source: TFile): string {
+    // generateMarkdownLink は、ノート以外には「!」を付けて返すので、いったん除いて、画像と動画にだけ付ける
+    const link = this.app.fileManager.generateMarkdownLink(file, source.path).replace(/^!/, "");
+    return mediaKind(file.name) !== null ? "!" + link : link;
+  }
+
+  /** Obsidian の中から運んでいる保管庫のファイル（ファイルの一覧からのドラッグなど）の、ノードに書く文字。コピーはしない。 */
+  private draggedLinks(event: DragEvent): string[] | null {
+    const source = this.file;
+    const files = source ? draggedVaultFiles(this.app, event, source.path) : null;
+    return source && files ? files.map((file) => this.linkTo(file, source)) : null;
   }
 
   /** ノートと同じフォルダにコピーする。同じ名前があれば、後ろに番号を付ける。 */

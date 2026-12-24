@@ -3435,7 +3435,7 @@ const step = async (name, fn) => {
     assert.equal(await saves(), saved);
   });
 
-  await step("外のファイル: 画像や動画を落とすと、ノートと同じフォルダにコピーして、落とした所のノードの子の末尾に足す", async () => {
+  await step("外のファイル: 落とすと、ノートと同じフォルダにコピーして、落とした所のノードの子の末尾に足す。画像と動画は埋め込み、ほかはリンク", async () => {
     const START = "- 資料\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n";
     await page.evaluate((t) => window.h.view.setViewData(t, true), START);
     await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
@@ -3480,22 +3480,41 @@ const step = async (name, fn) => {
     await drag("drop", null, [["写真.png", "fixtures/wide.jpg"]]);
     await added("- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n\n| 表 |\n| --- |\n| 中 |\n");
     assert.deepEqual(await created(), ["写真.png", "写真 1.png"]);
-    // 複数のファイルは 1 つずつのノードになり、1 回の「元に戻す」で消える。画像でも動画でもない物は無視する
+    // 複数のファイルは、運んだ順に 1 つずつのノードになり、1 回の「元に戻す」で消える。画像でも動画でもない物は、リンクになる
     await drag("drop", "ほか", [["絵.png", "fixtures/diagram.png"], ["資料.pdf", null], ["動き.webm", "fixtures/clip.webm"]]);
-    await added("- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n  - ![[絵.png]]\n  - ![[動き.webm]]\n\n| 表 |\n| --- |\n| 中 |\n");
-    assert.deepEqual((await created()).slice(2), ["絵.png", "動き.webm"]);
+    await added("- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n  - ![[絵.png]]\n  - [[資料.pdf]]\n  - ![[動き.webm]]\n\n| 表 |\n| --- |\n| 中 |\n");
+    assert.deepEqual((await created()).slice(2), ["絵.png", "資料.pdf", "動き.webm"]);
     assert.equal(await page.locator('.hmm-thumb[data-kind="video"]').count(), 1);
+    // リンクのノードには、サムネイルは出ない
+    assert.equal(await page.locator(".hmm-thumb").count(), 4);
     await key("Control+z");
     assert.equal(await text(), "- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n\n| 表 |\n| --- |\n| 中 |\n");
-    // 画像でも動画でもないファイルだけ、表の上は、何も起きない（ファイルもコピーしない）
-    const before = await text();
+    // ふつうのファイルだけでも、コピーして、リンクのノードを足す。元に戻してもファイルは残るので、同じ名前には番号が付く
+    assert.equal(await drag("dragover", "資料", [["資料.pdf", null]]), true);
+    assert.ok((await need("資料")).cls.includes("hmm-drop-child"));
     assert.equal(await drag("drop", "資料", [["資料.pdf", null]]), true);
+    await added("- 資料\n  - ![[写真.png]]\n  - [[資料 1.pdf]]\n- ほか\n  - ![[写真 1.png]]\n\n| 表 |\n| --- |\n| 中 |\n");
+    assert.deepEqual((await created()).slice(5), ["資料 1.pdf"]);
+    // フォルダと、表の上は、何も起きない（ファイルもコピーしない）
+    const before = await text();
+    await page.evaluate(() => {
+      window.h.log.notices.length = 0;
+      const original = DataTransferItem.prototype.webkitGetAsEntry;
+      window.restoreEntry = () => (DataTransferItem.prototype.webkitGetAsEntry = original);
+      DataTransferItem.prototype.webkitGetAsEntry = function () {
+        return this.getAsFile()?.name === "フォルダ" ? { isDirectory: true } : original.call(this);
+      };
+    });
+    assert.equal(await drag("drop", "資料", [["フォルダ", null]]), true);
+    await page.evaluate(() => window.restoreEntry());
     await drag("dragover", "表中", [["x.png", "fixtures/diagram.png"]]);
     assert.ok(!(await need("表中")).cls.includes("hmm-drop-child"));
     await drag("drop", "表中", [["x.png", "fixtures/diagram.png"]]);
+    await drag("drop", "表中", [["y.pdf", null]]);
     await page.waitForTimeout(300);
     assert.equal(await text(), before);
-    assert.equal((await created()).length, 4);
+    assert.equal((await created()).length, 6);
+    assert.deepEqual(await page.evaluate(() => window.h.log.notices.slice()), []);
   });
 
   await step("外のファイル: 貼り付けでも足せる。クリップボードの画像は Pasted image の名前。編集中はカーソルの位置に入る", async () => {
@@ -3531,6 +3550,150 @@ const step = async (name, fn) => {
     await key("Enter");
     assert.equal(await text(), `- 資料\n  - ![[${name}]]\n- ほか![[図.png]]\n`);
     await page.waitForFunction(() => document.querySelectorAll(".hmm-thumb").length === 2);
+    // ふつうのファイルの貼り付けは、コピーして、リンクのノードを足す。編集中は、カーソルの位置にリンクを入れる
+    await select("資料");
+    await paste(".hmm-root", "見積.xlsx");
+    await page.waitForFunction(() => window.h.text().includes("[[見積.xlsx]]"));
+    assert.equal(await text(), `- 資料\n  - ![[${name}]]\n  - [[見積.xlsx]]\n- ほか![[図.png]]\n`);
+    await select("見積.xlsx");
+    await key("F2");
+    await paste(".hmm-field", "仕様.pdf");
+    await page.waitForFunction(() => document.querySelector(".hmm-field")?.textContent.includes("仕様"));
+    assert.equal((await field()).text, "- [[見積.xlsx]][[仕様.pdf]]");
+    await key("Escape");
+    assert.deepEqual((await page.evaluate(() => window.h.log.created.slice())).slice(2), ["見積.xlsx", "仕様.pdf"]);
+  });
+
+  await step("保管庫のファイル: Obsidian の中から運んだファイルは、コピーせずに足す。画像と動画は埋め込み、ほかはリンク", async () => {
+    const START = "- 資料\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n";
+    await page.evaluate((t) => window.h.view.setViewData(t, true), START);
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      window.h.log.created.length = 0;
+      window.h.log.notices.length = 0;
+    });
+    /**
+     * Obsidian の中のドラッグのつもりで、運んでいる物（draggable）を app.dragManager に置いてから、
+     * タイトルが title のノード（無ければ背景、"field" なら入力欄）の上でイベントを起こす。ブラウザのファイルは運ばない。
+     * 名前が / で終わる物はフォルダ。how が getter なら、getDraggable で渡す（Obsidian 1.16.1 から）。
+     */
+    const carry = (type, title, draggable, how = "draggable") =>
+      page.evaluate(
+        ({ type, title, draggable, how }) => {
+          const file = (path) => {
+            const name = path.replace(/^.*\//, "");
+            if (path.endsWith("/")) return { path, children: [] };
+            return Object.assign(new window.h.TFile(), { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, "") });
+          };
+          const made = draggable && { ...draggable };
+          if (made?.file) made.file = file(made.file);
+          if (made?.files) made.files = made.files.map(file);
+          window.h.app.dragManager = how === "getter" ? { draggable: null, getDraggable: () => made } : { draggable: made };
+          const data = new DataTransfer();
+          data.setData("text/plain", "obsidian://open?vault=v&file=x");
+          const node = title === null || title === "field" ? null : [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
+          const target = title === "field" ? document.querySelector(".hmm-field") : node ? node.children[3] : document.querySelector(".hmm-root");
+          const r = target.getBoundingClientRect();
+          const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: node ? r.x + 4 : 40, clientY: node ? r.y + 4 : 300 });
+          target.dispatchEvent(event);
+          return event.defaultPrevented;
+        },
+        { type, title, draggable, how },
+      );
+    const added = async (expected) => {
+      await page.waitForFunction((t) => window.h.text() === t, expected, { timeout: 3000 }).catch(() => undefined);
+      assert.equal(await text(), expected);
+    };
+    const TABLE = "\n| 表 |\n| --- |\n| 中 |\n";
+    // 画像: 運んでいる間は色が変わり、落とすと埋め込みのノードになる
+    const image = { type: "file", file: "図/構成図.png" };
+    assert.equal(await carry("dragover", "資料", image), true);
+    assert.ok((await need("資料")).cls.includes("hmm-drop-child"));
+    assert.equal(await carry("drop", "資料", image), true);
+    await added("- 資料\n  - ![[構成図.png]]\n- ほか\n" + TABLE);
+    assert.ok(!(await need("資料")).cls.includes("hmm-drop-child"));
+    await page.waitForFunction(() => document.querySelector(".hmm-thumb img")?.complete);
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator(".hmm-thumb").count(), 1);
+    // ノート: リンクのノードになる。ノードの無い所に落とすと、選んでいるノードの子の末尾
+    await select("ほか");
+    assert.equal(await carry("drop", null, { type: "file", file: "企画/企画メモ.md" }), true);
+    await added("- 資料\n  - ![[構成図.png]]\n- ほか\n  - [[企画メモ]]\n" + TABLE);
+    // 複数: フォルダは除いて、運んだ順に 1 つずつ。1 回の「元に戻す」で消える
+    const many = { type: "files", files: ["wide.jpg", "フォルダ/", "資料.pdf"] };
+    assert.equal(await carry("dragover", "ほか", many, "getter"), true);
+    assert.equal(await carry("drop", "ほか", many, "getter"), true);
+    await added("- 資料\n  - ![[構成図.png]]\n- ほか\n  - [[企画メモ]]\n  - ![[wide.jpg]]\n  - [[資料.pdf]]\n" + TABLE);
+    await key("Control+z");
+    await added("- 資料\n  - ![[構成図.png]]\n- ほか\n  - [[企画メモ]]\n" + TABLE);
+    // リンクを運んだときは、リンク先のファイル（見出しの指定は除いて探す）
+    assert.equal(await carry("drop", "資料", { type: "link", linktext: "操作.gif#見出し", sourcePath: "ほかのノート.md" }), true);
+    await added("- 資料\n  - ![[構成図.png]]\n  - ![[操作.gif]]\n- ほか\n  - [[企画メモ]]\n" + TABLE);
+    const before = await text();
+    // 受け取る物が無いとき（フォルダ、見つからないリンク、何も運んでいない文字のドラッグ）は、受け取らない
+    for (const nothing of [{ type: "folder", file: "フォルダ/" }, { type: "files", files: ["フォルダ/"] }, { type: "link", linktext: "無い" }, { type: "heading" }, null]) {
+      assert.equal(await carry("dragover", "資料", nothing), false);
+      assert.ok(!(await need("資料")).cls.includes("hmm-drop-child"));
+      assert.equal(await carry("drop", "資料", nothing), false);
+    }
+    // 表の上は、色も変わらず、何も足さない
+    await carry("dragover", "表中", image);
+    assert.ok(!(await need("表中")).cls.includes("hmm-drop-child"));
+    assert.equal(await carry("drop", "表中", image), true);
+    // プレゼン中は、何もしない
+    await page.evaluate(() => window.h.view.setPresenting(true));
+    assert.equal(await carry("drop", "資料", image), true);
+    await page.evaluate(() => window.h.view.setPresenting(false));
+    await page.waitForTimeout(300);
+    assert.equal(await text(), before);
+    // 編集中は、ノードを足さず、カーソルの位置に入れる。編集は続く
+    await select("企画メモ");
+    await key("F2");
+    assert.equal(await carry("drop", "field", { type: "files", files: ["資料.pdf", "wide.jpg"] }), true);
+    assert.deepEqual(await field(), { text: "- [[企画メモ]][[資料.pdf]] ![[wide.jpg]]", picked: "", focused: true });
+    assert.equal(await editing(), 1);
+    await key("Escape");
+    assert.equal(await text(), before);
+    // どれもコピーはしていない。通知も出ない
+    assert.deepEqual(await page.evaluate(() => window.h.log.created.slice()), []);
+    assert.deepEqual(await page.evaluate(() => window.h.log.notices.slice()), []);
+    await page.evaluate(() => delete window.h.app.dragManager);
+  });
+
+  await step("保管庫のファイル: PC から運んだファイルが保管庫の中にあれば、ふつうのファイルでもコピーしない", async () => {
+    await page.evaluate(() => window.h.view.setViewData("- 資料\n", true));
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      window.h.log.created.length = 0;
+      const adapter = new window.h.FileSystemAdapter();
+      adapter.getBasePath = () => "C:\\vault";
+      window.h.app.vault.adapter = adapter;
+      const known = window.h.app.vault.getAbstractFileByPath;
+      window.restoreVault = () => {
+        window.h.app.vault.getAbstractFileByPath = known;
+        delete window.h.app.vault.adapter;
+      };
+      const inVault = { "資料/仕様.pdf": "仕様.pdf", "図/構成図.png": "構成図.png" };
+      window.h.app.vault.getAbstractFileByPath = (path) =>
+        inVault[path] ? Object.assign(new window.h.TFile(), { path, name: inVault[path], basename: inVault[path].replace(/\.[^.]+$/, ""), extension: inVault[path].replace(/^.*\./, "") }) : known(path);
+      // 元の場所つきのファイル（Electron が教える場所の代わり）
+      const data = new DataTransfer();
+      for (const full of ["C:\\vault\\資料\\仕様.pdf", "c:\\VAULT\\図\\構成図.png", "D:\\外\\見積.xlsx"]) {
+        const file = new File([new Uint8Array(4)], full.replace(/^.*\\/, ""));
+        Object.defineProperty(file, "path", { value: full });
+        data.items.add(file);
+      }
+      const target = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim() === "資料").children[3];
+      const r = target.getBoundingClientRect();
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+    });
+    await page.waitForFunction(() => window.h.text().includes("見積"), null, { timeout: 3000 }).catch(() => undefined);
+    // 保管庫の中の 2 つはコピーせず、外の 1 つだけコピーする
+    assert.equal(await text(), "- 資料\n  - [[仕様.pdf]]\n  - ![[構成図.png]]\n  - [[見積.xlsx]]\n");
+    assert.deepEqual(await page.evaluate(() => window.h.log.created.slice()), ["見積.xlsx"]);
+    await page.evaluate(() => window.restoreVault());
   });
 
   await step("リンク: http と mailto で始まる文字は、表示だけリンクになる。ファイルは書き換えない", async () => {

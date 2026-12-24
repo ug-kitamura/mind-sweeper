@@ -68,7 +68,7 @@ export async function renderWorld(
     filter: (node: HTMLElement) => {
       if (node.nodeType !== 1) return true;
       if (!keep(node)) return false;
-      if (!media && node.classList?.contains("hmm-thumb")) return false;
+      if (!media && node.classList?.contains("mind-sweeper-thumb")) return false;
       return readable(node);
     },
   });

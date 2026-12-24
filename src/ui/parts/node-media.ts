@@ -110,7 +110,7 @@ export class NodeMedia implements ThumbsPort {
   private makeThumb(item: MediaItem, i: number): HTMLElement {
     const doc = this.stage.root.ownerDocument;
     const thumb = doc.createElement("div");
-    thumb.className = "hmm-thumb";
+    thumb.className = "mind-sweeper-thumb";
     thumb.dataset.kind = item.kind;
     thumb.dataset.index = String(i);
     thumb.setAttribute("aria-label", item.name);
@@ -147,7 +147,7 @@ export class NodeMedia implements ThumbsPort {
     }
     if (item.kind !== "image") {
       const play = doc.createElement("span");
-      play.className = "hmm-thumb-play";
+      play.className = "mind-sweeper-thumb-play";
       setSvg(play, lineIcon(TOOL_SVG.play));
       thumb.appendChild(play);
     }

@@ -3,13 +3,13 @@ import type { Translate } from "../ui/ports";
 import { desktopWindow } from "./desktop";
 
 /** プレゼン中に、ペーンから body の手前までの先祖に付ける目印。目印の無い兄弟は CSS で隠す。 */
-const PRESENT_PATH = "hmm-present-path";
+const PRESENT_PATH = "mind-sweeper-present-path";
 /** プレゼン中のペーン（ヘッダーとマップ）に付ける目印。 */
-const PRESENT_TARGET = "hmm-present-target";
+const PRESENT_TARGET = "mind-sweeper-present-target";
 /** プレゼン中の body に付ける目印。ウィンドウのボタンを隠すのに使う。 */
-const PRESENT_BODY = "hmm-presenting";
+const PRESENT_BODY = "mind-sweeper-presenting";
 /** プレゼン中もヘッダーに残すボタンの目印。 */
-const PRESENT_KEEP = "hmm-present-keep";
+const PRESENT_KEEP = "mind-sweeper-present-keep";
 
 /**
  * プレゼンの画面。ペーンだけをウィンドウいっぱいに見せる（まわりを隠す、全画面にする、ヘッダーのボタンを変える）。

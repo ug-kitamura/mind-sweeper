@@ -48,11 +48,11 @@ export class LinkSuggest implements SuggestPort {
     let suggest = this.suggest;
     if (!suggest) {
       const el = this.stage.root.ownerDocument.createElement("div");
-      el.className = "hmm-suggest";
+      el.className = "mind-sweeper-suggest";
       // 押しても入力欄からフォーカスを外さない
       el.addEventListener("mousedown", (e) => {
         e.preventDefault();
-        const item = (e.target as HTMLElement).closest<HTMLElement>(".hmm-suggest-item");
+        const item = (e.target as HTMLElement).closest<HTMLElement>(".mind-sweeper-suggest-item");
         if (item) this.accept(field, Number(item.dataset.index));
       });
       this.stage.root.appendChild(el);
@@ -82,14 +82,14 @@ export class LinkSuggest implements SuggestPort {
     suggest.el.textContent = "";
     suggest.items.forEach((item, i) => {
       const row = doc.createElement("div");
-      row.className = "hmm-suggest-item" + (i === suggest.index ? " is-selected" : "");
+      row.className = "mind-sweeper-suggest-item" + (i === suggest.index ? " is-selected" : "");
       row.dataset.index = String(i);
       const title = doc.createElement("span");
       title.textContent = item.title;
       row.appendChild(title);
       if (item.note) {
         const note = doc.createElement("span");
-        note.className = "hmm-suggest-note";
+        note.className = "mind-sweeper-suggest-note";
         note.textContent = item.note;
         row.appendChild(note);
       }

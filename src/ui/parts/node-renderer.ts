@@ -20,12 +20,12 @@ const MARKDOWN_CHARS = /[*_`[\]<>~=$\\!|^#&%]|:\/\/|mailto:/i;
 
 /** チェックの四角（lucide の square と square-check の形）。色は CSS で付ける。 */
 const CHECK_SVG =
-  '<svg class="hmm-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+  '<svg class="mind-sweeper-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
   'stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/>' +
-  '<path class="hmm-check-mark" d="m8 12 3 3 5-6"/></svg>';
+  '<path class="mind-sweeper-check-mark" d="m8 12 3 3 5-6"/></svg>';
 
 /** バレットの丸。CSS の角丸の四角は、大きさが画素の端数になると楕円になるので、SVG の円で描く。 */
-const DOT_SVG = '<svg class="hmm-dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/></svg>';
+const DOT_SVG = '<svg class="mind-sweeper-dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/></svg>';
 
 /** 縦に長いコード・引用・表の開閉の印（下向きの山形。開いているときは CSS で上向きにする）。 */
 const MORE_SVG =
@@ -55,9 +55,9 @@ export class NodeRenderer implements NodesPort {
   /** 設定（ノードの幅、コード・引用・表の最大の高さ）を、CSS の変数に写す。 */
   applyOptions(): void {
     // em はノードの文字の大きさが基準になる。全角 1 文字が 1em
-    this.stage.root.style.setProperty("--hmm-node-max-width", this.stage.options.nodeMaxChars + "em");
+    this.stage.root.style.setProperty("--mind-sweeper-node-max-width", this.stage.options.nodeMaxChars + "em");
     this.stage.root.style.setProperty(
-      "--hmm-body-max-height",
+      "--mind-sweeper-body-max-height",
       this.stage.options.bodyMaxHeight > 0 ? this.stage.options.bodyMaxHeight + "px" : "none",
     );
   }
@@ -120,20 +120,20 @@ export class NodeRenderer implements NodesPort {
       const el = doc.createElement("div");
       el.dataset.id = String(node.id);
       const labelEl = doc.createElement("div");
-      labelEl.className = "hmm-label";
+      labelEl.className = "mind-sweeper-label";
       const checkEl = doc.createElement("div");
-      checkEl.className = "hmm-check";
+      checkEl.className = "mind-sweeper-check";
       const iconEl = doc.createElement("div");
-      iconEl.className = "hmm-icon";
+      iconEl.className = "mind-sweeper-icon";
       const titleEl = doc.createElement("div");
       titleEl.dataset.placeholder = this.to.t("untitled");
       const mediaEl = doc.createElement("div");
-      mediaEl.className = "hmm-media";
+      mediaEl.className = "mind-sweeper-media";
       const foldEl = doc.createElement("div");
-      foldEl.className = "hmm-fold";
+      foldEl.className = "mind-sweeper-fold";
       // 縦に長いコード・引用・表の、下の中央に出す開閉の印
       const moreEl = doc.createElement("div");
-      moreEl.className = "hmm-more";
+      moreEl.className = "mind-sweeper-more";
       setSvg(moreEl, MORE_SVG);
       el.append(labelEl, checkEl, iconEl, titleEl, mediaEl, foldEl, moreEl);
       this.stage.world.appendChild(el);
@@ -149,8 +149,8 @@ export class NodeRenderer implements NodesPort {
     const editing = this.to.input.editing?.id === node.id ? this.to.input.editing.kind : null;
     const block = isBlock(node);
     el.className =
-      `hmm-node hmm-kind-${node.kind}` +
-      (depth === 0 ? " hmm-root-node" : "") +
+      `mind-sweeper-node mind-sweeper-kind-${node.kind}` +
+      (depth === 0 ? " mind-sweeper-root-node" : "") +
       (node.checked ? " is-checked" : "") +
       (this.exporting ? "" : node.id === this.stage.editor.selectedId ? " is-selected" : this.stage.editor.picked.includes(node.id) ? " is-picked" : "") +
       (node.children.length ? " has-children" : "") +
@@ -160,8 +160,8 @@ export class NodeRenderer implements NodesPort {
       (editing ? " is-editing" : "") +
       (editing === "block" ? " is-editing-block" : "") +
       (el.classList.contains("is-dragging") ? " is-dragging" : "") +
-      (el.classList.contains("hmm-drop-child") ? " hmm-drop-child" : "") +
-      (el.classList.contains("hmm-drop-before") ? " hmm-drop-before" : "");
+      (el.classList.contains("mind-sweeper-drop-child") ? " mind-sweeper-drop-child" : "") +
+      (el.classList.contains("mind-sweeper-drop-before") ? " mind-sweeper-drop-before" : "");
     el.dataset.kind = node.parent ? node.kind : "root";
     // 見出しの # の数。見た目は変えないが、外から（テーマや CSS スニペット）見分けられるようにしておく
     if (node.parent && node.kind === "heading") el.dataset.level = String(levelOf(node));
@@ -205,7 +205,7 @@ export class NodeRenderer implements NodesPort {
       view.dispose = null;
       view.text = node.text;
       view.kind = node.kind;
-      view.titleEl.className = block ? "hmm-block markdown-rendered" : "hmm-title";
+      view.titleEl.className = block ? "mind-sweeper-block markdown-rendered" : "mind-sweeper-title";
       view.titleEl.textContent = "";
       // 画像と動画の埋め込みは、文字から除いて、後ろにサムネイルで見せる
       const media = this.to.thumbs.mediaOf(node);

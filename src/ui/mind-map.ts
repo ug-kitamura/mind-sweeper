@@ -100,7 +100,7 @@ export class MindMap implements MapPort {
     stage.listen("wheel", (e) => p.viewport.onWheel(e), { passive: false });
     // プレゼン中は、リンクを開かせない（CSS でもリンクを押せなくしている。これは念のため）
     const blockLink = (e: MouseEvent) => {
-      if (!this.editor.readOnly || !(e.target as HTMLElement).closest?.(".hmm-node a")) return;
+      if (!this.editor.readOnly || !(e.target as HTMLElement).closest?.(".mind-sweeper-node a")) return;
       e.preventDefault();
       e.stopPropagation();
     };

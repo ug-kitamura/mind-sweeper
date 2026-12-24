@@ -62,12 +62,12 @@ export class Stage {
   ) {
     const doc = container.ownerDocument;
     this.root = doc.createElement("div");
-    this.root.className = "hmm-root is-loading";
+    this.root.className = "mind-sweeper-root is-loading";
     this.root.tabIndex = 0;
     this.world = doc.createElement("div");
-    this.world.className = "hmm-world";
+    this.world.className = "mind-sweeper-world";
     this.svg = doc.createElementNS(SVG_NS, "svg");
-    this.svg.classList.add("hmm-edges");
+    this.svg.classList.add("mind-sweeper-edges");
     this.world.appendChild(this.svg);
     this.root.appendChild(this.world);
     container.appendChild(this.root);
@@ -98,7 +98,7 @@ export class Stage {
 
   /** イベントの届いた要素から、その要素を含むノード。ノードの上でなければ null。 */
   nodeFrom(target: EventTarget | null): ReadonlyNode | null {
-    const el = (target as HTMLElement | null)?.closest?.<HTMLElement>(".hmm-node");
+    const el = (target as HTMLElement | null)?.closest?.<HTMLElement>(".mind-sweeper-node");
     return el ? (this.editor.node(Number(el.dataset.id)) ?? null) : null;
   }
 }

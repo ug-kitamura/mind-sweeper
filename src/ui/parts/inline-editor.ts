@@ -72,7 +72,7 @@ export class InlineEditor implements InputPort {
     field.textContent = whole ? (initial ?? shown) : linePrefix(node) + (initial ?? node.text);
     field.contentEditable = "plaintext-only";
     if (field.contentEditable !== "plaintext-only") field.contentEditable = "true";
-    field.classList.add("hmm-field");
+    field.classList.add("mind-sweeper-field");
     view.el.classList.add("is-editing");
 
     let done = false;
@@ -91,7 +91,7 @@ export class InlineEditor implements InputPort {
       field.removeEventListener("paste", onPaste);
       field.removeEventListener("input", onInput);
       field.contentEditable = "false";
-      field.classList.remove("hmm-field");
+      field.classList.remove("mind-sweeper-field");
       view.el.classList.remove("is-editing");
       const result = this.stage.editor.finishLine(node.id, { shown, text: field.textContent ?? "", commit, explicit });
       if (result.rename !== null) this.to.note.renameRoot(result.rename);
@@ -174,7 +174,7 @@ export class InlineEditor implements InputPort {
   /** コード・引用・表を、Markdown のまま複数行の入力欄で編集する。 */
   private startBlockEdit(node: ReadonlyNode, view: NodeView, initial?: string): void {
     const area = this.stage.root.ownerDocument.createElement("textarea");
-    area.className = "hmm-field hmm-block-field";
+    area.className = "mind-sweeper-field mind-sweeper-block-field";
     area.value = initial ?? node.text;
     area.spellcheck = false;
     area.rows = 1;
@@ -182,7 +182,7 @@ export class InlineEditor implements InputPort {
     view.el.classList.add("is-editing", "is-editing-block");
     // 幅は、いちばん長い行に合わせる。同じ書体の見えない写しで測る（上限と下限は CSS）
     const mirror = this.stage.root.ownerDocument.createElement("div");
-    mirror.className = "hmm-block-mirror";
+    mirror.className = "mind-sweeper-block-mirror";
     view.el.insertBefore(mirror, area);
     const resize = () => {
       mirror.textContent = area.value || " ";

@@ -3,7 +3,7 @@ import { shield } from "../dom";
 import type { MapMessage, MessagesPort } from "../ports";
 import type { Stage } from "../stage";
 
-/** 右下のメッセージが、出てから消え始めるまでの時間と、フェードアウトの時間（styles.css の .hmm-toast.is-leaving と合わせる）。 */
+/** 右下のメッセージが、出てから消え始めるまでの時間と、フェードアウトの時間（styles.css の .mind-sweeper-toast.is-leaving と合わせる）。 */
 const MESSAGE_MS = 5000;
 const MESSAGE_FADE_MS = 400;
 
@@ -30,13 +30,13 @@ export class Messages implements MessagesPort {
     const doc = this.stage.root.ownerDocument;
     if (!this.toasts) {
       this.toasts = doc.createElement("div");
-      this.toasts.className = "hmm-toasts";
+      this.toasts.className = "mind-sweeper-toasts";
       this.toasts.setAttribute("aria-live", "polite");
       shield(this.toasts, true);
       this.stage.root.appendChild(this.toasts);
     }
     const el = doc.createElement("div");
-    el.className = "hmm-toast";
+    el.className = "mind-sweeper-toast";
     let timer = 0;
     let leaving = false;
     /** 時間で消える箱として覚えている文。 */

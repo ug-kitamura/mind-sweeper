@@ -23,7 +23,7 @@ export const TOOL_SVG = {
 };
 
 /** 線画の SVG の文字にする。 */
-export function lineIcon(inner: string, className = "hmm-line-icon"): string {
+export function lineIcon(inner: string, className = "mind-sweeper-line-icon"): string {
   return (
     `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ` +
     `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`

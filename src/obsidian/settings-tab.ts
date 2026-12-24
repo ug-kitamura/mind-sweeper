@@ -13,7 +13,7 @@ export interface SettingsOwner {
 
 // 宣言で書く設定の API（getSettingDefinitions）は Obsidian 1.13 から。それより前でも設定を出せるよう、今の書き方のままにする
 // （Lint の警告を、わざと残している）
-export class MindmapSettingTab extends PluginSettingTab {
+export class MindSweeperSettingTab extends PluginSettingTab {
   constructor(
     app: App,
     private plugin: Plugin & SettingsOwner,

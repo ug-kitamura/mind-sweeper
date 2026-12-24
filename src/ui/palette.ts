@@ -37,13 +37,13 @@ export class Palette {
     const doc = parent.ownerDocument;
     this.open = open;
     this.el = doc.createElement("div");
-    this.el.className = "hmm-ui hmm-palette";
+    this.el.className = "mind-sweeper-ui mind-sweeper-palette";
     shield(this.el, true);
 
     const button = (key: string, svg: string, label: string, run: () => void): HTMLButtonElement => {
       const b = doc.createElement("button");
       b.type = "button";
-      b.className = "hmm-palette-button";
+      b.className = "mind-sweeper-palette-button";
       b.tabIndex = -1;
       b.dataset.key = key;
       b.setAttribute("aria-label", label);
@@ -56,20 +56,20 @@ export class Palette {
     };
 
     this.toggleEl = button("toggle", "", "", () => this.setOpen(!this.open, true));
-    this.toggleEl.classList.add("hmm-palette-toggle");
+    this.toggleEl.classList.add("mind-sweeper-palette-toggle");
     this.el.appendChild(this.toggleEl);
 
     const body = doc.createElement("div");
-    body.className = "hmm-palette-body";
+    body.className = "mind-sweeper-palette-body";
     const tools = doc.createElement("div");
-    tools.className = "hmm-palette-grid hmm-palette-tools";
+    tools.className = "mind-sweeper-palette-grid mind-sweeper-palette-tools";
     for (const tool of TOOLS) {
       const b = button(tool, TOOL_SVG[tool], host.t(tool), () => host.onTool(tool));
       this.buttons.set(tool, b);
       tools.appendChild(b);
     }
     const icons = doc.createElement("div");
-    icons.className = "hmm-palette-grid hmm-palette-icons";
+    icons.className = "mind-sweeper-palette-grid mind-sweeper-palette-icons";
     for (const icon of NODE_ICONS) {
       const b = button(icon.id, icon.svg, host.t(("icon_" + icon.id) as StringKey), () => host.onIcon(icon.id));
       b.dataset.icon = icon.id;

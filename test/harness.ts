@@ -189,7 +189,7 @@ async function start() {
       for (const node of Array.from(record.addedNodes)) {
         // 新しく出た箱と、その場で入れ替わった文
         const toast = node instanceof HTMLElement ? node : node.parentElement;
-        if (toast?.classList.contains("hmm-toast")) log.toasts.push(toast.textContent ?? "");
+        if (toast?.classList.contains("mind-sweeper-toast")) log.toasts.push(toast.textContent ?? "");
       }
     }
   }).observe(document.body, { childList: true, subtree: true });

@@ -65,7 +65,7 @@ export class Pointer {
   down(e: PointerEvent): void {
     const target = e.target as HTMLElement;
     this.to.viewport.releaseCenter();
-    if (e.button === 2 || target.closest(".hmm-field, .hmm-suggest")) return;
+    if (e.button === 2 || target.closest(".mind-sweeper-field, .mind-sweeper-suggest")) return;
     const node = this.stage.nodeFrom(target);
     if (node && e.button === 0) {
       this.stage.editor.settleInput("pressNode");
@@ -84,12 +84,12 @@ export class Pointer {
       const group = this.stage.editor.picked.includes(current.id);
       const wasSelected = !group && current.id === this.stage.editor.selectedId;
       if (!group) this.to.commands.select(current);
-      const thumb = target.closest<HTMLElement>(".hmm-thumb");
+      const thumb = target.closest<HTMLElement>(".mind-sweeper-thumb");
       const zone = thumb
         ? "media"
-        : target.closest(".hmm-fold, .hmm-more")
+        : target.closest(".mind-sweeper-fold, .mind-sweeper-more")
           ? "fold"
-          : target.closest(".hmm-check") && !this.stage.editor.readOnly
+          : target.closest(".mind-sweeper-check") && !this.stage.editor.readOnly
             ? "check"
             : "node";
       const press: Extract<Press, { kind: "node" }> = {
@@ -143,7 +143,7 @@ export class Pointer {
       this.stage.root.classList.add("is-dragging");
       for (const id of press.ids) this.stage.views.get(id)?.el.classList.add("is-dragging");
       const ghost = this.stage.root.ownerDocument.createElement("div");
-      ghost.className = "hmm-ghost";
+      ghost.className = "mind-sweeper-ghost";
       ghost.textContent =
         (node.text.split("\n")[0] || this.to.t("untitled")) + (press.ids.length > 1 ? "  +" + (press.ids.length - 1) : "");
       this.stage.root.appendChild(ghost);
@@ -176,9 +176,9 @@ export class Pointer {
   }
 
   private setDropTarget(press: Extract<Press, { kind: "node" }>, target: DropTarget | null): void {
-    if (press.target) this.stage.views.get(press.target.id)?.el.classList.remove("hmm-drop-before", "hmm-drop-child");
+    if (press.target) this.stage.views.get(press.target.id)?.el.classList.remove("mind-sweeper-drop-before", "mind-sweeper-drop-child");
     press.target = target;
-    if (target) this.stage.views.get(target.id)?.el.classList.add("hmm-drop-" + target.zone);
+    if (target) this.stage.views.get(target.id)?.el.classList.add("mind-sweeper-drop-" + target.zone);
   }
 
   up(e: PointerEvent): void {
@@ -262,7 +262,7 @@ export class Pointer {
     // プレゼン中は、メニューを出さない
     if (this.stage.editor.readOnly) return void e.preventDefault();
     const target = e.target as HTMLElement;
-    const field = target.closest<HTMLElement>(".hmm-field");
+    const field = target.closest<HTMLElement>(".mind-sweeper-field");
     if (field) {
       // 編集中の入力欄。編集を続けたまま、文字のためのメニューを開く
       e.preventDefault();

@@ -24,6 +24,15 @@ import {
 } from "../src/domain/selection";
 import { findMatches, nextMatch } from "../src/domain/search";
 import { applyFolds, foldKey, foldedPaths } from "../src/domain/folds";
+import {
+  hasBadNameChars,
+  importName,
+  joinPath,
+  numberedName,
+  replaceBadNameChars,
+  splitExtension,
+  timestamp,
+} from "../src/domain/names";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -283,6 +292,47 @@ test("折りたたみ: 覚えた名前のノードを、開き直したときに
   const again = load();
   applyFolds(again.root, []);
   assert.deepEqual(foldedPaths(again.root), []);
+});
+
+test("ファイルの名前: 使えない文字", () => {
+  for (const ch of ["\\", "/", ":", "*", "?", '"', "<", ">", "|", "#", "^", "[", "]"]) {
+    assert.equal(hasBadNameChars(`a${ch}b`), true, ch);
+    assert.equal(replaceBadNameChars(`a${ch}b${ch}`), "a_b_", ch);
+  }
+  assert.equal(hasBadNameChars("検討メモ 2026-12 (案).v2"), false);
+  // 続けて呼んでも、前の呼び出しの続きから探さない
+  assert.equal(hasBadNameChars("a#"), true);
+  assert.equal(hasBadNameChars("a#"), true);
+  assert.equal(replaceBadNameChars("そのまま"), "そのまま");
+});
+
+test("ファイルの名前: フォルダとつなぐ", () => {
+  assert.equal(joinPath("", "図.png"), "図.png");
+  assert.equal(joinPath("案件", "図.png"), "案件/図.png");
+  assert.equal(joinPath("案件/2026", "図.png"), "案件/2026/図.png");
+});
+
+test("ファイルの名前: 拡張子と番号", () => {
+  assert.deepEqual(splitExtension("図.png"), { base: "図", ext: ".png" });
+  assert.deepEqual(splitExtension("a.b.tar.gz"), { base: "a.b.tar", ext: ".gz" });
+  assert.deepEqual(splitExtension("README"), { base: "README", ext: "" });
+  assert.deepEqual(splitExtension(".gitignore"), { base: ".gitignore", ext: "" });
+  assert.equal(numberedName("図", ".png", 1), "図 1.png");
+  assert.equal(numberedName("README", "", 12), "README 12");
+});
+
+test("ファイルの名前: 持ち込んだファイル", () => {
+  const now = new Date(2026, 11, 23, 12, 50, 0);
+  assert.equal(timestamp(now), "20261223125000");
+  assert.equal(timestamp(new Date(2027, 0, 2, 3, 4, 5)), "20270102030405");
+  assert.deepEqual(importName("写真.jpg", false, now), { base: "写真", ext: ".jpg" });
+  assert.deepEqual(importName("a#b[1].pdf", false, now), { base: "a_b_1_", ext: ".pdf" });
+  // 名前の無い物は image.png。貼り付けた画像（名前が image）だけ、Obsidian と同じ名前にする
+  assert.deepEqual(importName("", false, now), { base: "image", ext: ".png" });
+  assert.deepEqual(importName("", true, now), { base: "Pasted image 20261223125000", ext: ".png" });
+  assert.deepEqual(importName("IMAGE.PNG", true, now), { base: "Pasted image 20261223125000", ext: ".PNG" });
+  assert.deepEqual(importName("image.png", false, now), { base: "image", ext: ".png" });
+  assert.deepEqual(importName("写真.jpg", true, now), { base: "写真", ext: ".jpg" });
 });
 
 console.log(`domain: ${passed} tests passed`);

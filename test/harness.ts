@@ -1,7 +1,7 @@
 // プラグインをブラウザ上で動かすためのテスト用の土台。Obsidian の代わりに obsidian-mock.ts を使う。
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import MindSweeperPlugin from "../src/main";
-import { VIEW_TYPE } from "../src/view";
+import { VIEW_TYPE } from "../src/obsidian/view";
 import { FileSystemAdapter, TFile, log } from "./obsidian-mock";
 
 const SAMPLE = `---

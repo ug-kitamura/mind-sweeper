@@ -677,7 +677,7 @@ const step = async (name, fn) => {
     assert.equal(await fieldText(), "");
     await key("Escape");
     await key("Enter");
-    await page.mouse.click(700, 12);
+    await page.mouse.click(300, 12);
     await settle();
     assert.equal(await editing(), 0);
     await select("その子");
@@ -685,7 +685,7 @@ const step = async (name, fn) => {
     assert.equal(await fieldText(), "- ");
     await key("Escape");
     await key("Tab");
-    await page.mouse.click(700, 12);
+    await page.mouse.click(300, 12);
     await settle();
     assert.equal(await editing(), 0);
     await select("Tab: 子ノード");
@@ -693,7 +693,7 @@ const step = async (name, fn) => {
     assert.equal(await fieldText(), "- ");
     await key("Escape");
     await key("Enter");
-    await page.mouse.click(700, 12);
+    await page.mouse.click(300, 12);
     await settle();
     assert.equal(await editing(), 0);
     assert.equal(await text(), before);
@@ -788,7 +788,7 @@ const step = async (name, fn) => {
     await key("F2");
     await page.keyboard.press("Control+a");
     await page.keyboard.type("- ");
-    await page.mouse.click(700, 12);
+    await page.mouse.click(300, 12);
     await settle();
     assert.equal(await editing(), 0);
     assert.equal(await text(), before);
@@ -1408,7 +1408,7 @@ const step = async (name, fn) => {
     await key("F2");
     await page.keyboard.type("[[");
     assert.equal((await titles()).length, 5);
-    await page.mouse.click(700, 12);
+    await page.mouse.click(300, 12);
     await settle();
     assert.equal(await page.locator(".mind-sweeper-suggest").count(), 0);
     await undoAll();
@@ -4048,15 +4048,103 @@ const step = async (name, fn) => {
     await page.waitForTimeout(250);
   };
 
-  await step("ヘッダーのボタン: 左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown", async () => {
+  await step("ヘッダーのボタン: 左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown、ヘルプ", async () => {
     const icons = await page.evaluate(() => [...document.querySelectorAll(".view-actions .mock-action")].map((b) => b.dataset.icon));
-    assert.deepEqual(icons, ["search", "play", "chevrons-up-down", "chevrons-down-up", "maximize", "file-text"]);
+    // ヘルプの絵は、新しい名前（circle-question-mark）が無い Obsidian では、前の名前を使う
+    assert.deepEqual(icons, ["search", "play", "chevrons-up-down", "chevrons-down-up", "maximize", "file-text", "circle-help"]);
     await action("search").click();
     await settle();
     assert.equal(await searchOpen(), true);
     assert.equal(await searchFocused(), true);
     await key("Escape");
     assert.equal(await searchOpen(), false);
+  });
+
+  await step("ヘルプ: ボタンでショートカットキーの表がウィンドウの中央に出て、Esc・外側・× で閉じる。開いている間、マップのキーは働かない", async () => {
+    await load("# ヘルプ\n\n- 一\n- 二\n");
+    await select("一");
+    const help = () =>
+      page.evaluate(() => {
+        const el = document.querySelector(".mind-sweeper-help");
+        if (!el) return null;
+        const panel = el.querySelector(".mind-sweeper-help-panel").getBoundingClientRect();
+        const rows = [...el.querySelectorAll("tr")].map((r) => [r.children[0].textContent, r.children[1].textContent]);
+        return {
+          parent: el.parentElement === document.body,
+          dx: Math.round(panel.left + panel.width / 2 - window.innerWidth / 2),
+          dy: Math.round(panel.top + panel.height / 2 - window.innerHeight / 2),
+          fits: panel.top >= 0 && panel.bottom <= window.innerHeight && panel.width <= 720,
+          veil: getComputedStyle(el).backgroundColor,
+          viewerVeil: (() => {
+            const probe = document.body.appendChild(document.createElement("div"));
+            probe.className = "mind-sweeper-viewer";
+            const color = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return color;
+          })(),
+          title: el.querySelector(".mind-sweeper-help-title").textContent,
+          rows,
+          keys: el.querySelectorAll("kbd").length,
+          focused: document.activeElement === el,
+        };
+      });
+    assert.equal(await help(), null);
+    await action("circle-help").click();
+    await settle();
+    const open = await help();
+    assert.equal(open.parent, true);
+    assert.ok(Math.abs(open.dx) <= 1 && Math.abs(open.dy) <= 1 && open.fits, JSON.stringify(open));
+    assert.equal(open.veil, open.viewerVeil);
+    assert.equal(open.title, "ショートカットキー");
+    assert.equal(open.focused, true);
+    assert.equal(open.keys, 37);
+    assert.deepEqual(open.rows[1], ["→ / ←", "子へ / 親へ"]);
+    assert.ok(open.rows.some((r) => r[0] === "Ctrl+→ / Ctrl+←" && r[1] === "1 段深く / 1 段浅く"));
+    assert.ok(open.rows.some((r) => r[0] === "文字を打つ" && r[1] === "中身を置き換えて編集"));
+    await page.screenshot({ path: path.join(shots, "24-help.png") });
+    // 開いている間は、マップのキーが働かない（ノードが足されない、消えない、選択が動かない）
+    const before = await page.evaluate(() => window.h.view.getViewData());
+    for (const k of ["Enter", "Tab", "Delete", "ArrowDown", "x"]) await key(k);
+    await settle();
+    assert.equal(await page.evaluate(() => window.h.view.getViewData()), before);
+    assert.equal(await editing(), 0);
+    assert.equal(await selected(), "一");
+    assert.notEqual(await help(), null);
+    // Esc で閉じ、フォーカスはマップに戻る（続けてキーで動かせる）
+    await key("Escape");
+    assert.equal(await help(), null);
+    await key("ArrowDown");
+    await settle();
+    assert.equal(await selected(), "二");
+    // ボタンをもう一度押すと閉じる。外側（幕）のクリックと × でも閉じる。表の中のクリックでは閉じない
+    await action("circle-help").click();
+    assert.notEqual(await help(), null);
+    await page.locator(".mind-sweeper-help-title").click();
+    assert.notEqual(await help(), null);
+    await page.mouse.click(6, 300);
+    assert.equal(await help(), null);
+    await action("circle-help").click();
+    await page.locator(".mind-sweeper-help-close").click();
+    assert.equal(await help(), null);
+    // 編集中に押すと、入力を確定してから出す
+    await key("F2");
+    await page.keyboard.type("x");
+    await page.evaluate(() => window.h.view.canvas.toggleHelp());
+    await settle();
+    assert.notEqual(await help(), null);
+    assert.ok((await page.evaluate(() => window.h.view.getViewData())).includes("- 二x"));
+    // ノートを読み込み直すと閉じる。プレゼン中は出さない（ボタンも隠れる。そちらはプレゼンの場面で見る）
+    await load("# ヘルプ\n\n- 一\n");
+    assert.equal(await help(), null);
+    await page.evaluate(() => window.h.view.canvas.toggleHelp());
+    assert.notEqual(await help(), null);
+    await page.evaluate(() => window.h.view.setPresenting(true));
+    await settle();
+    assert.equal(await help(), null);
+    await page.evaluate(() => window.h.view.canvas.toggleHelp());
+    assert.equal(await help(), null);
+    await page.evaluate(() => window.h.view.setPresenting(false));
+    await settle();
   });
 
   await step("モーダル: Ctrl+ホイールで大きさを変える。最小はサムネイルの枠の 2 倍、最大は画面に収まるまで。切り替えると戻る", async () => {
@@ -4688,7 +4776,7 @@ const step = async (name, fn) => {
       palette: getComputedStyle(document.querySelector(".mind-sweeper-palette")).display,
       path: document.querySelectorAll(".mind-sweeper-present-path, .mind-sweeper-present-target").length,
     }));
-    assert.deepEqual(look, { side: "block", other: "block", actions: 6, palette: "block", path: 0 });
+    assert.deepEqual(look, { side: "block", other: "block", actions: 7, palette: "block", path: 0 });
     // 終えても、倍率はプレゼン中のまま。画面の中央に見えていた所が、縮んだペーンの中央に来る。選択は変えない
     const back = await centerPoint();
     assert.equal(back.scale, zoomed);

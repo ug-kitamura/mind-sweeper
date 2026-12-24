@@ -254,7 +254,7 @@ export function getLinkpath(linktext: string): string {
 }
 export class FileSystemAdapter {}
 /** テストのブラウザは、デスクトップの Obsidian の代わり（Electron の API は、テストが window に置く）。 */
-export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false };
+export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isMacOS: false };
 export class MarkdownView {
   file: any = null;
   constructor(public leaf: any) {}
@@ -286,6 +286,10 @@ export function getLanguage(): string {
 }
 
 
+/** テストの中の Obsidian が持っているアイコン（新しい名前は、まだ無い版のつもり）。 */
+export function getIcon(icon: string): SVGSVGElement | null {
+  return icon === "circle-question-mark" ? null : document.createElementNS("http://www.w3.org/2000/svg", "svg");
+}
 export function setIcon(el: HTMLElement, icon: string): void {
   el.dataset.icon = icon;
 }

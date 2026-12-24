@@ -1,4 +1,16 @@
-import { Component, Keymap, MarkdownRenderer, Menu, Scope, TFile, TextFileView, WorkspaceLeaf, normalizePath } from "obsidian";
+import {
+  Component,
+  Keymap,
+  MarkdownRenderer,
+  Menu,
+  Platform,
+  Scope,
+  TFile,
+  TextFileView,
+  WorkspaceLeaf,
+  getIcon,
+  normalizePath,
+} from "obsidian";
 import { hasBadNameChars, joinPath } from "../domain/names";
 import type { ReadonlyNode } from "../domain/tree";
 import type { ExportFormat } from "../ui/export-image";
@@ -25,6 +37,13 @@ export interface ViewOwner {
   setPaletteOpen(open: boolean): void;
   /** そのペーンを、Markdown の表示に切り替える。 */
   showMarkdown(leaf: WorkspaceLeaf): Promise<void>;
+}
+
+/**
+ * ヘルプのボタンの絵。丸の中の「?」。Obsidian に入っているアイコンの名前は版で変わってきたので、ある物を使う。
+ */
+function helpIcon(): string {
+  return ["circle-question-mark", "circle-help", "help-circle"].find((id) => getIcon(id) !== null) ?? "help";
 }
 
 /**
@@ -65,7 +84,8 @@ export class MindMapView extends TextFileView {
     await super.onOpen();
     const t = this.owner.t;
     this.ensureMap();
-    // あとに足したボタンほど左に並ぶ。左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown
+    // あとに足したボタンほど左に並ぶ。左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown、ヘルプ
+    this.addAction(helpIcon(), t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
     const collapse = this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll());

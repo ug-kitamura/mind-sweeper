@@ -1114,6 +1114,124 @@ textarea.mind-sweeper-block-field:focus {
   margin-top: -20px;
 }
 
+/* ---- ショートカットキーの表。ウィンドウの中央に、画像のモーダルと同じ、ごく薄い幕の上に出す ---- */
+
+.mind-sweeper-help {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.1);
+  outline: none;
+}
+
+.mind-sweeper-help-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  border-radius: 8px;
+  color: var(--text-normal);
+  background: var(--background-primary);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.12),
+    0 10px 40px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mind-sweeper-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px 4px 18px;
+}
+
+.mind-sweeper-help-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mind-sweeper-help .mind-sweeper-help-close {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.mind-sweeper-help .mind-sweeper-help-close:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.mind-sweeper-help-close .mind-sweeper-line-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* 幅があれば 2 列、狭ければ 1 列。まとまりは、列をまたがない */
+.mind-sweeper-help-body {
+  padding: 2px 18px 14px;
+  overflow-y: auto;
+  columns: 2 280px;
+  column-gap: 28px;
+}
+
+.mind-sweeper-help-section {
+  margin-bottom: 8px;
+  break-inside: avoid;
+}
+
+.mind-sweeper-help-heading {
+  margin: 6px 0 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mind-sweeper-help-section table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+}
+
+.mind-sweeper-help-section th,
+.mind-sweeper-help-section td {
+  padding: 2px 0;
+  border: 0;
+  font-weight: normal;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* 左がキー、右が説明 */
+.mind-sweeper-help-section th {
+  width: 152px;
+  padding-right: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mind-sweeper-help .mind-sweeper-help-key {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  color: var(--text-normal);
+  background: var(--background-secondary);
+  font: inherit;
+  font-size: 12px;
+}
+
 /* ---- プレゼンモード。そのペーンだけをウィンドウいっぱいに見せる ----
    ペーンから body の手前までの先祖に .mind-sweeper-present-path が付く。その子のうち、目印の無い物（サイドバー、リボン、
    タブの見出し、ステータスバー、ほかのペーン）を隠すと、残ったペーンが flex の並びのまま広がる */

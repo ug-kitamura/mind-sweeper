@@ -5,6 +5,7 @@ import { nodeAt } from "../domain/navigation";
 import { ReadonlyNode, isBlock } from "../domain/tree";
 import { Editor, EditorChange } from "../editor/editor";
 import type { ExportImage } from "./export-image";
+import { HelpDialog } from "./help";
 import { Clipboard } from "./parts/clipboard";
 import { Commands } from "./parts/commands";
 import { Edges } from "./parts/edges";
@@ -53,6 +54,7 @@ export class MindMap implements MapPort {
   private editor: Editor;
   private stage: Stage;
   private parts: Wiring;
+  private help: HelpDialog;
 
   constructor(container: HTMLElement, host: MapHost, options: MapOptions) {
     this.editor = new Editor((change) => this.onEditorChange(change));
@@ -80,6 +82,8 @@ export class MindMap implements MapPort {
     p.clipboard = new Clipboard(stage, p);
     p.drop = new FileDrop(stage, p);
     p.exporter = new Exporter(stage, p);
+
+    this.help = new HelpDialog(stage.root.ownerDocument, { t: host.t, onClose: () => this.focus() });
 
     // 根の要素のイベントを、部品に配る
     stage.listen("keydown", (e) => {
@@ -154,6 +158,7 @@ export class MindMap implements MapPort {
     this.editor.settleInput("load");
     p.pointer.cancel();
     p.thumbs.closeViewer();
+    this.help.close(false);
 
     if (reset) {
       p.layout.requestFit(600);
@@ -206,6 +211,7 @@ export class MindMap implements MapPort {
   setPresenting(on: boolean): void {
     if (this.editor.readOnly === on || this.stage.destroyed) return;
     if (on) {
+      this.help.close(false);
       this.editor.settleInput("present");
       this.parts.pointer.cancel();
       this.parts.keys.stopMenuKey();
@@ -231,6 +237,7 @@ export class MindMap implements MapPort {
     p.panel.destroy();
     p.finder.destroy();
     p.thumbs.closeViewer();
+    this.help.close(false);
     p.nodes.destroy();
     p.layout.destroy();
     this.stage.unlisten();
@@ -265,6 +272,8 @@ export class MindMap implements MapPort {
 
   /** キー操作を処理する。処理した場合は true を返す。 */
   handleKey(e: KeyboardEvent): boolean {
+    // ショートカットキーの表を開いている間は、マップのキー操作は働かせない
+    if (this.help.isOpen) return this.help.handleKey(e);
     return this.parts.keys.handle(e);
   }
 
@@ -331,6 +340,15 @@ export class MindMap implements MapPort {
   /** 検索の欄を出して、入力欄にフォーカスを置く。編集中なら、確定してから。 */
   openSearch(): void {
     this.parts.finder.open();
+  }
+
+  /** ショートカットキーの表を出す。出ていれば閉じる。見るだけのモード（プレゼン）では出さない。 */
+  toggleHelp(mac = false): void {
+    if (this.help.isOpen) this.help.close();
+    else if (!this.editor.readOnly && !this.stage.destroyed) {
+      this.editor.settleInput("openHelp");
+      this.help.open(mac);
+    }
   }
 
   /**

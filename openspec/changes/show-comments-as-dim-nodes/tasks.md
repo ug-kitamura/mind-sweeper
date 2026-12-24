@@ -16,5 +16,7 @@
 - [x] 3.2 `README.md`、`docs/design-notes.md`、`docs/backlog.md`
 - [x] 3.3 本人の答え（記号は見せたまま。カーソルは中身の末尾、長押しは中身だけ）に合わせる: `commentInner`、`inline-editor.ts`、`pointer.ts`、単体テストと操作テスト
 - [x] 3.6 文字がコメントだけの項目・見出しに、書式とアイコンを付けない: `editor/state.ts` の `markTargets`、入力欄の `formats`、単体テストと操作テスト
+- [x] 3.7 文の途中のコメントを薄い色で見せる: `domain/comments.ts` の `markComments`、`node-renderer.ts`、`styles.css`、単体テストと操作テスト
+- [x] 3.8 プレゼン中はコメントを見せない: ノードの印 `hidden`、`visibleKids`、`EditorState.markHidden`、検索、入った直後の合わせ直し、単体テストと操作テスト
 - [ ] 3.4 実物（Obsidian）で確かめ、`docs/verification.md` に書く
 - [ ] 3.5 archive して `openspec/specs/` に反映する

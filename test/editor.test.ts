@@ -675,6 +675,26 @@ test("見るだけのモードでは、木を変える命令をどれも断る�
   assert.equal(ed.text(), SAMPLE);
 });
 
+test("見るだけのモードの間は、コメントのノードを隠す。選んでいたら、見えている先祖を選ぶ。出ると戻る", () => {
+  const NOTE = "# 章\n\n<!-- メモ -->\n\n- <!-- 項目のメモ -->\n  - 子\n- 項目 <!-- 途中 -->\n";
+  const { ed, find } = setup(NOTE);
+  const hidden = () => {
+    const out: string[] = [];
+    walk(ed.root, (n) => void (n.hidden && out.push(n.text)));
+    return out;
+  };
+  ed.select([find("子").id]);
+  ed.setReadOnly(true);
+  assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->"]);
+  assert.equal(ed.selectedId, find("章").id);
+  // 外でファイルが書き換わって読み直しても、隠したまま
+  ed.load(NOTE + "\n%% 追記 %%\n", "Memo", {});
+  assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "%% 追記 %%"]);
+  ed.setReadOnly(false);
+  assert.deepEqual(hidden(), []);
+  assert.equal(ed.text(), NOTE + "\n%% 追記 %%\n");
+});
+
 // ------------------------------------------------------------------ 読み取り専用の木
 
 test("外へ見せる木は、書き換えられない型。書くと、型検査（ビルド）で止まる", () => {

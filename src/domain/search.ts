@@ -1,4 +1,4 @@
-/** 検索の一致と、次に飛ぶ一致の決まり。 */
+/** 検索の一致と、次に飛ぶ一致の決まり。プレゼン中に隠しているノード（とその子）は、相手にしない。 */
 import { ReadonlyNode } from "./tree";
 import { docOrder } from "./navigation";
 
@@ -7,9 +7,14 @@ export function findMatches(root: ReadonlyNode, query: string): number[] {
   const needle = query.toLowerCase();
   return needle
     ? docOrder(root)
-        .filter((n) => n.text.toLowerCase().includes(needle))
+        .filter((n) => n.text.toLowerCase().includes(needle) && !isHidden(n))
         .map((n) => n.id)
     : [];
+}
+
+function isHidden(node: ReadonlyNode): boolean {
+  for (let n: ReadonlyNode | null = node; n; n = n.parent) if (n.hidden) return true;
+  return false;
 }
 
 /**

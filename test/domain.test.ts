@@ -23,6 +23,7 @@ import {
   toggleSelection,
 } from "../src/domain/selection";
 import { findMatches, nextMatch } from "../src/domain/search";
+import { hidesWhenPresenting, markComments } from "../src/domain/comments";
 import { applyFolds, foldKey, foldedPaths } from "../src/domain/folds";
 import {
   hasBadNameChars,
@@ -74,6 +75,41 @@ const find = (doc: MapDoc, text: string): MapNode => {
 const names = (nodes: readonly (MapNode | null)[]) => nodes.map((n) => n?.text ?? null);
 const ids = (doc: MapDoc, ...texts: string[]) => texts.map((t) => find(doc, t).id);
 const texts = (doc: MapDoc, list: number[]) => list.map((id) => docOrder(doc.root).find((n) => n.id === id)!.text);
+
+// ---------------------------------------------------------------- コメント
+
+test("文の途中のコメント: 閉じているコメントを目印に置き換える。行内のコードの中は、そのまま", () => {
+  const mark = (text: string) => {
+    const found: string[] = [];
+    return [markComments(text, found), ...found];
+  };
+  assert.deepEqual(mark("文 <!-- メモ --> 続き"), ["文 \uE0020\uE003 続き", "<!-- メモ -->"]);
+  assert.deepEqual(mark("<!-- a --> 文 %% b %%"), ["\uE0020\uE003 文 \uE0021\uE003", "<!-- a -->", "%% b %%"]);
+  assert.deepEqual(mark("`<!-- コード -->` と <!-- メモ -->"), ["`<!-- コード -->` と \uE0020\uE003", "<!-- メモ -->"]);
+  // 閉じていないコメントと、コメントの無い文字は、そのまま
+  assert.deepEqual(mark("文 <!-- 途中"), ["文 <!-- 途中"]);
+  assert.deepEqual(mark("100% と 50%"), ["100% と 50%"]);
+  assert.deepEqual(mark("ふつうの文"), ["ふつうの文"]);
+});
+
+test("プレゼン中に隠すノード: コメントと、文字がコメントだけの項目。隠したノードは、移動先にも検索にも出ない", () => {
+  const doc = load("# A\n\n<!-- メモ -->\n\n- a1 <!-- 途中 -->\n- <!-- 項目のメモ -->\n  - 子\n- a2\n\n## %% 見出しのメモ %%\n");
+  const hide = docOrder(doc.root).filter(hidesWhenPresenting);
+  assert.deepEqual(names(hide), ["<!-- メモ -->", "<!-- 項目のメモ -->", "%% 見出しのメモ %%"]);
+  assert.equal(hidesWhenPresenting(doc.root), false);
+  for (const n of hide) n.hidden = true;
+  assert.deepEqual(names(visibleKids(find(doc, "A"))), ["a1 <!-- 途中 -->", "a2"]);
+  assert.deepEqual(names(visibleOrder(doc.root)), ["A", "a1 <!-- 途中 -->", "a2"]);
+  assert.equal(lastVisible(doc.root).text, "a2");
+  assert.equal(verticalNeighbour(find(doc, "a1 <!-- 途中 -->"), false)?.text, "a2");
+  assert.equal(verticalNeighbour(find(doc, "a2"), true)?.text, "a1 <!-- 途中 -->");
+  // 隠したノードと、その子は、検索に当たらない。文の途中のコメントは当たる
+  assert.deepEqual(texts(doc, findMatches(doc.root, "メモ")), []);
+  assert.deepEqual(texts(doc, findMatches(doc.root, "子")), []);
+  assert.deepEqual(texts(doc, findMatches(doc.root, "途中")), ["a1 <!-- 途中 -->"]);
+  for (const n of hide) n.hidden = false;
+  assert.equal(findMatches(doc.root, "メモ").length, 3);
+});
 
 // ---------------------------------------------------------------- 移動先
 

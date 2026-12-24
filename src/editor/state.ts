@@ -6,6 +6,7 @@
  * 入力中の欄を片付ける → 見るだけのモードなら断る → 記録を取る → 木の操作 → Markdown と合わせる →
  * 元に戻す記録に積む → 知らせる（1 回）。
  */
+import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldedPaths } from "../domain/folds";
 import { isCommentOnly, parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
@@ -201,6 +202,7 @@ export abstract class EditorState {
       for (let n = node.parent; n; n = n.parent) if (n.collapsed) node = n;
       this.selId = node.id;
     }
+    if (this.viewOnly) this.markHidden();
     this.emit({ tree: true });
   }
 
@@ -214,7 +216,19 @@ export abstract class EditorState {
   setReadOnly(on: boolean): void {
     if (on) this.settleInput("present");
     this.viewOnly = on;
+    this.markHidden();
     this.emit({ tree: true });
+  }
+
+  /**
+   * 見るだけのモードの間は、コメントのノードを隠す。出たら、戻す。
+   * 選んでいるノードが隠れるときは、見えているいちばん近い先祖を選ぶ。
+   */
+  private markHidden(): void {
+    walk(this.doc.root, (n) => void (n.hidden = this.viewOnly && hidesWhenPresenting(n)));
+    let shown = this.current;
+    for (let n: MapNode | null = this.current; n; n = n.parent) if (n.hidden && n.parent) shown = n.parent;
+    this.selId = shown.id;
   }
 
   // ------------------------------------------------------------------ 選択

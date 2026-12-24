@@ -379,6 +379,16 @@
   white-space: pre-wrap;
 }
 
+/* 文の途中のコメント。プレゼン中は見せない（コメントのノードは、ノードごと外す） */
+.mind-sweeper-root .mind-sweeper-comment {
+  color: var(--text-faint);
+  font-variant-ligatures: none;
+}
+
+.mind-sweeper-root.is-presenting .mind-sweeper-comment {
+  display: none;
+}
+
 .mind-sweeper-more {
   display: none;
   position: absolute;

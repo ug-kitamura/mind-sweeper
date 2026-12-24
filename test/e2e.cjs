@@ -4150,6 +4150,24 @@ const step = async (name, fn) => {
     assert.equal(await text(), BLOCKS);
   });
 
+  /** テーマの薄い文字の色（--text-faint）。 */
+  const faintColor = () =>
+    page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--text-faint)";
+      document.querySelector(".mind-sweeper-root").append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+  /** ノードの文字の中の、コメントの所（薄い色で見せる文字）。 */
+  const commentSpans = (title) =>
+    page.evaluate((t) => {
+      const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
+      if (!el) throw new Error("ノードが見つからない: " + t + " / " + [...document.querySelectorAll(".mind-sweeper-node")].map((n) => JSON.stringify(n.children[3].textContent.trim().split("\n")[0])).join(" "));
+      return [...el.children[3].querySelectorAll(".mind-sweeper-comment")].map((c) => ({ text: c.textContent, color: getComputedStyle(c).color, shown: c.getClientRects().length > 0 }));
+    }, title);
+
   await step("コメント: <!-- --> と %% %% は、文字のまま薄い色で見える。まとめて 1 つのノードで、複数行の入力欄で直せる。カーソルと長押しは、記号を除いた中身に合わせる", async () => {
     const COMMENTS =
       "# 章\n\n- <!-- 項目のメモ -->\n- ふつうの項目\n\n<!-- あとで直す -->\n\n%% 非公開 %%\n\n<!--\n# 下書き\n  **太字** ![[構成図.png]]\n-->\n";
@@ -4161,14 +4179,7 @@ const step = async (name, fn) => {
         const cs = getComputedStyle(body);
         return { kind: el.dataset.kind, text: body.textContent, color: cs.color, space: cs.whiteSpace, tags: body.children.length, thumbs: el.querySelectorAll(".mind-sweeper-thumb").length };
       }, title);
-    const faint = await page.evaluate(() => {
-      const probe = document.createElement("span");
-      probe.style.color = "var(--text-faint)";
-      document.querySelector(".mind-sweeper-root").append(probe);
-      const color = getComputedStyle(probe).color;
-      probe.remove();
-      return color;
-    });
+    const faint = await faintColor();
     assert.notEqual((await look("ふつうの項目")).color, faint);
     // 1 行のコメントと Obsidian のコメント: 空のノードにならず、記号ごと見える
     assert.deepEqual(await look("<!-- あとで直す -->"), { kind: "comment", text: "<!-- あとで直す -->", color: faint, space: "pre-wrap", tags: 0, thumbs: 0 });
@@ -4178,7 +4189,8 @@ const step = async (name, fn) => {
     assert.equal(await box("下書き"), null);
     // 項目の文字がコメントだけのとき: 項目のまま、文字を薄く見せる
     const item = await look("<!-- 項目のメモ -->");
-    assert.deepEqual([item.kind, item.text, item.color, item.tags], ["bullet", "<!-- 項目のメモ -->", faint, 0]);
+    assert.deepEqual([item.kind, item.text], ["bullet", "<!-- 項目のメモ -->"]);
+    assert.deepEqual(await commentSpans("<!-- 項目のメモ -->"), [{ text: "<!-- 項目のメモ -->", color: faint, shown: true }]);
 
     // コメントの上では、打ち始めても編集に入らず、子も足せない（コード・引用・表と同じ）
     await select("<!--");
@@ -4269,6 +4281,56 @@ const step = async (name, fn) => {
     assert.deepEqual(await field(), { text: "- <!-- 項目のメモ -->", picked: "項目のメモ", focused: true });
     await key("Escape");
     assert.equal(await text(), COMMENTS);
+  });
+
+  await step("コメント: 文の途中のコメントは、そこだけ薄い色で見える。プレゼン中は、コメントのノードも、文の途中のコメントも見せない", async () => {
+    const NOTE =
+      "# 章\n\n<!-- メモのノード -->\n\n- 項目 <!-- 途中 --> 続き\n- **太字** %% 非公開 %%\n- `<!-- コード -->` の話\n- <!-- 項目のメモ -->\n  - 隠れる子\n- 最後\n\n| 表 | 値 <!-- 表のメモ --> |\n| --- | --- |\n| a | b |\n";
+    await load(NOTE);
+    const faint = await faintColor();
+    const bodyColor = (title) =>
+      page.evaluate((t) => getComputedStyle([...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t).children[3]).color, title);
+    // 文の途中、文の後ろ、表の中: 文字は全部見えて、コメントの所だけ薄い。行内のコードの中は、コメントにしない
+    assert.deepEqual(await commentSpans("項目 <!-- 途中 --> 続き"), [{ text: "<!-- 途中 -->", color: faint, shown: true }]);
+    assert.notEqual(await bodyColor("項目 <!-- 途中 --> 続き"), faint);
+    assert.deepEqual(await commentSpans("太字 %% 非公開 %%"), [{ text: "%% 非公開 %%", color: faint, shown: true }]);
+    assert.deepEqual(await commentSpans("<!-- コード --> の話"), []);
+    assert.deepEqual(await commentSpans("表値 <!-- 表のメモ -->ab"), [{ text: "<!-- 表のメモ -->", color: faint, shown: true }]);
+    // 編集では、全部がふつうの文字。種類は項目のままで、太字も付けられる
+    await select("項目 <!-- 途中 --> 続き");
+    assert.equal((await need("項目 <!-- 途中 --> 続き")).kind, "bullet");
+    await key("F2");
+    assert.deepEqual(await field(), { text: "- 項目 <!-- 途中 --> 続き", picked: "", focused: true });
+    await key("Escape");
+    await key("Control+b");
+    assert.equal(await text(), NOTE.replace("- 項目 <!-- 途中 --> 続き", "- **項目 <!-- 途中 --> 続き**"));
+    await key("Control+z");
+    assert.equal(await text(), NOTE);
+
+    // プレゼンに入ると、コメントのノードと、文字がコメントだけの項目（子ごと）は外れ、文の途中のコメントは消える
+    await select("隠れる子");
+    const scaleNow = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a);
+    const wide = (await need("項目 <!-- 途中 --> 続き")).w / (await scaleNow());
+    await page.evaluate(() => window.h.view.setPresenting(true));
+    await page.waitForTimeout(700);
+    for (const title of ["<!-- メモのノード -->", "<!-- 項目のメモ -->", "隠れる子"]) assert.equal(await box(title), null, title);
+    assert.deepEqual(await commentSpans("項目 <!-- 途中 --> 続き"), [{ text: "<!-- 途中 -->", color: faint, shown: false }]);
+    assert.deepEqual(await commentSpans("表値 <!-- 表のメモ -->ab"), [{ text: "<!-- 表のメモ -->", color: faint, shown: false }]);
+    assert.ok((await need("項目 <!-- 途中 --> 続き")).w / (await scaleNow()) < wide - 20);
+    // 隠れたノードを選んでいたら、見えている先祖に移る。矢印は、隠れたノードを飛ばす
+    assert.equal(await selected(), "章");
+    await click("最後");
+    await key("ArrowUp");
+    assert.equal(await selected(), "<!-- コード --> の話");
+    // 残ったノードの全体が、画面に収まっている
+    assertFitted(await fitInfo(), "コメントを隠したあと");
+    assert.equal(await text(), NOTE);
+    // 終えると、元どおり見える
+    await page.evaluate(() => window.h.view.setPresenting(false));
+    await page.waitForTimeout(500);
+    for (const title of ["<!-- メモのノード -->", "<!-- 項目のメモ -->", "隠れる子"]) assert.ok(await box(title), title);
+    assert.deepEqual(await commentSpans("項目 <!-- 途中 --> 続き"), [{ text: "<!-- 途中 -->", color: faint, shown: true }]);
+    assert.equal(await text(), NOTE);
   });
 
   /** プレゼンに入る前の倍率と、ペーンの中央に見えていたマップ上の点。 */

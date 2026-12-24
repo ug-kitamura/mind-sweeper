@@ -1,5 +1,6 @@
 // レイアウト。ノードの大きさを測り、位置を決め（決まりは domain/layout）、置き、動かす。
 import { DEFAULT_LAYOUT, layoutTree } from "../../domain/layout";
+import { visibleKids } from "../../domain/navigation";
 import type { EdgesPort, FinderPort, InputPort, LayoutPort, NodesPort, ViewportPort } from "../ports";
 import { ANIMATION_MS, Stage } from "../stage";
 
@@ -106,7 +107,7 @@ export class LayoutRunner implements LayoutPort {
     stage.pos = layoutTree(
       stage.editor.root,
       (n) => stage.views.get(n.id) ?? { w: 0, h: 0 },
-      (n) => (n.collapsed ? [] : n.children),
+      visibleKids,
       DEFAULT_LAYOUT,
     );
     // 100% のときに下線が画面のピクセルの境目に乗るよう、左端と下端を整数にそろえる

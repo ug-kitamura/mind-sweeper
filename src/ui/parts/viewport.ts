@@ -104,11 +104,12 @@ export class Viewport implements ViewportPort {
   resized(width: number, height: number): void {
     const last = this.size;
     this.size = { width, height };
-    if (!last || (last.width === width && last.height === height)) return;
+    // プレゼンに入った直後は、置き直しのたびに合わせ直す（ペーンが広がる、コメントのノードが隠れる）
     if (this.stage.now() < this.refitUntil) {
       this.fitView(MIN_SCALE, MAX_SCALE);
       return;
     }
+    if (!last || (last.width === width && last.height === height)) return;
     this.refitUntil = 0;
     const dx = (width - last.width) / 2;
     const dy = (height - last.height) / 2;

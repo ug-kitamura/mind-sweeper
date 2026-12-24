@@ -47,6 +47,8 @@ interface NodeFields {
   /** チェックつきの項目（- [ ] / - [x]）の状態。チェックの無いノードは null。 */
   checked: boolean | null;
   collapsed: boolean;
+  /** 見るだけのモード（プレゼン）の間、見せないノード。editor が、モードの出入りで付け外しする。ファイルには関わらない。 */
+  hidden: boolean;
   raw: RawInfo | null;
 }
 
@@ -113,6 +115,7 @@ export function createNode(text: string, kind: NodeKind = "heading", parent: Map
     number: 1,
     checked: null,
     collapsed: false,
+    hidden: false,
     children: [],
     parent,
     raw: null,

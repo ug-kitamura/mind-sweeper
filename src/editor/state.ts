@@ -15,6 +15,7 @@ import {
   cloneTree,
   indexNodes,
   isAncestorOrSelf,
+  IndentUnit,
   isBlock,
   MapDoc,
   MapNode,
@@ -112,6 +113,14 @@ export abstract class EditorState {
     return this.viewOnly;
   }
 
+  /**
+   * 設定「既定の字下げ」を受け取る。入れ子の行が無いノートで、新しく書く入れ子の行に使う。
+   * 開いている文書にもすぐ効く（ファイルは、次に木を変えるまで書き換えない）。
+   */
+  setDefaultIndent(unit: IndentUnit): void {
+    this.doc.defaultIndent = unit;
+  }
+
   /** 題を入力中の新しいノードがあるか。 */
   get hasDraft(): boolean {
     return this.draft !== null;
@@ -176,7 +185,7 @@ export abstract class EditorState {
     opts: { reset: boolean; folded?: readonly string[]; selectedPath?: number[] | null },
   ): void {
     this.settleInput("load");
-    const next = parseMarkdown(text, rootTitle);
+    const next = parseMarkdown(text, rootTitle, this.doc.defaultIndent);
     if (opts.reset) applyFolds(next.root, opts.folded ?? []);
     else reconcile(this.doc.root, next.root);
     this.doc = next;
@@ -323,12 +332,12 @@ export abstract class EditorState {
   // ------------------------------------------------------------------ 命令の流れ
 
   protected snapshot(): Snapshot {
-    return { root: cloneTree(this.doc.root), useTab: this.doc.useTab, selectedId: this.selId, picked: [...this.pickedIds] };
+    return { root: cloneTree(this.doc.root), indent: this.doc.indent, selectedId: this.selId, picked: [...this.pickedIds] };
   }
 
   protected restore(snap: Snapshot): void {
     this.doc.root = cloneTree(snap.root);
-    this.doc.useTab = snap.useTab;
+    this.doc.indent = snap.indent;
     relink(this.doc.root);
     this.nodes = indexNodes(this.doc.root);
     this.selId = this.nodes.has(snap.selectedId) ? snap.selectedId : this.doc.root.id;

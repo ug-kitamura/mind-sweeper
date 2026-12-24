@@ -8,7 +8,7 @@ import {
   outlineToMarkdown,
   parseClipboard,
   parseLine,
-  parseMarkdown,
+  parseMarkdown as parseWithDefault,
   serializeMarkdown,
   serializeNodes,
   toggleMark,
@@ -19,8 +19,14 @@ import { autolink, mapProseLines } from "../src/domain/links";
 import { buildPdf, pixelRatioFor } from "../src/ui/export-image";
 import { exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
-import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/domain/tree";
+import { IndentUnit, MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/domain/tree";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/domain/operations";
+
+/**
+ * このファイルのテストは、設定「既定の字下げ」が空白 2 つのときの形で書いてある（字下げの無いノートに、初めて入れ子を書くと空白 2 つ）。
+ * 既定（タブ）と、ノートの字下げに合わせる決まりは、「新しく書く行の字下げ」のテストで見る。
+ */
+const parseMarkdown = (text: string, rootTitle: string, unit: IndentUnit = "space2"): MapDoc => parseWithDefault(text, rootTitle, unit);
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -168,7 +174,7 @@ test("親子の決まり方", () => {
   assert.equal(outline(lazy.root), "- a\n  T 続き\nT 別の段落\n");
   const tabs = parseMarkdown("* a\n\t* b\n\t\t1) c\n* d\n", "t");
   assert.equal(outline(tabs.root), "- a\n  - b\n    1) c\n- d\n");
-  assert.equal(tabs.useTab, true);
+  assert.equal(tabs.indent, "tab");
   // チェックつきの項目は、チェックの状態を持つバレットとして読む
   const task = parseMarkdown("- [ ] やること\n- [x] 済み\n", "t");
   assert.equal(outline(task.root), "-[ ] やること\n-[x] 済み\n");
@@ -251,6 +257,116 @@ test("記号の種類と字下げを保つ", () => {
   fill(insertChild(doc.root, find(doc, "新")), "孫");
   assert.equal(serializeMarkdown(doc), "* a\n\t* B\n\t* 新\n\t\t* 孫\n\t* c\n");
   commit(doc);
+});
+
+test("新しく書く行の字下げ: ノートの字下げ（タブ、空白 4 つ、空白 2 つ）に合わせる", () => {
+  /** 子の無い項目「別」に、子「新」を足して書き出す。設定の既定は、ノートの字下げと違う物にしておく。 */
+  const addUnder = (src: string, unit: IndentUnit, parent = "別"): string => {
+    let doc = parseMarkdown(src, "t", unit);
+    fill(insertChild(doc.root, find(doc, parent)), "新");
+    doc = commit(doc);
+    return serializeMarkdown(doc);
+  };
+  // 空白 4 つのノート。設定がタブでも、ノートに合わせる
+  assert.equal(parseMarkdown("- 親\n    - 子\n- 別\n", "t", "tab").indent, "space4");
+  assert.equal(addUnder("- 親\n    - 子\n- 別\n", "tab"), "- 親\n    - 子\n- 別\n    - 新\n");
+  // タブのノート
+  assert.equal(addUnder("- 親\n\t- 子\n- 別\n", "space2"), "- 親\n\t- 子\n- 別\n\t- 新\n");
+  // 空白 2 つのノート
+  assert.equal(addUnder("- 親\n  - 子\n- 別\n", "tab"), "- 親\n  - 子\n- 別\n  - 新\n");
+  // 深い所: 親の字下げに、単位を 1 つ足す
+  assert.equal(addUnder("- 親\n    - 別\n", "tab"), "- 親\n    - 別\n        - 新\n");
+  assert.equal(addUnder("- 親\n\t- 別\n", "space2"), "- 親\n\t- 別\n\t\t- 新\n");
+  // 番号つきの下: 空白 2 つの単位でも、親の中身の桁（3 桁）まで字下げする。空白 4 つとタブは、そのまま届く
+  assert.equal(addUnder("- 親\n  - 子\n\n1. 別\n", "tab"), "- 親\n  - 子\n\n1. 別\n   - 新\n");
+  assert.equal(addUnder("- 親\n    - 子\n\n1. 別\n", "tab"), "- 親\n    - 子\n\n1. 別\n    - 新\n");
+  assert.equal(addUnder("- 親\n\t- 子\n\n1. 別\n", "space2"), "- 親\n\t- 子\n\n1. 別\n\t- 新\n");
+  // 兄弟のいる所は、兄弟の字下げに合わせる（単位は使わない）
+  assert.equal(
+    addUnder("- 親\n\t- 子\n\t- 子 2\n- 別\n  - 兄\n", "tab", "別"),
+    "- 親\n\t- 子\n\t- 子 2\n- 別\n  - 兄\n  - 新\n",
+  );
+  // 子の無い項目の下へ動かしたノードも、同じ字下げで書く
+  let doc = parseMarkdown("- 親\n    - 子\n- 別\n- 動く\n", "t", "tab");
+  assert.ok(moveNode(doc.root, find(doc, "動く"), find(doc, "別"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "- 親\n    - 子\n- 別\n    - 動く\n");
+});
+
+test("ノートの字下げの見分け方: 入れ子の行の多数決。無ければ、設定の既定", () => {
+  const unitOf = (src: string): IndentUnit | null => parseMarkdown(src, "t", "tab").indent;
+  // 入れ子の行が無いノートは、決まらない（設定の既定を使う）
+  assert.equal(unitOf(""), null);
+  assert.equal(unitOf("# 章\n\n- a\n- b\n\n文\n"), null);
+  for (const unit of ["tab", "space4", "space2"] as const) {
+    let doc = parseMarkdown("- 項目\n", "t", unit);
+    assert.equal(doc.defaultIndent, unit);
+    fill(insertChild(doc.root, find(doc, "項目")), "新");
+    doc = commit(doc);
+    const step = { tab: "\t", space4: "    ", space2: "  " }[unit];
+    assert.equal(serializeMarkdown(doc), "- 項目\n" + step + "- 新\n");
+    // 書き出したあとは、そのノートの字下げとして読める。設定の値も引き継ぐ
+    assert.equal(doc.indent, unit);
+    assert.equal(doc.defaultIndent, unit);
+  }
+  // 既定の引数はタブ
+  assert.equal(parseWithDefault("- 項目\n", "t").defaultIndent, "tab");
+  // 3 桁以下は空白 2 つ、4 桁以上は空白 4 つ
+  assert.equal(unitOf("- a\n  - b\n"), "space2");
+  assert.equal(unitOf("- a\n   - b\n"), "space2");
+  assert.equal(unitOf("- a\n    - b\n"), "space4");
+  assert.equal(unitOf("- a\n      - b\n"), "space4");
+  assert.equal(unitOf("1. a\n   - b\n"), "space2");
+  assert.equal(unitOf("1. a\n    - b\n"), "space4");
+  // 項目に続く、字下げした文も数える
+  assert.equal(unitOf("- a\n    続きの文\n"), "space4");
+  // 番号と空白の幅とちょうど同じ 4 桁以上は、どちらとも言えないので数えない
+  assert.equal(unitOf("10. a\n    - b\n"), null);
+  assert.equal(unitOf("10. a\n    - b\n- c\n  - d\n"), "space2");
+  assert.equal(unitOf("10. a\n\t- b\n"), "tab");
+  // 混ざったノートは、多いほう。同じ数なら、先に出たほう
+  assert.equal(unitOf("- a\n    - b\n    - c\n        - d\n- e\n\t- f\n"), "space4");
+  assert.equal(unitOf("- a\n\t- b\n- c\n    - d\n    - e\n"), "space4");
+  assert.equal(unitOf("- a\n\t- b\n- c\n    - d\n"), "tab");
+  assert.equal(unitOf("- a\n  - b\n- c\n\t- d\n"), "space2");
+  // 見出しの下の、字下げした行は数えない（項目の下の入れ子ではない）
+  assert.equal(unitOf("# 章\n\n   文\n"), null);
+  // コピーした文字も、ノートの字下げで書く
+  const doc = parseMarkdown("- 親\n\t- 子\n\t\t- 孫\n", "t", "space2");
+  assert.equal(serializeNodes(doc, [find(doc, "子")]), "- 子\n\t- 孫");
+});
+
+test("バレットの記号と番号の区切り: 元のまま書き戻し、足すときは隣と親から借りる", () => {
+  // `-` `*` `+` はどれもバレット、`.` と `)` はどちらも番号つき。変えなければ元のまま
+  const src = "- a\n* b\n+ c\n\n1. 一\n\n1) 壱\n";
+  let doc = parseMarkdown(src, "t");
+  assert.equal(outline(doc.root), "- a\n- b\n- c\n1. 一\n1) 壱\n");
+  assert.equal(serializeMarkdown(doc), src);
+  // `*` の並びに兄弟を足す: すぐ上の兄弟から借りる
+  doc = parseMarkdown("* A\n* B\n", "t");
+  fill(insertSibling(doc.root, find(doc, "A"), false), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "* A\n* 新\n* B\n");
+  // 上に兄弟がいなければ、すぐ下の兄弟から借りる
+  doc = parseMarkdown("# 章\n\n+ A\n", "t");
+  fill(insertSibling(doc.root, find(doc, "A"), true), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n+ 新\n+ A\n");
+  // 兄弟がいなければ、親から借りる
+  doc = parseMarkdown("* 親\n", "t");
+  fill(insertChild(doc.root, find(doc, "親")), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "* 親\n  * 新\n");
+  // 合わせる相手がいなければ `-`
+  doc = parseMarkdown("# 章\n\n文\n", "t");
+  fill(insertChild(doc.root, find(doc, "文")), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n- 文\n  - 新\n");
+  // 番号の区切りも、隣から借りる。無ければ `.`
+  doc = parseMarkdown("1) 一\n2) 二\n", "t");
+  fill(insertSibling(doc.root, find(doc, "一"), false), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "1) 一\n2) 新\n3) 二\n");
 });
 
 test("新しいノードの種類は隣に合わせる", () => {
@@ -856,13 +972,13 @@ test("コピーした文字の形", () => {
   assert.equal(copy(doc, "背景").split("\n")[0], "## 背景");
   assert.ok(copy(doc, "背景").includes("    * 案 A\n        * 詳細"), "触っていない子孫は元の行のまま");
   // 字下げされた項目は、左の字下げだけ詰める。記号は元のまま
-  assert.equal(copy(doc, "案 A"), "* 案 A\n  * 詳細");
+  assert.equal(copy(doc, "案 A"), "* 案 A\n    * 詳細");
   assert.equal(copy(doc, "済み"), "- [x] 済み");
   // ブロックを持つ番号つき
   assert.equal(copy(doc, "二"), "2. 二\n   ```js\n   code\n   ```");
   assert.equal(copy(doc, "```js"), "```js\ncode\n```");
   // 複数のノードは文書の順に並べる
-  assert.equal(copy(doc, "案 A", "案 B"), "* 案 A\n  * 詳細\n* 案 B");
+  assert.equal(copy(doc, "案 A", "案 B"), "* 案 A\n    * 詳細\n* 案 B");
   assert.equal(copy(doc, "済み", "補足"), "- [x] 済み\n\n### 補足\n\n文");
   // コピーしても元の木と文字は変わらない
   assert.equal(serializeMarkdown(doc), src);

@@ -1,10 +1,10 @@
-import { MapNode } from "../domain/tree";
+import { IndentUnit, MapNode } from "../domain/tree";
 
 /** 元に戻すための記録。木と、そのときの選択。 */
 export interface Snapshot {
   root: MapNode;
-  /** 字下げにタブを使うか。入れ子の行が無くなると変わるので、木と一緒に戻す。 */
-  useTab: boolean;
+  /** ノートが使っている字下げ。入れ子の行が無くなると変わるので、木と一緒に戻す。 */
+  indent: IndentUnit | null;
   selectedId: number;
   picked: number[];
 }

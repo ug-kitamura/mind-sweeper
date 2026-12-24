@@ -45,6 +45,7 @@ const flags = (c: EditorChange): string =>
 function setup(text = SAMPLE) {
   const notes: string[] = [];
   const ed = new Editor((c) => notes.push(flags(c)));
+  ed.setDefaultIndent("space2");
   ed.load(text, "Memo", { reset: true });
   notes.length = 0;
   const find = (t: string): ReadonlyNode => {
@@ -81,6 +82,7 @@ function setup(text = SAMPLE) {
 test("読み込むと、ルートを選び、知らせは 1 回。書き出すと元の Markdown に戻る", () => {
   const notes: string[] = [];
   const ed = new Editor((c) => notes.push(flags(c)));
+  ed.setDefaultIndent("space2");
   ed.load(SAMPLE, "Memo", { reset: true });
   assert.deepEqual(notes, ["tree"]);
   assert.equal(ed.selectedId, ed.root.id);
@@ -90,6 +92,7 @@ test("読み込むと、ルートを選び、知らせは 1 回。書き出す�
 
 test("読み込みで、前回の折りたたみと選択を戻す。選んでいたノードが折りたたみの中なら、いちばん上の折りたたんだ先祖を選ぶ", () => {
   const ed = new Editor(() => {});
+  ed.setDefaultIndent("space2");
   ed.load(SAMPLE, "Memo", { reset: true, folded: ["A"], selectedPath: [0, 0, 1] });
   assert.deepEqual(ed.foldedPaths(), ["A"]);
   assert.equal(ed.selected.text, "A");
@@ -509,6 +512,7 @@ test("選択の置き換えは、前に選んでいたノードを知らせる�
   const { ed, find } = setup();
   const seen: EditorChange[] = [];
   const other = new Editor((c) => seen.push(c));
+  other.setDefaultIndent("space2");
   other.load(SAMPLE, "Memo", { reset: true });
   seen.length = 0;
   const rootId = other.root.id;
@@ -704,6 +708,7 @@ test("木を変える命令は、1 つにつき 1 回だけ知らせる", () => 
 
 test("入力中の欄は、表のとおりに片付ける（確定する・捨てる・そのまま）", () => {
   const ed = new Editor(() => {});
+  ed.setDefaultIndent("space2");
   for (const action of Object.keys(INPUT_RULES) as ActionName[]) {
     const calls: boolean[] = [];
     const input: PendingInput = { id: ed.root.id, finish: (commit) => calls.push(commit) };
@@ -775,6 +780,45 @@ test("命令は、最初に入力中の欄を片付けてから、木を変え�
   assert.equal(s.ed.text(), SAMPLE);
   assert.equal(s.sel(), "a11");
   void sel;
+});
+
+// ------------------------------------------------------------------ 既定の字下げ（設定）
+
+test("既定の字下げ: 入れ子の無いノートでは設定の値で書く。開いたまま設定を変えると、次に足す行から効く", () => {
+  const ed = new Editor(() => {});
+  const find = (t: string): ReadonlyNode => {
+    let hit: ReadonlyNode | null = null;
+    walk(ed.root, (n) => {
+      if (!hit && n.text === t) hit = n;
+    });
+    if (!hit) throw new Error("ノードが無い: " + t);
+    return hit;
+  };
+  const add = (parent: string, line: string): void => {
+    const made = ed.addChild(find(parent));
+    ed.finishLine(made.id as number, { shown: "- ", text: line, commit: true, explicit: true });
+  };
+  // 何も渡さなければタブ
+  ed.load("- a\n- b\n", "Memo", { reset: true });
+  add("a", "- 子");
+  assert.equal(ed.text(), "- a\n\t- 子\n- b\n");
+  // 元に戻すと、入れ子が無くなる。設定を変えてから足すと、その値で書く
+  ed.undo();
+  assert.equal(ed.text(), "- a\n- b\n");
+  ed.setDefaultIndent("space4");
+  add("a", "- 子");
+  assert.equal(ed.text(), "- a\n    - 子\n- b\n");
+  // 入れ子のあるノートでは、設定を変えても、ノートの字下げのまま
+  ed.setDefaultIndent("space2");
+  add("b", "- 孫");
+  assert.equal(ed.text(), "- a\n    - 子\n- b\n    - 孫\n");
+  // 設定は、外で書き換えられたファイルの読み直しと、別のノートの読み込みにも引き継ぐ
+  ed.load("- x\n", "Memo", { reset: false });
+  add("x", "- y");
+  assert.equal(ed.text(), "- x\n  - y\n");
+  ed.load("- p\n", "Other", { reset: true });
+  add("p", "- q");
+  assert.equal(ed.text(), "- p\n  - q\n");
 });
 
 console.log(`editor: ${passed} tests passed`);

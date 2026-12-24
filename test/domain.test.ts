@@ -62,7 +62,7 @@ const SAMPLE = `# A
 
 - b21
 `;
-const load = (text = SAMPLE): MapDoc => parseMarkdown(text, "Memo");
+const load = (text = SAMPLE): MapDoc => parseMarkdown(text, "Memo", "space2");
 const find = (doc: MapDoc, text: string): MapNode => {
   let hit: MapNode | null = null;
   walk(doc.root, (n) => {

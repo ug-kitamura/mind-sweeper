@@ -1,5 +1,5 @@
 /** 木を Markdown に書き戻す。変わっていないノードは、元の行をそのまま使う。 */
-import { MapDoc, MapNode, isBlock, isContainer, isListItem } from "../tree";
+import { IndentUnit, MapDoc, MapNode, isBlock, isContainer, isListItem } from "../tree";
 import { EMPTY_TEXT, colsOf, parseItem, stripCols } from "./line";
 
 /** 兄弟の項目どうしが空行で区切られているリストかどうか。 */
@@ -22,8 +22,12 @@ function isLoose(parent: MapNode): boolean {
  * 編集していない部分の書式は変わらない。
  * detached は、木の一部だけを仮のルートの下に並べて書き出すとき（コピー）。ルートの直下のノードは、元の親を問わない。
  */
+const STEP: Record<IndentUnit, string> = { tab: "\t", space4: "    ", space2: "  " };
+
 export function serializeMarkdown(doc: MapDoc, detached = false): string {
   const out: string[] = [...doc.frontMatter];
+  /** 新しく書く入れ子の行の字下げ。ノートが使っている物、無ければ設定の値。 */
+  const unit = doc.indent ?? doc.defaultIndent;
   let prev: MapNode = doc.root;
   /** 直前に書いたノードの字下げが、元の行のままだったか。 */
   let prevKept = true;
@@ -135,9 +139,9 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
       if (k.children.length) {
         const item = parseItem(lines[0].slice(indent.length), colsOf(indent));
         const cols = item ? item.contentCols : colsOf(indent) + 2;
-        const width = k.kind === "ordered" ? String(k.number).length + 2 : 2;
-        let childIndent = indent + (doc.useTab ? "\t" : " ".repeat(width));
-        while (colsOf(childIndent) < cols) childIndent += doc.useTab ? "\t" : " ";
+        // 親の字下げに単位を 1 つ足す。親の中身の桁に届かないとき（番号つきの下の空白 2 つ）は、届くまで足す
+        let childIndent = indent + STEP[unit];
+        while (colsOf(childIndent) < cols) childIndent += unit === "tab" ? "\t" : " ";
         emitKids(k, 0, { cols, indent: childIndent });
       }
     }

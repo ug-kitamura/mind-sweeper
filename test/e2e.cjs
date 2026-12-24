@@ -2064,6 +2064,53 @@ const step = async (name, fn) => {
     for (const t of ["目的", "仕様", "操作", "今後"]) assert.ok((await need(t)).x > rootBox.x + rootBox.w, t);
   });
 
+  await step("既定の字下げ: 項目の無いデータではタブ。設定を変えると、次に足す行から効く。字下げのあるノートでは、ノートに合わせる", async () => {
+    const setIndent = (unit) =>
+      page.evaluate(async (u) => {
+        window.h.plugin.data.defaultIndent = u;
+        await window.h.plugin.saveSettings();
+      }, unit);
+    const put = (t) =>
+      page.evaluate(async (v) => {
+        window.h.view.setViewData(v, true);
+        await new Promise((r) => setTimeout(r, 300));
+      }, t);
+    const addChild = async (parent, title) => {
+      await select(parent);
+      await key("Tab");
+      await type(title);
+    };
+    // 以前の版のデータには項目が無い。タブになる
+    assert.equal(await page.evaluate(() => window.h.plugin.data.defaultIndent), "tab");
+    await put("- a\n- b\n");
+    await addChild("a", "子");
+    assert.equal(await text(), "- a\n\t- 子\n- b\n");
+    // マップを開いたまま設定を変える。字下げのあるノートでは、ノートの字下げ（タブ）のまま
+    await setIndent("space4");
+    assert.equal(await page.evaluate(() => window.h.plugin.stored.defaultIndent), "space4");
+    await addChild("b", "孫");
+    assert.equal(await text(), "- a\n\t- 子\n- b\n\t- 孫\n");
+    // 字下げの無いノートでは、設定の値で書く
+    await put("- p\n- q\n");
+    await addChild("p", "子");
+    assert.equal(await text(), "- p\n    - 子\n- q\n");
+    // 元に戻して、設定を変えてから足し直すと、新しい値で書く
+    await key("Control+z");
+    assert.equal(await text(), "- p\n- q\n");
+    await setIndent("space2");
+    await addChild("p", "子");
+    assert.equal(await text(), "- p\n  - 子\n- q\n");
+    // 空白 4 つのノートは、設定がタブでも空白 4 つ。深い所は 8 つ
+    await setIndent("tab");
+    await put("- 親\n    - 子\n- 別\n");
+    await addChild("別", "新");
+    await addChild("子", "孫");
+    assert.equal(await text(), "- 親\n    - 子\n        - 孫\n- 別\n    - 新\n");
+    // 知らない値のデータは、タブに戻す
+    await open("?indent=wide");
+    assert.equal(await page.evaluate(() => window.h.plugin.data.defaultIndent), "tab");
+  });
+
   // ---------- 空のファイルから ----------
   await open("?empty");
   await step("空のファイルから作り始められる", async () => {
@@ -4078,6 +4125,94 @@ const step = async (name, fn) => {
       icon: document.querySelector('.mock-action[data-action="present"]').dataset.icon,
       label: document.querySelector('.mock-action[data-action="present"]').getAttribute("aria-label"),
     }));
+
+  await step("プレゼン中のヘッダー: ノートの名前とボタンが大きくなる。終わると戻る", async () => {
+    const header = () =>
+      page.evaluate(() => {
+        const head = document.querySelector(".view-header");
+        const button = document.querySelector(".view-actions .clickable-icon");
+        return {
+          // 代用のヘッダーは、余白を高さの外に足す。決めた高さ（CSS の値）で見る
+          height: getComputedStyle(head).height,
+          title: getComputedStyle(head.querySelector(".view-header-title")).fontSize,
+          icon: getComputedStyle(button).getPropertyValue("--icon-size").trim(),
+          pad: getComputedStyle(button).paddingTop,
+        };
+      });
+    await load(PRESENT);
+    const before = await header();
+    assert.equal(before.title, "13px");
+    assert.notEqual(before.height, "56px");
+    await action("play").click();
+    await settle();
+    assert.deepEqual(await header(), { height: "56px", title: "20px", icon: "28px", pad: "8px" });
+    await page.screenshot({ path: path.join(shots, "24b-presentation-header.png") });
+    await key("Escape");
+    await settle();
+    assert.deepEqual(await header(), before);
+  });
+
+  await step("マウスの戻る・進むのボタン: 表示も選択も編集も変えず、ふつうの動きを止めない。プレゼン中は止める", async () => {
+    /** 背景で、マウスのボタン（3 は戻る、4 は進む）を押し、動かして、離す。 */
+    const press = (button) =>
+      page.evaluate((b) => {
+        const root = document.querySelector(".mind-sweeper-root");
+        const r = root.getBoundingClientRect();
+        const init = { bubbles: true, cancelable: true, button: b, buttons: b === 3 ? 8 : 16, pointerId: 1, pointerType: "mouse", isPrimary: true, clientX: r.right - 60, clientY: r.bottom - 60 };
+        const down = new PointerEvent("pointerdown", init);
+        root.dispatchEvent(down);
+        const panning = root.classList.contains("is-panning");
+        root.dispatchEvent(new PointerEvent("pointermove", { ...init, button: -1, clientX: init.clientX - 120, clientY: init.clientY - 80 }));
+        root.dispatchEvent(new PointerEvent("pointerup", { ...init, buttons: 0, clientX: init.clientX - 120, clientY: init.clientY - 80 }));
+        return { prevented: down.defaultPrevented, panning };
+      }, button);
+    await select("親");
+    const view = await pan();
+    for (const button of [3, 4]) {
+      assert.deepEqual(await press(button), { prevented: false, panning: false }, "ボタン " + button);
+      assert.deepEqual(await pan(), view);
+      assert.equal(await selected(), "親");
+    }
+    // 中央のボタンは、今までどおり表示を送る
+    const root = await page.evaluate(() => {
+      const r = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      return { x: r.right - 60, y: r.bottom - 60 };
+    });
+    await page.mouse.move(root.x, root.y);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(root.x - 120, root.y - 80, { steps: 4 });
+    await page.mouse.up({ button: "middle" });
+    await settle();
+    const moved = await pan();
+    assert.ok(Math.abs(moved.x - (view.x - 120)) < 2 && Math.abs(moved.y - (view.y - 80)) < 2, JSON.stringify({ view, moved }));
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(root.x, root.y, { steps: 4 });
+    await page.mouse.up({ button: "middle" });
+    await settle();
+    // 編集中に押しても、入力はそのまま（確定も取り消しもしない）
+    await key("F2");
+    await page.keyboard.type("?");
+    assert.deepEqual(await press(3), { prevented: false, panning: false });
+    assert.equal(await editing(), 1);
+    assert.equal(await fieldText(), "- 親?");
+    await key("Escape");
+    assert.equal(await editing(), 0);
+    // プレゼン中は、止める。表示も動かない
+    await action("play").click();
+    await settle();
+    const shown = await pan();
+    for (const button of [3, 4]) {
+      assert.deepEqual(await press(button), { prevented: true, panning: false }, "プレゼン中のボタン " + button);
+      assert.deepEqual(await pan(), shown);
+    }
+    assert.equal((await presenting()).view, true);
+    await key("Escape");
+    await settle();
+    assert.equal((await presenting()).view, false);
+    // 次の場面が「親」をクリックで選べるように、別のノードを選び、表示の状態が覚えられるまで待つ
+    await click("子");
+    await page.waitForTimeout(800);
+  });
 
   await step("プレゼン: ▶ で入り、一時停止のアイコンに変わる。まわりを隠してペーンを広げ、ヘッダーのボタンは 5 つ。パネルは出さない", async () => {
     await load(PRESENT);

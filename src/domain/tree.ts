@@ -73,6 +73,14 @@ export interface NodeOf<N> extends Readonly<NodeFields> {
   readonly parent: N | null;
 }
 
+/** 入れ子の行の字下げの単位: タブ、空白 4 つ、空白 2 つ。 */
+export type IndentUnit = "tab" | "space4" | "space2";
+
+export const INDENT_UNITS: readonly IndentUnit[] = ["tab", "space4", "space2"];
+
+/** 設定「既定の字下げ」の、最初の値。 */
+export const DEFAULT_INDENT: IndentUnit = "tab";
+
 export interface MapDoc {
   /** 仮想ルート。text はファイル名。 */
   root: MapNode;
@@ -80,8 +88,10 @@ export interface MapDoc {
   eol: string;
   /** 元のファイルが改行で終わっていたか（空のファイルは true として扱う）。 */
   endsWithNewline: boolean;
-  /** 新しく書く入れ子の字下げにタブを使うか。 */
-  useTab: boolean;
+  /** そのノートが使っている字下げ。入れ子の行がまだ無ければ null。 */
+  indent: IndentUnit | null;
+  /** indent が null のときに、新しく書く入れ子の行に使う字下げ（設定の「既定の字下げ」）。 */
+  defaultIndent: IndentUnit;
 }
 
 /** 動かす先・足す先の、相手のノードに対する位置: 前、後ろ、子の末尾。 */

@@ -4,7 +4,7 @@
 import type { Mark, RangeMark } from "../domain/markdown";
 import type { MediaKind } from "../domain/media";
 import type { Direction } from "../domain/navigation";
-import type { ReadonlyNode, Zone } from "../domain/tree";
+import type { IndentUnit, ReadonlyNode, Zone } from "../domain/tree";
 import type { StringKey } from "./i18n";
 
 // ------------------------------------------------------------------ 設定と、受け渡す値
@@ -17,6 +17,8 @@ export interface MapOptions {
   animate: boolean;
   /** 道具とアイコンのパネルを開いているか。 */
   paletteOpen: boolean;
+  /** 入れ子の行が無いノートで、新しく書く入れ子の行に使う字下げ。 */
+  defaultIndent: IndentUnit;
 }
 
 /** ファイルごとに覚えておく、表示の状態。 */

@@ -64,6 +64,12 @@ export class Pointer {
 
   down(e: PointerEvent): void {
     const target = e.target as HTMLElement;
+    // マウスの「戻る」「進む」は、何もせずに Obsidian へ通す（ふつうの動きを止めると、Obsidian の戻る・進むが動かない）。
+    // プレゼン中だけは止めて、ほかのノートへ移らないようにする
+    if (e.button === 3 || e.button === 4) {
+      if (this.stage.editor.readOnly) e.preventDefault();
+      return;
+    }
     this.to.viewport.releaseCenter();
     if (e.button === 2 || target.closest(".mind-sweeper-field, .mind-sweeper-suggest")) return;
     const node = this.stage.nodeFrom(target);

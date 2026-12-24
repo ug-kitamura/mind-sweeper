@@ -171,6 +171,9 @@ async function start() {
   };
   const params = new URLSearchParams(location.search);
   const plugin: any = new (MindSweeperPlugin as any)(app, { id: "mind-sweeper" });
+  // 操作テストの多くは、設定「既定の字下げ」が空白 2 つのときの形で書いてある（字下げの無いノートに、初めて入れ子を書くと空白 2 つ）。
+  // `?indent=` で、ほかの値にできる。既定の値（タブ）は、項目の無いデータ（以前の版）で見る
+  plugin.stored = { defaultIndent: params.get("indent") ?? "space2" };
   // 以前の版の設定ファイルが残っている場合
   if (params.get("legacy") !== null) plugin.stored = { layout: "both", nodeMaxWidth: 280 };
   await plugin.onload();

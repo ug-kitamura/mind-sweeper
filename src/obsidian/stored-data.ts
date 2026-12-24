@@ -1,4 +1,5 @@
 import { debounce } from "obsidian";
+import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
 import type { MapOptions, ViewState } from "../ui/ports";
 
 /** エクスポートの保存先。note: ノートと同じフォルダ、ask: 毎回、保存先を選ぶダイアログを出す。 */
@@ -18,6 +19,7 @@ export const DEFAULT_DATA: PluginData = {
   bodyMaxHeight: 220,
   animate: true,
   paletteOpen: true,
+  defaultIndent: DEFAULT_INDENT,
   exportTo: "note",
   folds: {},
   views: {},
@@ -58,6 +60,8 @@ export class StoredData {
       folds: { ...(stored.folds ?? {}) },
       views: { ...(stored.views ?? {}) },
     };
+    // 手で書き換えた data.json などの、知らない字下げは既定に戻す
+    if (!INDENT_UNITS.includes(this.data.defaultIndent)) this.data.defaultIndent = DEFAULT_INDENT;
     // 以前の版の「ノードの展開方向」は使わない（右側だけに並べる）。最大幅は px から文字数に変えた
     delete (this.data as { layout?: unknown }).layout;
     delete (this.data as { nodeMaxWidth?: unknown }).nodeMaxWidth;

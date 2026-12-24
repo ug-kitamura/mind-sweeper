@@ -255,7 +255,7 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
  * Markdown として読んだ形が正しいものとして採用する。
  */
 export function settle(doc: MapDoc): MapDoc {
-  const next = parseMarkdown(serializeMarkdown(doc), doc.root.text);
+  const next = parseMarkdown(serializeMarkdown(doc), doc.root.text, doc.defaultIndent);
   if (sameTree(doc.root, next.root)) adoptIds(doc.root, next.root);
   else reconcile(doc.root, next.root);
   return next;

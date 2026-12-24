@@ -1117,6 +1117,37 @@ textarea.mind-sweeper-block-field:focus {
   pointer-events: none;
 }
 
+/* プレゼン中は、ヘッダーの左の文字（ノートの名前と道筋）と右のボタンを大きくする（離れた席からも読めるように）。
+   大きさは、ここの 3 つの値だけで決める。Obsidian の既定は、文字 13px、ボタンの絵 18px、高さ 40px */
+.mind-sweeper-present-target {
+  --mind-sweeper-present-header-height: 56px;
+  --mind-sweeper-present-title-size: 20px;
+  --mind-sweeper-present-icon-size: 28px;
+}
+
+.mind-sweeper-present-target .view-header {
+  height: var(--mind-sweeper-present-header-height);
+  --file-header-font-size: var(--mind-sweeper-present-title-size);
+}
+
+.mind-sweeper-present-target .view-header-title-container,
+.mind-sweeper-present-target .view-header-title-parent,
+.mind-sweeper-present-target .view-header-breadcrumb,
+.mind-sweeper-present-target .view-header-breadcrumb-separator,
+.mind-sweeper-present-target .view-header-title {
+  font-size: var(--mind-sweeper-present-title-size);
+}
+
+.mind-sweeper-present-target .view-actions .clickable-icon {
+  --icon-size: var(--mind-sweeper-present-icon-size);
+  padding: 8px;
+}
+
+.mind-sweeper-present-target .view-actions .clickable-icon .svg-icon {
+  width: var(--mind-sweeper-present-icon-size);
+  height: var(--mind-sweeper-present-icon-size);
+}
+
 /* プレゼン中のマップ。パネルは出さず、リンクは押せない（ノードのクリックとして扱う） */
 /* プレゼン中は、Obsidian が描くウィンドウのボタン（最小化、最大化、閉じる）を隠す。目印は body に付く */
 body.mind-sweeper-presenting .titlebar-button-container {

@@ -56,6 +56,7 @@ export class MindMap implements MapPort {
 
   constructor(container: HTMLElement, host: MapHost, options: MapOptions) {
     this.editor = new Editor((change) => this.onEditorChange(change));
+    this.editor.setDefaultIndent(options.defaultIndent);
     const stage = (this.stage = new Stage(container, this.editor, options));
     this.root = stage.root;
 
@@ -178,6 +179,7 @@ export class MindMap implements MapPort {
 
   setOptions(options: MapOptions): void {
     this.stage.options = options;
+    this.editor.setDefaultIndent(options.defaultIndent);
     this.parts.panel.syncOpen();
     this.parts.nodes.applyOptions();
     this.parts.layout.schedule();

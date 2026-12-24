@@ -16,7 +16,7 @@ export function serializeNodes(doc: MapDoc, nodes: MapNode[]): string {
     copy.parent = root;
     root.children.push(copy);
   }
-  const text = serializeMarkdown({ root, frontMatter: [], eol: doc.eol, endsWithNewline: false, useTab: doc.useTab }, true);
+  const text = serializeMarkdown({ ...doc, root, frontMatter: [], endsWithNewline: false }, true);
   return text.replace(/(?:\r?\n[ \t]*)+$/, "");
 }
 

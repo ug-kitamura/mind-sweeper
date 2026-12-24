@@ -84,7 +84,7 @@ export class TextFileView extends Component {
   addAction(_icon: string, title: string, cb: (e: MouseEvent) => void): HTMLElement {
     const button = document.createElement("button");
     button.textContent = title;
-    button.className = "mock-action";
+    button.className = "mock-action clickable-icon";
     button.dataset.icon = _icon;
     button.addEventListener("click", cb);
     this.containerEl.querySelector(".view-actions")!.prepend(button);

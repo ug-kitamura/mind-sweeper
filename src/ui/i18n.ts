@@ -79,6 +79,11 @@ const ja = {
   settingExportToDesc: "エクスポートした PNG と PDF を保存する場所。同じ名前のファイルがあれば、番号を付けます。「毎回選ぶ」は、保存先を選ぶ画面を出せる環境（デスクトップ）でだけ働きます。",
   settingExportToNote: "ノートと同じフォルダ",
   settingExportToAsk: "毎回選ぶ",
+  settingIndent: "既定の字下げ",
+  settingIndentDesc: "字下げした行がまだ無いノートで、項目の下に初めて子を書くときの字下げ。字下げした行があるノートでは、そのノートの字下げに合わせます。",
+  settingIndentTab: "タブ",
+  settingIndentSpace4: "空白 4 つ",
+  settingIndentSpace2: "空白 2 つ",
 };
 
 export type StringKey = keyof typeof ja;
@@ -164,6 +169,11 @@ const en: Record<StringKey, string> = {
   settingExportToDesc: "Where exported PNG and PDF files are saved. A number is added when a file with the same name exists. \"Ask every time\" works only where a save dialog is available (desktop).",
   settingExportToNote: "Same folder as the note",
   settingExportToAsk: "Ask every time",
+  settingIndent: "Default indentation",
+  settingIndentDesc: "Indentation used for the first nested line in a note that has no indented lines yet. Notes that already have indented lines keep their own indentation.",
+  settingIndentTab: "Tab",
+  settingIndentSpace4: "4 spaces",
+  settingIndentSpace2: "2 spaces",
 };
 
 export function translator(language: string): (key: StringKey) => string {

@@ -170,6 +170,59 @@ export function isFenceOpen(rest: string): RegExpExecArray | null {
   return m && !(m[1][0] === "`" && m[2].includes("`")) ? m : null;
 }
 
+/** コメントの始まりと終わりの記号。HTML のコメントと、Obsidian のコメント。 */
+const COMMENT_MARKS: readonly (readonly [string, string])[] = [
+  ["<!--", "-->"],
+  ["%%", "%%"],
+];
+
+/**
+ * lines[start] の at 文字目からコメントが始まるとき、コメントが終わる行の次の番号を返す。コメントでなければ 0。
+ * コメントとして読むのは、閉じていて、閉じたあとに（別のコメントのほかは）文字が続かないものだけ。
+ * 閉じていないコメントで残りを全部のみ込まないため、後ろに続く文を隠さないため。
+ */
+export function commentEnd(lines: readonly string[], start: number, at: number): number {
+  let row = start;
+  let col = at;
+  for (;;) {
+    const mark = COMMENT_MARKS.find(([open]) => lines[row].startsWith(open, col));
+    if (!mark) return 0;
+    col += mark[0].length;
+    for (;;) {
+      const close = lines[row].indexOf(mark[1], col);
+      if (close >= 0) {
+        col = close + mark[1].length;
+        break;
+      }
+      if (++row >= lines.length) return 0;
+      col = 0;
+    }
+    const after = lines[row].slice(col);
+    if (after.trim() === "") return row + 1;
+    col += after.length - after.trimStart().length;
+  }
+}
+
+/** 文字の全体が、コメントだけでできているか（項目や見出しの文字がコメントだけ、を見分ける）。 */
+export function isCommentOnly(text: string): boolean {
+  const lines = text.split("\n");
+  return commentEnd(lines, 0, 0) === lines.length;
+}
+
+/**
+ * コメントだけでできた文字の、記号と前後の空白を除いた中身の範囲。コメントだけでなければ null。
+ * 編集に入ったときのカーソル（中身の末尾）と、長押しで選ぶ範囲（中身の全体）に使う。
+ */
+export function commentInner(text: string): { start: number; end: number } | null {
+  if (!isCommentOnly(text)) return null;
+  const body = text.trimEnd();
+  let start = COMMENT_MARKS.find(([open]) => body.startsWith(open))![0].length;
+  let end = Math.max(start, body.length - COMMENT_MARKS.find(([, close]) => body.endsWith(close))![1].length);
+  while (start < end && /\s/.test(body[start])) start++;
+  while (end > start && /\s/.test(body[end - 1])) end--;
+  return { start, end };
+}
+
 /** リストの中で、字下げが足りなくても直前の項目の続きとして読む行かどうか。 */
 export function isPlain(line: string, rest: string, cols: number): boolean {
   if (cols < 4 && matchHeading(line)) return false;

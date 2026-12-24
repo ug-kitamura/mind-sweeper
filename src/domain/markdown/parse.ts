@@ -4,6 +4,7 @@ import {
   FENCE_CLOSE,
   TABLE_DELIMITER,
   colsOf,
+  commentEnd,
   indentOf,
   isFenceOpen,
   isPlain,
@@ -98,9 +99,16 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
     const cols = colsOf(indent);
     const rest = line.slice(indent.length);
 
+    // コメント。ほかの読み方より先に見る（中の「# ...」や ``` を、見出しやコードの始まりにしない）
+    const comment = commentEnd(lines, i, indent.length);
+
     const top = () => lists[lists.length - 1];
     const lazy =
-      lists.length > 0 && (prevLine === "item" || prevLine === "para") && cols < top().cols && isPlain(line, rest, cols);
+      !comment &&
+      lists.length > 0 &&
+      (prevLine === "item" || prevLine === "para") &&
+      cols < top().cols &&
+      isPlain(line, rest, cols);
     if (!lazy) while (lists.length && cols < top().cols) lists.pop();
 
     if (!lists.length) {
@@ -129,6 +137,11 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
       i = end - 1;
       prevLine = "other";
     };
+
+    if (comment) {
+      block("comment", comment);
+      continue;
+    }
 
     // コードブロック。中の「# ...」や「- ...」は見出しや項目にしない
     const fence = isFenceOpen(rest);

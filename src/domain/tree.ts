@@ -5,7 +5,7 @@ export const MAX_LEVEL = 6;
  * ノードの種類。
  * heading / bullet / ordered / text は 1 行が 1 ノード。code / quote / table はブロック全体で 1 ノード。
  */
-export type NodeKind = "heading" | "bullet" | "ordered" | "text" | "code" | "quote" | "table";
+export type NodeKind = "heading" | "bullet" | "ordered" | "text" | "code" | "quote" | "table" | "comment";
 
 /** ファイルから読み込んだ時点の元の行。変更のない部分をそのまま書き戻すために保持する。書き換えない。 */
 export interface RawInfo {
@@ -120,7 +120,12 @@ export function createNode(text: string, kind: NodeKind = "heading", parent: Map
 }
 
 export function isBlock(node: Pick<ReadonlyNode, "kind">): boolean {
-  return node.kind === "code" || node.kind === "quote" || node.kind === "table";
+  return node.kind === "code" || node.kind === "quote" || node.kind === "table" || node.kind === "comment";
+}
+
+/** 中の文字を Markdown として描かないブロック（コードとコメント）。埋め込みや書式を読まない。 */
+export function isVerbatim(node: Pick<ReadonlyNode, "kind">): boolean {
+  return node.kind === "code" || node.kind === "comment";
 }
 
 export function isListItem(node: Pick<ReadonlyNode, "kind">): boolean {

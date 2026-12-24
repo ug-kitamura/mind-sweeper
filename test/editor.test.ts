@@ -388,6 +388,26 @@ test("書式とアイコンは、ルートと、コード・引用・表には�
   assert.deepEqual(take(), []);
 });
 
+test("書式とアイコンは、コメントと、文字がコメントだけの項目・見出しには付けない", () => {
+  const NOTE = "# 章\n\n<!-- メモ -->\n\n- <!-- 項目のメモ -->\n- 項目\n\n## %% 見出しのメモ %%\n";
+  const { ed, find, take } = setup(NOTE);
+  for (const title of ["<!-- メモ -->", "<!-- 項目のメモ -->", "%% 見出しのメモ %%"]) {
+    ed.select([find(title).id]);
+    take();
+    ed.toggleFormat("bold");
+    ed.toggleIcon("star");
+    assert.equal(ed.text(), NOTE, title);
+    assert.deepEqual(take(), [], title);
+  }
+  // まとめて選んだときは、ふつうの項目にだけ付く
+  ed.select([find("<!-- 項目のメモ -->").id, find("項目").id]);
+  ed.toggleFormat("bold");
+  assert.equal(ed.text(), NOTE.replace("- 項目\n", "- **項目**\n"));
+  // コメントに子は足せない。文字がコメントだけの項目には足せる（種類は項目のまま）
+  assert.equal(ed.addChild(find("<!-- メモ -->")).id, null);
+  assert.notEqual(ed.addChild(find("<!-- 項目のメモ -->")).id, null);
+});
+
 test("アイコン: 全部に同じアイコンが付いていれば外し、そうでなければ全部をそのアイコンにする", () => {
   const { ed, find } = setup();
   ed.select([find("a11").id]);

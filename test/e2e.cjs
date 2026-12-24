@@ -4150,6 +4150,127 @@ const step = async (name, fn) => {
     assert.equal(await text(), BLOCKS);
   });
 
+  await step("コメント: <!-- --> と %% %% は、文字のまま薄い色で見える。まとめて 1 つのノードで、複数行の入力欄で直せる。カーソルと長押しは、記号を除いた中身に合わせる", async () => {
+    const COMMENTS =
+      "# 章\n\n- <!-- 項目のメモ -->\n- ふつうの項目\n\n<!-- あとで直す -->\n\n%% 非公開 %%\n\n<!--\n# 下書き\n  **太字** ![[構成図.png]]\n-->\n";
+    await load(COMMENTS);
+    const look = (title) =>
+      page.evaluate((t) => {
+        const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
+        const body = el.children[3];
+        const cs = getComputedStyle(body);
+        return { kind: el.dataset.kind, text: body.textContent, color: cs.color, space: cs.whiteSpace, tags: body.children.length, thumbs: el.querySelectorAll(".mind-sweeper-thumb").length };
+      }, title);
+    const faint = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--text-faint)";
+      document.querySelector(".mind-sweeper-root").append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    assert.notEqual((await look("ふつうの項目")).color, faint);
+    // 1 行のコメントと Obsidian のコメント: 空のノードにならず、記号ごと見える
+    assert.deepEqual(await look("<!-- あとで直す -->"), { kind: "comment", text: "<!-- あとで直す -->", color: faint, space: "pre-wrap", tags: 0, thumbs: 0 });
+    assert.deepEqual(await look("%% 非公開 %%"), { kind: "comment", text: "%% 非公開 %%", color: faint, space: "pre-wrap", tags: 0, thumbs: 0 });
+    // 複数行のコメント: 1 つのノード。中の見出し・太字・埋め込みは、描かずに文字のまま
+    assert.deepEqual(await look("<!--"), { kind: "comment", text: "<!--\n# 下書き\n  **太字** ![[構成図.png]]\n-->", color: faint, space: "pre-wrap", tags: 0, thumbs: 0 });
+    assert.equal(await box("下書き"), null);
+    // 項目の文字がコメントだけのとき: 項目のまま、文字を薄く見せる
+    const item = await look("<!-- 項目のメモ -->");
+    assert.deepEqual([item.kind, item.text, item.color, item.tags], ["bullet", "<!-- 項目のメモ -->", faint, 0]);
+
+    // コメントの上では、打ち始めても編集に入らず、子も足せない（コード・引用・表と同じ）
+    await select("<!--");
+    await page.keyboard.type("a");
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 0);
+    await key("Tab");
+    assert.equal(await text(), COMMENTS);
+    // F2 で複数行の入力欄。書式のメニューは出さない。直すと、その行だけが変わる
+    await key("F2");
+    const area = page.locator("textarea.mind-sweeper-block-field");
+    assert.equal(await area.inputValue(), "<!--\n# 下書き\n  **太字** ![[構成図.png]]\n-->");
+    await area.evaluate((a) => a.setSelectionRange(5, 10));
+    await rightClickField();
+    assert.deepEqual(await menuState(), ["切り取り", "コピー", "(貼り付け)", "削除", "すべて選択"]);
+    await hideMenu();
+    await page.keyboard.press("Control+b");
+    assert.ok(!(await area.inputValue()).includes("****"));
+    await area.evaluate((a) => a.setSelectionRange(a.value.length - 4, a.value.length - 4));
+    await key("Alt+Enter");
+    await page.keyboard.type("続き");
+    await key("Enter");
+    assert.equal(await text(), COMMENTS.replace("![[構成図.png]]\n", "![[構成図.png]]\n続き\n"));
+    assert.equal((await look("<!--")).kind, "comment");
+    // 閉じる記号を消すと、ふつうの文に戻る（中の見出しは見出しになる。後ろに閉じる記号があれば、そこまでがコメント）
+    await key("F2");
+    await area.evaluate((a) => a.setSelectionRange(a.value.length - 4, a.value.length));
+    await page.keyboard.press("Delete");
+    await key("Enter");
+    assert.equal((await need("下書き")).kind, "heading");
+    for (let i = 0; i < 5 && (await text()) !== COMMENTS; i++) await key("Control+z");
+    assert.equal(await text(), COMMENTS);
+    assert.equal((await look("<!--")).kind, "comment");
+
+    // 編集に入ったときのカーソルは、中の文字の末尾（閉じる記号の手前）。そのまま打つと、中に続けて書ける
+    await select("<!-- あとで直す -->");
+    await key("F2");
+    assert.deepEqual(await area.evaluate((a) => [a.selectionStart, a.selectionEnd]), ["<!-- あとで直す".length, "<!-- あとで直す".length]);
+    await type("こと");
+    assert.equal(await text(), COMMENTS.replace("あとで直す", "あとで直すこと"));
+    await key("Control+z");
+    await select("<!--");
+    await key("F2");
+    assert.equal(await area.evaluate((a) => a.value.slice(0, a.selectionStart)), "<!--\n# 下書き\n  **太字** ![[構成図.png]]");
+    await key("Escape");
+    // 項目の文字がコメントだけのときも同じ
+    await select("<!-- 項目のメモ -->");
+    await key("F2");
+    await type("!");
+    assert.equal(await text(), COMMENTS.replace("項目のメモ", "項目のメモ!"));
+    await key("Control+z");
+    assert.equal(await text(), COMMENTS);
+
+    // 書式とアイコンは、コメントにも、文字がコメントだけの項目にも付かない（選んでいるときも、編集中の範囲にも）
+    for (const title of ["<!-- あとで直す -->", "<!-- 項目のメモ -->"]) {
+      await select(title);
+      await key("Control+b");
+      await press("bold");
+      await press("star");
+      assert.equal(await text(), COMMENTS, title);
+    }
+    await key("F2");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await rightClickField();
+    assert.deepEqual(await menuState(), ["切り取り", "コピー", "(貼り付け)", "削除", "すべて選択"]);
+    await hideMenu();
+    await key("Escape");
+    assert.equal(await text(), COMMENTS);
+
+    // 長押しで入ると、記号を除いた中の文字だけを選ぶ。そのまま打つと、中身が置き換わる
+    const hold = async (title) => {
+      const b = await need(title);
+      await page.mouse.move(b.x + 24, b.y + b.h / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(700);
+      await page.mouse.up();
+      await settle();
+    };
+    await hold("%% 非公開 %%");
+    assert.deepEqual(await field(), { text: "%% 非公開 %%", picked: "非公開", focused: true });
+    await type("公開");
+    assert.equal(await text(), COMMENTS.replace("非公開", "公開"));
+    await key("Control+z");
+    await hold("<!--");
+    assert.equal((await field()).picked, "# 下書き\n  **太字** ![[構成図.png]]");
+    await key("Escape");
+    await hold("<!-- 項目のメモ -->");
+    assert.deepEqual(await field(), { text: "- <!-- 項目のメモ -->", picked: "項目のメモ", focused: true });
+    await key("Escape");
+    assert.equal(await text(), COMMENTS);
+  });
+
   /** プレゼンに入る前の倍率と、ペーンの中央に見えていたマップ上の点。 */
   let entered = null;
   const centerPoint = () =>

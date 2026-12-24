@@ -368,6 +368,17 @@
   max-height: none;
 }
 
+/* コメント（<!-- --> と %% %%）は、描かずに文字のまま、薄い色で見せる */
+.mind-sweeper-root .mind-sweeper-node > .is-comment {
+  color: var(--text-faint);
+  /* 「-->」を矢印の合字にしない（書いた文字のまま見せる） */
+  font-variant-ligatures: none;
+}
+
+.mind-sweeper-node > .mind-sweeper-block.is-comment {
+  white-space: pre-wrap;
+}
+
 .mind-sweeper-more {
   display: none;
   position: absolute;

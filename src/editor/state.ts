@@ -7,7 +7,7 @@
  * 元に戻す記録に積む → 知らせる（1 回）。
  */
 import { applyFolds, foldedPaths } from "../domain/folds";
-import { parseMarkdown, serializeMarkdown } from "../domain/markdown";
+import { isCommentOnly, parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { extendSelection, keptSelection, rangeSelection, selectedTops, toggleSelection } from "../domain/selection";
@@ -152,7 +152,8 @@ export abstract class EditorState {
 
   protected markTargets(): MapNode[] {
     const picked = this.pickedIds.length > 1 ? this.pickedIds.map((id) => this.nodes.get(id)) : [this.current];
-    return picked.filter((n): n is MapNode => !!n && !!n.parent && !isBlock(n));
+    // 文字がコメントだけのノードは除く（書式やアイコンを付けると、コメントでなくなって見えなくなる）
+    return picked.filter((n): n is MapNode => !!n && !!n.parent && !isBlock(n) && !isCommentOnly(n.text));
   }
 
   // ------------------------------------------------------------------ 入力中の欄

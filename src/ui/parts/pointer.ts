@@ -1,5 +1,5 @@
 // ポインター。押す（選ぶ、開閉、チェック、編集）、運ぶ（ノードの移動、表示位置の移動）、長押し、右クリック。
-import { linePrefix } from "../../domain/markdown";
+import { commentInner, linePrefix } from "../../domain/markdown";
 import { ReadonlyNode, isAncestorOrSelf, isBlock } from "../../domain/tree";
 import type {
   CommandsPort, InputPort, KeysPort, LayoutPort, MapPort, MenuPort, RangePort, ThumbsPort, Translate, ViewportPort,
@@ -221,7 +221,7 @@ export class Pointer {
 
   /**
    * ノードを押したまま、動かさずに待った（長押し）。編集に入り、記号を除いた文字の全体を選ぶ。
-   * コード・引用・表は、全体を選ぶ。ボタンを離しても、開閉などのクリックの動きは起こさない。
+   * コード・引用・表は、全体を選ぶ。コメントは、記号を除いた中身を選ぶ。ボタンを離しても、開閉などのクリックの動きは起こさない。
    */
   private onLongPress(press: Extract<Press, { kind: "node" }>): void {
     if (this.press !== press || press.dragging || this.stage.destroyed || this.stage.editor.readOnly) return;
@@ -231,8 +231,14 @@ export class Pointer {
     this.to.commands.edit(node);
     const ed = this.to.input.editing;
     if (!ed || ed.id !== node.id) return;
-    const length = (ed.kind === "block" ? (ed.field as HTMLTextAreaElement).value : (ed.field.textContent ?? "")).length;
-    const start = ed.kind === "block" ? 0 : Math.min(linePrefix(node).length, length);
+    const value = ed.kind === "block" ? (ed.field as HTMLTextAreaElement).value : (ed.field.textContent ?? "");
+    let start = ed.kind === "block" ? 0 : Math.min(linePrefix(node).length, value.length);
+    let length = value.length;
+    const inner = commentInner(value.slice(start));
+    if (inner) {
+      length = start + inner.end;
+      start += inner.start;
+    }
     this.to.range.setFieldRange(start, length);
     // 押した時点では入力欄ではなかったので、離すまでのマウスの動きで範囲が崩れることがある。
     // 離したときに、同じ範囲を選び直す（その前に打ち始めていたら、何もしない）

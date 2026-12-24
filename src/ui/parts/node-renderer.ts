@@ -1,6 +1,7 @@
 // ノードの要素。木に合わせて、要素を作る・直す・外す。選択の印を付ける。
 import { splitIcon } from "../../domain/icons";
 import { autolink, mapProseLines } from "../../domain/links";
+import { isCommentOnly } from "../../domain/markdown";
 import { ReadonlyNode, isBlock, levelOf } from "../../domain/tree";
 import { lineIcon, setSvg } from "../icon-svg";
 import type { EdgesPort, InputPort, LayoutPort, MarkdownPort, NodesPort, ThumbsPort, Translate } from "../ports";
@@ -205,12 +206,18 @@ export class NodeRenderer implements NodesPort {
       view.dispose = null;
       view.text = node.text;
       view.kind = node.kind;
-      view.titleEl.className = block ? "mind-sweeper-block markdown-rendered" : "mind-sweeper-title";
       view.titleEl.textContent = "";
       // 画像と動画の埋め込みは、文字から除いて、後ろにサムネイルで見せる
       const media = this.to.thumbs.mediaOf(node);
       this.to.thumbs.draw(view.mediaEl, block ? [] : media.items);
-      if (block) {
+      // コメントは、描くと消えてしまうので、文字のまま薄く見せる。項目や見出しの文字がコメントだけのときも同じ
+      const comment = node.kind === "comment" || (!block && !!node.parent && isCommentOnly(media.rest));
+      view.titleEl.className =
+        (block ? (comment ? "mind-sweeper-block" : "mind-sweeper-block markdown-rendered") : "mind-sweeper-title") +
+        (comment ? " is-comment" : "");
+      if (comment) {
+        view.titleEl.textContent = media.rest;
+      } else if (block) {
         // 表と引用は、裸のアドレスをリンクにし、埋め込みの目印をサムネイルに差し替える。コードはそのまま
         const shown = node.kind === "code" ? node.text : mapProseLines(media.rest, autolink);
         const titleEl = view.titleEl;

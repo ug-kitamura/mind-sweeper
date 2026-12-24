@@ -2,6 +2,8 @@ import { strict as assert } from "node:assert";
 import {
   hasMark,
   linePrefix,
+  commentInner,
+  isCommentOnly,
   matchHeading,
   normalizeBlock,
   normalizeTitle,
@@ -47,6 +49,7 @@ const SHORT: Record<NodeKind, string> = {
   code: "C",
   quote: "Q",
   table: "B",
+  comment: "M",
 };
 const label = (c: MapNode) =>
   (c.kind === "ordered" ? String(c.number) + c.marker : SHORT[c.kind]) + (c.checked === null ? "" : c.checked ? "[x]" : "[ ]");
@@ -210,7 +213,78 @@ const ROUND_TRIP = [
   "a | b\n---\n",
   "> a\n> b\n\n> c\n- > d\n  > e\n",
   "  \n\t\n# A\n \n",
+  "# A\n<!-- メモ -->\n\n<!--\n# 見出しではない\n\n- 項目ではない\n```\n-->\n文\n",
+  "- a\n  <!-- 項目の下 -->\n\t<!--\nはみ出した行\n\t  -->  \n- b\n<!-- 閉じていない\n# 見出し\n",
+  "%% Obsidian %%\n%%\n# 中\n%%\n<!-- a --> 後ろの文\n<!-- a --> <!-- b -->\n%%\n",
 ];
+
+test("コメントは 1 つのノードとして読む", () => {
+  // 1 行と複数行。中の「# 」「- 」やコードの囲みは、見出し・項目・コードにしない
+  let doc = parseMarkdown("# A\n<!-- メモ -->\n\n<!--\n# 下書き\n\n- 案\n```\n-->\n文\n", "t");
+  assert.equal(outline(doc.root), ["H A", "  M <!-- メモ -->", "  M <!--", "  T 文", ""].join("\n"));
+  assert.equal(find(doc, "<!--").text, "<!--\n# 下書き\n\n- 案\n```\n-->");
+  assert.ok(isBlock(find(doc, "<!--")));
+
+  // Obsidian のコメント、続けて書いたコメント
+  doc = parseMarkdown("%% 非公開 %%\n%%\n# 中\n%%\n<!-- a --> <!-- b -->\n", "t");
+  assert.equal(outline(doc.root), ["M %% 非公開 %%", "M %%", "M <!-- a --> <!-- b -->", ""].join("\n"));
+
+  // 閉じていないコメントと、後ろに文字が続く行は、今までどおり文。後ろの行はふつうに読む
+  doc = parseMarkdown("<!-- 途中\n# 見出し\n<!-- メモ --> 続きの文\n%%\n", "t");
+  assert.equal(outline(doc.root), ["T <!-- 途中", "H 見出し", "  T <!-- メモ --> 続きの文", "  T %%", ""].join("\n"));
+  // 閉じた行の後ろに文字が続くときも、コメントにしない
+  doc = parseMarkdown("<!-- a\nb --> c\n", "t");
+  assert.equal(outline(doc.root), ["T <!-- a", "T b --> c", ""].join("\n"));
+
+  // 項目の下のコメントは、その項目の子。字下げが足りなくても、直前の項目の続きにはしない
+  doc = parseMarkdown("- a\n  <!-- 子 -->\n- b\n<!-- 外 -->\n", "t");
+  assert.equal(outline(doc.root), ["- a", "  M <!-- 子 -->", "- b", "M <!-- 外 -->", ""].join("\n"));
+  // 項目の文字がコメントだけのときは、項目のまま（見た目だけ、コメントとして薄く見せる）
+  doc = parseMarkdown("- <!-- メモ -->\n# %% 見出し %%\n", "t");
+  assert.equal(outline(doc.root), ["- <!-- メモ -->", "H %% 見出し %%", ""].join("\n"));
+  assert.ok(isCommentOnly("<!-- メモ -->") && isCommentOnly("%% 見出し %%") && isCommentOnly("<!-- a --> %%b%%"));
+  assert.ok(!isCommentOnly("文 <!-- メモ -->") && !isCommentOnly("<!-- メモ --> 文") && !isCommentOnly("<!-- メモ") && !isCommentOnly(""));
+
+  // 記号と前後の空白を除いた中身（編集に入ったときのカーソルと、長押しで選ぶ範囲）
+  const inner = (text: string) => {
+    const r = commentInner(text);
+    return r && text.slice(r.start, r.end);
+  };
+  assert.equal(inner("<!-- メモ -->"), "メモ");
+  assert.equal(inner("%%メモ %%"), "メモ");
+  assert.equal(inner("<!--\n  1 行目\n2 行目\n-->"), "1 行目\n2 行目");
+  assert.equal(inner("<!-- a --> <!-- b -->"), "a --> <!-- b");
+  assert.deepEqual(commentInner("<!---->"), { start: 4, end: 4 });
+  assert.deepEqual(commentInner("%%%%"), { start: 2, end: 2 });
+  assert.deepEqual(commentInner("<!--   -->"), { start: 7, end: 7 });
+  assert.equal(commentInner("文 <!-- メモ -->"), null);
+});
+
+test("コメントは、まとめて動かせる。直すと、読み直した形になる", () => {
+  const src = "# A\n\n<!--\n  メモ\n-->\n\n- 項目\n  - 子\n";
+  // ほかのノードを直しても、コメントの行と前後の空行は変わらない
+  let doc = parseMarkdown(src, "t");
+  find(doc, "子").text = "子 2";
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), src.replace("子", "子 2"));
+
+  // 項目の下へ動かすと、字下げされたコメントになる。子は持てない
+  assert.ok(moveNode(doc.root, find(doc, "<!--"), find(doc, "項目"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# A\n\n- 項目\n  - 子 2\n\n  <!--\n    メモ\n  -->\n");
+  assert.equal(find(doc, "<!--").kind, "comment");
+  assert.equal(insertChild(doc.root, find(doc, "<!--")), null);
+  assert.ok(!moveNode(doc.root, find(doc, "子 2"), find(doc, "<!--"), "child"));
+
+  // 閉じる記号を消すと、文になる。文にコメントを書くと、コメントになる
+  doc = parseMarkdown("# A\n\n<!-- メモ -->\n\n文\n", "t");
+  find(doc, "<!-- メモ -->").text = "<!-- メモ";
+  doc = settle(doc);
+  assert.equal(outline(doc.root), ["H A", "  T <!-- メモ", "  T 文", ""].join("\n"));
+  find(doc, "文").text = "%% 文 %%";
+  doc = settle(doc);
+  assert.equal(outline(doc.root), ["H A", "  T <!-- メモ", "  M %% 文 %%", ""].join("\n"));
+});
 
 test("無変更なら完全に同じテキストに戻る", () => {
   for (const text of ROUND_TRIP) {
@@ -1089,7 +1163,7 @@ test("ランダムな Markdown は無変更で元に戻る", () => {
     "# A", "## B", "### C", "#### D", "##### E", "###### F", "####### G", "#tag", "- item", "  - nested",
     "", "", "text", "```", "~~~", "```js", "    # indented", "> # quote", "## T ##", "#", "##  ", "---",
     "1. one", "| a | b |", "| - | - |", "$$", "%% c %%", "\t- tab", "    - four", "  text2", "* star", "2) two",
-    "   - three", "      deep", "-", "> q2", " ",
+    "   - three", "      deep", "-", "> q2", " ", "<!-- c -->", "<!--", "-->", "  <!-- d", "e --> f", "%%",
   ];
   for (let n = 0; n < 4000; n++) {
     const lines: string[] = [];
@@ -1127,8 +1201,11 @@ function randomSource(): string {
     } else if (r < 0.9) {
       src.push("", "t" + i);
       depth = 0;
-    } else if (r < 0.95) {
+    } else if (r < 0.93) {
       src.push("", "```", "code" + i, "```", "");
+      depth = 0;
+    } else if (r < 0.96) {
+      src.push(...(rand() < 0.5 ? ["<!-- c" + i + " -->"] : ["", "<!--", "# c" + i, "-->", ""]));
       depth = 0;
     } else {
       src.push("", "| a" + i + " |", "| - |", "");

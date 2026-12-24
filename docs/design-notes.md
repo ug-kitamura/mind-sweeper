@@ -8,7 +8,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 
 ## ソースの構成
 
-ソースを 4 つの層（`domain` `editor` `ui` `obsidian`）に組み替えている途中です（openspec の変更 `restructure-architecture`。段階 2 まで済み）。層の決まり（依存の向き、外の物に触れる場所、1 ファイル 500 行）は、その変更の `design.md` と仕様の差分にあり、`npm run check:structure`（`test/check-structure.mjs`）が見ます。新しいコードは、できている層に書きます。
+ソースは 4 つの層（`domain` `editor` `ui` `obsidian`）に分かれています。import は、上の層から下の層へだけ向けます（`obsidian` → `ui` → `editor` → `domain`）。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）は、仕様 `architecture`（組み替えの間は openspec の変更 `restructure-architecture` の仕様の差分）にあり、`npm run check:structure`（`test/check-structure.mjs`）が、`src/` の全部のファイルを例外なしで見ます。CSS のクラスの接頭辞（`hmm-`）は、組み替えの最後の段階で `mind-sweeper-` に変えます。
 
 - `src/domain/` — Markdown と木の決まり。画面（DOM）も Obsidian も使わない（`tsconfig.core.json` の型検査が見る）。決まりを足す・変えるときは、単体テストも足す。
   - `tree.ts` 木の型、たどる・写す・比べる、id の引き継ぎ（`reconcile`）
@@ -27,7 +27,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
   - `icons.ts` ノードのアイコン（絵文字と線画の対応、`splitIcon` `toggleIcon`）
   - `media.ts` 画像と動画の埋め込みの読み方（`findMedia` `stripMedia`）
   - `links.ts` 裸のアドレスを表示のときだけリンクにする（`autolink`）
-  - `names.ts` エクスポートするファイルの名前（`exportName`）
+  - `names.ts` ファイルの名前の決まり。エクスポートする名前（`exportName`）、持ち込んだファイルの名前（`importName`）、使えない字、フォルダと名前をつなぐ、同じ名前に付ける番号
 - `src/editor/` — 開いているノートの状態の持ち主と、木を変える命令。画面（DOM）も Obsidian も使わない。木・選択・折りたたみを変える道は、ここの命令だけ。命令を足す・変えるときは、単体テスト（`test/editor.test.ts`）も足す。
   - `state.ts` 状態（文書、索引、選択、元に戻す記録、下書き、見るだけのモード）と、命令の流れ（`EditorState`）。読み込み、選択、折りたたみ、元に戻す・やり直す
   - `editor.ts` 木を変える命令（足す、消す、コピー・切り取り・貼り付け、書式、アイコン、チェック、動かす）と、入力の確定（`finishLine` `finishBlock`）。外から使うのは、この `Editor`
@@ -60,13 +60,39 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
     - `messages.ts` 右下のメッセージ
     - `search-controller.ts` 検索（飛ぶ、件数、色づけ）
     - `exporter.ts` エクスポートする枝を絵にする段取り
-- `src/desktop.ts` — デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
-- `src/vault-drag.ts` — Obsidian の中のドラッグ（ファイルの一覧からなど）で運んでいる保管庫のファイルを、公開されていない `app.dragManager` から読む
-- `src/view.ts` — `TextFileView` を継承したビュー。`MapHost` の実装（Markdown の描画、ノートの名前の検索、ファイルの取り込みと保存）、メニュー、キーのスコープ登録
-- `src/main.ts` — プラグイン本体（ビュー登録、コマンド、表示の切り替え、折りたたみと表示の状態の保存）
-- `src/settings.ts` — 設定画面
+- `src/obsidian/` — Obsidian とのつなぎ。`obsidian` と `electron` を import できるのは、この層だけ。
+  - `plugin.ts` プラグインの本体。ビュー、設定の画面、コマンド、ファイルのメニューの項目を登録する。Markdown の表示とマップの表示の切り替え
+  - `stored-data.ts` 覚えておく物（`data.json`）の持ち主 `StoredData`。設定、ファイルごとの折りたたみと表示の状態（300 ファイルまで）、名前の変更と削除への追従。項目の名前と形は、前の版と同じに保つ
+  - `settings-tab.ts` 設定の画面
+  - `view.ts` `TextFileView` を継承したビュー。開く、閉じる、読む、書く、名前の変更、キーのスコープ登録と、マップへの窓口（`MapHost`）のつなぎ。プラグインの本体は知らず、小さな窓口（`ViewOwner`）だけを使う
+  - `menus.ts` ノードのメニューと、入力欄のメニュー
+  - `presentation.ts` プレゼンの画面（まわりを隠す目印、全画面、ヘッダーのボタン）。プレゼン中かどうかは持たない（持ち主は `editor` の見るだけのモード）
+  - `file-import.ts` ファイルの持ち込み（保管庫へのコピー、保管庫の中のファイルの見分け、リンクの書き方）と、Obsidian の中のドラッグで運んでいるファイル（公開されていない `app.dragManager` から読む）
+  - `export-save.ts` エクスポートした絵の保存（ノートと同じフォルダ、または保存のダイアログ）
+  - `link-suggestions.ts` 「[[」の候補（ノートの名前の検索）
+  - `vault-paths.ts` ノートのあるフォルダ（`folderOfFile`）、保管庫の中の空いているパス（同じ名前に番号を付ける）、保管庫の PC の上での場所
+  - `desktop.ts` デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
+- `src/main.ts` — ビルドの入り口。`obsidian/plugin.ts` のプラグインを出すだけ
 - `styles.css` — 色や文字サイズは Obsidian のテーマ変数を使う
 - `test/` — 単体テスト（`markdown.test.ts` `domain.test.ts` `editor.test.ts` `keymap.test.ts`。`run-unit.mjs` がまとめて流す）、構成の確かめ（`check-structure.mjs`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
+
+仕様（`openspec/specs/`）ごとの、主に受け持つファイル:
+
+| 仕様 | 主なファイル |
+| --- | --- |
+| `markdown-node-mapping` | `domain/markdown/`、`domain/tree.ts`、`domain/kinds.ts`、`domain/operations.ts`、`editor/` |
+| `keyboard-operations` | `ui/keymap.ts`、`ui/parts/keyboard.ts`、`ui/parts/commands.ts`、`ui/parts/inline-editor.ts`、`ui/parts/field-range.ts`、`ui/parts/clipboard.ts`、`domain/navigation.ts`、`domain/selection.ts` |
+| `pointer-operations` | `ui/parts/pointer.ts`、`ui/parts/viewport.ts`、`obsidian/menus.ts` |
+| `map-appearance` | `ui/parts/node-renderer.ts`、`ui/parts/edges.ts`、`ui/parts/layout-runner.ts`、`domain/layout.ts`、`styles.css` |
+| `tool-palette` | `ui/parts/tool-panel.ts`、`ui/palette.ts`、`domain/icons.ts` |
+| `search` | `ui/parts/search-controller.ts`、`ui/search-bar.ts`、`domain/search.ts` |
+| `media` | `ui/parts/node-media.ts`、`ui/viewer.ts`、`domain/media.ts` |
+| `file-import` | `ui/parts/file-drop.ts`、`obsidian/file-import.ts`、`domain/names.ts` |
+| `messages` | `ui/parts/messages.ts` |
+| `presentation` | `obsidian/presentation.ts`、`obsidian/view.ts`、`editor/state.ts`（見るだけのモード）、`ui/keymap.ts`（プレゼン中のキー） |
+| `export` | `ui/parts/exporter.ts`、`ui/export-image.ts`、`obsidian/export-save.ts`、`domain/names.ts` |
+| `obsidian-integration` | `obsidian/plugin.ts`、`obsidian/view.ts`、`obsidian/stored-data.ts`、`obsidian/settings-tab.ts`、`obsidian/link-suggestions.ts`、`domain/folds.ts` |
+| `distribution` `documentation` | ソースの外（`.github/`、`package.json`、`README.md` など） |
 
 ## Markdown と木（`domain/markdown/` `domain/tree.ts` `domain/kinds.ts` `domain/operations.ts`）
 
@@ -143,36 +169,37 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 動画は最初のコマ、gif は 1 コマ目をキャンバスに写して、動かないサムネイルにする。
 - 表と引用の中の埋め込みは、外側に描かせる前に記法を目印（私用領域の文字 U+E000 と U+E001 で挟んだ番号）に置き換え、描き終わってからサムネイルに差し替える（`placeThumbs`。Obsidian が埋め込みをどう描くかに頼らない）。
 - モーダルは `document.body` に置く（ウィンドウ全体に重ねるため）。大きさの変更は `viewer.ts` の `resize`（`width` `height` を px で付け、前後に切り替えたら消す）。▶ の大きさは `watchPlaySize` が `ResizeObserver` で見て、枠に `--hmm-play-size` を付ける。
-- コピーの知らせは、1 回の持ち込みにつき 1 つ（`view.ts` の `importFiles`。最初の名前と「、ほか n 個」）。「コピーしています…」は、0.5 秒（`COPYING_WAIT_MS`）たっても終わらないときだけ出し、終わったら同じ箱を結果に変える（すぐ終わるコピーで出すと、ちらつくだけ）。
+- コピーの知らせは、1 回の持ち込みにつき 1 つ（`obsidian/file-import.ts` の `importFiles`。最初の名前と「、ほか n 個」）。「コピーしています…」は、0.5 秒（`COPYING_WAIT_MS`）たっても終わらないときだけ出し、終わったら同じ箱を結果に変える（すぐ終わるコピーで出すと、ちらつくだけ）。
 - 外のファイルの取り込みは `parts/file-drop.ts` の `addFiles`（編集中は `insertFiles`）。コピーと、ノードに書く文字（画像と動画は埋め込み、ほかはリンク）を作るのは外側（`MapHost.files.importFiles` → `view.ts` の `copyIntoVault` と `linkTo`）。コピー先をノートと同じフォルダにしたのは、本人の言う「作業フォルダ」をそう読んだため（設定にはしていない）。ノードは、貼り付けと同じ道（`pasteText`）で足す。決まりは `openspec/specs/file-import`。
 - 埋め込みかリンクかは、拡張子（`mediaKind`）だけで決める。`fileManager.generateMarkdownLink` は、ノート以外に `!` を付けて返すので、いったん除いてから、画像と動画にだけ付け直す（`linkTo`）。PDF や音声は Obsidian なら埋め込めるが、本人の指定でリンクにしている。
-- Obsidian のファイルの一覧からのドラッグは、ブラウザのファイル（`dataTransfer.files`）を運ばない。運んでいる物は `app.dragManager.draggable`（`type` が `file` `files` `link` `folder`）にあるので、そこから読む（`vault-drag.ts`。Kanban なども同じ所を読んでいる）。公開の API ではないので、形を 1 つずつ確かめ、読めなければ何もしない。1.16.1 からの `getDraggable(event)` があれば、そちらを使う。`dataTransfer` の `obsidian://` の URL を読む案は、`dragover` の間は中身が読めず、落とす先の色を変えられないのでやめた。
+- Obsidian のファイルの一覧からのドラッグは、ブラウザのファイル（`dataTransfer.files`）を運ばない。運んでいる物は `app.dragManager.draggable`（`type` が `file` `files` `link` `folder`）にあるので、そこから読む（`obsidian/file-import.ts` の `draggedVaultFiles`。Kanban なども同じ所を読んでいる）。公開の API ではないので、形を 1 つずつ確かめ、読めなければ何もしない。1.16.1 からの `getDraggable(event)` があれば、そちらを使う。`dataTransfer` の `obsidian://` の URL を読む案は、`dragover` の間は中身が読めず、落とす先の色を変えられないのでやめた。
 - 上のドラッグでは、`dragover` は `preventDefault` だけにして伝わりは止めず（Obsidian が運んでいる物の表示を続けられるように）、`dropEffect` も決めない（運ぶ側の `effectAllowed` と合わないと落とせなくなる）。`drop` は外のファイルと同じく `stopPropagation` もする。実物ではまだ確かめていない（`docs/verification.md`）。
 - ドロップと貼り付けの中のフォルダは、`webkitGetAsEntry().isDirectory` で見分けて除く（`carriedFiles`）。除かないと、中身を読めずに「取り込めませんでした」の通知が出る。
 - 裸のアドレスのリンクは、描く前に `<…>` で囲んで外側に渡すだけ（`domain/links.ts` の `autolink`）。ファイルも入力欄も元のまま（本人の心配: ただの文字として書いた物を書き換えたくない）。
 
-## プレゼンモード（`view.ts` `ui/mind-map.ts` `ui/keymap.ts`）
+## プレゼンモード（`obsidian/presentation.ts` `obsidian/view.ts` `ui/mind-map.ts` `ui/keymap.ts`）
 
-- ビュー（`view.ts` の `setPresenting`）が、ペーンから `body` の手前までの先祖に `hmm-present-path` を付け、目印の無い兄弟を CSS で隠して、ペーンをウィンドウいっぱいにする。`position: fixed` で重ねる案は、Obsidian のペーンの `contain` と重なりの順に左右されるので取らない。ヘッダーに残すボタンは `hmm-present-keep`。
+- プレゼンの画面（`obsidian/presentation.ts` の `PresentationScreen.show`。呼ぶのは `obsidian/view.ts` の `setPresenting`）が、ペーンから `body` の手前までの先祖に `hmm-present-path` を付け、目印の無い兄弟を CSS で隠して、ペーンをウィンドウいっぱいにする。`position: fixed` で重ねる案は、Obsidian のペーンの `contain` と重なりの順に左右されるので取らない。ヘッダーに残すボタンは `hmm-present-keep`。
 - マップ（`MindMap.setPresenting`）は読み取り専用で、入り口ごと（キーの表の場面 `present`、クリック、ドラッグ、メニュー、クリップボード、ファイルのドロップ）に止め、さらに `editor` の層の命令の流れ（`EditorState.mutate`、下書きを足す所、`prepareEdit`、`undo` `redo`）でも止める。
 - リンクは CSS（`pointer-events: none`）で押せなくし、ノードのクリックとして扱う。
 - `Esc` の順番（検索とモーダルが先、最後にプレゼン）は、キーの働き `exitPresent`（検索の欄が出ていれば閉じ、出ていなければ `MapHost.presentation.exit`）で守る。
-- 全画面は `view.ts` の `setFullScreen`（ペーンのいるウィンドウの `electronWindow`、無ければ `remote.getCurrentWindow()`）。こちらで全画面にしたときだけ、終わるときに戻す（`madeFullScreen`）。HTML の `requestFullscreen` は使わない（`Esc` をブラウザが先に取り、検索とモーダルを先に閉じる順番が守れない）。
+- プレゼン中かどうかの持ち主は、`editor` の見るだけのモード 1 つ。ビューの `isPresenting` は、マップ（`MindMap.isPresenting`）を読むだけで、別の印を持たない（前は、ビューとマップが別々に持っていて、合わせる行が要った）。プレゼンの画面が持つのは、画面の側の事（目印のクラス、こちらで全画面にしたか、ヘッダーのボタン）だけ。
+- 全画面は `obsidian/presentation.ts` の `setFullScreen`（ペーンのいるウィンドウの `electronWindow`、無ければ `remote.getCurrentWindow()`）。こちらで全画面にしたときだけ、終わるときに戻す（`madeFullScreen`）。HTML の `requestFullscreen` は使わない（`Esc` をブラウザが先に取り、検索とモーダルを先に閉じる順番が守れない）。
 - プレゼン中は `body` に `hmm-presenting` を付け、Obsidian が描くウィンドウのボタン（`.titlebar-button-container`）を隠す。Obsidian のクラス名に頼っている。
 - 終了のボタンは lucide の `pause`（本人、2026-12-24。最初は `square`）。
 
-## エクスポート（`ui/export-image.ts` `ui/parts/exporter.ts` `view.ts`）
+## エクスポート（`ui/export-image.ts` `ui/parts/exporter.ts` `obsidian/export-save.ts`）
 
 - メニューを PNG と PDF の 2 項目に分けたのは、Obsidian の公開の API にサブメニューが無いため。
 - `MindMap.exportImage`（`parts/exporter.ts`）が、ノードと見えている子孫だけを `html-to-image` で絵にする（`renderWorld`）。枝の外のノードと線は `filter` で除き、枝の先頭の線は下線だけにする（`exportTop`）。選択の色は外す（`exporting`）。
 - 余白は 24px、解像度は 2 倍（上限は 1 辺 16000px、5000 万画素）。書体の埋め込みはしない（`skipFonts`）。読み出せない動画やキャンバス（ほかの出どころ）は除き、それでも失敗したらサムネイルを除いてもう一度。
 - PDF は、同じ絵を 1 ページに置いた物を自前で書く（`buildPdf`。Flate、96px = 72pt）。
-- 保存は `view.ts`。設定 `exportTo` の「毎回選ぶ」（`ask`）を残したのは AI の案（本人の要望は「既定はノートと同じフォルダ」）。ダイアログは Electron の `remote.dialog.showSaveDialog`、最初の場所は `dialogPath`（`FileSystemAdapter.getBasePath()` + ノートのフォルダ + 名前）。
+- 保存は `obsidian/export-save.ts`。設定 `exportTo` の「毎回選ぶ」（`ask`）を残したのは AI の案（本人の要望は「既定はノートと同じフォルダ」）。ダイアログは Electron の `remote.dialog.showSaveDialog`、最初の場所は `dialogPath`（保管庫の場所 `vaultBasePath` + ノートのフォルダ + 名前）。
 - メッセージは Obsidian の `Notice` ではなく `MindMap.showMessage`（`.hmm-toasts`）。`Notice` は場所を選べないため。位置の「下の端から 44px」は、Obsidian のステータスバーが右下のペーンに重なるための決め打ち（高さは測っていない）。フェードの時間は `MESSAGE_FADE_MS` と `styles.css` を合わせる。経過の文は、終わったらその場で結果に変える（`MapMessage.set`。消して出し直すと、がたつく）。
 - メッセージをフェードするかどうかは、プラグインの設定「アニメーション」（`options.animate`）で決め、OS の「動きを減らす」設定（`prefers-reduced-motion`）は見ない（本人、2026-12-24）。経緯: 本人の PC は Windows の「アニメーション効果」がオフで、最初は「フェードが動作していない」となった。OS の設定に従う形と、従わない形を行き来したあと、プラグインの設定で決める形に落ち着いた。
 - 遅さ: クラウドの headless で、300 ノードで 7 秒、1000 ノードで 29 秒かかる（高速化の候補）。
 
-## Obsidian とのつなぎ（`view.ts` `main.ts`）
+## Obsidian とのつなぎ（`src/obsidian/`）
 
 - 表示の切り替えの相手は、操作中のペーンがノートでなければ `getMostRecentLeaf()`（サイドバーを触ったあとでも働くように）。
 - 折りたたみは `data.json` の `folds`、倍率・位置・選択は `views` に、ファイルごとに保存する。位置は画面の中央に見えているマップ上の点、選択はルートからの子の番号の並び（ノートの文字はデータに写さない）。変化は 0.4 秒待ってまとめて知らせる（`MapHost.store.onViewChange`。待つのは `ui/parts/viewport.ts`）。
@@ -185,7 +212,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 著作権者と作者の名前は `ug-kitamura`（本人が選んだ、2026-12-24。本名にはしない）。
 - Lint のルールは `eslint-plugin-obsidianmd` の推奨セットをそのまま使う（コミュニティの自動審査と同じ目。`eslint.config.mjs`）。自分でルールを足さない・切らない。
 - わざと残した警告は 4 件（`--max-warnings 4`）: `isImeKey` の `keyCode`、`execInsert` `execDelete` の `execCommand`、設定画面の `getSettingDefinitions`（Obsidian 1.13 から）。公式の設定は、これらを行のコメントで切ることを許していない（`eslint-comments/no-restricted-disable`）ので、数で止めている。
-- Lint に合わせた書き方: Electron と Node の API は `src/desktop.ts` にまとめ、使う分だけ型を書く（`any` を通さない）。`Platform.isDesktopApp` で囲む（囲まない `require("fs")` は誤りになる）。後読みの正規表現（`(?<=…)` `(?<!…)`）は使わない（iOS 16.4 より前で動かない）。スタイルの決まった値は、`style` に直に入れず、クラスで付ける。要素の種類は `localName` で見分ける。
+- Lint に合わせた書き方: Electron と Node の API は `src/obsidian/desktop.ts` にまとめ、使う分だけ型を書く（`any` を通さない）。`Platform.isDesktopApp` で囲む（囲まない `require("fs")` は誤りになる）。後読みの正規表現（`(?<=…)` `(?<!…)`）は使わない（iOS 16.4 より前で動かない）。スタイルの決まった値は、`style` に直に入れず、クラスで付ける。要素の種類は `localName` で見分ける。
 - TypeScript は 6（typescript-eslint が 7 に対応していない）。`manifest.json` の説明の書き方の確かめだけは、英語にするときまで外してある。
 - 依存の脆弱性は、配る物に入る依存だけを見る（`npm run check:deps` = `npm audit --omit=dev`。GitHub Actions のテストとリリースで流す。本人が grill で「自動チェックを足す」を選んだ、2026-12-24）。開発にだけ使う依存は、使う人の PC では動かないので、失敗にしない。入れた時点で、開発用に中程度が 4 件あった（`eslint-plugin-obsidianmd` が使う `minimatch`。直すには公式の Lint を古い版に下げるしかないので、上流を待つ）。
 - 依存の更新は Dependabot（`.github/dependabot.yml`）が週に 1 回、PR で知らせる。開発用は 1 つにまとめ、TypeScript と ESLint のメジャー更新は除く（公式の Lint が未対応。対応したら外す）。マージは本人で、自動ではマージしない。html-to-image の版が上がったら、`THIRD-PARTY-NOTICES.md` の版と著作権の表示を直す（直さないと `npm run check:licenses` が失敗する）。

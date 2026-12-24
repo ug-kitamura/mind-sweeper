@@ -1,34 +1,22 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
-import type { MapOptions, ViewState } from "./ui/ports";
-import type MindSweeperPlugin from "./main";
+import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+import type { Translate } from "../ui/ports";
+import type { PluginData } from "./stored-data";
 
-export type ExportTarget = "note" | "ask";
-
-export interface PluginData extends MapOptions {
-  /** エクスポートの保存先。note: ノートと同じフォルダ、ask: 毎回、保存先を選ぶダイアログを出す。 */
-  exportTo: ExportTarget;
-  /** ファイルごとの、折りたたんでいるノードの一覧。 */
-  folds: Record<string, string[]>;
-  /** ファイルごとの、倍率・位置・選んでいるノード。 */
-  views: Record<string, ViewState>;
+/** 設定の画面が、まわり（プラグイン）に頼む事。 */
+export interface SettingsOwner {
+  t: Translate;
+  /** 覚えておく物の中身。設定の値を、ここに書く。 */
+  readonly data: PluginData;
+  /** 設定を今すぐ書き、開いているマップに映す。 */
+  saveSettings(): Promise<void>;
 }
-
-export const DEFAULT_DATA: PluginData = {
-  nodeMaxChars: 50,
-  bodyMaxHeight: 220,
-  animate: true,
-  paletteOpen: true,
-  exportTo: "note",
-  folds: {},
-  views: {},
-};
 
 // 宣言で書く設定の API（getSettingDefinitions）は Obsidian 1.13 から。それより前でも設定を出せるよう、今の書き方のままにする
 // （Lint の警告を、わざと残している）
 export class MindmapSettingTab extends PluginSettingTab {
   constructor(
     app: App,
-    private plugin: MindSweeperPlugin,
+    private plugin: Plugin & SettingsOwner,
   ) {
     super(app, plugin);
   }

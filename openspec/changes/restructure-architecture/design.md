@@ -126,7 +126,7 @@
 - `domain` の「読むだけ」の関数（移動先の計算、検索の一致など）は、読み取り専用の木を受け取る形にする。
 - 段階 2 で作った形: `domain/tree.ts` に、書き換えられるノード `MapNode`、書き換えられないノード `ReadonlyNode`、読むだけの関数が受け取る形 `NodeOf<N>` を置いた。ノードを返す読むだけの関数（`verticalNeighbour` `nodeAt` `walk` `layoutTree` など）は `<N extends NodeOf<N>>` と書き、渡した型のまま返す（`editor` は書き換えられる木を、画面は書き換えられない木を受け取る）。`Editor` が外へ見せる物（`root` `node()` `selected` `selection()` `markable()` `picked`）は、どれも書き換えられない型。
 - 確かめ: `test/editor.test.ts` に、書くと型検査で止まる行（`@ts-expect-error`）を置いた。止まらなくなると、ビルドが失敗する。`canvas.ts` に `this.editor.root.text = "x"` を書くと `npm run build` が失敗することも、手で確かめた。構成の確かめは、木を変える関数のファイルの import を、まだ組み替えていないファイルでも見る。
-- 見るだけのモードは、段階 2 では `editor` と `canvas.ts` の間で 1 つにした。`view.ts` が別に持つ印は、段階 4（`obsidian` の層）で `editor` の状態を読む形にする。
+- 見るだけのモードは、段階 2 では `editor` と `canvas.ts` の間で 1 つにした。`view.ts` が別に持つ印は、段階 4（`obsidian` の層）で `editor` の状態を読む形にする。段階 4 で、そうした（Decisions 7 の「段階 4 で作った形」）。
 
 ### 4. `ui` は部品に分け、まとめ役がつなぐ
 
@@ -244,14 +244,25 @@ src/obsidian/
   plugin.ts                    プラグイン本体、コマンド
   stored-data.ts               data.json（設定、折りたたみ、表示の状態）
   settings-tab.ts              設定の画面
-  view.ts                      ビュー（開く、保存、読み直し、名前の変更）
+  view.ts                      ビュー（開く、保存、読み直し、名前の変更）と、マップへの窓口のつなぎ
   menus.ts                     ノードのメニュー、入力欄のメニュー
-  presentation.ts              プレゼンの画面（全画面、ヘッダー）
+  presentation.ts              プレゼンの画面（まわりを隠す、全画面、ヘッダーのボタン）
   file-import.ts               ファイルの取り込み、保管庫のファイルのドラッグ
   export-save.ts               エクスポートの保存
   link-suggestions.ts          リンクの候補
+  vault-paths.ts               保管庫の中の空いているパス、保管庫の PC の上での場所
   desktop.ts                   デスクトップだけの API（今のまま）
 ```
+
+段階 4 で作った形:
+
+- `src/main.ts` は、`obsidian/plugin.ts` のプラグインを出す 1 行だけ。
+- **ビューは、つなぐだけ。** `view.ts` は、Obsidian のビューの決まり事（開く、閉じる、読む、書く、名前の変更）と、マップへの窓口（`MapHost`）を作る所だけを持つ。メニュー、取り込み、保存、リンクの候補は、要る物（`app`、今のノート、文言、マップ）を引数で受け取る関数にして、別のファイルに置く。ビューを知らないので、ビューを読まない。
+- **ビューは、プラグインの本体を読まない。** ビューが使うのは、`view.ts` に書いた小さな窓口（文言、覚えておく物、Markdown の表示への切り替え、パネルの開閉の知らせ）だけ。プラグインがそれを満たす。`plugin.ts` → `view.ts` の向きだけになり、型だけの戻りの import も無い。
+- **覚えておく物の持ち主は `StoredData`。** `data.json` の読み書き、無い項目の埋め方、前の版の項目の捨て方、300 ファイルの上限、名前の変更と削除への追従を持つ。読み書きの道具（Obsidian の `loadData` と `saveData`）は、作るときに受け取る。項目の名前と形は変えない（前の版の `data.json` がそのまま読め、書き出す形も同じ）。プラグインの `data` は、テストと設定の画面が読み書きするので、`StoredData` の中身をそのまま見せる。
+- **プレゼン中かどうかは、`editor` の見るだけのモードだけが持つ。** ビューの `isPresenting` は、マップ（`MindMap.isPresenting` = `editor.readOnly`）を読む。ビューが別に持っていた印は消した。プレゼンの画面（`PresentationScreen`）が持つのは、画面の側の事（目印のクラス、こちらで全画面にしたか、ヘッダーのボタン）だけ。入る・終えるの順は前と同じ（ほかのプレゼンを終える → まわりを隠して全画面 → マップを見るだけにする → ボタン → フォーカス）。
+- **写しを無くした。** ノートのフォルダ（5 か所）は `obsidian/vault-paths.ts` の `folderOfFile`（前と同じく、Obsidian の `parent` を読む。パスの文字から計算する形も試したが、操作テストが、`parent` を読む前の動きとの違いを見つけたのでやめた。フォルダは Obsidian が知っている事なので、`obsidian` の層に置く）。フォルダと名前をつなぐのは `domain/names.ts` の `joinPath`。ファイル名に使えない字（3 か所）は `hasBadNameChars` と `replaceBadNameChars`。同じ名前に番号を付ける繰り返し（2 か所）は `numberedName` と `obsidian/vault-paths.ts` の `freePath`。保管庫の PC の上での場所（2 か所）は `vaultBasePath`。持ち込んだファイルの名前（名前が無ければ image.png、貼り付けた画像は「Pasted image 年月日時分秒」）は `importName`。`domain` に置いた物は、どれも `test/domain.test.ts` にテストがある。
+- `vault-drag.ts`（48 行）は、使う所が 1 つなので `file-import.ts` に入れた。
 
 どのファイルも 500 行に収まる見込み（いちばん大きいのは入力欄のまわりで、今は約 500 行。3 つに分ける）。
 
@@ -270,7 +281,7 @@ src/obsidian/
 7. `hmm-` が `src/` と `styles.css` に残っていない（段階 5 から）
 
 - **DOM を使わないことは、型検査で見る。** `tsconfig.core.json`（DOM の型を読み込まない。対象は `src/domain/` と `src/editor/`）を足し、`npm run build` で流す。今の `model.ts` `ops.ts` `markdown.ts` `layout.ts` `media.ts` `links.ts` は、この設定で通ることを確かめた（通らないのは、`icons.ts` の中の、線画を画面に入れる所だけ。そこを `ui` に分ける）。
-- **組み替えの途中だけ、「まだ組み替えていないファイル」の一覧を持つ。** 一覧のファイルは、層と大きさの確かめを外す。新しい層のファイルが、一覧のファイルを読むことは許さない。段階ごとに減らし、段階 4 で空にして、仕組みごと消す（仕様「例外にするファイルの一覧を持たない」）。
+- **組み替えの途中だけ、「まだ組み替えていないファイル」の一覧を持つ。** 一覧のファイルは、層と大きさの確かめを外す。新しい層のファイルが、一覧のファイルを読むことは許さない。段階ごとに減らし、段階 4 で空にして、仕組みごと消す（仕様「例外にするファイルの一覧を持たない」）。段階 4 で消した。`src/` の 64 ファイルの全部を、例外なしで見る。
 
 ### 9. 段階（1 段階が 1 つの PR）
 

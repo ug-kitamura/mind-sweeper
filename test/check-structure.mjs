@@ -24,19 +24,6 @@ const TREE_WRITER = "src/domain/operations.ts";
 const UI_PARTS = "src/ui/parts/";
 const UI_COORDINATOR = "src/ui/mind-map.ts";
 
-/**
- * まだ組み替えていないファイル（openspec の変更 restructure-architecture の途中だけ）。
- * ここにあるファイルは、置き場所・向き・大きさを見ない。新しい層のファイルから、ここのファイルは読めない。
- * 段階ごとに減らし、段階 4 で空にして、この仕組みごと消す。
- */
-const PENDING = new Set([
-  "src/main.ts",
-  "src/view.ts",
-  "src/settings.ts",
-  "src/desktop.ts",
-  "src/vault-drag.ts",
-]);
-
 const problems = [];
 const report = (file, line, rule, message) => problems.push({ file, line, rule, message });
 
@@ -113,20 +100,16 @@ const valueEdges = new Map(files.map((f) => [f, []]));
 
 for (const file of files) {
   const text = readFileSync(join(root, file), "utf8");
-  const pending = PENDING.has(file);
   const layer = layerOf(file);
 
-  if (!pending) {
-    if (!layer && file !== ENTRY) {
-      report(file, 1, "置き場所", `src/ のソースは ${LAYERS.map((l) => `src/${l}/`).join(" ")} のどれかに置く`);
-    }
-    const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
-    if (lines > MAX_LINES) report(file, lines, "大きさ", `${lines} 行ある。1 ファイルは ${MAX_LINES} 行まで`);
+  if (!layer && file !== ENTRY) {
+    report(file, 1, "置き場所", `src/ のソースは ${LAYERS.map((l) => `src/${l}/`).join(" ")} のどれかに置く`);
   }
+  const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+  if (lines > MAX_LINES) report(file, lines, "大きさ", `${lines} 行ある。1 ファイルは ${MAX_LINES} 行まで`);
 
   for (const { spec, line, typeOnly } of importsOf(file, text)) {
     if (!spec.startsWith(".")) {
-      if (pending) continue;
       const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
       const home = PACKAGES[name];
       const here = file === ENTRY ? LAYERS[LAYERS.length - 1] : layer;
@@ -141,14 +124,8 @@ for (const file of files) {
       continue;
     }
     if (!typeOnly) valueEdges.get(file).push({ target, line });
-    // まだ組み替えていないファイルでも、木を変える関数は読めない（段階 2 から）
     if (target === TREE_WRITER && layer !== "domain" && layer !== "editor") {
       report(file, line, "木を変える道", `木を変える関数（${TREE_WRITER}）を読めるのは editor の層だけ`);
-    }
-    if (pending) continue;
-    if (PENDING.has(target)) {
-      report(file, line, "向き", `組み替えの済んだファイルから、まだ組み替えていない ${target} は読めない`);
-      continue;
     }
     if (rankOf(target) > rankOf(file)) {
       report(file, line, "向き", `${layer} の層から、上の ${layerOf(target)} の層（${target}）は読めない`);
@@ -183,17 +160,9 @@ function walk(file) {
 }
 for (const file of files) if (!state.has(file)) walk(file);
 
-for (const file of PENDING) {
-  if (!files.includes(file)) report(file, 1, "一覧", "「まだ組み替えていないファイル」の一覧に、無いファイルがある。一覧から消す");
-}
-
 if (problems.length) {
   for (const p of problems) console.error(`${p.file}:${p.line} [${p.rule}] ${p.message}`);
   console.error(`\ncheck:structure: ${problems.length} 件、構成の決まりに合わない`);
   process.exit(1);
 }
-const checked = files.length - PENDING.size;
-console.log(
-  `check:structure: ${files.length} ファイル、決まりに合っている` +
-    (PENDING.size ? `（うち ${PENDING.size} ファイルは、まだ組み替えていないので見ていない。見たのは ${checked} ファイル）` : ""),
-);
+console.log(`check:structure: ${files.length} ファイル、決まりに合っている`);

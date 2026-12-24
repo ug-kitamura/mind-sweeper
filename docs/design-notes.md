@@ -8,7 +8,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 
 ## ソースの構成
 
-ソースは 4 つの層（`domain` `editor` `ui` `obsidian`）に分かれています。import は、上の層から下の層へだけ向けます（`obsidian` → `ui` → `editor` → `domain`）。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）は、仕様 `architecture`（組み替えの間は openspec の変更 `restructure-architecture` の仕様の差分）にあり、`npm run check:structure`（`test/check-structure.mjs`）が、`src/` の全部のファイルを例外なしで見ます。CSS のクラスと変数の接頭辞は `mind-sweeper-`（プラグインの id と同じ）。前の接頭辞 `hmm-` が `src/` と `styles.css` に残っていないことも、同じ確かめが見ます。
+ソースは 4 つの層（`domain` `editor` `ui` `obsidian`）に分かれています。import は、上の層から下の層へだけ向けます（`obsidian` → `ui` → `editor` → `domain`）。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）は、仕様 `architecture`（`openspec/specs/architecture/`）にあり、`npm run check:structure`（`test/check-structure.mjs`）が、`src/` の全部のファイルを例外なしで見ます。CSS のクラスと変数の接頭辞は `mind-sweeper-`（プラグインの id と同じ）。前の接頭辞 `hmm-` が `src/` と `styles.css` に残っていないことも、同じ確かめが見ます。
 
 - `src/domain/` — Markdown と木の決まり。画面（DOM）も Obsidian も使わない（`tsconfig.core.json` の型検査が見る）。決まりを足す・変えるときは、単体テストも足す。
   - `tree.ts` 木の型、たどる・写す・比べる、id の引き継ぎ（`reconcile`）

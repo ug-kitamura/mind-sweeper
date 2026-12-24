@@ -41,7 +41,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
   - `keymap.ts` キーとモードの表（`KEYMAP`）、表を引く（`findKey` `mapKey`）、Obsidian に登録するキー（`registeredKeys`）。画面を使わない
   - `text-field.ts` 入力欄の道具（`isImeKey`、`execInsert` `execDelete`、文字数で数えた範囲）。`keyCode` と `execCommand` は、ここだけ
   - `dom.ts` 画面の小さな道具（運ばれたファイル `carriedFiles`、重ねた部品の上の操作を止める `shield`）
-  - `palette.ts` 右上のパネル、`search-bar.ts` 検索の欄、`viewer.ts` 画像と動画を大きく見せるモーダル（どれも、マップを知らない）
+  - `palette.ts` 右上のパネル、`search-bar.ts` 検索の欄、`viewer.ts` 画像と動画を大きく見せるモーダル、`help.ts` ショートカットキーの表（どれも、マップを知らない）
   - `export-image.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）
   - `icon-svg.ts` 道具の線画と、線画を画面に入れる `setSvg`
   - `i18n.ts` 日本語・英語の文言
@@ -172,6 +172,8 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 線画は `setSvg`（SVG として読んだ要素を写す）で描く。`innerHTML` は使わない。
 - パネルの開閉は `data.json` の `paletteOpen`（全ノート共通）。パネルと検索の欄は `shield` で、マップの操作（移動、選択）とフォーカスの移動を止める。
 - ヘッダーのボタンは `addAction` で足す。あとに足した物ほど左に並ぶ。
+- ヘルプのボタン（本人、2026-12-25。「Markdown として開く」と 3 点メニューの間）は、いちばん先に足す。絵は丸の中の「?」。lucide が名前を変えてきた（`help-circle` → `circle-help` → `circle-question-mark`）ので、`obsidian/view.ts` の `helpIcon` が、Obsidian の `getIcon` で、ある名前を新しい順に探す。プレゼン中は残さない（`setButtons` に渡さない）。
+- ショートカットキーの表（`ui/help.ts`）は、まとめ役が持つ（`MindMap.toggleHelp`）。ウィンドウの中央、幕は画像と動画のモーダルと同じ色（本人の指定。右上だとアイコンのパネルと重なる）。開いている間は、まとめ役のキーの入り口が表に渡し、表は `Esc` だけを受ける。表の中身（`HELP_SECTIONS`）は README の「キーの早見表」と同じ行で、キーを足す・変えるときは両方を直す。表に、キーの表（`KEYMAP`）に無いキーを書くと、単体テストが失敗する。mac では `Ctrl+` を `⌘` と書く。
 - 色は本人の方針で 1 色（カラフルにしない、デザイン重視）。
 
 ## 検索（`domain/search.ts` `ui/search-bar.ts` `ui/parts/search-controller.ts`）

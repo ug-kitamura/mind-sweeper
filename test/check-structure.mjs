@@ -20,6 +20,9 @@ const MAX_LINES = 500;
 const PACKAGES = { obsidian: "obsidian", electron: "obsidian", "html-to-image": "ui" };
 /** 木を変える関数のファイル。editor の層（と、同じ domain の層）だけが読める。 */
 const TREE_WRITER = "src/domain/operations.ts";
+/** 画面の部品のフォルダと、部品をつなぐまとめ役。部品は、ほかの部品とまとめ役を読めない（型だけでも）。 */
+const UI_PARTS = "src/ui/parts/";
+const UI_COORDINATOR = "src/ui/mind-map.ts";
 
 /**
  * まだ組み替えていないファイル（openspec の変更 restructure-architecture の途中だけ）。
@@ -30,14 +33,8 @@ const PENDING = new Set([
   "src/main.ts",
   "src/view.ts",
   "src/settings.ts",
-  "src/i18n.ts",
   "src/desktop.ts",
   "src/vault-drag.ts",
-  "src/core/canvas.ts",
-  "src/core/export.ts",
-  "src/core/palette.ts",
-  "src/core/search.ts",
-  "src/core/viewer.ts",
 ]);
 
 const problems = [];
@@ -157,6 +154,10 @@ for (const file of files) {
       report(file, line, "向き", `${layer} の層から、上の ${layerOf(target)} の層（${target}）は読めない`);
     }
     if (target === ENTRY) report(file, line, "向き", `入り口（${ENTRY}）は、ほかのファイルから読まない`);
+    if (file.startsWith(UI_PARTS) && (target.startsWith(UI_PARTS) || target === UI_COORDINATOR)) {
+      const what = target === UI_COORDINATOR ? "まとめ役" : "ほかの部品";
+      report(file, line, "部品", `画面の部品は、${what}（${target}）を読めない。相手の口は、窓口の型（src/ui/ports.ts）で受け取る`);
+    }
   }
 }
 

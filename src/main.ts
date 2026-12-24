@@ -1,7 +1,7 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf, debounce } from "obsidian";
 import * as obsidian from "obsidian";
-import { StringKey, translator } from "./i18n";
-import type { ViewState } from "./core/canvas";
+import { StringKey, translator } from "./ui/i18n";
+import type { ViewState } from "./ui/ports";
 import { DEFAULT_DATA, MindmapSettingTab, PluginData } from "./settings";
 import { MindMapView, VIEW_ICON, VIEW_TYPE } from "./view";
 

@@ -1,6 +1,6 @@
-import type { StringKey } from "../i18n";
-import { TOOL_SVG, lineIcon, setSvg } from "../ui/icon-svg";
-import { shield } from "./palette";
+import type { StringKey } from "./i18n";
+import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
+import { shield } from "./dom";
 
 export interface SearchHost {
   t(key: StringKey): string;

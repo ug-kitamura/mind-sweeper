@@ -61,7 +61,12 @@ const step = async (name, fn) => {
   const text = () => page.evaluate(() => window.h.text());
   dump = async () => "---- 今のテキスト ----\n" + (await text()).slice(0, 4000) + "---- 選択: " + (await selected());
   const saves = () => page.evaluate(() => window.h.log.saves);
+  /** Obsidian の通知の数。プラグインは使わないので、いつも 0 のはず。 */
   const notices = () => page.evaluate(() => window.h.log.notices.length);
+  /** マップの右下に出たメッセージの数（消えた物も数える）。 */
+  const messages = () => page.evaluate(() => window.h.log.toasts.length);
+  /** 今、右下に出ているメッセージ（消えかけは除く）。 */
+  const shownMessages = () => page.evaluate(() => [...document.querySelectorAll(".hmm-root > .hmm-toasts > .hmm-toast:not(.is-leaving)")].map((t) => t.textContent));
   const settle = () => page.waitForTimeout(260);
   // ノードは、文字の 1 行目で探す
   const box = (title) =>
@@ -958,11 +963,11 @@ const step = async (name, fn) => {
     await page.keyboard.type("a");
     assert.equal(await editing(), 0);
     assert.equal(await page.locator("textarea.hmm-block-field").count(), 0);
-    const n = await notices();
+    const n = await messages();
     await key("Tab");
     assert.equal(await editing(), 0);
     // 何も起きないだけで、通知は出さない
-    assert.equal(await notices(), n);
+    assert.equal(await messages(), n);
     assert.equal(await text(), SAMPLE);
   });
 
@@ -1632,15 +1637,32 @@ const step = async (name, fn) => {
     assert.equal(await page.locator(".hmm-drop-child, .hmm-drop-before").count(), 0);
   });
 
-  await step("コード・引用・表は、見出しより後ろへは動かせず通知が出る", async () => {
-    const n = await notices();
+  await step("コード・引用・表は、見出しより後ろへは動かせず、右下にメッセージが出る。同じ文は重ねない", async () => {
+    const n = await messages();
     await drag("種類単位見出し1 行", "書き戻し", "right");
     assert.ok((await text()).includes("## 書き戻し\n\n変更のない部分は **元のまま** 出力する。\n\n| 種類 | 単位 |\n"), await text());
     await key("Control+z");
     await select("種類単位見出し1 行");
     await key("Control+ArrowLeft");
     assert.equal(await text(), SAMPLE);
-    assert.equal(await notices(), n + 1);
+    assert.equal(await messages(), n + 1);
+    const CANNOT = "コード・引用・表は、見出しより後ろには置けません。";
+    assert.deepEqual(await shownMessages(), [CANNOT]);
+    // 繰り返しても、同じ文の箱は 1 つのまま。Obsidian の通知は使わない
+    await key("Control+ArrowLeft");
+    await key("Control+ArrowLeft");
+    assert.deepEqual(await shownMessages(), [CANNOT]);
+    assert.equal(await messages(), n + 1);
+    assert.equal(await notices(), 0);
+    // クリックで消える。消えたあとは、また出せる
+    await page.locator(".hmm-toast").click();
+    await page.waitForFunction(() => !document.querySelector(".hmm-toast"));
+    await key("Control+ArrowLeft");
+    assert.deepEqual(await shownMessages(), [CANNOT]);
+    assert.equal(await messages(), n + 2);
+    await page.locator(".hmm-toast").click();
+    await page.waitForFunction(() => !document.querySelector(".hmm-toast"));
+    assert.equal(await text(), SAMPLE);
   });
 
   const menus = () => page.evaluate(() => window.h.log.menus.length);
@@ -2301,9 +2323,9 @@ const step = async (name, fn) => {
     await select("F2: 編集");
     await key("Control+c");
     await select("種類単位見出し1 行");
-    const n = await notices();
+    const n = await messages();
     await key("Control+v");
-    assert.equal(await notices(), n);
+    assert.equal(await messages(), n);
     assert.equal(await text(), SAMPLE);
     await select("検討メモ");
     await key("Control+x");
@@ -2334,9 +2356,9 @@ const step = async (name, fn) => {
     assert.equal(await text(), before);
     // コードは見出しにできないので、貼り付けない。知らせもしない
     await select("今後");
-    const n = await notices();
+    const n = await messages();
     await pasteText("```\ncode\n```");
-    assert.equal(await notices(), n);
+    assert.equal(await messages(), n);
     assert.equal(await text(), before);
     await pasteText("   \n");
     assert.equal(await text(), SAMPLE);
@@ -2413,10 +2435,10 @@ const step = async (name, fn) => {
     await key("Control+z");
     assert.equal(await text(), SAMPLE);
     // コードは見出しにできない。動かさず、知らせもしない
-    const n = await notices();
+    const n = await messages();
     await drag("# これはコメント", "仕様", "right");
     assert.equal(await text(), SAMPLE);
-    assert.equal(await notices(), n);
+    assert.equal(await messages(), n);
     await key("Escape");
   });
 
@@ -3472,6 +3494,9 @@ const step = async (name, fn) => {
     await added("- 資料\n  - ![[写真.png]]\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n");
     assert.ok(!(await need("資料")).cls.includes("hmm-drop-child"));
     assert.deepEqual(await created(), ["写真.png"]);
+    // コピーしたことを、右下に知らせる。すぐ終わるコピーでは、経過は出さない
+    const toasts = () => page.evaluate(() => window.h.log.toasts.slice());
+    assert.equal((await toasts()).at(-1), "コピーしました: 写真.png");
     await page.waitForFunction(() => document.querySelector(".hmm-thumb img")?.complete);
     await page.waitForTimeout(400);
     assert.equal(await page.locator(".hmm-thumb").count(), 1);
@@ -3480,10 +3505,14 @@ const step = async (name, fn) => {
     await drag("drop", null, [["写真.png", "fixtures/wide.jpg"]]);
     await added("- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n\n| 表 |\n| --- |\n| 中 |\n");
     assert.deepEqual(await created(), ["写真.png", "写真 1.png"]);
+    // 知らせる名前は、番号が付いたあとの名前
+    assert.equal((await toasts()).at(-1), "コピーしました: 写真 1.png");
     // 複数のファイルは、運んだ順に 1 つずつのノードになり、1 回の「元に戻す」で消える。画像でも動画でもない物は、リンクになる
     await drag("drop", "ほか", [["絵.png", "fixtures/diagram.png"], ["資料.pdf", null], ["動き.webm", "fixtures/clip.webm"]]);
     await added("- 資料\n  - ![[写真.png]]\n- ほか\n  - ![[写真 1.png]]\n  - ![[絵.png]]\n  - [[資料.pdf]]\n  - ![[動き.webm]]\n\n| 表 |\n| --- |\n| 中 |\n");
     assert.deepEqual((await created()).slice(2), ["絵.png", "資料.pdf", "動き.webm"]);
+    // まとめて持ち込んでも、知らせは 1 つ
+    assert.deepEqual((await toasts()).slice(-2), ["コピーしました: 写真 1.png", "コピーしました: 絵.png、ほか 2 個"]);
     assert.equal(await page.locator('.hmm-thumb[data-kind="video"]').count(), 1);
     // リンクのノードには、サムネイルは出ない
     assert.equal(await page.locator(".hmm-thumb").count(), 4);
@@ -3497,8 +3526,9 @@ const step = async (name, fn) => {
     assert.deepEqual((await created()).slice(5), ["資料 1.pdf"]);
     // フォルダと、表の上は、何も起きない（ファイルもコピーしない）
     const before = await text();
+    assert.equal((await toasts()).at(-1), "コピーしました: 資料 1.pdf");
+    const shown = await messages();
     await page.evaluate(() => {
-      window.h.log.notices.length = 0;
       const original = DataTransferItem.prototype.webkitGetAsEntry;
       window.restoreEntry = () => (DataTransferItem.prototype.webkitGetAsEntry = original);
       DataTransferItem.prototype.webkitGetAsEntry = function () {
@@ -3514,7 +3544,10 @@ const step = async (name, fn) => {
     await page.waitForTimeout(300);
     assert.equal(await text(), before);
     assert.equal((await created()).length, 6);
-    assert.deepEqual(await page.evaluate(() => window.h.log.notices.slice()), []);
+    // 何も起きないときは、メッセージも出ない。すぐ終わるコピーでは「コピーしています…」は出ていない
+    assert.equal(await messages(), shown);
+    assert.ok(!(await toasts()).some((t) => t.startsWith("コピーしています")));
+    assert.equal(await notices(), 0);
   });
 
   await step("外のファイル: 貼り付けでも足せる。クリップボードの画像は Pasted image の名前。編集中はカーソルの位置に入る", async () => {
@@ -3572,10 +3605,8 @@ const step = async (name, fn) => {
     await page.evaluate((t) => window.h.view.setViewData(t, true), START);
     await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
     await page.waitForTimeout(200);
-    await page.evaluate(() => {
-      window.h.log.created.length = 0;
-      window.h.log.notices.length = 0;
-    });
+    await page.evaluate(() => (window.h.log.created.length = 0));
+    const shown = await messages();
     /**
      * Obsidian の中のドラッグのつもりで、運んでいる物（draggable）を app.dragManager に置いてから、
      * タイトルが title のノード（無ければ背景、"field" なら入力欄）の上でイベントを起こす。ブラウザのファイルは運ばない。
@@ -3659,9 +3690,10 @@ const step = async (name, fn) => {
     assert.equal(await editing(), 1);
     await key("Escape");
     assert.equal(await text(), before);
-    // どれもコピーはしていない。通知も出ない
+    // どれもコピーはしていない。コピーしていないので、メッセージも出ない
     assert.deepEqual(await page.evaluate(() => window.h.log.created.slice()), []);
-    assert.deepEqual(await page.evaluate(() => window.h.log.notices.slice()), []);
+    assert.equal(await messages(), shown);
+    assert.equal(await notices(), 0);
     await page.evaluate(() => delete window.h.app.dragManager);
   });
 
@@ -3697,7 +3729,193 @@ const step = async (name, fn) => {
     // 保管庫の中の 2 つはコピーせず、外の 1 つだけコピーする
     assert.equal(await text(), "- 資料\n  - [[仕様.pdf]]\n  - ![[構成図.png]]\n  - [[見積.xlsx]]\n");
     assert.deepEqual(await page.evaluate(() => window.h.log.created.slice()), ["見積.xlsx"]);
+    // 知らせに数えるのは、コピーした物だけ（少し前の同じ文の箱が残っていれば、重ねずにその箱を使う）
+    assert.ok((await shownMessages()).includes("コピーしました: 見積.xlsx"), JSON.stringify(await shownMessages()));
+    assert.ok(!(await shownMessages()).some((t) => t.includes("ほか")));
     await page.evaluate(() => window.restoreVault());
+  });
+
+  await step("メッセージ: 時間のかかるコピーは経過を出して結果に変える。失敗の知らせも右下に出て、Obsidian の通知は使わない", async () => {
+    await page.evaluate(() => window.h.view.setViewData("- 資料\n", true));
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      document.querySelectorAll(".hmm-toast").forEach((t) => t.remove());
+      window.h.log.created.length = 0;
+      const create = window.h.app.vault.createBinary;
+      window.createHow = "slow";
+      window.restoreCreate = () => (window.h.app.vault.createBinary = create);
+      window.h.app.vault.createBinary = async (...args) => {
+        if (window.createHow === "fail") throw new Error("読めないファイル");
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        return create(...args);
+      };
+    });
+    /** 名前だけのファイルを、「資料」のノードに落とす。 */
+    const drop = (names) =>
+      page.evaluate((names) => {
+        const data = new DataTransfer();
+        for (const name of names) data.items.add(new File([new Uint8Array(4)], name));
+        const target = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim() === "資料").children[3];
+        const r = target.getBoundingClientRect();
+        target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+      }, names);
+    // 時間がかかるコピー: はじめは何も出ず、0.5 秒を超えると「コピーしています…」が出る
+    await drop(["大きい.pdf"]);
+    await page.waitForTimeout(250);
+    assert.deepEqual(await shownMessages(), []);
+    await page.waitForFunction(() => document.querySelector(".hmm-toast")?.textContent === "コピーしています…");
+    assert.equal(await text(), "- 資料\n");
+    // 終わると、同じ箱が、そのまま結果に変わる
+    await page.evaluate(() => (document.querySelector(".hmm-toast").dataset.mark = "同じ箱"));
+    await page.waitForFunction(() => window.h.text().includes("[[大きい.pdf]]"));
+    await settle();
+    assert.deepEqual(await shownMessages(), ["コピーしました: 大きい.pdf"]);
+    assert.equal(await page.evaluate(() => document.querySelector(".hmm-toast").dataset.mark), "同じ箱");
+    await page.locator(".hmm-toast").click();
+    await page.waitForFunction(() => !document.querySelector(".hmm-toast"));
+    // 取り込めないファイル: ノードは足さず、右下に知らせる（コンソールのエラーは、ここでは出てよい）
+    const before = await text();
+    const known = errors.length;
+    await page.evaluate(() => (window.createHow = "fail"));
+    await drop(["壊れ.pdf", "ほか.pdf"]);
+    await page.waitForFunction(() => document.querySelector(".hmm-toast"));
+    assert.deepEqual(await shownMessages(), ["ファイルを取り込めませんでした: 壊れ.pdf、ほか 1 個"]);
+    assert.equal(await text(), before);
+    errors.length = known;
+    await page.evaluate(() => {
+      window.restoreCreate();
+      document.querySelectorAll(".hmm-toast").forEach((t) => t.remove());
+    });
+    // クリップボードを使えないとき
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, "readText", { value: () => Promise.reject(new Error("読めない")), configurable: true }));
+    const b = await need("資料");
+    await page.mouse.click(b.x + 10, b.y + b.h / 2, { button: "right" });
+    await pick("貼り付け");
+    assert.deepEqual(await shownMessages(), ["クリップボードを使えませんでした。"]);
+    await page.evaluate(() => delete navigator.clipboard.readText);
+    // ルートの名前に使えない文字
+    const root = await page.evaluate(() => window.h.view.file.basename);
+    await select(root);
+    await key("F2");
+    await type("/x");
+    assert.deepEqual(await shownMessages(), ["クリップボードを使えませんでした。", "ファイル名に使えない文字が含まれています。"]);
+    assert.equal(await page.evaluate(() => window.h.view.file.basename), root);
+    assert.equal(await text(), before);
+    assert.equal(await notices(), 0);
+    await page.evaluate(() => document.querySelectorAll(".hmm-toast").forEach((t) => t.remove()));
+  });
+
+  await step("長押し: 子のあるなしによらず編集に入り、記号を除いた文字の全体を選ぶ。動かせばドラッグ、すぐ離せばクリック", async () => {
+    const START = "# 計画\n\n## 目的\n\n- 背景\n  - 理由\n- [ ] 資料を読む\n- [[企画メモ]]\n\n| 表 |\n| --- |\n| 中 |\n";
+    await page.evaluate((t) => window.h.view.setViewData(t, true), START);
+    await page.waitForFunction(() => !document.querySelector(".hmm-root.is-loading"));
+    await page.waitForTimeout(300);
+    /** ノードの中の場所（part は、文字 title、右端の丸 fold、四角 check）の真ん中。 */
+    const spot = (title, part = "title") =>
+      page.evaluate(
+        ({ title, part }) => {
+          const node = [...document.querySelectorAll(".hmm-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
+          const el = part === "title" ? node.children[3] : node.querySelector(part === "fold" ? ".hmm-fold" : ".hmm-check");
+          const r = el.getBoundingClientRect();
+          return { x: r.x + Math.min(r.width / 2, 20), y: r.y + r.height / 2 };
+        },
+        { title, part },
+      );
+    /** 押したまま ms 待つ。離す前の様子を返してから、離す。 */
+    const hold = async (title, part = "title", ms = 700) => {
+      const at = await spot(title, part);
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.waitForTimeout(ms);
+      const during = { editing: await editing(), field: await field() };
+      await page.mouse.up();
+      await settle();
+      return during;
+    };
+    // 子のあるノード（選んでいない）: 編集に入り、記号の後ろが全部選ばれる。離しても、範囲はそのままで、たたまれない
+    let held = await hold("背景");
+    assert.deepEqual(held.field, { text: "- 背景", picked: "背景", focused: true });
+    assert.deepEqual(await field(), { text: "- 背景", picked: "背景", focused: true });
+    assert.equal(await editing(), 1);
+    assert.ok(await box("理由"));
+    // そのまま打つと置き換わる
+    await type("経緯");
+    assert.equal(await text(), START.replace("- 背景", "- 経緯"));
+    assert.ok(await box("理由"));
+    await key("Control+z");
+    assert.equal(await text(), START);
+    // 0.5 秒より短いうちは、まだ入らない。離せば、ふつうのクリック（選んでいないノードは、選ぶだけ）
+    await select("目的");
+    held = await hold("背景", "title", 250);
+    assert.equal(held.editing, 0);
+    assert.equal(await editing(), 0);
+    await page.waitForTimeout(400);
+    assert.equal(await editing(), 0);
+    assert.equal(await selected(), "背景");
+    assert.ok(await box("理由"));
+    // 見出し、チェックつき、リンクだけのノード
+    held = await hold("目的");
+    assert.deepEqual(held.field, { text: "## 目的", picked: "目的", focused: true });
+    await key("Escape");
+    held = await hold("資料を読む");
+    assert.deepEqual(held.field, { text: "- [ ] 資料を読む", picked: "資料を読む", focused: true });
+    await key("Escape");
+    const opened = await page.evaluate(() => window.h.log.opened.length);
+    held = await hold("企画メモ");
+    assert.deepEqual(held.field, { text: "- [[企画メモ]]", picked: "[[企画メモ]]", focused: true });
+    assert.equal(await page.evaluate(() => window.h.log.opened.length), opened);
+    await key("Escape");
+    // 表は、複数行の入力欄で、全体を選ぶ
+    held = await hold("表中");
+    assert.equal(held.field.text, "| 表 |\n| --- |\n| 中 |");
+    assert.equal(held.field.picked, held.field.text);
+    assert.equal(await page.locator("textarea.hmm-block-field").count(), 1);
+    await key("Escape");
+    assert.equal(await text(), START);
+    // ルート、右端の丸、四角、プレゼン中は、長押ししても編集に入らない
+    await select("目的");
+    const root = await page.evaluate(() => window.h.view.file.basename);
+    assert.equal((await hold(root)).editing, 0);
+    assert.equal(await editing(), 0);
+    assert.equal((await hold("背景", "fold")).editing, 0);
+    assert.equal(await editing(), 0);
+    // 丸は、離したときに、ふつうのクリックとして開閉する
+    assert.equal(await box("理由"), null);
+    await page.mouse.click((await spot("背景", "fold")).x, (await spot("背景", "fold")).y);
+    await settle();
+    assert.ok(await box("理由"));
+    assert.equal((await hold("資料を読む", "check")).editing, 0);
+    assert.equal(await text(), START.replace("- [ ] 資料", "- [x] 資料"));
+    await key("Control+z");
+    await page.evaluate(() => window.h.view.setPresenting(true));
+    await settle();
+    assert.equal((await hold("背景")).editing, 0);
+    assert.equal(await editing(), 0);
+    await page.evaluate(() => window.h.view.setPresenting(false));
+    await settle();
+    assert.equal(await text(), START);
+    // 動かしたらドラッグ。止めて待っても、編集には入らない
+    const from = await spot("資料を読む");
+    const to = await need("背景");
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 10, from.y + 4, { steps: 3 });
+    await page.mouse.move(to.x + to.w - 6, to.y + to.h / 2, { steps: 6 });
+    await page.waitForTimeout(700);
+    assert.equal(await editing(), 0);
+    await page.mouse.up();
+    await settle();
+    assert.equal(await text(), START.replace("  - 理由\n- [ ] 資料を読む\n", "  - 理由\n  - [ ] 資料を読む\n"));
+    await key("Control+z");
+    assert.equal(await text(), START);
+    // すぐ離すクリックは、今までどおり（選んでいる子のあるノードは、たたむ）
+    await select("背景");
+    await click("背景");
+    assert.equal(await editing(), 0);
+    assert.equal(await box("理由"), null);
+    await click("背景");
+    assert.ok(await box("理由"));
   });
 
   await step("リンク: http と mailto で始まる文字は、表示だけリンクになる。ファイルは書き換えない", async () => {
@@ -3912,7 +4130,7 @@ const step = async (name, fn) => {
   await step("プレゼン: 編集に入れない。足す・消す・動かす・書式・チェック・コピー・貼り付け・メニューは働かない", async () => {
     const NOW = await text();
     const saved = await saves();
-    const noticed = await notices();
+    const noticed = await messages();
     const menus = await page.evaluate(() => window.h.log.menus.length);
     await select("親!");
     for (const k of ["F2", "Enter", "Shift+Enter", "Alt+Enter", "Tab", "Insert", "Delete", "Control+b", "Control+i", "Control+l", "Control+z", "Control+y", "Control+ArrowUp", "Control+ArrowLeft", "Shift+ArrowDown", "ContextMenu", "Shift+F10"]) {
@@ -3966,7 +4184,7 @@ const step = async (name, fn) => {
     assert.ok(Math.abs(after.x - moved.x - (to.x + to.w - 4 - from.x - from.w / 2)) < 2, JSON.stringify([moved, after]));
     assert.equal(await text(), NOW);
     assert.equal(await saves(), saved);
-    assert.equal(await notices(), noticed);
+    assert.equal(await messages(), noticed);
   });
 
   await step("プレゼン: リンクは開かない。開閉・移動・ズーム・検索・モーダルは働く。Esc は検索とモーダルを先に閉じ、最後に終える", async () => {

@@ -209,6 +209,8 @@ type Press =
       /** 押したサムネイルの、ノードの中での番号。 */
       mediaIndex: number;
       onLink: boolean;
+      /** 長押しを待つタイマー。長押しで編集に入らない所（ルート、丸、四角、プレゼン中）では 0。 */
+      timer: number;
       ghost: HTMLElement | null;
       target: DropTarget | null;
     };
@@ -243,6 +245,8 @@ const MIN_SCALE = 0.2;
 const MAX_SCALE = 2.5;
 const UNDO_LIMIT = 100;
 const DRAG_THRESHOLD = 6;
+/** ノードを押したまま、動かさずにこの時間たつと、編集に入る（長押し）。 */
+const LONG_PRESS_MS = 500;
 const ANIMATION_MS = 180;
 /** これを超える数のノードが見えているときは、位置のアニメーションを省く。 */
 const ANIMATION_NODE_LIMIT = 400;
@@ -335,6 +339,8 @@ export class MindMapCanvas {
   private exportTop: number | null = null;
   /** 右下のメッセージの入れ物。最初に出すときに作る。 */
   private toasts: HTMLElement | null = null;
+  /** 今出ている、時間で消えるメッセージ（文 → 箱）。同じ文を重ねないために覚えておく。 */
+  private timedMessages = new Map<string, MapMessage & { el: HTMLElement }>();
   /** タイトル入力中の新規ノード。確定するまではファイルに書き出さない。 */
   private draft: { id: number; snapshot: Snapshot } | null = null;
   private press: Press | null = null;
@@ -1194,11 +1200,17 @@ export class MindMapCanvas {
   // ------------------------------------------------------------------ エクスポート
 
   /**
-   * マップの右下に、短いメッセージを出す（エクスポートの経過と結果）。フェードインで出て、フェードアウトで消える。
+   * マップの右下に、短いメッセージを出す（経過、結果、失敗の知らせ）。フェードインで出て、フェードアウトで消える。
    * ms が 0 より大きければ、その時間で消え始める。0 なら、hide を呼ぶまで出したままにする。クリックでも消える。
    * 返した物の set で、その場で文を入れ替えられる（経過を結果に変える）。
+   * 時間で消える同じ文の箱が出ていれば、重ねずに、その箱の消えるまでの時間を数え直す。
    */
   showMessage(message: string, ms = MESSAGE_MS): MapMessage {
+    const same = ms > 0 ? this.timedMessages.get(message) : undefined;
+    if (same?.el.isConnected) {
+      same.set(message, ms);
+      return same;
+    }
     const doc = this.root.ownerDocument;
     if (!this.toasts) {
       this.toasts = doc.createElement("div");
@@ -1211,9 +1223,16 @@ export class MindMapCanvas {
     el.className = "hmm-toast";
     let timer = 0;
     let leaving = false;
+    /** 時間で消える箱として覚えている文。 */
+    let timed: string | null = null;
+    const forget = () => {
+      if (timed !== null && this.timedMessages.get(timed) === handle) this.timedMessages.delete(timed);
+      timed = null;
+    };
     const hide = () => {
       if (leaving) return;
       leaving = true;
+      forget();
       this.win.clearTimeout(timer);
       // フェードするかどうかは、設定「アニメーション」で決める（消すときの設定を見る。OS の設定は見ない）
       if (!this.options.animate) {
@@ -1226,10 +1245,22 @@ export class MindMapCanvas {
     };
     const set = (text: string, time = MESSAGE_MS) => {
       if (leaving) return;
-      el.textContent = text;
+      // 同じ文の箱がほかに出ていれば、そちらの時間を数え直して、この箱は消す
+      const other = time > 0 ? this.timedMessages.get(text) : undefined;
+      if (other && other !== handle && other.el.isConnected) {
+        other.set(text, time);
+        return hide();
+      }
+      if (el.textContent !== text) el.textContent = text;
+      forget();
       this.win.clearTimeout(timer);
-      if (time > 0) timer = this.win.setTimeout(hide, time);
+      if (time > 0) {
+        timed = text;
+        this.timedMessages.set(text, handle);
+        timer = this.win.setTimeout(hide, time);
+      }
     };
+    const handle = { set, hide, el };
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       hide();
@@ -1245,7 +1276,7 @@ export class MindMapCanvas {
       el.classList.add("is-shown");
       this.toasts.appendChild(el);
     }
-    return { set, hide };
+    return handle;
   }
 
   /**
@@ -2954,11 +2985,16 @@ export class MindMapCanvas {
           : target.closest(".hmm-check") && !this.presenting
             ? "check"
             : "node";
-      this.press = {
+      const press: Extract<Press, { kind: "node" }> = {
         kind: "node", pointerId: e.pointerId, id: current.id, ids: [current.id], x: e.clientX, y: e.clientY,
         dragging: false, wasSelected, group, zone, mediaIndex: Number(thumb?.dataset.index ?? 0), onLink,
-        ghost: null, target: null,
+        timer: 0, ghost: null, target: null,
       };
+      this.press = press;
+      // 長押しで編集に入る。ルート（ファイル名）は F2 だけ。丸と四角はボタンなので、長押しでは何もしない
+      if (!this.presenting && current.parent && zone !== "fold" && zone !== "check") {
+        press.timer = this.win.setTimeout(() => this.onLongPress(press), LONG_PRESS_MS);
+      }
       // サムネイルからのドラッグを、ブラウザの画像のドラッグにしない
       if (thumb) e.preventDefault();
       return;
@@ -2985,6 +3021,8 @@ export class MindMapCanvas {
     }
     if (!press.dragging) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      // 動かしたら、長押しにはしない
+      this.win.clearTimeout(press.timer);
       const node = this.nodes.get(press.id);
       if (!node || press.onLink) return this.cancelPress();
       if (!node.parent || this.presenting) {
@@ -3071,6 +3109,36 @@ export class MindMapCanvas {
     }
   }
 
+  /**
+   * ノードを押したまま、動かさずに待った（長押し）。編集に入り、記号を除いた文字の全体を選ぶ。
+   * コード・引用・表は、全体を選ぶ。ボタンを離しても、開閉などのクリックの動きは起こさない。
+   */
+  private onLongPress(press: Extract<Press, { kind: "node" }>): void {
+    if (this.press !== press || press.dragging || this.destroyed || this.presenting) return;
+    this.cancelPress();
+    const node = this.nodes.get(press.id);
+    if (!node?.parent) return;
+    this.edit(node);
+    const ed = this.editing;
+    if (!ed || ed.id !== node.id) return;
+    const length = (ed.kind === "block" ? (ed.field as HTMLTextAreaElement).value : (ed.field.textContent ?? "")).length;
+    const start = ed.kind === "block" ? 0 : Math.min(linePrefix(node).length, length);
+    this.setFieldRange(start, length);
+    // 押した時点では入力欄ではなかったので、離すまでのマウスの動きで範囲が崩れることがある。
+    // 離したときに、同じ範囲を選び直す（その前に打ち始めていたら、何もしない）
+    let typed = false;
+    const onInput = () => (typed = true);
+    const release = () => {
+      this.win.removeEventListener("pointerup", release, true);
+      this.win.removeEventListener("pointercancel", release, true);
+      ed.field.removeEventListener("input", onInput);
+      if (this.editing === ed && !typed) this.setFieldRange(start, length);
+    };
+    ed.field.addEventListener("input", onInput);
+    this.win.addEventListener("pointerup", release, true);
+    this.win.addEventListener("pointercancel", release, true);
+  }
+
   private cancelPress(): void {
     const press = this.press;
     if (!press) return;
@@ -3078,6 +3146,7 @@ export class MindMapCanvas {
     if (this.root.hasPointerCapture(press.pointerId)) this.root.releasePointerCapture(press.pointerId);
     this.root.classList.remove("is-panning", "is-dragging");
     if (press.kind === "node") {
+      this.win.clearTimeout(press.timer);
       this.setDropTarget(press, null);
       press.ghost?.remove();
       for (const id of press.ids) this.views.get(id)?.el.classList.remove("is-dragging");

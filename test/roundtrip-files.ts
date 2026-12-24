@@ -2,9 +2,9 @@
 // 実行: npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <フォルダ>...
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { parseMarkdown, serializeMarkdown } from "../src/core/markdown";
-import { walk } from "../src/core/model";
-import { settle } from "../src/core/ops";
+import { parseMarkdown, serializeMarkdown } from "../src/domain/markdown";
+import { walk } from "../src/domain/tree";
+import { settle } from "../src/domain/operations";
 
 function* files(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {

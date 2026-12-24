@@ -1,6 +1,6 @@
 import { toCanvas } from "html-to-image";
-import { splitIcon } from "./icons";
-import { findMedia, stripMedia } from "./media";
+import { splitIcon } from "../domain/icons";
+import { findMedia, stripMedia } from "../domain/media";
 
 /** 絵のまわりの余白（px）。 */
 export const EXPORT_PADDING = 24;

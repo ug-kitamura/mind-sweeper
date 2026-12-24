@@ -1,7 +1,8 @@
 import type { StringKey } from "../i18n";
-import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "./layout";
-import { TOOL_SVG, hasIcon, lineIcon, setSvg, splitIcon, toggleIcon } from "./icons";
-import { MediaKind, findMedia, mediaName, stripMedia } from "./media";
+import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "../domain/layout";
+import { hasIcon, splitIcon, toggleIcon } from "../domain/icons";
+import { TOOL_SVG, lineIcon, setSvg } from "../ui/icon-svg";
+import { MediaKind, findMedia, mediaName, stripMedia } from "../domain/media";
 import { MediaViewer, ViewerItem } from "./viewer";
 import {
   Mark,
@@ -18,7 +19,7 @@ import {
   serializeNodes,
   toggleMark,
   toggleMarkRange,
-} from "./markdown";
+} from "../domain/markdown";
 import {
   MapDoc,
   MapNode,
@@ -34,11 +35,11 @@ import {
   relink,
   titlePath,
   walk,
-} from "./model";
-import * as ops from "./ops";
+} from "../domain/tree";
+import * as ops from "../domain/operations";
 import { Palette, PaletteTool, shield } from "./palette";
 import { SearchBar } from "./search";
-import { autolink, mapProseLines } from "./links";
+import { autolink, mapProseLines } from "../domain/links";
 import { ExportImage, renderWorld } from "./export";
 
 export interface CanvasOptions {

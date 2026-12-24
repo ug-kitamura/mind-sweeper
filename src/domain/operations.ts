@@ -1,25 +1,21 @@
 import { LineInfo, parseMarkdown, serializeMarkdown } from "./markdown";
+import { borrowMarker, kindForChild, kindForSibling, normalizeKinds, renumberAround, setKind } from "./kinds";
 import {
   MapDoc,
   MapNode,
   NodeKind,
   adoptIds,
-  borrowMarker,
   createNode,
   freshCopy,
   isAncestorOrSelf,
   isBlock,
+  isContainer,
   isListItem,
-  kindForChild,
-  kindForSibling,
   levelOf,
-  normalizeKinds,
   reconcile,
   relink,
-  renumberAround,
   sameTree,
-  setKind,
-} from "./model";
+} from "./tree";
 
 /** 木を変える操作。どれも呼んだあとに settle を通して、書き出した Markdown と木をそろえる。 */
 
@@ -149,10 +145,6 @@ export function toggleCheck(node: MapNode): boolean {
   if (!node.parent || !isListItem(node)) return false;
   node.checked = node.checked === null ? false : !node.checked;
   return true;
-}
-
-function isContainer(node: MapNode): boolean {
-  return !node.parent || node.kind === "heading";
 }
 
 /** すぐ上の兄弟が見出しのとき、その見出しと、末尾の見出しをたどった連なり（浅い順）。 */

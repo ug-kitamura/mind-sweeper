@@ -1,4 +1,4 @@
-import { MapNode } from "./model";
+import { MapNode } from "./tree";
 
 export interface Placed {
   x: number;

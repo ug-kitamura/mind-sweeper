@@ -1,5 +1,5 @@
 import type { StringKey } from "../i18n";
-import { TOOL_SVG, lineIcon, setSvg } from "./icons";
+import { TOOL_SVG, lineIcon, setSvg } from "../ui/icon-svg";
 import { shield } from "./palette";
 
 export interface SearchHost {

@@ -4052,6 +4052,24 @@ const step = async (name, fn) => {
     const icons = await page.evaluate(() => [...document.querySelectorAll(".view-actions .mock-action")].map((b) => b.dataset.icon));
     // ヘルプの絵は、新しい名前（circle-question-mark）が無い Obsidian では、前の名前を使う
     assert.deepEqual(icons, ["search", "play", "chevrons-up-down", "chevrons-down-up", "maximize", "file-text", "circle-help"]);
+    // ボタンの列の左に、今の倍率が出る。倍率が変わると、数字も変わる
+    const zoomText = () =>
+      page.evaluate(() => {
+        const el = document.querySelector(".view-actions").firstElementChild;
+        return el.classList.contains("mind-sweeper-zoom") ? el.textContent : null;
+      });
+    assert.equal(await zoomText(), Math.round((await scale()) * 100) + "%");
+    const zoomBefore = await zoomText();
+    await page.mouse.move(400, 400);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -300);
+    await page.keyboard.up("Control");
+    await settle();
+    assert.notEqual(await zoomText(), zoomBefore);
+    assert.equal(await zoomText(), Math.round((await scale()) * 100) + "%");
+    await action("maximize").click();
+    await settle();
+    assert.equal(await zoomText(), Math.round((await scale()) * 100) + "%");
     await action("search").click();
     await settle();
     assert.equal(await searchOpen(), true);
@@ -4436,21 +4454,33 @@ const step = async (name, fn) => {
           const bar = n.children[3].getBoundingClientRect();
           const r = n.getBoundingClientRect();
           const m = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform);
+          // 線は、枝と同じ SVG の線として描く（枝から続く 1 本の点線）
+          const edge = document.querySelector(`.mind-sweeper-edges path[data-id="${n.dataset.id}"]`);
+          const css = getComputedStyle(edge);
           return {
             text: n.children[3].textContent,
-            w: Math.round(bar.width / m.a),
-            h: Math.round(bar.height / m.a),
-            color: getComputedStyle(n.children[3]).backgroundColor,
+            w: bar.width / m.a,
+            line: `${css.strokeWidth} ${css.strokeDasharray} ${css.stroke}`,
+            dotted: edge.classList.contains("is-rule"),
+            bar: n.children[3].getBoundingClientRect().height,
             x: Math.round(r.x),
             y: Math.round(r.y),
           };
         }),
       );
-    const accent = await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-root-node")).backgroundColor);
+    // 枝の線と同じ色
+    const faint = await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-edges path:not(.is-rule)")).stroke);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-edges path:not(.is-rule)")).strokeDasharray), "none");
     const shown = await rules();
     assert.equal(shown.length, 2);
-    // 文字は出さず、アクセント色の、やや太い線
-    for (const r of shown) assert.deepEqual({ text: r.text, w: r.w, h: r.h, color: r.color }, { text: "", w: 144, h: 3, color: accent });
+    // 文字は出さず、枝と同じ色・同じ太さの点線（枝も、線へつながる分は点線）。長さは、同じ並びでいちばん幅の広いノードに合わせる
+    const zoomNow = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a);
+    const widths = [];
+    for (const title of ["要約", "仕組み", "締めの文"]) widths.push((await need(title)).w / zoomNow);
+    for (const r of shown) {
+      assert.deepEqual({ text: r.text, line: r.line, dotted: r.dotted, bar: r.bar }, { text: "", line: `1px 2px, 3px ${faint}`, dotted: true, bar: 0 });
+      assert.ok(Math.abs(r.w - Math.max(...widths)) < 1, JSON.stringify([r, widths]));
+    }
     // 2 本の線と締めの文は、いちばん上の見出しと同じ並び（左端がそろい、上から 要約 → 線 → 仕組み → 線 → 締めの文）
     const top = [await need("要約"), shown[0], await need("仕組み"), shown[1], await need("締めの文")];
     for (const b of top) assert.ok(Math.abs(b.x - top[0].x) < 1.5, JSON.stringify(top.map((t) => t.x)));
@@ -4486,6 +4516,8 @@ const step = async (name, fn) => {
     await type("***");
     assert.equal(await text(), NOTE.replace("要約の文\n\n---", "要約の文\n\n***\n\n---"));
     assert.equal((await rules()).length, 3);
+    // 置いた所と違う場所に出たので、右下に知らせる
+    assert.ok((await shownMessages()).some((m) => m.startsWith("区切り線を、次の見出しの手前")), JSON.stringify(await shownMessages()));
     assert.ok(Math.abs((await rules())[0].x - top[0].x) < 1.5);
     await key("Control+z");
     assert.equal(await text(), NOTE);
@@ -4497,6 +4529,8 @@ const step = async (name, fn) => {
     const itemX = (await need("項目")).x;
     const under = (await rules()).find((r) => r.x > itemX);
     assert.ok(under, "項目の子の線が無い");
+    // 同じ並びにほかのノードが無い線は、既定の長さ
+    assert.ok(Math.abs(under.w - 144) < 1, JSON.stringify(under));
     await key("Control+z");
     assert.equal(await text(), NOTE);
 
@@ -4512,10 +4546,38 @@ const step = async (name, fn) => {
     // プレゼン中も、線は同じに見える
     await page.evaluate(() => window.h.view.setPresenting(true));
     await page.waitForTimeout(700);
-    assert.deepEqual((await rules()).map((r) => [r.w, r.h, r.color]), [[144, 3, accent], [144, 3, accent]]);
+    assert.deepEqual((await rules()).map((r) => r.line), [`1px 2px, 3px ${faint}`, `1px 2px, 3px ${faint}`]);
     await page.evaluate(() => window.h.view.setPresenting(false));
     await page.waitForTimeout(500);
     assert.equal(await text(), NOTE);
+  });
+
+  await step("種類の知らせ: 置いた場所に合わせて種類が変わると、右下に出す。変わらなければ出さない", async () => {
+    const NOTE = "# 章\n\n## 節\n\n- 親\n- 兄弟\n\n# 終わり\n\n文\n";
+    await load(NOTE);
+    await page.evaluate(() => document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove()));
+    // 文を項目の子に落とすと、バレットになる
+    await drag("文", "親", "right");
+    await settle();
+    assert.equal(await text(), "# 章\n\n## 節\n\n- 親\n  - 文\n- 兄弟\n\n# 終わり\n");
+    assert.deepEqual(await shownMessages(), ["置いた場所に合わせて、文をバレットに変えました。"]);
+    await page.evaluate(() => document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove()));
+    // 元に戻すときは、出さない
+    await key("Control+z");
+    assert.equal(await text(), NOTE);
+    assert.deepEqual(await shownMessages(), []);
+    // 見出しを項目の子に落とすと、バレットになる
+    await drag("終わり", "兄弟", "right");
+    await settle();
+    assert.equal(await text(), "# 章\n\n## 節\n\n- 親\n- 兄弟\n  - 終わり\n    文\n");
+    assert.deepEqual(await shownMessages(), ["置いた場所に合わせて、見出しをバレットに変えました。"]);
+    await page.evaluate(() => document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove()));
+    // 種類が変わらない移動は、出さない
+    await load(NOTE);
+    await drag("兄弟", "親", "right");
+    await settle();
+    assert.equal(await text(), "# 章\n\n## 節\n\n- 親\n  - 兄弟\n\n# 終わり\n\n文\n");
+    assert.deepEqual(await shownMessages(), []);
   });
 
   /** プレゼンに入る前の倍率と、ペーンの中央に見えていたマップ上の点。 */
@@ -4703,6 +4765,14 @@ const step = async (name, fn) => {
     // 入ると、広がったペーンに合わせて、全体を表示する
     const shown = await fitInfo();
     assertFitted(shown, "プレゼンに入る");
+    // 倍率の表示は、プレゼン中も残り、合わせた倍率を出す
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const el = document.querySelector(".mind-sweeper-zoom");
+        return [getComputedStyle(el).display !== "none", el.textContent];
+      }),
+      [true, Math.round(shown.scale * 100) + "%"],
+    );
     assert.ok(shown.scale > entered.scale * 1.2, JSON.stringify([entered, shown.scale]));
     const look = await page.evaluate(() => ({
       side: getComputedStyle(document.querySelector(".mock-side")).display,
@@ -4874,10 +4944,11 @@ const step = async (name, fn) => {
       path: document.querySelectorAll(".mind-sweeper-present-path, .mind-sweeper-present-target").length,
     }));
     assert.deepEqual(look, { side: "block", other: "block", actions: 7, palette: "block", path: 0 });
-    // 終えても、倍率はプレゼン中のまま。画面の中央に見えていた所が、縮んだペーンの中央に来る。選択は変えない
-    const back = await centerPoint();
-    assert.equal(back.scale, zoomed);
-    assert.ok(Math.abs(back.x - mid.x) < 1 && Math.abs(back.y - mid.y) < 1, JSON.stringify([mid, back]));
+    // 終えると、縮んだペーンに合わせて、全体を表示する（プレゼン中の倍率と位置は引き継がない）。選択は変えない
+    await page.waitForTimeout(400);
+    const back = await fitInfo();
+    assertFitted(back, "プレゼンを終える");
+    assert.ok(Math.abs(back.scale - zoomed) > 0.01, JSON.stringify([zoomed, back.scale, mid]));
     assert.equal(await selected(), chosen);
     // 終わったあとは、編集できる
     await select("子");

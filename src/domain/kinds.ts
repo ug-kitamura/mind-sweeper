@@ -1,5 +1,5 @@
 /** 種類の決まり: 足すノードの種類、置き場所に合わせた変換、番号の振り直し。 */
-import { MAX_LEVEL, MapNode, NodeKind, isBlock, isContainer, isListItem, levelOf } from "./tree";
+import { MAX_LEVEL, MapNode, NodeKind, ReadonlyNode, isBlock, isContainer, isListItem, levelOf } from "./tree";
 
 /** 隣の兄弟から、バレットの記号や番号の区切りを借りる。 */
 export function borrowMarker(node: MapNode, kind: "bullet" | "ordered"): string {
@@ -174,4 +174,48 @@ export function renumberAround(
       if (!k.marker || k === skip) k.marker = like ? like.marker : k.marker || ".";
     }
   }
+}
+
+/** 命令の前後で、種類が変わったノードの数（変わり方ごと）。 */
+export interface KindChange {
+  from: NodeKind;
+  to: NodeKind;
+  count: number;
+}
+
+/**
+ * 2 つの木を id で比べて、種類が変わったノードを、変わり方ごとに数える（多い順）。
+ * 置いた場所に合わせて、種類が自動で変わった事を、画面で知らせるため。except は、本人が書き直したノード（数えない）。
+ */
+export function kindChanges(before: ReadonlyNode, after: ReadonlyNode, except: number | null = null): KindChange[] {
+  const was = new Map<number, NodeKind>();
+  const collect = (n: ReadonlyNode): void => {
+    if (n.parent) was.set(n.id, n.kind);
+    n.children.forEach(collect);
+  };
+  collect(before);
+  const counts = new Map<string, KindChange>();
+  const compare = (n: ReadonlyNode): void => {
+    const from = n.parent && n.id !== except ? was.get(n.id) : undefined;
+    if (from !== undefined && from !== n.kind) {
+      const key = `${from}>${n.kind}`;
+      const hit = counts.get(key);
+      if (hit) hit.count++;
+      else counts.set(key, { from, to: n.kind, count: 1 });
+    }
+    n.children.forEach(compare);
+  };
+  compare(after);
+  return [...counts.values()].sort((a, b) => b.count - a.count);
+}
+
+/** 区切り線ごとの、親の id。読み直しで、線の置き場所が変わったかを見るため。 */
+export function ruleParents(root: ReadonlyNode): Map<number, number> {
+  const out = new Map<number, number>();
+  const visit = (n: ReadonlyNode): void => {
+    if (n.kind === "rule" && n.parent) out.set(n.id, n.parent.id);
+    n.children.forEach(visit);
+  };
+  visit(root);
+  return out;
 }

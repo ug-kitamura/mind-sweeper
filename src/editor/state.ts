@@ -8,6 +8,7 @@
  */
 import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldedPaths } from "../domain/folds";
+import { KindChange, kindChanges, ruleParents } from "../domain/kinds";
 import { isCommentOnly, parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
@@ -43,6 +44,10 @@ export interface EditorChange {
   restored: boolean;
   /** 選択を置き換えた。その前に選んでいたノード。置き換えていなければ null。 */
   selectionBefore: readonly number[] | null;
+  /** 置いた場所に合わせて、種類が自動で変わったノード（変わり方ごとの数）。無ければ空。 */
+  converted: readonly KindChange[];
+  /** Markdown の並びに合わせて、置き場所が変わった区切り線の数。 */
+  rulesMoved: number;
 }
 
 /** 画面の側の、入力中の欄。 */
@@ -363,7 +368,7 @@ export abstract class EditorState {
    * 木を変える処理を実行し、元に戻す記録に積んで知らせる。
    * fn が false を返したときは、変更を取り消して false を返す。見るだけのモードでは、何もせずに false を返す。
    */
-  protected mutate(fn: () => boolean | void): boolean {
+  protected mutate(fn: () => boolean | void, typedId: number | null = null): boolean {
     // 見るだけのモードでは、どの入り口から来ても、木を変えない
     if (this.viewOnly) return false;
     const snap = this.snapshot();
@@ -373,17 +378,21 @@ export abstract class EditorState {
       return false;
     }
     relink(this.doc.root);
-    this.commit(snap);
+    this.commit(snap, typedId);
     return true;
   }
 
-  protected commit(before: Snapshot): void {
+  /** typedId は、本人が行を書き直したノード（種類が変わっても、自動の変換として知らせない）。 */
+  protected commit(before: Snapshot, typedId: number | null = null): void {
+    const placed = ruleParents(this.doc.root);
     // 書き出した Markdown を読み直した木に置き換える。木と Markdown が食い違ったままにならない
     this.doc = ops.settle(this.doc);
     this.history.record(before);
     this.nodes = indexNodes(this.doc.root);
     if (!this.nodes.has(this.selId)) this.selId = this.doc.root.id;
-    this.emit({ tree: true, content: true });
+    let rulesMoved = 0;
+    for (const [id, parent] of ruleParents(this.doc.root)) if (placed.has(id) && placed.get(id) !== parent) rulesMoved++;
+    this.emit({ tree: true, content: true, converted: kindChanges(before.root, this.doc.root, typedId), rulesMoved });
   }
 
   protected emit(change: Partial<EditorChange>): void {
@@ -397,6 +406,8 @@ export abstract class EditorState {
       folds: change.folds ?? false,
       restored: change.restored ?? false,
       selectionBefore: change.selectionBefore ?? null,
+      converted: change.converted ?? [],
+      rulesMoved: change.rulesMoved ?? 0,
     });
   }
 }

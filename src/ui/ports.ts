@@ -137,6 +137,11 @@ export interface NotePort {
   renameRoot(title: string): void;
 }
 
+export interface DisplayPort {
+  /** 倍率が変わった（1 が 100%）。ヘッダーの倍率の表示に使う。 */
+  onScaleChange(scale: number): void;
+}
+
 export interface PresentationPort {
   /** プレゼン中に Esc が押された（終わらせてほしい）。 */
   exit(): void;
@@ -152,6 +157,7 @@ export interface MapHost {
   store: StorePort;
   note: NotePort;
   presentation: PresentationPort;
+  display: DisplayPort;
   t: Translate;
 }
 

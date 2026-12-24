@@ -24,6 +24,7 @@ import { SearchController } from "./parts/search-controller";
 import { ToolPanel } from "./parts/tool-panel";
 import { Viewport } from "./parts/viewport";
 import type { MapHost, MapMessage, MapOptions, MapPort, ViewState } from "./ports";
+import { kindNotice } from "./notices";
 import { Stage } from "./stage";
 
 /** 部品と、外への窓口を並べた表。どの部品にも、この表を渡す（部品は、自分の Needs に書いた分だけが見える）。 */
@@ -129,6 +130,9 @@ export class MindMap implements MapPort {
     if (change.restored) p.layout.show(this.editor.selectedId);
     if (change.content) p.store.onChange();
     if (change.folds) p.store.onFoldChange();
+    const notice = kindNotice(p.t, change.converted);
+    if (notice) p.messages.show(notice);
+    if (change.rulesMoved) p.messages.show(p.t("ruleMoved"));
   }
 
   refresh(): void {
@@ -220,8 +224,8 @@ export class MindMap implements MapPort {
     }
     this.root.classList.toggle("is-presenting", on);
     this.editor.setReadOnly(on);
-    // 入るときは全体を表示する。終えるときは、倍率も位置もそのまま（ペーンが縮んでも、中央は保たれる）
-    if (on) this.parts.viewport.beginPresentation();
+    // 入るときも終えるときも、全体を表示する
+    this.parts.viewport.fitAcrossPresentation();
     this.parts.layout.schedule();
   }
 

@@ -64,6 +64,11 @@
   stroke-width: 1px;
 }
 
+/* 区切り線と、そこへつながる枝。枝と同じ色と太さの点線 */
+.mind-sweeper-edge.is-rule {
+  stroke-dasharray: 2 3;
+}
+
 /* ---- ノード。箱で囲まず、文字の下に細い線を引く。
    下線は枝と同じ SVG の線として描く（つなぎ目をずらさないため）。ここでは線の分の高さだけを空けておく ---- */
 
@@ -96,7 +101,8 @@
   background-clip: border-box;
 }
 
-/* 区切り線（--- など）: 文字を出さず、アクセント色の、やや太い 1 本の線で見せる。下線は引かず、枝は線の左端につなぐ。
+/* 区切り線（--- など）: 文字を出さない。線そのものは、枝と一緒に SVG の点線で描く（edges.ts）ので、
+   ここは、幅（同じ並びのいちばん広いノードに合わせる）と、選択の色と、クリックを受ける場所だけを持つ。
    編集中は、ふつうの入力欄にして、書いた記号を見せる */
 .mind-sweeper-node[data-kind="rule"] {
   align-items: center;
@@ -105,11 +111,9 @@
 }
 
 .mind-sweeper-node[data-kind="rule"]:not(.is-editing) > .mind-sweeper-rule {
-  width: 144px;
-  height: 3px;
+  width: var(--mind-sweeper-rule-width, 144px);
+  height: 0;
   min-height: 0;
-  border-radius: 2px;
-  background: var(--interactive-accent);
 }
 
 .mind-sweeper-node[data-kind="rule"].is-editing {
@@ -1260,6 +1264,18 @@ textarea.mind-sweeper-block-field:focus {
   display: none !important;
 }
 
+/* ヘッダーのボタンの列の左に出す、今の倍率。押せない。数字の幅をそろえて、変わっても隣のボタンが動かないようにする */
+.mind-sweeper-zoom {
+  align-self: center;
+  min-width: 3.2em;
+  padding: 0 6px;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text-muted);
+  user-select: none;
+}
+
 /* 分割したペーンは、割合（flex-grow）を持っている。残った 1 つが全部を使うようにする */
 .mind-sweeper-present-path {
   flex-grow: 1 !important;
@@ -1295,6 +1311,10 @@ textarea.mind-sweeper-block-field:focus {
 .mind-sweeper-present-target .view-header-breadcrumb-separator,
 .mind-sweeper-present-target .view-header-title {
   font-size: var(--mind-sweeper-present-title-size);
+}
+
+.mind-sweeper-present-target .mind-sweeper-zoom {
+  font-size: calc(var(--mind-sweeper-present-title-size) * 0.8);
 }
 
 .mind-sweeper-present-target .view-actions .clickable-icon {

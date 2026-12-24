@@ -2,19 +2,20 @@
 import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
 import { r } from "../dom";
-import type { LayoutPort, StorePort, ViewState, ViewportPort } from "../ports";
+import type { DisplayPort, LayoutPort, StorePort, ViewState, ViewportPort } from "../ports";
 import { ANIMATION_MS, Stage } from "../stage";
 
 type Needs = {
   layout: Pick<LayoutPort, "needsFit" | "animate">;
   store: Pick<StorePort, "onViewChange">;
+  display: Pick<DisplayPort, "onScaleChange">;
 };
 
 export const MIN_SCALE = 0.2;
 const MAX_SCALE = 2.5;
 /** 表示の状態が変わってから、外側に知らせるまでの待ち時間。 */
 const VIEW_NOTIFY_MS = 400;
-/** プレゼンに入ったあと、ペーンの大きさが落ち着くまで待つ時間（全画面への切り替えは、少し遅れて大きさが変わる）。 */
+/** プレゼンに入った・終えたあと、ペーンの大きさが落ち着くまで待つ時間（全画面への切り替えは、少し遅れて大きさが変わる）。 */
 const SETTLE_MS = 1500;
 
 export class Viewport implements ViewportPort {
@@ -31,8 +32,10 @@ export class Viewport implements ViewportPort {
   private viewTimer = 0;
   /** 最後にレイアウトしたときの、ペーンの大きさ。大きさが変わったら、中央に見えていた点を中央に保つ。 */
   private size: { width: number; height: number } | null = null;
-  /** プレゼンに入った直後。この時刻までは、ペーンの大きさが変わるたびに、全体を合わせ直す。0 は、合わせ直さない。 */
+  /** プレゼンに入った・終えた直後。この時刻までは、ペーンの大きさが変わるたびに、全体を合わせ直す。0 は、合わせ直さない。 */
   private refitUntil = 0;
+  /** 外側に知らせてある倍率。 */
+  private shownScale = 0;
 
   constructor(
     private stage: Stage,
@@ -99,12 +102,12 @@ export class Viewport implements ViewportPort {
 
   /**
    * レイアウトのたびに、ペーンの大きさを受け取る。大きさが変わっていたら、中央に見えていた点を、中央に保つ。
-   * プレゼンに入った直後は、代わりに全体を合わせ直す（ペーンが広がりきった大きさに合わせるため）。
+   * プレゼンに入った・終えた直後は、代わりに全体を合わせ直す（ペーンが広がりきった・縮みきった大きさに合わせるため）。
    */
   resized(width: number, height: number): void {
     const last = this.size;
     this.size = { width, height };
-    // プレゼンに入った直後は、置き直しのたびに合わせ直す（ペーンが広がる、コメントのノードが隠れる）
+    // プレゼンに入った・終えた直後は、置き直しのたびに合わせ直す（ペーンの大きさが変わる、コメントのノードが隠れる・戻る）
     if (this.stage.now() < this.refitUntil) {
       this.fitView(MIN_SCALE, MAX_SCALE);
       return;
@@ -124,11 +127,10 @@ export class Viewport implements ViewportPort {
   }
 
   /**
-   * プレゼンに入る。全体を表示する。
-   * ペーンは、このあと広がる（まわりを隠す、全画面にする）ので、しばらくは、大きさが変わるたびに合わせ直す。
-   * 終えるときは、何もしない（倍率はそのまま。ペーンが縮んでも、中央は resized が保つ）。
+   * プレゼンに入る・終える。どちらも、全体を表示する。
+   * ペーンは、このあと広がる・縮む（まわりを隠す・戻す、全画面にする・やめる）ので、しばらくは、大きさが変わるたびに合わせ直す。
    */
-  beginPresentation(): void {
+  fitAcrossPresentation(): void {
     this.fit();
     this.refitUntil = this.stage.now() + SETTLE_MS;
   }
@@ -208,6 +210,10 @@ export class Viewport implements ViewportPort {
     const grid = 24 * this.scale;
     this.stage.root.style.backgroundSize = `${grid}px ${grid}px`;
     this.stage.root.style.backgroundPosition = `${snap(this.tx)}px ${snap(this.ty)}px`;
+    if (this.scale !== this.shownScale) {
+      this.shownScale = this.scale;
+      this.to.display.onScaleChange(this.scale);
+    }
     this.noteView();
   }
 
@@ -223,6 +229,8 @@ export class Viewport implements ViewportPort {
     const ideal = Math.min((width - pad * 2) / b.w, (height - pad * 2) / b.h, maxScale);
     this.scale = Math.max(minScale, ideal);
     this.panAnimation = null;
+    // 全体を合わせたあとは、選んだノードを中央に保つ動き（検索やリンクで飛んだ直後）を続けない
+    this.centerKeep = null;
     if (ideal >= minScale) {
       this.tx = width / 2 - (b.x + b.w / 2) * this.scale;
       this.ty = height / 2 - (b.y + b.h / 2) * this.scale;

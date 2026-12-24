@@ -38,7 +38,7 @@ code
 /** 知らせを、立っている印の名前の並びにする（例: "tree+content"）。 */
 const flags = (c: EditorChange): string =>
   Object.entries(c)
-    .filter(([, v]) => v)
+    .filter(([, v]) => (Array.isArray(v) ? v.length : v))
     .map(([k]) => k)
     .join("+");
 
@@ -538,7 +538,9 @@ test("選択の置き換えは、前に選んでいたノードを知らせる�
   const rootId = other.root.id;
   const first = other.root.children[0];
   other.select([first.id]);
-  assert.deepEqual(seen, [{ tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId] }]);
+  assert.deepEqual(seen, [
+    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: 0 },
+  ]);
   ed.select([find("a11").id, find("a12").id]);
   assert.equal(ed.selected.text, "a12");
   assert.deepEqual(ed.selection().map((n) => n.text), ["a11", "a12"]);
@@ -867,3 +869,49 @@ test("既定の字下げ: 入れ子の無いノートでは設定の値で書く
 });
 
 console.log(`editor: ${passed} tests passed`);
+
+test("置いた場所に合わせて種類が変わると、変わり方ごとの数を知らせる。本人が書き直したノードは数えない", () => {
+  const seen: EditorChange[] = [];
+  const ed = new Editor((c) => void seen.push(c));
+  const find = (text: string): ReadonlyNode => {
+    let hit: ReadonlyNode | null = null;
+    walk(ed.root, (n) => void (n.parent && n.text === text && !hit && (hit = n)));
+    assert.ok(hit, text);
+    return hit as ReadonlyNode;
+  };
+  const last = () => seen[seen.length - 1];
+  ed.load("# A\n\n## A1\n\n## A2\n\n- x\n  - y\n\n# B\n\n文 1\n\n文 2\n", "t", { reset: true });
+  // 見出しを項目の子に動かすと、バレットになる
+  assert.equal(ed.move(find("A1"), find("x"), "child"), "moved");
+  assert.deepEqual(last().converted, [{ from: "heading", to: "bullet", count: 1 }]);
+  assert.equal(last().rulesMoved, 0);
+  // 文を 2 つまとめて項目の子に動かすと、2 個と数える
+  assert.ok(ed.moveAll([find("文 1"), find("文 2")], find("y"), "child"));
+  assert.deepEqual(last().converted, [{ from: "text", to: "bullet", count: 2 }]);
+  // 種類が変わらない移動、元に戻す、やり直すは、知らせない
+  assert.equal(ed.move(find("y"), find("x"), "before"), "moved");
+  assert.deepEqual(last().converted, []);
+  ed.undo();
+  ed.undo();
+  assert.deepEqual(last().converted, []);
+  ed.redo();
+  assert.deepEqual(last().converted, []);
+  // 本人が行を書き直して変えた種類は、数えない
+  const x = find("x");
+  ed.finishLine(x.id, { shown: "- x", text: "1. x", commit: true, explicit: true });
+  assert.equal(find("x").kind, "ordered");
+  assert.deepEqual(last().converted, []);
+
+  // 区切り線: いちばん最後の見出しの中に置いた線は、いちばん上の並びへ置き直され、その数を知らせる
+  ed.load("# A\n\na\n\n---\n\n# B\n\nb\n", "t", { reset: true });
+  assert.equal(ed.move(find("---"), find("B"), "child"), "moved");
+  assert.equal(last().rulesMoved, 1);
+  assert.equal(find("---").parent, ed.root);
+  // 見出しの中の最後に置いた線は、次の見出しの手前へ置き直される
+  assert.equal(ed.move(find("---"), find("a"), "after"), "moved");
+  assert.equal(last().rulesMoved, 1);
+  // 置いたとおりの場所に残る線は、知らせない
+  assert.equal(ed.move(find("---"), find("a"), "before"), "moved");
+  assert.equal(last().rulesMoved, 0);
+  assert.equal(find("---").parent, find("A"));
+});

@@ -1153,7 +1153,7 @@ test("コピーした文字を貼ると、同じ形の枝になる", () => {
 
 // ---- 区切り線 ----
 
-test("区切り線は、次の見出しと同じ階層の切れ目として読む。最後の線と締めの文は、区切ってきた見出しと同じ並びに置く", () => {
+test("区切り線は、次の見出しと同じ階層の切れ目として読む。最後の線と締めの文は、いちばん上の並びのいちばん下に置く", () => {
   const same = (src: string, expected: string) => {
     const doc = parseMarkdown(src, "t");
     assert.equal(outline(doc.root), expected, src);
@@ -1163,20 +1163,23 @@ test("区切り線は、次の見出しと同じ階層の切れ目として読�
   };
   // 見出しが ### から始まるノート。線は ### どうしの間に、最後の線と文は、いちばん上の並びのいちばん下に
   same("### A\n\na\n\n---\n\n### B\n\n#### B1\n\nb\n\n---\n\n締め\n", "H A\n  T a\nR ---\nH B\n  H B1\n    T b\nR ---\nT 締め\n");
-  // # の下の ## を区切る線。最後の線と、その後ろの中身（文も項目も）は、## と同じ並びに
-  same("# T\n\n## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n- x\n", "H T\n  H A\n    T a\n  R ---\n  H B\n    T b\n  R ---\n  T 締め\n  - x\n");
+  // # の下の ## を区切る線。最後の線と、その後ろの中身（文も項目も）は、いちばん上の並び（# と同じ並び）のいちばん下に
+  same("# T\n\n## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n- x\n", "H T\n  H A\n    T a\n  R ---\n  H B\n    T b\nR ---\nT 締め\n- x\n");
   // 深い見出しの下から、次の見出しの階層まで上がる。空行が無くても、記号が違っても同じ
   same("# T\n## A\n### A1\na\n\n***\n## B\n### B1\n___\n### B2\n", "H T\n  H A\n    H A1\n      T a\n  R ***\n  H B\n    H B1\n    R ___\n    H B2\n");
   // 続けて並んだ線は、まとめて動く
   same("## A\n\n---\n* * *\n\n## B\n", "H A\nR ---\nR * * *\nH B\n");
-  // 線だけがノートの最後にあるときも、区切ってきた見出しと同じ並び
+  // ノートのいちばん最後の線は、見出しを区切る線が無くても、いちばん上の並びのいちばん下
   same("## A\n\na\n\n---\n\n## B\n\nb\n\n---\n", "H A\n  T a\nR ---\nH B\n  T b\nR ---\n");
+  same("# T\n\na\n\n---\n", "H T\n  T a\nR ---\n");
+  same("# T\n\n## A\n\na\n\n---\n***\n", "H T\n  H A\n    T a\nR ---\nR ***\n");
+  same("- a\n- b\n\n---\n", "- a\n- b\nR ---\n");
   // 文と文の間の線は、その文と同じ並び。後ろに見出しがあっても、見出しを区切ってきた線が無くても同じ
   same("# T\n\na\n\n---\n\nb\n", "H T\n  T a\n  R ---\n  T b\n");
   same("# T\n\na\n\n---\n\nb\n\n## U\n\n---\n\n## V\n", "H T\n  T a\n  R ---\n  T b\n  H U\n  R ---\n  H V\n");
   same("a\n\n---\n\nb\n", "T a\nR ---\nT b\n");
-  // 区切ってきた見出しより浅い所の線は、動かない（# の下の文の間）
-  same("# T\n\n## A\n\n---\n\n## B\n\n# U\n\nu\n\n---\n\n締め\n", "H T\n  H A\n  R ---\n  H B\nH U\n  T u\n  R ---\n  T 締め\n");
+  // 見出しを区切る線があったノートでは、最後の見出しの下の「線 + 文」は、どの深さからでも、いちばん上の並びへ上がる
+  same("# T\n\n## A\n\n---\n\n## B\n\n# U\n\nu\n\n---\n\n締め\n", "H T\n  H A\n  R ---\n  H B\nH U\n  T u\nR ---\nT 締め\n");
   // 文のすぐ下の --- は、Markdown では文を見出しにする下線なので、線にしない（文のまま）。項目の中も同じ。空行をはさめば線
   same("文\n---\n\n- 項目\n  ---\n\n- 項目 2\n\n  ---\n", "T 文\nT ---\n- 項目\n  T ---\n- 項目 2\n  R ---\n");
   // 項目の中の線は動かない。リストのあとの、字下げの無い線は、リストを終える
@@ -1214,7 +1217,9 @@ test("区切り線を書く・動かす・消す: 子は持てず、項目の下
   const lineId = fresh.id;
   doc = land(doc);
   assert.equal(serializeMarkdown(doc), "## A\n\n- a1\n- a2\n\n## B\n\nb\n\n---\n");
-  assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nH B\n  T b\n  R ---\n");
+  // ノートのいちばん最後になった線は、いちばん上の並びのいちばん下に出る。id は引き継ぐ
+  assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nH B\n  T b\nR ---\n");
+  assert.equal(find(doc, "---").id, lineId);
   // 見出しの後ろへ動かすと、見出しの間の線になる
   assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "A"), "after"));
   doc = land(doc);

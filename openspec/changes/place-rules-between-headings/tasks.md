@@ -18,3 +18,12 @@
 - [x] 3.2 `README.md`、`docs/design-notes.md`、`docs/backlog.md`、`docs/verification.md`
 - [x] 3.3 実物（Obsidian）で、本人の例のノート（`AIナレッジベース構築.md`）を開いて確かめ、`docs/verification.md` に書く
 - [ ] 3.4 archive して `openspec/specs/` に反映する
+
+## 4. 実物を触ったあとの直し（2026-12-25）
+
+- [x] 4.1 見た目: 枝と同じ色・太さの点線にし、親からの枝も点線にする（`edges.ts` `styles.css`）
+- [x] 4.2 長さ: 同じ親の下の、いちばん幅の広いノードに合わせる（`layout-runner.ts`）
+- [x] 4.3 置き場所: いちばん最後の線と、最後の「線 + 締めの文」は、いちばん上の並びのいちばん下に置く（`parse.ts`）
+- [x] 4.4 単体テストと操作テストを合わせる
+- [x] 4.5 `README.md`、`docs/design-notes.md`
+- [ ] 4.6 実物（Obsidian）で、点線の見え方と、長さを確かめる

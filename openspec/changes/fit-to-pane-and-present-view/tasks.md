@@ -22,3 +22,11 @@
 - [x] 4.3 本人のカードの答え（プレゼン中の表示を引き継ぐ）に、設計と仕様を合わせる
 - [x] 4.4 実物（Obsidian）で確かめ、`docs/verification.md` に書く（全画面への切り替えのあとに、全体が収まるか）
 - [ ] 4.5 archive して `openspec/specs/` に反映する
+
+## 5. 実物を触ったあとの直し（2026-12-25）
+
+- [x] 5.1 プレゼンを終えるときも全体を表示する（`Viewport.fitAcrossPresentation`。設計と仕様を、本人の新しい決定に合わせる）
+- [x] 5.2 ヘッダーに倍率を出す（`ports.ts` の `DisplayPort`、`viewport.ts`、`obsidian/view.ts`、`styles.css`）
+- [x] 5.3 操作テスト: 終えると全体が収まる、倍率の数字が出て、変わると合う、プレゼン中も出る
+- [x] 5.4 `README.md`、`docs/design-notes.md`
+- [ ] 5.5 実物（Obsidian）で、終えたときの表示と、倍率の表示の場所と大きさを確かめる

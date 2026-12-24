@@ -54,6 +54,9 @@ export class MindMapView extends TextFileView {
   /** マップの本体。名前は、操作テストが読むので、前のまま。 */
   canvas: MindMap | null = null;
   private screen: PresentationScreen;
+  /** ヘッダーの倍率の表示と、今の倍率（1 が 100%）。 */
+  private zoomEl: HTMLElement | null = null;
+  private scale = 1;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -92,8 +95,14 @@ export class MindMapView extends TextFileView {
     const expand = this.addAction("chevrons-up-down", t("expandAll"), () => this.canvas?.expandAll());
     const present = this.addAction("play", t("presentStart"), () => this.setPresenting(!this.isPresenting));
     const search = this.addAction("search", t("search"), () => this.canvas?.openSearch());
-    // プレゼン中は、このボタンだけをヘッダーに残す
-    this.screen.setButtons([fit, collapse, expand, present, search], present);
+    // ボタンの列の左に、今の倍率を出す（押せない。マップの上には重ねない）
+    const zoom = (this.zoomEl = search.ownerDocument.createElement("span"));
+    zoom.className = "mind-sweeper-zoom";
+    zoom.setAttribute("aria-label", t("zoom"));
+    search.parentElement?.prepend(zoom);
+    this.showScale(this.scale);
+    // プレゼン中は、これだけをヘッダーに残す
+    this.screen.setButtons([fit, collapse, expand, present, search, zoom], present);
 
     // 本文中の内部リンクをクリックで開けるようにする
     this.registerDomEvent(this.contentEl, "click", (evt) => {
@@ -246,8 +255,15 @@ export class MindMapView extends TextFileView {
       },
       note: { renameRoot: (title) => void this.renameFile(title) },
       presentation: { exit: () => this.setPresenting(false) },
+      display: { onScaleChange: (scale) => this.showScale(scale) },
       t,
     };
+  }
+
+  /** ヘッダーの倍率の表示を合わせる。 */
+  private showScale(scale: number): void {
+    this.scale = scale;
+    if (this.zoomEl) this.zoomEl.textContent = `${Math.round(scale * 100)}%`;
   }
 
   /** ノードと見えている子孫を、PNG か PDF にして保存する。 */

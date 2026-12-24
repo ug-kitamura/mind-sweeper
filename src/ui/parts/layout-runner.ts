@@ -101,6 +101,8 @@ export class LayoutRunner implements LayoutPort {
       }
     }
 
+    this.sizeRules();
+
     const anchorId = this.to.input.editing?.id ?? null;
     const before = anchorId !== null ? stage.pos.get(anchorId) : undefined;
 
@@ -140,6 +142,22 @@ export class LayoutRunner implements LayoutPort {
     this.to.viewport.applyTransform();
     // 開いた直後の表示は、基準にするだけで知らせない（開いただけのノートは保存しない）
     this.to.viewport.markBaseline();
+  }
+
+  /** 区切り線の長さを、同じ親の下でいちばん幅の広いノードに合わせる。ほかにノードが無ければ、CSS の既定の長さ。 */
+  private sizeRules(): void {
+    const { stage } = this;
+    const editingId = this.to.input.editing?.id ?? null;
+    for (const [id, view] of stage.views) {
+      if (view.kind !== "rule") continue;
+      let widest = 0;
+      for (const sibling of stage.editor.node(id)?.parent?.children ?? []) {
+        if (sibling.kind !== "rule") widest = Math.max(widest, stage.views.get(sibling.id)?.w ?? 0);
+      }
+      if (widest > 0) view.el.style.setProperty("--mind-sweeper-rule-width", `${widest}px`);
+      else view.el.style.removeProperty("--mind-sweeper-rule-width");
+      if (widest > 0 && id !== editingId) view.w = widest;
+    }
   }
 
   place(animate: boolean): void {

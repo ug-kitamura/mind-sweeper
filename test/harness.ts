@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/view";
-import { FileSystemAdapter, log } from "./obsidian-mock";
+import { FileSystemAdapter, TFile, log } from "./obsidian-mock";
 
 const SAMPLE = `---
 tags: [dx, tooling]
@@ -133,7 +133,8 @@ async function start() {
       // 保管庫にある画像と動画。パスの最後の名前で探す
       getFirstLinkpathDest: (link: string) => {
         const name = link.replace(/^.*\//, "");
-        return MEDIA[name] ? { path: name, resource: MEDIA[name] } : null;
+        if (!MEDIA[name]) return null;
+        return { path: name, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, ""), resource: MEDIA[name] };
       },
     },
     vault: {
@@ -192,7 +193,7 @@ async function start() {
       }
     }
   }).observe(document.body, { childList: true, subtree: true });
-  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData() };
+  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData() };
 }
 
 void start();

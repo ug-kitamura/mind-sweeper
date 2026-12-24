@@ -248,6 +248,10 @@ export const MarkdownRenderer = {
 
 export const Keymap = { isModEvent: () => false };
 export class TFile {}
+/** リンクの文字から、見出しやブロックの指定（# より後ろ）を除いた、ファイルの部分。 */
+export function getLinkpath(linktext: string): string {
+  return linktext.replace(/#.*$/, "");
+}
 export class FileSystemAdapter {}
 /** テストのブラウザは、デスクトップの Obsidian の代わり（Electron の API は、テストが window に置く）。 */
 export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false };

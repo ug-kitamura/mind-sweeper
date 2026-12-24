@@ -1,7 +1,7 @@
 import type { StringKey } from "../i18n";
 import { DEFAULT_LAYOUT, Placed, boundsOf, layoutTree } from "./layout";
 import { TOOL_SVG, hasIcon, lineIcon, setSvg, splitIcon, toggleIcon } from "./icons";
-import { MediaKind, findMedia, mediaKind, mediaName, stripMedia } from "./media";
+import { MediaKind, findMedia, mediaName, stripMedia } from "./media";
 import { MediaViewer, ViewerItem } from "./viewer";
 import {
   Mark,
@@ -106,10 +106,15 @@ export interface CanvasHost {
   /** 画像や動画の埋め込みの先から、表示に使う URL を得る。見つからなければ null。 */
   resolveMedia(link: string): string | null;
   /**
-   * 外の画像や動画のファイルを保管庫に取り込み、ファイルごとの埋め込みの文字（![[名前.png]] など）を返す。
-   * pasted は、クリップボードから来たかどうか（名前の付け方が変わる）。
+   * 持ち込まれたファイルを、ノードに書く文字にして、ファイルごとに返す（画像と動画は ![[名前.png]]、ほかは [[名前.pdf]] など）。
+   * 保管庫の外のファイルは、保管庫にコピーする。pasted は、クリップボードから来たかどうか（名前の付け方が変わる）。
    */
-  importMedia(files: File[], pasted: boolean): Promise<string[]>;
+  importFiles(files: File[], pasted: boolean): Promise<string[]>;
+  /**
+   * Obsidian の中から運んでいる保管庫のファイル（ファイルの一覧からのドラッグなど）の、ノードに書く文字。
+   * そういう物を運んでいなければ null。コピーはしない。
+   */
+  draggedLinks?(event: DragEvent): string[] | null;
   /** パネルを開いた・たたんだ。 */
   onPaletteToggle(open: boolean): void;
   /** 「[[」の後ろに打った文字 query に合うリンク先の候補。合う順に並べて返す。 */
@@ -204,6 +209,8 @@ type Press =
       /** 押したサムネイルの、ノードの中での番号。 */
       mediaIndex: number;
       onLink: boolean;
+      /** 長押しを待つタイマー。長押しで編集に入らない所（ルート、丸、四角、プレゼン中）では 0。 */
+      timer: number;
       ghost: HTMLElement | null;
       target: DropTarget | null;
     };
@@ -220,14 +227,26 @@ const MARKDOWN_CHARS = /[*_`[\]<>~=$\\!|^#&%]|:\/\/|mailto:/i;
 /** 表と引用の中の、サムネイルを置く場所の目印（私用領域の文字で番号を挟む）。 */
 const THUMB_MARK = /\uE000(\d+)\uE001/g;
 
-/** クリップボードやドロップの中の、画像と動画のファイル。 */
-function mediaFiles(data: DataTransfer | null): File[] {
-  return data ? Array.from(data.files).filter((file) => mediaKind(file.name) !== null) : [];
+/** クリップボードやドロップの中のファイル（種類を問わない）。フォルダは除く。 */
+function carriedFiles(data: DataTransfer | null): File[] {
+  if (!data) return [];
+  const items = Array.from(data.items).filter((item) => item.kind === "file");
+  if (!items.length) return Array.from(data.files);
+  const files: File[] = [];
+  for (const item of items) {
+    // フォルダは中身を読めないので、受け取らない
+    if (item.webkitGetAsEntry()?.isDirectory) continue;
+    const file = item.getAsFile();
+    if (file) files.push(file);
+  }
+  return files;
 }
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 2.5;
 const UNDO_LIMIT = 100;
 const DRAG_THRESHOLD = 6;
+/** ノードを押したまま、動かさずにこの時間たつと、編集に入る（長押し）。 */
+const LONG_PRESS_MS = 500;
 const ANIMATION_MS = 180;
 /** これを超える数のノードが見えているときは、位置のアニメーションを省く。 */
 const ANIMATION_NODE_LIMIT = 400;
@@ -320,6 +339,8 @@ export class MindMapCanvas {
   private exportTop: number | null = null;
   /** 右下のメッセージの入れ物。最初に出すときに作る。 */
   private toasts: HTMLElement | null = null;
+  /** 今出ている、時間で消えるメッセージ（文 → 箱）。同じ文を重ねないために覚えておく。 */
+  private timedMessages = new Map<string, MapMessage & { el: HTMLElement }>();
   /** タイトル入力中の新規ノード。確定するまではファイルに書き出さない。 */
   private draft: { id: number; snapshot: Snapshot } | null = null;
   private press: Press | null = null;
@@ -1114,27 +1135,36 @@ export class MindMapCanvas {
   }
 
   /**
-   * 外の画像や動画のファイルを取り込んで、ノードの子の末尾に、埋め込みだけのノードを足す（1 ファイル 1 ノード）。
+   * 持ち込まれたファイルを、ノードの子の末尾に、そのファイルを指す 1 行だけのノードとして足す（1 ファイル 1 ノード）。
+   * 画像と動画は埋め込み、ほかはリンクになる（文字を作るのは外側）。
    * 相手がコード・引用・表のときは、何もしない（ファイルもコピーしない）。
    */
-  async addMediaFiles(files: File[], node: MapNode = this.selected, pasted = false): Promise<void> {
-    const list = files.filter((file) => mediaKind(file.name) !== null);
+  async addFiles(files: File[], node: MapNode = this.selected, pasted = false): Promise<void> {
     const target = this.nodes.get(node.id);
-    if (!list.length || !target || isBlock(target)) return;
-    const texts = await this.host.importMedia(list, pasted);
-    const now = this.nodes.get(target.id);
-    if (this.destroyed || !now || !texts.length) return;
-    this.clearPicked();
-    this.pasteText(texts.join("\n"), now);
+    if (!files.length || !target || isBlock(target)) return;
+    this.addLinks(await this.host.importFiles(files, pasted), target);
   }
 
-  /** 編集中の入力欄の、カーソルの位置に、取り込んだファイルの埋め込みの文字を入れる。ルート（ファイル名）には入れない。 */
-  private async insertMediaFiles(files: File[], pasted: boolean): Promise<void> {
+  /** ファイルを指す文字（埋め込みやリンク）を、ノードの子の末尾に、1 つずつのノードとして足す。相手がコード・引用・表のときは、何もしない。 */
+  addLinks(texts: string[], node: MapNode = this.selected): void {
+    const target = this.nodes.get(node.id);
+    if (this.destroyed || !texts.length || !target || isBlock(target)) return;
+    this.clearPicked();
+    this.pasteText(texts.join("\n"), target);
+  }
+
+  /** 編集中の入力欄の、カーソルの位置に、持ち込まれたファイルの埋め込みやリンクの文字を入れる。ルート（ファイル名）には入れない。 */
+  private async insertFiles(files: File[], pasted: boolean): Promise<void> {
     const ed = this.editing;
-    if (!ed || !this.nodes.get(ed.id)?.parent) return;
-    const texts = await this.host.importMedia(files, pasted);
-    if (this.editing !== ed || !texts.length) return;
-    this.insertText(texts.join(" "));
+    if (!ed || !files.length || !this.nodes.get(ed.id)?.parent) return;
+    const texts = await this.host.importFiles(files, pasted);
+    if (this.editing === ed) this.insertLinks(texts);
+  }
+
+  /** 編集中の入力欄の、カーソルの位置に、ファイルを指す文字を、空白で区切って入れる。ルート（ファイル名）には入れない。 */
+  private insertLinks(texts: string[]): void {
+    const ed = this.editing;
+    if (ed && texts.length && this.nodes.get(ed.id)?.parent) this.insertText(texts.join(" "));
   }
 
   /** 編集中の入力欄の、カーソルの位置に文字を入れる。1 行の入力欄では、改行を空白にする。 */
@@ -1170,11 +1200,17 @@ export class MindMapCanvas {
   // ------------------------------------------------------------------ エクスポート
 
   /**
-   * マップの右下に、短いメッセージを出す（エクスポートの経過と結果）。フェードインで出て、フェードアウトで消える。
+   * マップの右下に、短いメッセージを出す（経過、結果、失敗の知らせ）。フェードインで出て、フェードアウトで消える。
    * ms が 0 より大きければ、その時間で消え始める。0 なら、hide を呼ぶまで出したままにする。クリックでも消える。
    * 返した物の set で、その場で文を入れ替えられる（経過を結果に変える）。
+   * 時間で消える同じ文の箱が出ていれば、重ねずに、その箱の消えるまでの時間を数え直す。
    */
   showMessage(message: string, ms = MESSAGE_MS): MapMessage {
+    const same = ms > 0 ? this.timedMessages.get(message) : undefined;
+    if (same?.el.isConnected) {
+      same.set(message, ms);
+      return same;
+    }
     const doc = this.root.ownerDocument;
     if (!this.toasts) {
       this.toasts = doc.createElement("div");
@@ -1187,9 +1223,16 @@ export class MindMapCanvas {
     el.className = "hmm-toast";
     let timer = 0;
     let leaving = false;
+    /** 時間で消える箱として覚えている文。 */
+    let timed: string | null = null;
+    const forget = () => {
+      if (timed !== null && this.timedMessages.get(timed) === handle) this.timedMessages.delete(timed);
+      timed = null;
+    };
     const hide = () => {
       if (leaving) return;
       leaving = true;
+      forget();
       this.win.clearTimeout(timer);
       // フェードするかどうかは、設定「アニメーション」で決める（消すときの設定を見る。OS の設定は見ない）
       if (!this.options.animate) {
@@ -1202,10 +1245,22 @@ export class MindMapCanvas {
     };
     const set = (text: string, time = MESSAGE_MS) => {
       if (leaving) return;
-      el.textContent = text;
+      // 同じ文の箱がほかに出ていれば、そちらの時間を数え直して、この箱は消す
+      const other = time > 0 ? this.timedMessages.get(text) : undefined;
+      if (other && other !== handle && other.el.isConnected) {
+        other.set(text, time);
+        return hide();
+      }
+      if (el.textContent !== text) el.textContent = text;
+      forget();
       this.win.clearTimeout(timer);
-      if (time > 0) timer = this.win.setTimeout(hide, time);
+      if (time > 0) {
+        timed = text;
+        this.timedMessages.set(text, handle);
+        timer = this.win.setTimeout(hide, time);
+      }
     };
+    const handle = { set, hide, el };
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       hide();
@@ -1221,7 +1276,7 @@ export class MindMapCanvas {
       el.classList.add("is-shown");
       this.toasts.appendChild(el);
     }
-    return { set, hide };
+    return handle;
   }
 
   /**
@@ -1603,27 +1658,43 @@ export class MindMapCanvas {
   private onPaste(e: ClipboardEvent): void {
     if (this.destroyed || !e.clipboardData) return;
     if (this.presenting) return void e.preventDefault();
-    // 画像や動画のファイルがあれば、文字より先に使う
-    const files = mediaFiles(e.clipboardData);
+    // ファイルがあれば、文字より先に使う
+    const files = carriedFiles(e.clipboardData);
     if (this.editing) {
-      // 編集中は、カーソルの位置に埋め込みの文字を入れる
+      // 編集中は、カーソルの位置に埋め込みやリンクの文字を入れる
       if (!files.length || e.target !== this.editing.field) return;
       e.preventDefault();
-      void this.insertMediaFiles(files, true);
+      void this.insertFiles(files, true);
       return;
     }
     e.preventDefault();
     this.clearPicked();
-    if (files.length) void this.addMediaFiles(files, this.selected, true);
+    if (files.length) void this.addFiles(files, this.selected, true);
     else this.pasteText(e.clipboardData.getData("text/plain"));
   }
 
-  /** 外のファイルを運んでいる間、落とす先のノードの色を変える。 */
+  /**
+   * 運んでいる物のうち、Obsidian の中から運んでいる保管庫のファイルの、ノードに書く文字。無ければ空。
+   * 外側が読めないとき（公開されていない所を読んでいる）も、空にする。
+   */
+  private draggedLinks(e: DragEvent): string[] {
+    try {
+      return this.host.draggedLinks?.(e) ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** ファイルを運んでいる間、落とす先のノードの色を変える。 */
   private onFileDrag(e: DragEvent): void {
-    if (this.destroyed || !e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
+    if (this.destroyed || !e.dataTransfer) return;
+    // Obsidian の中から運んでいるファイルを先に見る。どちらでもなければ、受け取らない
+    const inside = this.draggedLinks(e).length > 0;
+    if (!inside && !Array.from(e.dataTransfer.types).includes("Files")) return;
     e.preventDefault();
     if (this.presenting) return void (e.dataTransfer.dropEffect = "none");
-    e.dataTransfer.dropEffect = "copy";
+    // Obsidian の中のドラッグでは、運ぶ側の決めた効果に任せる（合わないと落とせなくなる）
+    if (!inside) e.dataTransfer.dropEffect = "copy";
     const node = this.editing ? null : this.nodeFromEvent(e.target);
     this.setFileDrop(node && !isBlock(node) ? node.id : null);
   }
@@ -1635,19 +1706,28 @@ export class MindMapCanvas {
     if (id !== null) this.views.get(id)?.el.classList.add("hmm-drop-child");
   }
 
-  /** 外の画像や動画のファイルを落とした。ノードの上ならその子に、ノードの無い所なら選んでいるノードの子に足す。 */
+  /** ファイルを落とした。ノードの上ならその子に、ノードの無い所なら選んでいるノードの子に足す。編集中は、カーソルの位置に入れる。 */
   private onFileDrop(e: DragEvent): void {
-    if (this.destroyed || !e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
-    // ほかの種類のファイルでも、ブラウザや Obsidian に開かせない
+    if (this.destroyed || !e.dataTransfer) return;
+    // Obsidian の中から運んだ保管庫のファイルは、コピーせずに、そのまま指す
+    const links = this.draggedLinks(e);
+    if (!links.length && !Array.from(e.dataTransfer.types).includes("Files")) return;
+    // ブラウザや Obsidian に開かせない
     e.preventDefault();
     e.stopPropagation();
     this.setFileDrop(null);
-    const files = mediaFiles(e.dataTransfer);
-    if (!files.length || this.presenting) return;
-    if (this.editing) return void this.insertMediaFiles(files, false);
+    if (this.presenting) return;
+    const files = links.length ? [] : carriedFiles(e.dataTransfer);
+    if (this.editing) {
+      if (links.length) this.insertLinks(links);
+      else void this.insertFiles(files, false);
+      return;
+    }
+    if (!links.length && !files.length) return;
     const node = this.nodeFromEvent(e.target) ?? this.selected;
     this.focus();
-    void this.addMediaFiles(files, node, false);
+    if (links.length) this.addLinks(links, node);
+    else void this.addFiles(files, node, false);
   }
 
   /**
@@ -2049,8 +2129,8 @@ export class MindMapCanvas {
       if (node.parent) this.updateSuggest(field);
     };
     const onPaste = (e: ClipboardEvent) => {
-      // 画像や動画のファイルは、マップの側（onPaste）が取り込んで、埋め込みの文字を入れる
-      if (mediaFiles(e.clipboardData).length) return;
+      // ファイルは、マップの側（onPaste）が取り込んで、埋め込みやリンクの文字を入れる
+      if (carriedFiles(e.clipboardData).length) return;
       // 書式なしの 1 行として貼り付ける
       e.preventDefault();
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\s*[\r\n]+\s*/g, " ");
@@ -2905,11 +2985,16 @@ export class MindMapCanvas {
           : target.closest(".hmm-check") && !this.presenting
             ? "check"
             : "node";
-      this.press = {
+      const press: Extract<Press, { kind: "node" }> = {
         kind: "node", pointerId: e.pointerId, id: current.id, ids: [current.id], x: e.clientX, y: e.clientY,
         dragging: false, wasSelected, group, zone, mediaIndex: Number(thumb?.dataset.index ?? 0), onLink,
-        ghost: null, target: null,
+        timer: 0, ghost: null, target: null,
       };
+      this.press = press;
+      // 長押しで編集に入る。ルート（ファイル名）は F2 だけ。丸と四角はボタンなので、長押しでは何もしない
+      if (!this.presenting && current.parent && zone !== "fold" && zone !== "check") {
+        press.timer = this.win.setTimeout(() => this.onLongPress(press), LONG_PRESS_MS);
+      }
       // サムネイルからのドラッグを、ブラウザの画像のドラッグにしない
       if (thumb) e.preventDefault();
       return;
@@ -2936,6 +3021,8 @@ export class MindMapCanvas {
     }
     if (!press.dragging) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      // 動かしたら、長押しにはしない
+      this.win.clearTimeout(press.timer);
       const node = this.nodes.get(press.id);
       if (!node || press.onLink) return this.cancelPress();
       if (!node.parent || this.presenting) {
@@ -3022,6 +3109,36 @@ export class MindMapCanvas {
     }
   }
 
+  /**
+   * ノードを押したまま、動かさずに待った（長押し）。編集に入り、記号を除いた文字の全体を選ぶ。
+   * コード・引用・表は、全体を選ぶ。ボタンを離しても、開閉などのクリックの動きは起こさない。
+   */
+  private onLongPress(press: Extract<Press, { kind: "node" }>): void {
+    if (this.press !== press || press.dragging || this.destroyed || this.presenting) return;
+    this.cancelPress();
+    const node = this.nodes.get(press.id);
+    if (!node?.parent) return;
+    this.edit(node);
+    const ed = this.editing;
+    if (!ed || ed.id !== node.id) return;
+    const length = (ed.kind === "block" ? (ed.field as HTMLTextAreaElement).value : (ed.field.textContent ?? "")).length;
+    const start = ed.kind === "block" ? 0 : Math.min(linePrefix(node).length, length);
+    this.setFieldRange(start, length);
+    // 押した時点では入力欄ではなかったので、離すまでのマウスの動きで範囲が崩れることがある。
+    // 離したときに、同じ範囲を選び直す（その前に打ち始めていたら、何もしない）
+    let typed = false;
+    const onInput = () => (typed = true);
+    const release = () => {
+      this.win.removeEventListener("pointerup", release, true);
+      this.win.removeEventListener("pointercancel", release, true);
+      ed.field.removeEventListener("input", onInput);
+      if (this.editing === ed && !typed) this.setFieldRange(start, length);
+    };
+    ed.field.addEventListener("input", onInput);
+    this.win.addEventListener("pointerup", release, true);
+    this.win.addEventListener("pointercancel", release, true);
+  }
+
   private cancelPress(): void {
     const press = this.press;
     if (!press) return;
@@ -3029,6 +3146,7 @@ export class MindMapCanvas {
     if (this.root.hasPointerCapture(press.pointerId)) this.root.releasePointerCapture(press.pointerId);
     this.root.classList.remove("is-panning", "is-dragging");
     if (press.kind === "node") {
+      this.win.clearTimeout(press.timer);
       this.setDropTarget(press, null);
       press.ghost?.remove();
       for (const id of press.ids) this.views.get(id)?.el.classList.remove("is-dragging");

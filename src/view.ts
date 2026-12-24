@@ -5,7 +5,6 @@ import {
   MarkdownRenderer,
   Menu,
   Modifier,
-  Notice,
   Scope,
   TFile,
   TextFileView,
@@ -14,14 +13,19 @@ import {
   prepareFuzzySearch,
   setIcon,
 } from "obsidian";
-import { CanvasHost, EditMenu, LinkSuggestion, MindMapCanvas } from "./core/canvas";
+import { CanvasHost, EditMenu, LinkSuggestion, MapMessage, MindMapCanvas } from "./core/canvas";
 import { ExportFormat, exportName, pdfBytes, pngBytes } from "./core/export";
+import { mediaKind } from "./core/media";
 import { isBlock } from "./core/model";
 import type { MapNode } from "./core/model";
 import { desktopWindow, droppedFilePath, saveWithDialog } from "./desktop";
 import type MindSweeperPlugin from "./main";
+import { draggedVaultFiles } from "./vault-drag";
 
 export const VIEW_TYPE = "mind-sweeper";
+
+/** コピーを始めてから「コピーしています…」を出すまでの待ち時間。これより早く終われば出さない。 */
+const COPYING_WAIT_MS = 500;
 
 /** 年月日時分秒を続けて書いた文字（20261223125000）。 */
 function timestamp(d: Date): string {
@@ -285,11 +289,12 @@ export class MindMapView extends TextFileView {
         if (this.file && view) this.plugin.setView(this.file.path, view);
       },
       suggestLinks: (query) => this.suggestLinks(query),
-      notify: (message) => void new Notice(message),
+      notify: (message) => this.message(message),
       showNodeMenu: (node, at) => this.showNodeMenu(node, at),
       showEditMenu: (menu, at) => this.showEditMenu(menu, at),
       resolveMedia: (link) => this.resolveMedia(link),
-      importMedia: (files, pasted) => this.importMedia(files, pasted),
+      importFiles: (files, pasted) => this.importFiles(files, pasted),
+      draggedLinks: (event) => this.draggedLinks(event),
       onPaletteToggle: (open) => this.plugin.setPaletteOpen(open),
       onPresentExit: () => this.setPresenting(false),
       renameRoot: (title) => void this.renameFile(title),
@@ -307,7 +312,7 @@ export class MindMapView extends TextFileView {
     // 複数選んでいるときは、まとめてできること（切り取り・コピー・削除）だけを出す
     const many = canvas.selection().length > 1;
     const clipboard = (this.contentEl.ownerDocument.defaultView ?? window).navigator.clipboard;
-    const failed = () => void new Notice(t("clipboardFailed"));
+    const failed = () => this.message(t("clipboardFailed"));
     // メニューの相手は、選んでいるノード（複数なら全部）。キーの Ctrl+C / Ctrl+X / Ctrl+V と同じ結果にする
     const copy = async (cut: boolean) => {
       const text = canvas.copyText();
@@ -438,23 +443,73 @@ export class MindMapView extends TextFileView {
     return file ? this.app.vault.getResourcePath(file) : null;
   }
 
-  /** 外の画像や動画のファイルを、ノートと同じフォルダに取り込み、ファイルごとの埋め込みの文字を返す。 */
-  private async importMedia(files: File[], pasted: boolean): Promise<string[]> {
+  /**
+   * 持ち込まれたファイルを、ノードに書く文字（埋め込みかリンク）にして、ファイルごとに返す。
+   * 保管庫の外のファイルは、ノートと同じフォルダにコピーする。
+   */
+  private async importFiles(files: File[], pasted: boolean): Promise<string[]> {
     const source = this.file;
     if (!source) return [];
+    const t = this.plugin.t;
     const links: string[] = [];
+    /** コピーしてできたファイルの名前と、取り込めなかったファイルの名前。 */
+    const copied: string[] = [];
+    const failed: string[] = [];
+    // コピーに時間がかかるときだけ、経過を出す（すぐ終わるときに出すと、ちらつくだけ）
+    let progress: MapMessage | null = null;
+    let waiting = 0;
     for (const file of files) {
       try {
         // 保管庫の中のファイルは、コピーせずにそのまま指す
-        const target = this.vaultFileOf(file) ?? (await this.copyIntoVault(file, source, pasted));
-        const link = this.app.fileManager.generateMarkdownLink(target, source.path);
-        links.push(link.startsWith("!") ? link : "!" + link);
+        let target = this.vaultFileOf(file);
+        if (!target) {
+          if (!waiting && !progress) {
+            waiting = window.setTimeout(() => (progress = this.canvas?.showMessage(t("copying"), 0) ?? null), COPYING_WAIT_MS);
+          }
+          target = await this.copyIntoVault(file, source, pasted);
+          copied.push(target.name);
+        }
+        links.push(this.linkTo(target, source));
       } catch (error) {
         console.error(error);
-        new Notice(this.plugin.t("importFailed") + file.name);
+        failed.push(file.name);
       }
     }
+    window.clearTimeout(waiting);
+    // 知らせは、1 回の持ち込みにつき 1 つ（コピーした物が無ければ、出さない）
+    const shown = progress as MapMessage | null;
+    if (copied.length) {
+      const text = t("copied") + this.namesOf(copied);
+      if (shown) shown.set(text);
+      else this.message(text);
+    } else shown?.hide();
+    if (failed.length) this.message(t("importFailed") + this.namesOf(failed));
     return links;
+  }
+
+  /** 知らせに書く名前の並び。最初の名前と、残りの数（写真.png、ほか 2 個）。 */
+  private namesOf(names: string[]): string {
+    const more = names.length > 1 ? this.plugin.t("andMore").replace("{n}", String(names.length - 1)) : "";
+    return names[0] + more;
+  }
+
+  /** 短い知らせを、マップの右下に出す（Obsidian の通知は使わない）。 */
+  private message(text: string): void {
+    this.canvas?.showMessage(text);
+  }
+
+  /** ファイルを指す文字。画像と動画は埋め込み（![[名前]]）、ほかはリンク（[[名前]]）。書き方は Obsidian の設定に従う。 */
+  private linkTo(file: TFile, source: TFile): string {
+    // generateMarkdownLink は、ノート以外には「!」を付けて返すので、いったん除いて、画像と動画にだけ付ける
+    const link = this.app.fileManager.generateMarkdownLink(file, source.path).replace(/^!/, "");
+    return mediaKind(file.name) !== null ? "!" + link : link;
+  }
+
+  /** Obsidian の中から運んでいる保管庫のファイル（ファイルの一覧からのドラッグなど）の、ノードに書く文字。コピーはしない。 */
+  private draggedLinks(event: DragEvent): string[] | null {
+    const source = this.file;
+    const files = source ? draggedVaultFiles(this.app, event, source.path) : null;
+    return source && files ? files.map((file) => this.linkTo(file, source)) : null;
   }
 
   /** ノートと同じフォルダにコピーする。同じ名前があれば、後ろに番号を付ける。 */
@@ -499,7 +554,7 @@ export class MindMapView extends TextFileView {
       try {
         await clipboard.writeText(edit.selectedText);
       } catch {
-        return void new Notice(t("clipboardFailed"));
+        return this.message(t("clipboardFailed"));
       }
       if (cut) edit.run("delete");
     };
@@ -511,7 +566,7 @@ export class MindMapView extends TextFileView {
       try {
         edit.insert(await clipboard.readText());
       } catch {
-        new Notice(t("clipboardFailed"));
+        this.message(t("clipboardFailed"));
       }
     };
     add(t("paste"), "clipboard-paste", !picked, () => void paste());
@@ -572,14 +627,14 @@ export class MindMapView extends TextFileView {
     if (!file) return;
     const name = title.trim();
     if (!name || /[\\/:*?"<>|#^[\]]/.test(name)) {
-      new Notice(this.plugin.t("renameInvalid"));
+      this.message(this.plugin.t("renameInvalid"));
       return;
     }
     const folder = file.parent && !file.parent.isRoot() ? file.parent.path + "/" : "";
     const path = normalizePath(`${folder}${name}.${file.extension}`);
     if (path === file.path) return;
     if (this.app.vault.getAbstractFileByPath(path)) {
-      new Notice(this.plugin.t("renameExists"));
+      this.message(this.plugin.t("renameExists"));
       return;
     }
     await this.app.fileManager.renameFile(file, path);

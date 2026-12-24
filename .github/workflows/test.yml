@@ -23,6 +23,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 配る物（main.js）に入る依存に、既知の脆弱性が無いこと（開発にだけ使う依存は見ない）
+      - name: Check dependencies for known vulnerabilities
+        run: npm run check:deps
+      # 配る物に入る依存が、許したライセンスで、THIRD-PARTY-NOTICES.md に名前と版の表示があること
+      - name: Check licenses of bundled dependencies
+        run: npm run check:licenses
       # Obsidian の公式のルール（コミュニティの自動審査と同じ目）で、書き方を確かめる
       - name: Lint
         run: npm run lint

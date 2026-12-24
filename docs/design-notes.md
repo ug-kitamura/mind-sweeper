@@ -135,5 +135,9 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - わざと残した警告は 4 件（`--max-warnings 4`）: `isImeKey` の `keyCode`、`execInsert` `execDelete` の `execCommand`、設定画面の `getSettingDefinitions`（Obsidian 1.13 から）。公式の設定は、これらを行のコメントで切ることを許していない（`eslint-comments/no-restricted-disable`）ので、数で止めている。
 - Lint に合わせた書き方: Electron と Node の API は `src/desktop.ts` にまとめ、使う分だけ型を書く（`any` を通さない）。`Platform.isDesktopApp` で囲む（囲まない `require("fs")` は誤りになる）。後読みの正規表現（`(?<=…)` `(?<!…)`）は使わない（iOS 16.4 より前で動かない）。スタイルの決まった値は、`style` に直に入れず、クラスで付ける。要素の種類は `localName` で見分ける。
 - TypeScript は 6（typescript-eslint が 7 に対応していない）。`manifest.json` の説明の書き方の確かめだけは、英語にするときまで外してある。
+- 依存の脆弱性は、配る物に入る依存だけを見る（`npm run check:deps` = `npm audit --omit=dev`。GitHub Actions のテストとリリースで流す。本人が grill で「自動チェックを足す」を選んだ、2026-12-24）。開発にだけ使う依存は、使う人の PC では動かないので、失敗にしない。入れた時点で、開発用に中程度が 4 件あった（`eslint-plugin-obsidianmd` が使う `minimatch`。直すには公式の Lint を古い版に下げるしかないので、上流を待つ）。
+- 依存の更新は Dependabot（`.github/dependabot.yml`）が週に 1 回、PR で知らせる。開発用は 1 つにまとめ、TypeScript と ESLint のメジャー更新は除く（公式の Lint が未対応。対応したら外す）。マージは本人で、自動ではマージしない。html-to-image の版が上がったら、`THIRD-PARTY-NOTICES.md` の版と著作権の表示を直す（直さないと `npm run check:licenses` が失敗する）。
+- 同梱する依存のライセンスは、`npm run check:licenses`（`test/check-licenses.mjs`）が見る（本人が grill で「自動チェックを足す」を選んだ、2026-12-24）。配る物に入る依存（`package-lock.json` で開発用の印の無い物。間接の依存も）が、許したライセンス（MIT、ISC、BSD-2-Clause、BSD-3-Clause、0BSD、Apache-2.0）で、`THIRD-PARTY-NOTICES.md` に `## 名前 版` の見出しがあること。許す物を足すときは、本人に確かめる。見出しがあることだけを見るので、ライセンスの全文は、人が元のファイルから写す。写して入れた物（Lucide の線画の形）は、依存ではないので、この確かめにはかからない。足すときは、人が見る。
+- プラグインのコードは、外へ通信しない（`fetch` `requestUrl` などを使わない）。`eval` と `new Function` も使わない。足すときは、本人に確かめる（README の「ファイルと通信の扱い」に書いてあることが変わる）。
 - コミット前フックは入れていない。関所は GitHub Actions（本人に、1 つだけならそちらと答えた、2026-12-24）。
 - リリースは、バージョンの番号だけのタグ（`0.2.0` の形。`manifest.json` の `version` と同じ）の push で `.github/workflows/release.yml` が作る。バージョンは手で上げる。

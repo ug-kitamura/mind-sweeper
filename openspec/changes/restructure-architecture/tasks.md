@@ -6,13 +6,13 @@
 
 - [x] 1.1 `test/check-structure.mjs` と `npm run check:structure` を足す（層の置き場所、依存の向き、`obsidian` と html-to-image を読める場所、木を変える関数を読める場所、import の輪、500 行、「まだ組み替えていないファイル」の一覧）。わざと違反を 1 つずつ足して、ファイルの名前・行・決まりが出て失敗することを確かめる
 - [x] 1.2 DOM の型を読み込まない型検査（`tsconfig.core.json`）を `npm run build` に足す。`src/domain/` に `document` を書くと、ビルドが失敗することを確かめる
-- [ ] 1.3 `.github/workflows/test.yml` と `release.yml` で `check:structure` を流す。PR のワークフローに、その手順が出て通ることを確かめる
+- [x] 1.3 `.github/workflows/test.yml` と `release.yml` で `check:structure` を流す。PR のワークフローに、その手順が出て通ることを確かめる
 - [x] 1.4 `model.ts` `ops.ts` `markdown.ts` `layout.ts` `media.ts` `links.ts` を `src/domain/` へ移し、`markdown.ts`（655 行）と `model.ts` を役割で分ける（中身は変えない）。`isContainer` の 3 つの写しを 1 つにする。今の単体テスト 33 と、実ノートの完全一致が通る
 - [x] 1.5 `icons.ts` を、一覧と行頭の絵文字の読み書き（`domain`）と、線画を画面に入れる所（`ui`）に分ける。`src/domain/` が DOM の型なしの型検査を通る
 - [x] 1.6 `canvas.ts` から、画面に触らない決まりを `domain` へ切り出し、`canvas.ts` はそれを呼ぶ形にする: 移動先の計算、選択の並びの計算、検索の一致、折りたたみの覚え方、ファイル名とフォルダの決まり。切り出した関数に単体テスト（`test/domain.test.ts`）を足す。`canvas.ts` の動きが今と同じことは、操作テストと画面の比べで見る（今の決まりはクラスの中にあり、切り出す前には画面なしで試せないため）
 - [x] 1.7 `npm run test:unit` が、`test/` の単体テストを全部流すようにする。流れたテストの数が出る
 - [x] 1.8 文書: `docs/design-notes.md` の「ソースの構成」と節の見出しのファイル名、`AGENTS.md` の「構成」「コマンド」「進め方の決まり」（`src/core/` の行を、層の決まりと、この変更への案内に替える。100 行以内）を、この段階の形に直す
-- [ ] 1.9 確かめ一式が通る。PR を出し、GitHub Actions が通る
+- [x] 1.9 確かめ一式が通る。PR を出し、GitHub Actions が通る
 - [ ] 1.10 実物: ビルドを保管庫のプラグインへ入れ（直前のビルドを控える）、AI が段階 1 の一覧（開く、足す、書く、保存、開き直す）を確かめ、結果を `docs/verification.md` に書く
 
 ## 2. 段階 2: editor の層（PR 2）

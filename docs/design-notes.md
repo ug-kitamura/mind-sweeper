@@ -135,6 +135,8 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 設定「アニメーション」（`animate`）は、ノードの位置の動きと、右下のメッセージのフェードの両方を切り替える。
 - 知らせは、すべてマップの右下のメッセージ（`MindMap.showMessage`。中身は `parts/messages.ts`）に出す。Obsidian の通知（`Notice`）は使わない（本人、2026-12-24「メッセージは全て右下に揃えます」）。外側は `view.ts` の `message` から出す。出す場面と出さない場面の一覧は `openspec/specs/messages`。本人の方針は「過度な表示は控える」なので、成功の知らせを足すときは、先に本人に聞く。
 - 同じ文の箱は重ねない（`timedMessages`。時間で消える箱どうしに限り、出ている箱の時間を数え直す）。置けない移動を繰り返したときに、箱が積み上がらないようにするため。箱がまだ画面にあるか（`isConnected`）も見る。
+- 「全体を表示」（`Viewport.fit`）は、ズームの下限と上限（20%〜250%）まで合わせる。初めて開くノート（`restoreOrFit`）は、50%〜100% のまま（小さなマップを、開くたびに大きく拡大しない）。本人、2026-12-24「全体表示をクリックしたときのサイズが小さい」「ズームの上限と下限が決められているので大丈夫と思います」。
+- ペーンの大きさが変わったら、中央に見えていた点を中央に保つ（`Viewport.resized`。レイアウトのたびに大きさを受け取り、差の半分だけずらす）。覚えている表示の状態（`ViewState`）が「中央の点」なので、それにそろえた。ペーンの大きさを読んで合わせた所（`fitView`）は、そのときの大きさを控える（あとで来る大きさの知らせで、2 重にずらさないため）。
 
 ## キーと入力（`ui/keymap.ts` `ui/text-field.ts` `ui/parts/` の `keyboard.ts` `inline-editor.ts` `field-range.ts` `link-suggest.ts` `clipboard.ts`）
 
@@ -193,6 +195,7 @@ Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「�
 - 全画面は `obsidian/presentation.ts` の `setFullScreen`（ペーンのいるウィンドウの `electronWindow`、無ければ `remote.getCurrentWindow()`）。こちらで全画面にしたときだけ、終わるときに戻す（`madeFullScreen`）。HTML の `requestFullscreen` は使わない（`Esc` をブラウザが先に取り、検索とモーダルを先に閉じる順番が守れない）。
 - プレゼン中は `body` に `mind-sweeper-presenting` を付け、Obsidian が描くウィンドウのボタン（`.titlebar-button-container`）を隠す。Obsidian のクラス名に頼っている。
 - 終了のボタンは lucide の `pause`（本人、2026-12-24。最初は `square`）。
+- 入るときは全体を表示する（`ui/parts/viewport.ts` の `beginPresentation`。本人、2026-12-24「プレゼンモード開始時には全体表示にしてほしい」）。終えるときは、倍率も位置もそのまま引き継ぐ（本人がカードで選んだ、2026-12-24。入る前の表示に戻す案と、終えたときも全体を表示する案は採らなかった）。ペーンが縮んでも、中央は `resized` が保つ。ペーンは、入ったあとで広がる（まわりを隠す、全画面にする。全画面は少し遅れる）ので、入ってから 1.5 秒（`SETTLE_MS`）は、大きさが変わるたびに合わせ直す。本人が動かしたら、合わせ直しをやめる。
 - プレゼン中は、ヘッダーの文字とボタンを大きくする（本人、2026-12-24「2周りくらい大きく」）。`styles.css` のプレゼンモードの節の 3 つの値（文字 20px、ボタンの絵 28px、高さ 56px。AI が決めた）。Obsidian のヘッダーのクラス（`.view-header` `.view-header-title` `.view-header-breadcrumb` `.view-actions .clickable-icon`）に頼っている。
 - マウスの「戻る」「進む」のボタン（`button` が 3 と 4）は、`ui/parts/pointer.ts` の `down` の最初で、何もせずに返す。`pointerdown` のふつうの動きを止めると、あとに続くマウスの知らせが出なくなり、Obsidian の「戻る」「進む」が動かないため。プレゼン中だけは止める（ヘッダーの「戻る」「進む」を隠しているのと同じ理由）。
 

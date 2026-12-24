@@ -688,7 +688,7 @@ test("見るだけのモードの間は、コメントのノードを隠す。�
   assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->"]);
   assert.equal(ed.selectedId, find("章").id);
   // 外でファイルが書き換わって読み直しても、隠したまま
-  ed.load(NOTE + "\n%% 追記 %%\n", "Memo", {});
+  ed.load(NOTE + "\n%% 追記 %%\n", "Memo", { reset: false });
   assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "%% 追記 %%"]);
   ed.setReadOnly(false);
   assert.deepEqual(hidden(), []);

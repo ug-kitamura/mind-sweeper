@@ -14,7 +14,8 @@ import {
   setIcon,
 } from "obsidian";
 import { CanvasHost, EditMenu, LinkSuggestion, MapMessage, MindMapCanvas } from "./core/canvas";
-import { ExportFormat, exportName, pdfBytes, pngBytes } from "./core/export";
+import { ExportFormat, pdfBytes, pngBytes } from "./core/export";
+import { exportName } from "./domain/names";
 import { mediaKind } from "./domain/media";
 import { isBlock } from "./domain/tree";
 import type { MapNode } from "./domain/tree";

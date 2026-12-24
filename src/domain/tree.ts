@@ -62,6 +62,9 @@ export interface MapDoc {
   useTab: boolean;
 }
 
+/** 動かす先・足す先の、相手のノードに対する位置: 前、後ろ、子の末尾。 */
+export type Zone = "before" | "after" | "child";
+
 let idCounter = 1;
 
 export function newId(): number {

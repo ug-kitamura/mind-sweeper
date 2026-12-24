@@ -16,7 +16,8 @@ import {
 } from "../src/domain/markdown";
 import { findMedia, mediaKind, mediaName, stripMedia } from "../src/domain/media";
 import { autolink, mapProseLines } from "../src/domain/links";
-import { buildPdf, exportName, pixelRatioFor } from "../src/core/export";
+import { buildPdf, pixelRatioFor } from "../src/core/export";
+import { exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
 import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/domain/tree";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/domain/operations";

@@ -4,6 +4,7 @@ import {
   MapDoc,
   MapNode,
   NodeKind,
+  Zone,
   adoptIds,
   createNode,
   freshCopy,
@@ -19,7 +20,7 @@ import {
 
 /** 木を変える操作。どれも呼んだあとに settle を通して、書き出した Markdown と木をそろえる。 */
 
-export type Zone = "before" | "after" | "child";
+export type { Zone };
 
 /** そのノードが番号つきの並びの先頭なら、その番号。取り除いたあとの振り直しで先頭の番号として使う。 */
 function leadNumber(node: MapNode): number | undefined {

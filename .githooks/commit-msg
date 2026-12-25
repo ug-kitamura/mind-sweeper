@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stops the commit when its message holds a shape of personal information or a secret (openspec/specs/privacy-checks).
+exec node test/check-privacy.mjs --message "$1"

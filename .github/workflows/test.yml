@@ -35,6 +35,9 @@ jobs:
       # The source structure rules (where layers live, dependency direction, where outside things are touched, 500 lines per file)
       - name: Check source structure
         run: npm run check:structure
+      # The version is the same in manifest.json and package.json, and versions.json has its entry
+      - name: Check version numbers
+        run: npm run check:versions
       - name: Build (type check and main.js output)
         run: npm run build
       # The distributed file carries the copyright notices of this plugin and of what is bundled (html-to-image, Lucide)

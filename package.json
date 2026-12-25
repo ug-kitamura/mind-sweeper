@@ -17,6 +17,7 @@
     "check:licenses": "node test/check-licenses.mjs",
     "check:structure": "node test/check-structure.mjs",
     "check:privacy": "node test/check-privacy.mjs",
+    "check:versions": "node test/check-versions.mjs",
     "prepare": "node test/install-hooks.mjs"
   },
   "devDependencies": {

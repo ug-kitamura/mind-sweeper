@@ -39,6 +39,7 @@ npm run build      # type check + output of main.js
 npm run dev        # watch build
 npm run lint       # Obsidian's official rules; zero errors, at most 4 warnings
 npm run check:structure  # source layout rules (layers, dependency direction, imports between parts, 500 lines per file, CSS prefix)
+npm run check:versions   # the version is the same in manifest.json and package.json, and versions.json has its entry
 npm run check:privacy    # shapes of personal information and secrets in the tracked files (email addresses, home folder paths, phone numbers, keys)
 npm run test:unit  # tests without a screen (Markdown, tree, drop targets, selection, search, editing commands, key table; includes random tests)
 npm run test:e2e   # interaction tests in a browser; needs `npx playwright install chromium` the first time
@@ -46,7 +47,7 @@ npm run test:e2e   # interaction tests in a browser; needs `npx playwright insta
 
 - After a change, pass `npm run lint`, `npm run build`, `npm run check:structure` and both test suites. Always run `npm run lint` before committing (the git hooks that `npm install` turns on run only the privacy check, on the staged files and the commit message).
 - On pull requests, GitHub Actions (`.github/workflows/test.yml`) runs the same things (the privacy check is in `privacy.yml`, which also reads the pull request's commit messages, title and description) and keeps the three built files as the artifact `mind-sweeper`.
-- Release: raise `version` in `manifest.json` and `package.json` by hand and commit, then push a tag with the same number (like `0.2.0`, without `v`); `.github/workflows/release.yml` creates the release.
+- Release: raise `version` in `manifest.json` and `package.json` by hand, add the entry to `versions.json` (`npm run check:versions` tells when one is missing) and commit, then push a tag with the same number (like `0.2.0`, without `v`); `.github/workflows/release.yml` creates the release.
 - Checking with real notes: `npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <vault folder>` shows whether every file round-trips unchanged.
 - The openspec tool: `npx -y @fission-ai/openspec@latest` (`validate <change name> --strict`, `archive <change name> -y`).
 

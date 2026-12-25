@@ -22,7 +22,7 @@ Keep this file small. Do not add specs, design reasons or history here; write th
 - Rules in `openspec/specs/`, and values that `docs/design-notes.md` says "the author" decided, must be confirmed with the author before they are changed.
 - Before changing code, read the section of `docs/design-notes.md` for the part you touch (it lists pitfalls found in the real app). When a new design reason arises, add it there.
 - When usage changes, update `README.md` and `README.ja.md` together. The README is a manual for people who have just started using Obsidian, so it holds no fine-grained rules or internals (`openspec/specs/documentation`).
-- Documents, specs, new openspec changes, comments, commit messages and pull requests are written in English.
+- Documents, specs, comments, commit messages and pull requests are written in English. An openspec change in progress may be written in Japanese, but its spec deltas are translated into English before it is archived, so `openspec/specs/` stays in English (`openspec/config.yaml`).
 - Add points that only the real Obsidian can tell to `docs/verification.md`.
 - The source has four layers. The layer rules (dependency direction, where outside things are touched, imports between parts, 500 lines per file) and the prefix of CSS classes and variables (`mind-sweeper-`) are checked by `npm run check:structure`, with no exceptions. The rules are in the spec `architecture`, and the reasons for the division in "Source layout" of `docs/design-notes.md`.
 - When something is added to the build, or its version is raised, update `THIRD-PARTY-NOTICES.md` (name, copyright notice, full license text; copy the text from the original file).

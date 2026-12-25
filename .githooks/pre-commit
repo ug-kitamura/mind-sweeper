@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stops the commit when the staged files hold a shape of personal information or a secret (openspec/specs/privacy-checks).
+exec node test/check-privacy.mjs --staged

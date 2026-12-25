@@ -40,6 +40,9 @@ jobs:
       # The source structure rules (where layers live, dependency direction, where outside things are touched, 500 lines per file)
       - name: Check source structure
         run: npm run check:structure
+      # No shapes of personal information or secrets in the tracked files (openspec/specs/privacy-checks)
+      - name: Check for personal information and secrets
+        run: npm run check:privacy
       - name: Build (type check and main.js output)
         run: npm run build
       - name: Unit tests

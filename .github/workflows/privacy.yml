@@ -1,0 +1,44 @@
+name: privacy
+
+# Looks for shapes of personal information and secrets (email addresses, home folder paths with a user name,
+# phone numbers, private keys, tokens) with the same rules as the git hooks (openspec/specs/privacy-checks).
+# Kept apart from test.yml so that editing a pull request's title or description reruns only this.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The whole history, so that the commits the pull request adds can be listed
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # The script needs only Node and git, so there is no npm ci
+      - name: Check the tracked files
+        run: node test/check-privacy.mjs
+      # Only the commits this pull request adds; what is already in main is not looked at
+      - name: Check the commit messages of the pull request
+        if: github.event_name == 'pull_request'
+        run: node test/check-privacy.mjs --commits "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+      # Passed through the environment, never pasted into the command line
+      - name: Check the title and description of the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node test/check-privacy.mjs --pr

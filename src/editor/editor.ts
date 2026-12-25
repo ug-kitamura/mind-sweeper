@@ -16,7 +16,7 @@ import {
 import { isSamePlace } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { selectionAfterRemoval } from "../domain/selection";
-import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, relink, Zone } from "../domain/tree";
+import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, NodeKind, relink, Zone } from "../domain/tree";
 import { ActionName } from "./input-rules";
 import { planLine } from "./line-commit";
 import { EditorState, Failure, MoveResult, NodeRef } from "./state";
@@ -118,14 +118,28 @@ export class Editor extends EditorState {
     const target = this.nodes.get(ref.id);
     if (!target || !text.trim() || isBlock(target)) return false;
     // What was copied in this map is pasted as the tree was when copied
-    const nodes = lastCopy && sameText(lastCopy.text, text) ? lastCopy.nodes : parseClipboard(text);
+    const copied = lastCopy && sameText(lastCopy.text, text) ? lastCopy.nodes : null;
+    const nodes = copied ?? parseClipboard(text);
     if (!nodes.length) return false;
-    this.mutate(() => {
-      if (!ops.pasteNodes(this.doc.root, target, nodes)) return false;
-      target.collapsed = false;
-      this.selId = target.id;
-      return true;
-    });
+    // The kind each pasted node had when it was copied or cut in a map, so a kind changed to fit the place is reported as for a move.
+    // Text from another app has no node the user saw, so nothing is recorded for it
+    const kinds = new Map<number, NodeKind>();
+    const record = (source: MapNode, copy: MapNode): void => {
+      kinds.set(copy.id, source.kind);
+      source.children.forEach((child, i) => record(child, copy.children[i]));
+    };
+    this.mutate(
+      () => {
+        const added = ops.pasteNodes(this.doc.root, target, nodes);
+        if (!added) return false;
+        if (copied) added.forEach((copy, i) => record(nodes[i], copy));
+        target.collapsed = false;
+        this.selId = target.id;
+        return true;
+      },
+      null,
+      kinds,
+    );
     return true;
   }
 

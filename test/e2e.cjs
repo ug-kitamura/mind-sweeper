@@ -4740,6 +4740,34 @@ const step = async (name, fn) => {
     await settle();
     assert.equal(await text(), "# 章\n\n## 節\n\n- 親\n  - 兄弟\n\n# 終わり\n\n文\n");
     assert.deepEqual(await shownMessages(), []);
+    // Cutting a heading and pasting it on an item makes it a bullet, and shows the same message as a move
+    const clearToasts = () => page.evaluate(() => document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove()));
+    await load(NOTE);
+    await select("終わり");
+    await key("Control+x");
+    assert.deepEqual(await shownMessages(), []);
+    await select("親");
+    await key("Control+v");
+    assert.equal(await text(), "# 章\n\n## 節\n\n- 親\n  - 終わり\n    文\n- 兄弟\n");
+    assert.deepEqual(await shownMessages(), ["置いた場所に合わせて、見出しをバレットに変えました。"]);
+    await clearToasts();
+    // Copy and paste is the same
+    await load(NOTE);
+    await select("終わり");
+    await key("Control+c");
+    await select("兄弟");
+    await key("Control+v");
+    assert.equal(await text(), "# 章\n\n## 節\n\n- 親\n- 兄弟\n  - 終わり\n    文\n\n# 終わり\n\n文\n");
+    assert.deepEqual(await shownMessages(), ["置いた場所に合わせて、見出しをバレットに変えました。"]);
+    await clearToasts();
+    // A paste that keeps the kind shows nothing
+    await load(NOTE);
+    await select("兄弟");
+    await key("Control+x");
+    await select("親");
+    await key("Control+v");
+    assert.equal(await text(), "# 章\n\n## 節\n\n- 親\n  - 兄弟\n\n# 終わり\n\n文\n");
+    assert.deepEqual(await shownMessages(), []);
   });
 
   /** The zoom before entering the presentation, and the point on the map seen at the pane's center. */

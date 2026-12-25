@@ -23,6 +23,7 @@ import {
   isBlock,
   MapDoc,
   MapNode,
+  NodeKind,
   ReadonlyNode,
   reconcile,
   relink,
@@ -389,7 +390,11 @@ export abstract class EditorState {
    * Runs the code that changes the tree, pushes to the undo records and notifies.
    * When fn returns false, the change is reverted and false is returned. In view-only mode, does nothing and returns false.
    */
-  protected mutate(fn: () => boolean | void, typedId: number | null = null): boolean {
+  protected mutate(
+    fn: () => boolean | void,
+    typedId: number | null = null,
+    pasted: ReadonlyMap<number, NodeKind> | null = null,
+  ): boolean {
     // In view-only mode the tree is not changed, whatever the entry point
     if (this.viewOnly) return false;
     const snap = this.snapshot();
@@ -399,12 +404,19 @@ export abstract class EditorState {
       return false;
     }
     relink(this.doc.root);
-    this.commit(snap, typedId);
+    this.commit(snap, typedId, pasted);
     return true;
   }
 
-  /** typedId is the node whose line the user rewrote (even if its kind changed, it is not reported as an automatic conversion). */
-  protected commit(before: Snapshot, typedId: number | null = null): void {
+  /**
+   * typedId is the node whose line the user rewrote (even if its kind changed, it is not reported as an automatic conversion).
+   * pasted is the kind each pasted node had when it was copied (a pasted node whose kind changed is reported like a moved one).
+   */
+  protected commit(
+    before: Snapshot,
+    typedId: number | null = null,
+    pasted: ReadonlyMap<number, NodeKind> | null = null,
+  ): void {
     const placed = parentIds(this.doc.root);
     // Replace the tree with the one re-parsed from the written Markdown, so the tree and the Markdown never stay out of sync
     this.doc = ops.settle(this.doc);
@@ -424,7 +436,7 @@ export abstract class EditorState {
       tree: true,
       content: true,
       folds: opened,
-      converted: kindChanges(before.root, this.doc.root, typedId),
+      converted: kindChanges(before.root, this.doc.root, typedId, pasted),
       rulesMoved: moved.rules,
       othersMoved: moved.others,
     });

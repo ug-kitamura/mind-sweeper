@@ -16,12 +16,4 @@ export default defineConfig([
       },
     },
   },
-  {
-    // The description format (ending with a period, and so on) is not checked until the description is in English. English comes last in the submission prep (owner, 2026-12-24).
-    // manifest.json cannot hold comments, so it is turned off here. The other checks (required fields, id, version format) stay
-    files: ["manifest.json"],
-    rules: {
-      "obsidianmd/validate-manifest": ["warn", { ignore: ["descriptionFormat"] }],
-    },
-  },
 ]);

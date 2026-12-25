@@ -1,264 +1,266 @@
 # Mind Sweeper
 
-<img src="assets/logo.svg" alt="Mind Sweeper のロゴ" width="96">
+English | [日本語](README.ja.md)
 
-<h3><i>――その頭の中のモヤモヤ、構造にしてすっきりしよう。爆発してしまう前に。</i></h3><br>
+<img src="assets/logo.svg" alt="Mind Sweeper logo" width="96">
 
-Obsidian のノートを、そのままマインドマップとして見て、書いて、組み替えるプラグインです。
+<h3><i>Turn the clutter in your head into structure. Before it blows up.</i></h3><br>
 
-- 見出し・箇条書き・文が、1 つずつマップの項目になります。
-- マップで足したり動かしたりした結果は、いつものノート（Markdown）にそのまま書き戻されます。専用のファイルは作りません。
-- キーボードだけで、考えを書き出して並べ替えられます。
+A plugin that lets you view, write and rearrange an Obsidian note as a mind map, just as it is.
 
-![マップの画面。左にノートの名前、右へ見出しと箇条書きが枝になって伸びている](assets/screenshot.png)
+- Each heading, list item and line of text becomes one item on the map.
+- What you add or move on the map is written straight back to your ordinary note (Markdown). No special file is created.
+- You can write down your thoughts and reorder them with the keyboard alone.
 
-上の絵は、次のノート（`読書会の準備.md`）をマップで開いたところです。
+![The map screen. The note name is on the left, and headings and list items branch out to the right](assets/screenshot.png)
+
+The picture above shows the following note (`Book club prep.md`) opened as a map.
 
 ```markdown
-# 目的
+# Goals
 
-- 💡 みんなで 1 冊を読み切る
-- 月に 1 回、気軽に話す
+- 💡 Finish one book together
+- Meet once a month, keep it casual
 
-# 準備
+# Preparation
 
-## 本を決める
+## Pick a book
 
-1. 候補を 3 冊あげる
-2. 投票する
-3. 図書館で借りられるか調べる
+1. List three candidates
+2. Vote
+3. Check if the library has it
 
-## 場所と日どり
+## Place and date
 
-- [x] 日どりを決める
-- [ ] 部屋を予約する
-- [ ] お知らせを送る
+- [x] Fix the date
+- [ ] Book a room
+- [ ] Send the invitation
 
-# 当日
+# On the day
 
-- ⭐ 印象に残った所を 1 人 1 つ話す
-- 次の本は ==その場で== 決める
+- ⭐ Everyone shares one favorite part
+- Choose the next book ==on the spot==
 ```
 
-## 入れ方
+## Installation
 
-Obsidian のコミュニティプラグインの一覧には、まだ載っていません。今は、ファイルを手で置きます。
+Mind Sweeper is not in Obsidian's list of community plugins yet. For now, place the files by hand.
 
-1. [Releases](../../releases) から `mind-sweeper-<バージョン>.zip` を落として開きます。`mind-sweeper` というフォルダが出ます。
-2. そのフォルダを、保管庫の `.obsidian/plugins/` の中に置きます。
-3. Obsidian の「設定 → コミュニティプラグイン」で、Mind Sweeper を有効にします。
+1. Download `mind-sweeper-<version>.zip` from [Releases](../../releases) and unzip it. You get a folder named `mind-sweeper`.
+2. Put that folder into `.obsidian/plugins/` in your vault.
+3. In Obsidian, go to "Settings → Community plugins" and enable Mind Sweeper.
 
-## 最初の一歩
+## First steps
 
-この説明書で使う言葉は 3 つだけです。
+This manual uses only three terms.
 
-- **ノード**: マップの項目 1 つ。見出し 1 つ、箇条書きの 1 項目、文の 1 行が、それぞれ 1 つのノードです。
-- **ルート**: いちばん左のノード。ノートの名前が入ります。
-- **親・子・兄弟**: 左隣につながっているノードが親、右につながっているノードが子、同じ親を持つノードどうしが兄弟です。
+- **Node**: One item on the map. One heading, one list item, or one line of text is one node.
+- **Root**: The leftmost node. It holds the name of the note.
+- **Parent, child, sibling**: The node connected on the left is the parent, nodes connected on the right are children, and nodes with the same parent are siblings.
 
-まず、次の 6 つを試してください。
+Try these six things first.
 
-1. **開く**: ノートを開いて、左のリボンの Mind Sweeper のアイコンを押します。もう一度押すと、元の表示に戻ります。
-2. **動く**: 矢印キーで、選ぶノードを移します。`→` で子へ、`←` で親へ、`↑` `↓` で上下のノードへ。
-3. **足す**: `Enter` で、選んでいるノードの下に兄弟を足します。`Tab` で、子を足します。
-4. **書く**: 文字を打って `Enter` で確定します。あとから直すときは、ノードを選んで `F2` を押します（選んだまま打ち始めると、中身がまるごと置き換わります）。マウスなら、ノードを長押しすると、文字が全部選ばれた状態で直せます。やめるときは `Esc`。
-5. **動かす**: ノードをドラッグして、別のノードの右半分に落とすとその子に、左半分に落とすとそのすぐ上に入ります。子も一緒に動きます。
-6. **たたむ**: `Space` で、選んでいるノードの子をたたみます。もう一度押すと開きます。
+1. **Open**: Open a note and click the Mind Sweeper icon in the left ribbon. Click it again to go back to the usual view.
+2. **Move around**: Use the arrow keys to move the selection. `→` goes to a child, `←` to the parent, `↑` `↓` to the node above or below.
+3. **Add**: `Enter` adds a sibling below the selected node. `Tab` adds a child.
+4. **Write**: Type, then press `Enter` to confirm. To fix a node later, select it and press `F2` (if you just start typing on a selected node, its whole content is replaced). With the mouse, press and hold a node to edit it with all its text selected. Press `Esc` to cancel.
+5. **Rearrange**: Drag a node and drop it on the right half of another node to make it a child, or on the left half to place it just above. Its children move with it.
+6. **Fold**: `Space` folds the children of the selected node. Press it again to unfold.
 
-まちがえたら `Ctrl+Z` で戻せます。macOS では、`Ctrl` の代わりに `Cmd` を使います。
+If you make a mistake, `Ctrl+Z` undoes it. On macOS, use `Cmd` instead of `Ctrl`.
 
-## できること
+## What you can do
 
-### ノートとマップの対応
+### How a note maps to the map
 
-| ノートの書き方 | マップでの見え方 |
+| In the note | On the map |
 | --- | --- |
-| ノートの名前 | ルート（紫の楕円） |
-| 見出し（`#` 〜 `######`） | 枠で囲んだノード。`#` の数が階層の深さ |
-| 箇条書き（`- 項目`） | 丸の付いたノード。字下げが階層の深さ |
-| 番号つき（`1. 項目`） | 番号の付いたノード |
-| チェックつき（`- [ ] 項目`） | 四角の付いたノード。チェックすると取り消し線 |
-| ふつうの文 | 1 行が 1 つのノード |
-| コードブロック・引用・表 | まとめて 1 つのノード |
-| コメント（`<!-- -->` と `%% %%`） | まとめて 1 つのノード。書いた文字のまま、薄い色で見えます |
-| 区切り線（`---`） | グレーの点線。書いた場所（前の文と同じ並び）に出ます |
+| The name of the note | The root (a purple pill) |
+| Heading (`#` to `######`) | A node with a frame. The number of `#` is the depth |
+| Bullet (`- item`) | A node with a dot. The indentation is the depth |
+| Numbered item (`1. item`) | A node with a number |
+| Checkbox (`- [ ] item`) | A node with a box. Checking it strikes the text through |
+| Ordinary text | One line is one node |
+| Code block, quote, table | One node as a whole |
+| Comment (`<!-- -->` and `%% %%`) | One node as a whole. Shown as written, in a faint color |
+| Rule (`---`) | A gray dotted line. Shown where it is written (in line with the text before it) |
 
-ノートを開いただけでは、ファイルは変わりません。マップで直したノードの行だけが書き変わるので、ほかの行の書き方（字下げの幅や記号）は元のままです。新しく足す行は、そのノートの書き方に合わせます。字下げは、ノートが使っている物（タブ、空白 4 つ、空白 2 つ）、バレットの記号（`-` `*` `+`）は、隣の行か親と同じ物です。字下げした行がまだ無いノートでは、設定「既定の字下げ」を使います。プロパティ（front matter）はマップには出ず、そのまま残ります。
+Just opening a note does not change the file. Only the lines of the nodes you edit on the map are rewritten, so the style of the other lines (indentation width, markers) stays as it was. Newly added lines follow the style of the note: the indentation is the one the note uses (tab, 4 spaces or 2 spaces), and the bullet marker (`-` `*` `+`) is the same as the neighboring line or the parent. In a note that has no indented lines yet, the setting "Default indentation" is used. Properties (front matter) are not shown on the map and are kept as they are.
 
-### 種類を変える（箇条書き・番号・見出し・チェック）
+### Changing the kind (bullet, number, heading, checkbox)
 
-編集中の入力欄には、`- 背景` や `## 背景` のように、行の頭の記号も一緒に出ます。この記号を打ち替えて確定すると、ノードの種類が変わります。
+While you edit, the text field also shows the marker at the start of the line, like `- Background` or `## Background`. Retype the marker and confirm to change the kind of the node.
 
-- `-` を `1.` にすると番号つきに、`##` にすると見出しに、`- [ ]` にするとチェックつきになります。
-- 新しく足すノードは、隣のノードと同じ種類になります。
-- `Ctrl+L` か、四角のクリックで、チェックを付け外しできます。
+- Change `-` to `1.` for a numbered item, to `##` for a heading, or to `- [ ]` for a checkbox.
+- A newly added node gets the same kind as its neighbor.
+- `Ctrl+L`, or a click on the box, checks and unchecks a checkbox.
 
-### 並べ替える・階層を変える
+### Reordering and changing levels
 
-- `Ctrl+↑` `Ctrl+↓` で、兄弟の中で上下に動かします。
-- `Ctrl+→` で 1 段深く（すぐ上の兄弟の子に）、`Ctrl+←` で 1 段浅く（親のすぐ下に）します。
-- ドラッグでも動かせます（「最初の一歩」の 5）。
-- 動かした先に書けない種類のときは、書ける種類に自動で変わります（箇条書きの下に入れた見出しは、箇条書きになります）。
+- `Ctrl+↑` `Ctrl+↓` move a node up and down among its siblings.
+- `Ctrl+→` moves it one level deeper (it becomes a child of the sibling just above), and `Ctrl+←` one level shallower (just below its parent).
+- You can also drag (step 5 of "First steps").
+- When the kind cannot be written at the new place, it is changed automatically to one that can (a heading put under a bullet becomes a bullet).
 
-### まとめて扱う
+### Working with several nodes
 
-- `Shift+↑` `Shift+↓`、`Ctrl+クリック`、`Shift+クリック` で、複数のノードを選べます。`Esc` で 1 つに戻ります。
-- `Ctrl+C` `Ctrl+X` `Ctrl+V` で、ノードを子ごとコピー・切り取り・貼り付けできます。貼り付けた物は、選んでいるノードの子のいちばん下に入ります。
-- コピーした中身は Markdown の文字なので、ほかのアプリにもそのまま貼れます。ほかのアプリでコピーした箇条書きも、マップに貼れます。
-- `Delete` で、選んでいるノードを子ごと消します。
+- `Shift+↑` `Shift+↓`, `Ctrl+click` and `Shift+click` select several nodes. `Esc` goes back to one.
+- `Ctrl+C` `Ctrl+X` `Ctrl+V` copy, cut and paste nodes together with their children. Pasted nodes go to the bottom of the children of the selected node.
+- What you copy is Markdown text, so you can paste it into other apps as it is. A list copied in another app can be pasted onto the map too.
+- `Delete` removes the selected nodes together with their children.
 
-### 印を付ける（アイコン・太字・ハイライト）
+### Marking (icons, bold, highlight)
 
-- マップの右上のパネルから、ノードにアイコン（💡 ⭐ ❗ ❓ など 18 個）を付けられます。同じアイコンをもう一度押すと外れます。ノートには、絵文字として残ります。
-- パネルのいちばん上の段か、右クリックのメニューで、太字・斜体・ハイライトを付け外しできます（`Ctrl+B` で太字、`Ctrl+I` で斜体）。
-- 文字の一部だけに付けたいときは、編集中にその範囲を選んでから、同じ操作をします。
+- From the panel at the top right of the map, you can put an icon on a node (18 icons such as 💡 ⭐ ❗ ❓). Click the same icon again to remove it. In the note, it is kept as an emoji.
+- The top row of the panel, or the right-click menu, turns bold, italic and highlight on and off (`Ctrl+B` for bold, `Ctrl+I` for italic).
+- To mark only part of the text, select that range while editing and then do the same.
 
-### 探す
+### Searching
 
-`Ctrl+F` か、マップ右上の虫眼鏡で、検索の欄が出ます。打った文字を含むノードへ飛び、`Enter` で次へ、`Shift+Enter` で前へ進みます。たたんだ中のノードも探します。`Esc` で閉じます。
+`Ctrl+F`, or the magnifier at the top right of the map, shows the search bar. It jumps to the nodes that contain what you type; `Enter` goes to the next match and `Shift+Enter` to the previous one. Nodes inside folded branches are searched too. `Esc` closes it.
 
-### 区切り線
+### Rules
 
-`---`（`***` `___` も）だけの行は、枝と同じ色の点線で出ます（線へつながる枝も点線です）。長さは、同じ並びでいちばん幅の広いノードに合います（短すぎたり長すぎたりしないよう、決まった幅のあいだに収めます）。線は、ふつうの文と同じに、書いた場所に出ます。見出しと見出しの間に書いた線は、前の見出しの中のいちばん下に出ます。
+A line with only `---` (also `***` and `___`) is shown as a dotted line in the same color as the branches (the branch leading to it is dotted too). Its length follows the widest node at the same level (kept within a fixed range so that it is neither too short nor too long). A rule appears where it is written, just like ordinary text. A rule written between two headings appears at the bottom of the preceding heading.
 
-マップで足すときは、ノードに `---` と書いて確定します。線には、子・書式・アイコンを付けられません。箇条書きの上に落とすと、その項目の中の線になります。線を足しても動かしても消しても、ほかのノードの場所は変わりません。見出しと見出しの間へ線を落とすと、前の見出しの中に入り、マップの右下に知らせが出ます。
+To add one on the map, write `---` in a node and confirm. A rule cannot have children, formatting or icons. Dropped onto a bullet, it becomes a rule inside that item. Adding, moving or deleting a rule never changes the place of other nodes. When you drop a rule between two headings, it goes inside the preceding heading, and a message appears at the bottom right of the map.
 
-### リンク
+### Links
 
-- 編集中に `[[` と打つと、ノートの名前の候補が出ます。`↑` `↓` で選んで `Enter` で入ります。
-- マップの上のリンクをクリックすると、そのノートが開きます。`https://…` で始まる文字も、クリックで開けます。
-- Obsidian のファイルの一覧から、ノートやファイルをノードの上に落とすと、そのファイルへのリンク（`[[名前]]`）のノードを、子に足します。画像と動画は、サムネイルで出ます。ファイルはコピーしません。
+- Type `[[` while editing to get suggestions of note names. Choose with `↑` `↓` and insert with `Enter`.
+- Click a link on the map to open that note. Text that starts with `https://…` can be opened with a click too.
+- Drop a note or a file from Obsidian's file list onto a node to add a child node with a link to that file (`[[name]]`). Images and videos are shown as thumbnails. The file is not copied.
 
-### 画像と動画
+### Images and videos
 
-- ノードに書いた画像や動画（`![[図.png]]`）は、小さなサムネイルで出ます。クリックすると大きく出て、`←` `→` で前後の画像に切り替わります。`Ctrl+ホイール` で大きさが変わります。
-- パソコンの中の画像や動画のファイルを、ノードの上に落とすと、ノートと同じフォルダにコピーして、そのノードの子に足します。画面写しを `Ctrl+V` で貼ることもできます。コピーしたときは、マップの右下に、付いた名前を知らせます。
-- 画像や動画でないファイル（PDF など）も、同じように落とす・貼ると、ノートと同じフォルダにコピーして、そのファイルへのリンク（`[[資料.pdf]]`）のノードを足します。
-- もう保管庫の中にあるファイルは、コピーしません。そのファイルをそのまま指します。
+- An image or video written in a node (`![[figure.png]]`) is shown as a small thumbnail. Click it to see it large; `←` `→` switch to the previous and next image, and `Ctrl+wheel` changes the size.
+- Drop an image or video file from your computer onto a node to copy it into the same folder as the note and add it as a child of that node. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
+- Files that are not images or videos (such as PDFs) can be dropped or pasted in the same way: the file is copied into the same folder as the note, and a node with a link to it (`[[paper.pdf]]`) is added.
+- A file that is already in the vault is not copied. The node points to that file as it is.
 
-### コード・引用・表
+### Code, quotes and tables
 
-コードブロック・引用・表は、まとめて 1 つのノードになり、表は表の形のまま見えます。`F2` で Markdown のまま編集し、`Enter` で確定、`Alt+Enter` で改行します。縦に長い物は途中まで見せます。`→` か、下の印のクリックで全体が見えます。
+A code block, a quote or a table becomes one node as a whole, and a table is shown as a table. `F2` edits it as Markdown; `Enter` confirms and `Alt+Enter` inserts a new line. Tall ones are shown only partway. `→`, or a click on the mark at the bottom, shows the whole.
 
-行の頭から書いたコメント（`<!-- メモ -->` や `%% メモ %%`。複数行でもよい）も、同じようにまとめて 1 つのノードになります。Obsidian の閲覧表示では消えるコメントも、マップでは、書いた文字のまま薄い色で見えます。中に `# ` や `- ` で始まる行があっても、見出しや項目にはなりません。箇条書きや見出しの文字がコメントだけのとき（`- <!-- メモ -->`）も、薄い色で見えます。文の途中に書いたコメント（`文 <!-- メモ --> 続き`）は、文のノードのままで、コメントの所だけが薄い色で見えます。プレゼンモードの間は、コメントは見えません（文字がコメントだけの項目に子があるときは、記号だけのノードが残り、子はその下に見えます）。
+A comment that starts at the beginning of a line (`<!-- memo -->` or `%% memo %%`, also over several lines) becomes one node as a whole in the same way. Comments that disappear in Obsidian's reading view are shown on the map as written, in a faint color. Lines inside that start with `# ` or `- ` do not become headings or items. A bullet or heading whose text is only a comment (`- <!-- memo -->`) is shown in a faint color too. A comment in the middle of a sentence (`text <!-- memo --> more text`) stays part of the text node, and only the comment is shown in a faint color. Comments are hidden during presentation mode (when an item whose text is only a comment has children, a node with just its marker remains and the children are shown under it).
 
-コメントには、子・書式（太字など）・アイコンを付けられません（文字がコメントだけの箇条書きには、子は付けられます）。編集に入ると、カーソルは中の文字の末尾（`-->` の手前）に置かれ、長押しで入ると、記号を除いた中の文字だけが選ばれます。
+A comment cannot have children, formatting (such as bold) or icons (a bullet whose text is only a comment can have children). When you start editing, the cursor is placed at the end of the text inside (just before `-->`), and when you start with a long press, only the text inside, without the markers, is selected.
 
-### 人に見せる（プレゼンモード）
+### Showing it to others (presentation mode)
 
-マップ右上の ▶ を押すと、マップだけが画面いっぱいに広がり、マップ全体が収まる大きさで表示されます。終えたときも、マップ全体が収まる大きさに戻ります。プレゼン中は見るだけで、うっかり書き変わることはありません。コメント（`<!-- -->` と `%% %%`）は、プレゼン中は見えません。矢印キーでの移動、開閉、検索、画像の拡大はできます。上の帯のノートの名前とボタンは、離れた席からも見えるように大きくなります。`Esc` か ⏸ で終わります。
+Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. The note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
 
-### 絵にして出す（PNG・PDF）
+### Exporting as a picture (PNG, PDF)
 
-ノードを右クリックして「枝をエクスポート（PNG）」か「枝をエクスポート（PDF）」を選ぶと、そのノードから下を 1 枚の絵にして、ノートと同じフォルダに保存します。ルートで選ぶと、マップ全体が出ます。写るのは、今見えているノードだけです（たたんだ先は写りません）。
+Right-click a node and choose "Export branch (PNG)" or "Export branch (PDF)" to save that node and everything below it as one picture in the same folder as the note. Choosing it on the root exports the whole map. Only the nodes you can see now are included (folded branches are not).
 
-### マップ全体の表示
+### The view of the whole map
 
-- マップ右上のボタン（左から）: 検索 / プレゼンモード / すべて展開 / すべて折りたたむ / 全体を表示 / Markdown として開く / ショートカットキー
-- 「全体を表示」は、マップ全体がちょうど収まる大きさにします。小さなマップは拡大し（250% まで）、大きなマップは縮めます（20% まで）。
-- 何も無い所のドラッグかホイールで表示を動かし、`Ctrl+ホイール` で拡大・縮小します。
-- マウスの「戻る」「進む」のボタンは、Obsidian の「戻る」「進む」として働きます。リンクで開いたノートから、元のノートへ戻れます（`Ctrl+Alt+←` でも戻れます）。
-- たたんだ状態と、倍率・位置・選んでいたノードは、ノートごとに覚えます。次に開くと、前と同じ表示で開きます。
-- サイドバーを開け閉めしたり、ウィンドウの大きさを変えたりしても、真ん中に見えていた所は、真ん中のままです。
+- Buttons at the top right of the map (from the left): Search / Presentation mode / Expand all / Collapse all / Fit to view / Open as Markdown / Keyboard shortcuts
+- "Fit to view" sets the size at which the whole map just fits. Small maps are enlarged (up to 250%) and large maps are shrunk (down to 20%).
+- Drag an empty area or use the wheel to move the view, and `Ctrl+wheel` to zoom.
+- The mouse's "back" and "forward" buttons work as Obsidian's "back" and "forward". You can return from a note opened through a link to the note you came from (`Ctrl+Alt+←` works too).
+- The folded state, and the zoom, position and selected node, are remembered per note. The next time you open the note, it opens with the same view.
+- When you open or close a sidebar, or resize the window, what was in the middle stays in the middle.
 
-## キーの早見表
+## Key reference
 
-マップ右上の「?」のボタンを押すと、同じ一覧が画面の中央に出ます。`Esc` か、表の外側のクリックで閉じます。
+Click the "?" button at the top right of the map to see the same list in the middle of the screen. `Esc`, or a click outside the list, closes it.
 
-| キー | 動き |
+| Key | Action |
 | --- | --- |
-| `→` / `←` | 子へ（たたんでいれば開く）/ 親へ |
-| `↑` / `↓` | 上 / 下のノードへ |
-| `Home` / `End` | 兄弟のいちばん上 / いちばん下へ |
-| `Ctrl+Home` / `Ctrl+End` | ルートへ / いちばん下のノードへ |
-| `Enter` / `Shift+Enter` | 兄弟を下 / 上に足す |
-| `Tab` / `Insert` | 子を足す |
-| 文字を打つ | 中身を置き換えて編集 |
-| `F2` | 中身をそのままにして編集（ルートでは、ノートの名前の変更） |
-| `Space` | たたむ / 開く |
-| `Backspace` | 開いていればたたむ。たたんでいれば親へ |
-| `Ctrl+↑` / `Ctrl+↓` | 兄弟の中で上 / 下へ動かす |
-| `Ctrl+→` / `Ctrl+←` | 1 段深く / 1 段浅く |
-| `Shift+↑` / `Shift+↓` | 選択を広げる |
-| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | コピー / 切り取り / 貼り付け |
-| `Delete` | 子ごと消す |
-| `Ctrl+Z` / `Ctrl+Shift+Z`（`Ctrl+Y`） | 元に戻す / やり直す |
-| `Ctrl+L` | チェックの付け外し |
-| `Ctrl+B` / `Ctrl+I` | 太字 / 斜体 |
-| `Ctrl+F` | 検索 |
-| アプリケーションキー / `Shift+F10` | 選んでいるノードのメニュー |
+| `→` / `←` | To a child (unfolds if folded) / to the parent |
+| `↑` / `↓` | To the node above / below |
+| `Home` / `End` | To the first / last sibling |
+| `Ctrl+Home` / `Ctrl+End` | To the root / to the bottom node |
+| `Enter` / `Shift+Enter` | Add a sibling below / above |
+| `Tab` / `Insert` | Add a child |
+| Typing | Replace the content and edit |
+| `F2` | Edit, keeping the content (on the root: rename the note) |
+| `Space` | Fold / unfold |
+| `Backspace` | Fold if unfolded. Go to the parent if folded |
+| `Ctrl+↑` / `Ctrl+↓` | Move up / down among siblings |
+| `Ctrl+→` / `Ctrl+←` | One level deeper / shallower |
+| `Shift+↑` / `Shift+↓` | Extend the selection |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste |
+| `Delete` | Delete with children |
+| `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y`) | Undo / redo |
+| `Ctrl+L` | Toggle the checkbox |
+| `Ctrl+B` / `Ctrl+I` | Bold / italic |
+| `Ctrl+F` | Search |
+| Menu key / `Shift+F10` | Menu of the selected node |
 
-編集中のキー:
+Keys while editing:
 
-| キー | 動き |
+| Key | Action |
 | --- | --- |
-| `Enter` | 確定 |
-| `Tab` | 確定して、子を足す |
-| `Esc` | 取り消し |
-| `Alt+Enter` | 改行（コード・引用・表の編集中） |
-| `[[` | ノートの名前の候補を出す |
+| `Enter` | Confirm |
+| `Tab` | Confirm and add a child |
+| `Esc` | Cancel |
+| `Alt+Enter` | New line (while editing code, quotes and tables) |
+| `[[` | Suggest note names |
 
-マウス:
+Mouse:
 
-| 操作 | 動き |
+| Operation | Action |
 | --- | --- |
-| クリック | 選ぶ。選んでいるノードをもう一度クリックすると、子があれば開閉、無ければ編集 |
-| ノードの右端の丸をクリック | 開閉 |
-| ドラッグ | ノードを動かす |
-| 長押し（0.5 秒） | 文字を全部選んで編集（ルートは除く。コメントは、記号を除いた中の文字） |
-| 右クリック | メニュー（追加、編集、コピー、太字、エクスポート、削除など） |
+| Click | Select. Clicking the selected node again folds or unfolds it if it has children, and edits it otherwise |
+| Click the circle at the right end of a node | Fold / unfold |
+| Drag | Move the node |
+| Long press (0.5 s) | Edit with all the text selected (except the root; for a comment, the text inside without the markers) |
+| Right-click | Menu (add, edit, copy, bold, export, delete and more) |
 
-マップへの切り替え（コマンド「マインドマップと Markdown を切り替える」）とプレゼンモード（「プレゼンモードの切り替え」）には、Obsidian の設定で好きなホットキーを割り当てられます。
+You can assign hotkeys of your choice in Obsidian's settings to switching to the map (the command "Toggle between mind map and Markdown") and to presentation mode ("Toggle presentation mode").
 
-## 設定
+## Settings
 
-| 設定 | 既定 | 中身 |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| 言語 | Obsidian に合わせる | メニュー、ヘルプ、メッセージの言語（Obsidian に合わせる / English / 日本語）。「Obsidian に合わせる」は、Obsidian が日本語なら日本語、それ以外は英語です。コマンドの名前と開いているマップのボタンは、Obsidian を読み込み直すと変わります |
-| 1 行の文字数（全角） | 50 | これより長い文字は、ノードの中で折り返します |
-| コード・引用・表の最大表示高さ | 220px | これより縦に長い物は、途中まで見せます。0 にすると、いつも全体を見せます |
-| アニメーション | オン | ノードを足したとき・たたんだときの位置の変化をなめらかに見せ、マップの右下に出るメッセージをふわっと出し入れします |
-| エクスポートの保存先 | ノートと同じフォルダ | 「毎回選ぶ」にすると、保存先を選ぶ画面が出ます（デスクトップ版） |
-| 既定の字下げ | タブ | 字下げした行がまだ無いノートで、項目の下に初めて子を書くときの字下げ（タブ / 空白 4 つ / 空白 2 つ）。字下げした行があるノートでは、そのノートに合わせます |
+| Language | Follow Obsidian | Language of menus, help and messages (Follow Obsidian / English / 日本語). "Follow Obsidian" means Japanese when Obsidian is in Japanese, and English otherwise. Command names and the buttons of open maps change after Obsidian is reloaded |
+| Characters per line (full-width) | 50 | Longer text wraps inside the node. Two half-width characters (such as Latin letters) count as one |
+| Maximum height of code, quotes and tables | 220px | Taller ones are shown only partway. Set 0 to always show them in full |
+| Animation | On | Animates node positions when you add or fold nodes, and fades the messages at the bottom right of the map in and out |
+| Export location | Same folder as the note | "Ask every time" opens a dialog for choosing where to save |
+| Default indentation | Tab | The indentation used when a child is first written under an item in a note that has no indented lines yet (Tab / 4 spaces / 2 spaces). In a note that has indented lines, the note's own indentation is used |
 
-## 知っておくこと
+## Things to know
 
-- 動作を確かめているのは、デスクトップ版（Windows）です。スマホとタブレットでは確かめていません。指 2 本での拡大・縮小には対応していません。
-- コード・引用・表・コメント・区切り線のノードには、子を付けられません。表に説明を付けたいときは、説明のノードを作って、その子に表を置いてください。
-- 見出しの下では、文や箇条書きが先、子の見出しが後に並びます（Markdown の決まりです）。
-- チェックとして読むのは `[ ]` と `[x]` だけです。`[/]` などは文字のまま出ます。
-- 次の行に `===` や `---` を書く形の見出しは、見出しにならず、文として出ます（文のすぐ下の `---` は、区切り線にもなりません。空行をはさめば区切り線です）。
-- 区切り線を、見出しと見出しの間に置くと、前の見出しの中のいちばん下に入ります（Markdown の上では、同じ行だからです）。
-- コメントとして読むのは、行の頭から始まって、閉じているものだけです。閉じていないコメントは、ふつうの文として読みます。
-- エクスポートした PDF は絵なので、文字を選んだり探したりはできません。
-- 大きな画像がたくさんあるノートは、開くのに時間がかかることがあります。
-- 「元に戻す」で取り込んだファイルのノードを消しても、コピーしたファイルは残ります。
+- Mind Sweeper is for the desktop version of Obsidian only. It does not work on phones and tablets. It has been checked on Windows.
+- Code, quote, table, comment and rule nodes cannot have children. To add a description to a table, make a node for the description and put the table under it as a child.
+- Under a heading, text and list items come first and child headings come after (this is how Markdown works).
+- Only `[ ]` and `[x]` are read as checkboxes. Others such as `[/]` are shown as text.
+- A heading written with `===` or `---` on the next line is not read as a heading and is shown as text (a `---` directly below text is not a rule either; with a blank line in between it is a rule).
+- A rule placed between two headings goes to the bottom of the preceding heading (in Markdown it is the same line).
+- Only comments that start at the beginning of a line and are closed are read as comments. An unclosed comment is read as ordinary text.
+- An exported PDF is a picture, so its text cannot be selected or searched.
+- A note with many large images may take time to open.
+- When you undo the import of a file, the node is removed but the copied file remains.
 
-細かい決まり（種類が自動で変わる場合分けなど）は、[`openspec/specs/`](openspec/specs/) に機能ごとにまとめてあります。
+The detailed rules (such as the cases in which a kind is changed automatically) are organized per feature in [`openspec/specs/`](openspec/specs/).
 
-## ファイルと通信の扱い
+## Files and network use
 
-- このプラグインは、ノートの中身や使い方のデータを、どこにも送りません。通信する機能はありません。
-- 保管庫の外のファイルを読むのは、外のファイル（画像、動画、そのほか）を、マップに落としたとき・貼り付けたときだけです。そのファイルを、ノートと同じフォルダにコピーします。
-- 保管庫の外にファイルを書くのは、設定「エクスポートの保存先」を「毎回選ぶ」にして、外の場所を選んだときだけです。
-- コピー・切り取り・貼り付けで、クリップボードを読み書きします。
-- たたんだ状態と表示の位置は、ノートには書かず、プラグインのデータ（`data.json`）に、ノートの場所ごとに保存します（新しいほうから 300 ノートぶん）。たたんだノードは、そのノードの文字で覚えるので、このデータには、たたんだノードの文字が入ります。
+- This plugin does not send the content of your notes or any usage data anywhere. The only network access happens when a note embeds an image or video at an outside address, like `![](https://…)`. In that case the image or video is loaded from that address to show it on the map.
+- Files outside the vault are read only when you drop or paste an outside file (an image, a video or any other file) onto the map. The file is copied into the same folder as the note.
+- Files are written outside the vault only when you set "Export location" to "Ask every time" and choose a place outside the vault.
+- Copy, cut and paste read and write the clipboard.
+- The folded state and the view position are not written into notes. They are stored in the plugin's data (`data.json`) per note location (for the 300 most recent notes). A folded node is remembered by its text, so this data contains the text of folded nodes.
 
-## ライセンス
+## License
 
-[MIT ライセンス](LICENSE)です。
+[MIT License](LICENSE).
 
-パネルとノードのアイコンの形は [Lucide](https://lucide.dev)（ISC ライセンス。一部は Feather から来ていて MIT ライセンス）のものです。エクスポートの絵は [html-to-image](https://github.com/bubkoo/html-to-image)（MIT ライセンス）で作っています。それぞれの著作権の表示とライセンスの文は [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) にあり、ビルドした `main.js` の先頭にも入れています。
+The shapes of the icons in the panel and on nodes come from [Lucide](https://lucide.dev) (ISC License; some come from Feather and are under the MIT License). Exported pictures are made with [html-to-image](https://github.com/bubkoo/html-to-image) (MIT License). Their copyright notices and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and are also included at the top of the built `main.js`.
 
-## 開発する人へ
+## For developers
 
-Mind Sweeper は、情報を構造にして整理するための道具です。作るときは、次の 4 つを大切にしています。
+Mind Sweeper is a tool for organizing information into structure. In building it, we value these four things.
 
-- **見た目は控えめに。** 色分けや飾りは入れません。色と文字は、Obsidian のテーマに合わせます。
-- **機能はしぼる。** 足すのは、構造の整理と推敲に役立つものだけです。
-- **確実に動く。** 開いただけではノートを書き換えず、直した行だけを書き戻します。操作していないノードは動かしません。
-- **例外を作らない。** 場合ごとの特別な動きより、一貫した決まりを選びます。
+- **A quiet look.** No color coding or decoration. Colors and fonts follow the Obsidian theme.
+- **Few features.** Only what helps you organize structure and refine your writing is added.
+- **Reliable behavior.** Opening a note does not rewrite it, and only the lines you edit are written back. Nodes you did not operate on do not move.
+- **No exceptions.** Consistent rules are chosen over special behavior for particular cases.
 
-[OpenSpec](https://github.com/Fission-AI/OpenSpec) を使った仕様駆動開発を取り入れています。人と AI の対話により仕様を決めて、決まった仕様をもとに AI がコードを書いています。動きを変えるときは、コードより先に仕様の変更を書きます。このサイクルを回すことで仕様が洗練されていき、コードの品質も上がっていきます。
+Development is spec-driven, using [OpenSpec](https://github.com/Fission-AI/OpenSpec). The specs are decided in dialogue between a person and an AI, and the AI writes the code from the decided specs. When behavior changes, the change to the spec is written before the code. Repeating this cycle refines the specs, and the quality of the code rises with them.
 
-ビルドとテストの手順、進め方の決まりは [AGENTS.md](AGENTS.md) に、仕様は [`openspec/specs/`](openspec/specs/) にあります。
+The steps for building and testing and the working rules are in [AGENTS.md](AGENTS.md), and the specs are in [`openspec/specs/`](openspec/specs/).

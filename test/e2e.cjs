@@ -4445,7 +4445,7 @@ const step = async (name, fn) => {
     assert.equal(await text(), NOTE);
   });
 
-  await step("区切り線: 紫のやや太い線で見せ、次の見出しと同じ並びに置く。最後の線と締めの文は、いちばん上の並びのいちばん下に来る", async () => {
+  await step("区切り線: 枝と同じ点線で見せ、次の見出しと同じ並びに置く。後ろに文が続く線は動かさない。線を動かしても、ほかのノードはつられて動かない", async () => {
     const NOTE = "### 要約\n\n要約の文\n\n---\n\n### 仕組み\n\n#### 層\n\n- 項目\n\n---\n\n締めの文\n";
     await load(NOTE);
     const rules = () =>
@@ -4476,7 +4476,7 @@ const step = async (name, fn) => {
     // 文字は出さず、枝と同じ色・同じ太さの点線（枝も、線へつながる分は点線）。長さは、同じ並びでいちばん幅の広いノードに合わせる
     const zoomNow = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a);
     const widths = [];
-    for (const title of ["要約", "仕組み", "締めの文"]) widths.push((await need(title)).w / zoomNow);
+    for (const title of ["要約", "仕組み", "項目", "締めの文"]) widths.push((await need(title)).w / zoomNow);
     for (const r of shown) {
       assert.deepEqual({ text: r.text, line: r.line, dotted: r.dotted, bar: r.bar }, { text: "", line: `1px 2px, 3px ${faint}`, dotted: true, bar: 0 });
       // このノートの並びは、いちばん広いノードでも 96px より狭いので、最小の長さになる
@@ -4493,11 +4493,16 @@ const step = async (name, fn) => {
     assert.ok(wide > 480, String(wide));
     assert.ok(Math.abs((await rules())[0].w - 480) < 1, JSON.stringify([await rules(), wide]));
     await load(NOTE);
-    // 2 本の線と締めの文は、いちばん上の見出しと同じ並び（左端がそろい、上から 要約 → 線 → 仕組み → 線 → 締めの文）
-    const top = [await need("要約"), shown[0], await need("仕組み"), shown[1], await need("締めの文")];
+    // すぐ後ろが見出しの線は、その見出しと同じ並び（左端がそろい、上から 要約 → 線 → 仕組み）
+    const top = [await need("要約"), shown[0], await need("仕組み")];
     for (const b of top) assert.ok(Math.abs(b.x - top[0].x) < 1.5, JSON.stringify(top.map((t) => t.x)));
     for (let i = 1; i < top.length; i++) assert.ok(top[i].y > top[i - 1].y, JSON.stringify(top.map((t) => t.y)));
     assert.ok((await need("要約の文")).x > top[0].x + 20);
+    // 後ろに文が続く線は、書かれた場所（前の見出しの中）のまま。線の後ろの文も動かない（上から 項目 → 線 → 締めの文）
+    const inside = [await need("項目"), shown[1], await need("締めの文")];
+    for (const b of inside) assert.ok(Math.abs(b.x - inside[0].x) < 1.5, JSON.stringify(inside.map((t) => t.x)));
+    for (let i = 1; i < inside.length; i++) assert.ok(inside[i].y > inside[i - 1].y, JSON.stringify(inside.map((t) => t.y)));
+    assert.ok(inside[0].x > (await need("層")).x + 20);
     await page.screenshot({ path: path.join(shots, "23-rule.png") });
 
     // 選べる。F2 では、書いた記号が 1 行の入力欄に出る。太字やアイコンは付かない
@@ -4546,7 +4551,7 @@ const step = async (name, fn) => {
     await key("Control+z");
     assert.equal(await text(), NOTE);
 
-    // 最後の線を消すと、締めの文は、前の見出しの下に入る（見出しには変わらない）
+    // 線を消しても、後ろの文の場所と種類は変わらない
     await page.mouse.click(shown[1].x + 60, shown[1].y + 8);
     await key("Delete");
     assert.equal(await text(), NOTE.replace("- 項目\n\n---\n\n締めの文", "- 項目\n\n締めの文"));
@@ -4554,6 +4559,29 @@ const step = async (name, fn) => {
     assert.ok((await need("締めの文")).x > (await need("層")).x + 20);
     await key("Control+z");
     assert.equal(await text(), NOTE);
+
+    // 線を、見出しの手前へ動かしても、ほかのノード（離れた線と、その後ろの項目）は、つられて動かない。知らせも出ない
+    const DRAG = "# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n";
+    await load(DRAG);
+    const before = { head: await need("ドラッグ"), a: await need("動かすノード"), b: await need("落とす先のノード"), lines: await rules() };
+    assert.ok(before.lines.every((r) => r.x > before.head.x + 20), JSON.stringify(before));
+    await page.waitForTimeout(5200);
+    await page.mouse.move(before.lines[0].x + 30, before.lines[0].y + 7);
+    await page.mouse.down();
+    await page.mouse.move(before.lines[0].x + 40, before.lines[0].y + 19, { steps: 3 });
+    await page.mouse.move(before.head.x + before.head.w * 0.25, before.head.y + 3, { steps: 8 });
+    await page.mouse.up();
+    await settle();
+    assert.equal(await text(), DRAG.replace("## ドラッグ\n\n---\n\n", "---\n\n## ドラッグ\n\n"));
+    const after = { head: await need("ドラッグ"), a: await need("動かすノード"), b: await need("落とす先のノード"), lines: await rules() };
+    // 動かした線は「ドラッグ」と同じ並びに、残りの線と項目は「ドラッグ」の子のまま
+    assert.ok(Math.abs(after.lines[0].x - after.head.x) < 1.5 && after.lines[0].y < after.head.y, JSON.stringify(after));
+    for (const kept of [after.a, after.lines[1], after.b]) assert.ok(kept.x > after.head.x + 20, JSON.stringify(after));
+    assert.ok((await need("aaaa")).x > after.b.x + 20);
+    assert.deepEqual(await shownMessages(), []);
+    await key("Control+z");
+    assert.equal(await text(), DRAG);
+    await load(NOTE);
 
     // プレゼン中も、線は同じに見える
     await page.evaluate(() => window.h.view.setPresenting(true));

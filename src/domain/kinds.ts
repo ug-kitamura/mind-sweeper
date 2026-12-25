@@ -1,4 +1,5 @@
 /** 種類の決まり: 足すノードの種類、置き場所に合わせた変換、番号の振り直し。 */
+import { THEMATIC } from "./markdown/line";
 import { MAX_LEVEL, MapNode, NodeKind, ReadonlyNode, isBlock, isContainer, isListItem, levelOf } from "./tree";
 
 /** 隣の兄弟から、バレットの記号や番号の区切りを借りる。 */
@@ -11,9 +12,17 @@ export function borrowMarker(node: MapNode, kind: "bullet" | "ordered"): string 
   return kind === "bullet" ? "-" : ".";
 }
 
-/** ノードの種類を変える。記号や飛び階層など、種類に付随する値も整える。 */
+/**
+ * ノードの種類を変える。記号や飛び階層など、種類に付随する値も整える。
+ * バレットにすると「- ---」のように区切り線として読まれる文字のノードは、区切り線にする
+ * （バレットとして書くと、読み直したときに別の物になり、子がよその親の下に出てしまう）。
+ */
 export function setKind(node: MapNode, kind: NodeKind): void {
   if (node.kind === kind) return;
+  if (kind === "bullet") {
+    const marker = borrowMarker(node, kind);
+    if (THEMATIC.test(`${marker} ${node.text}`)) kind = "rule";
+  }
   if (kind === "bullet" || kind === "ordered") node.marker = borrowMarker(node, kind);
   else {
     node.marker = "";
@@ -57,8 +66,7 @@ export function kindForChild(parent: MapNode): NodeKind {
  * 動かしたノードや貼り付けたノードの種類は、書ける限り元のまま保つ（隣の兄弟には合わせない）。変えるのは次のときだけ。
  * - 見出しはルートか見出しの子にしかなれず、7 段目以降にもなれない。なれない見出しはバレットにする
  * - 見出しの子の並びは「見出し以外が先、見出しが後」。崩れた所は moved（今動かしたノード）の種類を変えて直す。
- *   区切り線は、見出しの間にも置ける。最後の見出しのすぐ後ろが区切り線のときは、その後ろに見出し以外が続いてもよい
- *   （ノートの最後の「線 + 締めの文」。実際にどの見出しの下に入るかは、書き出して読み直した形で決まる）
+ *   区切り線は、見出しの間と後ろにも置ける（実際にどの並びに出るかは、書き出して読み直した形で決まる）
  * - 文は子を持てない。子ができたらバレットにする
  * - 項目や文の子になるよう動かした文（moved）は、項目にする
  * 直せない形（ブロックが見出しの後ろにある、ブロックに子がある）が残ったら false を返す。
@@ -77,7 +85,11 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
     const kids = parent.children;
     if (kids.length) {
       if (isBlock(parent)) ok = false;
-      else if (parent.kind === "text" && parent.parent) setKind(parent, "bullet");
+      else if (parent.kind === "text" && parent.parent) {
+        setKind(parent, "bullet");
+        // バレットにできない文字（区切り線として読まれる）のノードは、子を持てない
+        if (isBlock(parent)) ok = false;
+      }
     }
     const container = isContainer(parent);
     for (const k of kids) {
@@ -93,12 +105,8 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
       for (let guard = 0; guard < kids.length + 1; guard++) {
         const firstHeading = kids.findIndex((k) => k.kind === "heading");
         if (firstHeading < 0) break;
-        let lastHeading = kids.length - 1;
-        while (kids[lastHeading].kind !== "heading") lastHeading--;
-        // 最後の見出しのすぐ後ろが区切り線なら、そこから後ろは、見出し以外でもよい
-        const tail = kids[lastHeading + 1]?.kind === "rule" ? lastHeading : kids.length;
         let lastContent = -1;
-        for (let i = Math.min(kids.length - 1, tail); i > firstHeading; i--) {
+        for (let i = kids.length - 1; i > firstHeading; i--) {
           if (kids[i].kind !== "heading" && kids[i].kind !== "rule") {
             lastContent = i;
             break;
@@ -207,36 +215,4 @@ export function kindChanges(before: ReadonlyNode, after: ReadonlyNode, except: n
   };
   compare(after);
   return [...counts.values()].sort((a, b) => b.count - a.count);
-}
-
-/** 置き直された区切り線が、どこに出たか。次の見出しの手前、いちばん上の並びの最後、すぐ前の見出しの中。 */
-export type RulePlace = "beforeHeading" | "top" | "inside";
-
-/**
- * 読み直しで親が変わった区切り線が、どこに出たか（線ごとに 1 つ）。
- * placed は、読み直す前の木（操作が置いたとおりの木）の `ruleParents`。
- */
-export function movedRules(placed: ReadonlyMap<number, number>, root: ReadonlyNode): RulePlace[] {
-  const out: RulePlace[] = [];
-  const visit = (n: ReadonlyNode): void => {
-    const parent = n.parent;
-    if (n.kind === "rule" && parent && placed.has(n.id) && placed.get(n.id) !== parent.id) {
-      const next = parent.children.slice(parent.children.indexOf(n) + 1).find((s) => s.kind !== "rule");
-      out.push(next?.kind === "heading" ? "beforeHeading" : parent.parent ? "inside" : "top");
-    }
-    n.children.forEach(visit);
-  };
-  visit(root);
-  return out;
-}
-
-/** 区切り線ごとの、親の id。読み直しで、線の置き場所が変わったかを見るため。 */
-export function ruleParents(root: ReadonlyNode): Map<number, number> {
-  const out = new Map<number, number>();
-  const visit = (n: ReadonlyNode): void => {
-    if (n.kind === "rule" && n.parent) out.set(n.id, n.parent.id);
-    n.children.forEach(visit);
-  };
-  visit(root);
-  return out;
 }

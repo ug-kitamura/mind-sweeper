@@ -1,5 +1,6 @@
 // 命令のあとの知らせの文（種類が自動で変わった、区切り線の置き場所が変わった）。
-import type { KindChange, RulePlace } from "../domain/kinds";
+import type { KindChange } from "../domain/kinds";
+import type { RulePlace } from "../domain/placement";
 import type { NodeKind } from "../domain/tree";
 import type { StringKey } from "./i18n";
 import type { Translate } from "./ports";
@@ -32,10 +33,14 @@ export function kindNotice(t: Translate, converted: readonly KindChange[]): stri
 const RULE_NOTICES: Record<RulePlace, StringKey> = {
   beforeHeading: "ruleMovedBeforeHeading",
   top: "ruleMovedTop",
-  inside: "ruleMovedInside",
 };
 
 /** 区切り線が、置いた所と違う場所に出た事の知らせ（出た場所ごとに 1 つ）。無ければ空。 */
 export function ruleNotices(t: Translate, moved: readonly RulePlace[]): string[] {
   return [...new Set(moved)].map((place) => t(RULE_NOTICES[place]));
+}
+
+/** 区切り線の決まりのほかで、ノードの場所が変わった事の知らせ。無ければ null。 */
+export function othersNotice(t: Translate, count: number): string | null {
+  return count > 0 ? fill(t("othersMoved"), { n: count }) : null;
 }

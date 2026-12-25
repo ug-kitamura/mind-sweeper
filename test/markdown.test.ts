@@ -23,6 +23,7 @@ import { exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
 import { IndentUnit, MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/domain/tree";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/domain/operations";
+import { displaced, parentIds } from "../src/domain/placement";
 
 /**
  * このファイルのテストは、設定「既定の字下げ」が空白 2 つのときの形で書いてある（字下げの無いノートに、初めて入れ子を書くと空白 2 つ）。
@@ -1153,7 +1154,7 @@ test("コピーした文字を貼ると、同じ形の枝になる", () => {
 
 // ---- 区切り線 ----
 
-test("区切り線は、次の見出しと同じ階層の切れ目として読む。最後の線と締めの文は、いちばん上の並びのいちばん下に置く", () => {
+test("区切り線は、次の見出しと同じ階層の切れ目として読む。動くのは線だけで、後ろの中身は動かさない", () => {
   const same = (src: string, expected: string) => {
     const doc = parseMarkdown(src, "t");
     assert.equal(outline(doc.root), expected, src);
@@ -1161,25 +1162,26 @@ test("区切り線は、次の見出しと同じ階層の切れ目として読�
     assert.equal(serializeMarkdown(settle(doc)), src);
     return doc;
   };
-  // 見出しが ### から始まるノート。線は ### どうしの間に、最後の線と文は、いちばん上の並びのいちばん下に
-  same("### A\n\na\n\n---\n\n### B\n\n#### B1\n\nb\n\n---\n\n締め\n", "H A\n  T a\nR ---\nH B\n  H B1\n    T b\nR ---\nT 締め\n");
-  // # の下の ## を区切る線。最後の線と、その後ろの中身（文も項目も）は、いちばん上の並び（# と同じ並び）のいちばん下に
-  same("# T\n\n## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n- x\n", "H T\n  H A\n    T a\n  R ---\n  H B\n    T b\nR ---\nT 締め\n- x\n");
+  // 見出しが ### から始まるノート。線は ### どうしの間に出る。後ろに文が続く線は、書かれた場所（前の見出しの中）のまま
+  same("### A\n\na\n\n---\n\n### B\n\n#### B1\n\nb\n\n---\n\n締め\n", "H A\n  T a\nR ---\nH B\n  H B1\n    T b\n    R ---\n    T 締め\n");
+  // # の下の ## を区切る線。後ろに中身（文も項目も）が続く線は、動かない
+  same("# T\n\n## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n- x\n", "H T\n  H A\n    T a\n  R ---\n  H B\n    T b\n    R ---\n    T 締め\n    - x\n");
   // 深い見出しの下から、次の見出しの階層まで上がる。空行が無くても、記号が違っても同じ
   same("# T\n## A\n### A1\na\n\n***\n## B\n### B1\n___\n### B2\n", "H T\n  H A\n    H A1\n      T a\n  R ***\n  H B\n    H B1\n    R ___\n    H B2\n");
   // 続けて並んだ線は、まとめて動く
   same("## A\n\n---\n* * *\n\n## B\n", "H A\nR ---\nR * * *\nH B\n");
-  // ノートのいちばん最後の線は、見出しを区切る線が無くても、いちばん上の並びのいちばん下
+  // ノートのいちばん最後の線（後ろに何も無い線）は、いちばん上の並びのいちばん下
   same("## A\n\na\n\n---\n\n## B\n\nb\n\n---\n", "H A\n  T a\nR ---\nH B\n  T b\nR ---\n");
   same("# T\n\na\n\n---\n", "H T\n  T a\nR ---\n");
   same("# T\n\n## A\n\na\n\n---\n***\n", "H T\n  H A\n    T a\nR ---\nR ***\n");
   same("- a\n- b\n\n---\n", "- a\n- b\nR ---\n");
-  // 文と文の間の線は、その文と同じ並び。後ろに見出しがあっても、見出しを区切ってきた線が無くても同じ
+  // 文と文の間の線は、その文と同じ並び。ほかの場所に、見出しを区切る線があっても無くても同じ
   same("# T\n\na\n\n---\n\nb\n", "H T\n  T a\n  R ---\n  T b\n");
   same("# T\n\na\n\n---\n\nb\n\n## U\n\n---\n\n## V\n", "H T\n  T a\n  R ---\n  T b\n  H U\n  R ---\n  H V\n");
   same("a\n\n---\n\nb\n", "T a\nR ---\nT b\n");
-  // 見出しを区切る線があったノートでは、最後の見出しの下の「線 + 文」は、どの深さからでも、いちばん上の並びへ上がる
-  same("# T\n\n## A\n\n---\n\n## B\n\n# U\n\nu\n\n---\n\n締め\n", "H T\n  H A\n  R ---\n  H B\nH U\n  T u\nR ---\nT 締め\n");
+  // 離れた場所に見出しを区切る線があっても、最後の見出しの下の「線 + 文」の読み方は変わらない（線のすぐ後ろだけで決まる）
+  same("# T\n\n## A\n\n---\n\n## B\n\n# U\n\nu\n\n---\n\n締め\n", "H T\n  H A\n  R ---\n  H B\nH U\n  T u\n  R ---\n  T 締め\n");
+  same("# T\n\n## A\n\n## B\n\n# U\n\nu\n\n---\n\n締め\n", "H T\n  H A\n  H B\nH U\n  T u\n  R ---\n  T 締め\n");
   // 文のすぐ下の --- は、Markdown では文を見出しにする下線なので、線にしない（文のまま）。項目の中も同じ。空行をはさめば線
   same("文\n---\n\n- 項目\n  ---\n\n- 項目 2\n\n  ---\n", "T 文\nT ---\n- 項目\n  T ---\n- 項目 2\n  R ---\n");
   // 項目の中の線は動かない。リストのあとの、字下げの無い線は、リストを終える
@@ -1247,16 +1249,33 @@ test("区切り線を書く・動かす・消す: 子は持てず、項目の下
   fill(insertSibling(doc.root, nth(doc, "---", 0), false), "新");
   doc = land(doc);
   assert.equal(serializeMarkdown(doc), NOTE.replace("## B", "## 新\n\n## B"));
-  // 最後の線の後ろに足した兄弟は、文のまま
+  // 見出しの中の線（後ろに文が続く線）の後ろに足した兄弟は、文のまま、同じ見出しの中
   doc = parseMarkdown(NOTE, "t");
   fill(insertSibling(doc.root, nth(doc, "---", 1), false), "追記");
   doc = land(doc);
-  assert.equal(outline(doc.root), "H A\n  T a\nR ---\nH B\n  T b\nR ---\nT 追記\nT 締め\n");
-  // 最後の線を消すと、締めの文は、Markdown の読み方どおり、前の見出しの下に入る
+  assert.equal(outline(doc.root), "H A\n  T a\nR ---\nH B\n  T b\n  R ---\n  T 追記\n  T 締め\n");
+  // 線を消しても、後ろの文の場所は変わらない
   doc = parseMarkdown(NOTE, "t");
   removeNode(nth(doc, "---", 1));
   doc = land(doc);
   assert.equal(outline(doc.root), "H A\n  T a\nR ---\nH B\n  T b\n  T 締め\n");
+  // いちばん上の並びの最後の線（ノートの最後の線）の後ろに足した兄弟は、見出しになる（見出しの並びに、文は置けない）
+  doc = parseMarkdown("# T\n\na\n\n---\n", "t");
+  fill(insertSibling(doc.root, find(doc, "---"), false), "追記");
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H T\n  T a\nR ---\nH 追記\n");
+
+  // 線を動かしても、ほかのノードはつられて動かない（離れた線と、その後ろの項目の読み方は変わらない）
+  const DRAG = "# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n";
+  doc = parseMarkdown(DRAG, "t", "space2");
+  assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n  H ドラッグ\n    R ---\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
+  assert.ok(moveNode(doc.root, nth(doc, "---", 0), find(doc, "ドラッグ"), "before"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n  R ---\n  H ドラッグ\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
+  // 見出しを区切っていた線を、見出しの中へ戻しても、ほかのノードは動かない
+  assert.ok(moveNode(doc.root, nth(doc, "---", 0), find(doc, "動かすノード"), "before"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n  H ドラッグ\n    R ---\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
   // 線の文字を書き直すと、ふつうのノードになる。記号だけを変えれば、線のまま
   doc = parseMarkdown(NOTE, "t");
   assert.ok(applyLine(doc.root, nth(doc, "---", 1), parseLine("***")));
@@ -1346,6 +1365,10 @@ function randomSource(rules = false): string {
  * rules が false: 操作のあとの木が、そのまま、書き出して読み直した木と同じ。
  * rules が true（区切り線を混ぜる）: 区切り線の置き場所は読み直した形で決まるので、操作のあとの木は読み直すと変わってよい。
  * 書き出した文字が読み直しても変わらないことと、読み直した木がもう変わらないことを確かめる。
+ *
+ * どちらでも、「つられて動かない」ことを確かめる:
+ * - 操作したノード（と、その子孫）のほかは、操作の前と後で親が変わらない。変わってよいのは、区切り線だけ
+ * - 区切り線が読み直しで動く先は、次の見出しの手前か、いちばん上の並びの最後だけ（`displaced` の others が 0）
  */
 function randomEdits(rules: boolean): void {
   let moves = 0;
@@ -1363,6 +1386,9 @@ function randomEdits(rules: boolean): void {
       const node = pick(all);
       const op = Math.floor(rand() * 7);
       const snapshot = serializeMarkdown(doc);
+      const parentsBefore = parentIds(doc.root);
+      const kindsBefore = new Map<number, string>();
+      walk(doc.root, (x) => void kindsBefore.set(x.id, x.kind));
       let ok = true;
       if (op === 0) {
         const fresh = insertChild(doc.root, node);
@@ -1403,6 +1429,7 @@ function randomEdits(rules: boolean): void {
       }
       // できない操作のあとは、元のテキストから読み直して続ける
       try {
+        const placed = parentIds(doc.root);
         if (!ok) doc = parseMarkdown(snapshot, "t");
         else if (!rules) doc = commit(doc);
         else {
@@ -1418,8 +1445,19 @@ function randomEdits(rules: boolean): void {
             ids.add(x.id);
           });
         }
+        if (ok) {
+          // 読み直しで場所が変わるのは、区切り線が「次の見出しの手前」「いちばん上の並びの最後」に出るときだけ
+          assert.equal(displaced(placed, doc.root).others, 0, "区切り線の決まりのほかで、読み直しでノードの場所が変わった");
+          // 操作したノードのほかは、親が変わらない（区切り線を除く）
+          walk(doc.root, (x) => {
+            const was = parentsBefore.get(x.id);
+            if (!x.parent || was === undefined || x.id === node.id) return;
+            if (x.kind === "rule" || kindsBefore.get(x.id) === "rule") return;
+            assert.equal(x.parent.id, was, `操作していないノード「${x.text}」の親が変わった`);
+          });
+        }
       } catch (e) {
-        console.error("op", op, "node", node.text, "before:\n" + snapshot);
+        console.error("op", op, "node", node.text, "before:\n" + snapshot + "\nafter:\n" + serializeMarkdown(doc));
         throw e;
       }
       walk(doc.root, (x) => {

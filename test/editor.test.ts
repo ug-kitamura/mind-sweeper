@@ -539,7 +539,7 @@ test("選択の置き換えは、前に選んでいたノードを知らせる�
   const first = other.root.children[0];
   other.select([first.id]);
   assert.deepEqual(seen, [
-    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: [] },
+    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: [], othersMoved: 0 },
   ]);
   ed.select([find("a11").id, find("a12").id]);
   assert.equal(ed.selected.text, "a12");
@@ -915,11 +915,12 @@ test("置いた場所に合わせて種類が変わると、変わり方ごと�
   assert.deepEqual(last().rulesMoved, []);
   assert.equal(find("---").parent, find("A"));
   // 見出しの子のいちばん下に置いても、その中の最後の見出しの中に出る線は、そう知らせる
-  // 見出しを区切っていた線を動かして、見出しを区切る線が無くなると、最後の線と締めの文は、すぐ前の見出しの中に入る
-  ed.load("# A\n\n---\n\n## A1\n\na\n\n---\n\n終わり\n", "t", { reset: true });
-  assert.equal(find("終わり").parent, ed.root);
-  assert.equal(ed.move(find("---"), find("A"), "child"), "moved");
-  assert.deepEqual(last().rulesMoved, ["inside", "inside"]);
-  assert.equal(find("---").parent, find("A1"));
-  assert.equal(find("終わり").parent, find("A1"));
+  // 線を動かしても、ほかのノードはつられて動かない（離れた線と、その後ろの項目は、そのまま）。知らせも出ない
+  ed.load("# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n", "t", { reset: true });
+  assert.equal(ed.move(find("---"), find("ドラッグ"), "before"), "moved");
+  assert.deepEqual([last().rulesMoved, last().othersMoved, last().converted], [[], 0, []]);
+  assert.equal(find("---").parent, find("見た目"));
+  assert.equal(find("動かすノード").parent, find("ドラッグ"));
+  assert.equal(find("落とす先のノード").parent, find("ドラッグ"));
+  assert.equal(find("ドラッグ").children.filter((c) => c.kind === "rule").length, 1);
 });

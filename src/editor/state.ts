@@ -8,7 +8,8 @@
  */
 import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldedPaths } from "../domain/folds";
-import { KindChange, kindChanges, movedRules, RulePlace, ruleParents } from "../domain/kinds";
+import { KindChange, kindChanges } from "../domain/kinds";
+import { displaced, parentIds, RulePlace } from "../domain/placement";
 import { isCommentOnly, parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
@@ -48,6 +49,8 @@ export interface EditorChange {
   converted: readonly KindChange[];
   /** Markdown の並びに合わせて、置いた所と違う親の下に出た区切り線が、どこに出たか（線ごとに 1 つ）。無ければ空。 */
   rulesMoved: readonly RulePlace[];
+  /** 区切り線の決まりのほかで、命令が置いた所と違う場所に出たノードの数。ふつうは 0。 */
+  othersMoved: number;
 }
 
 /** 画面の側の、入力中の欄。 */
@@ -384,14 +387,20 @@ export abstract class EditorState {
 
   /** typedId は、本人が行を書き直したノード（種類が変わっても、自動の変換として知らせない）。 */
   protected commit(before: Snapshot, typedId: number | null = null): void {
-    const placed = ruleParents(this.doc.root);
+    const placed = parentIds(this.doc.root);
     // 書き出した Markdown を読み直した木に置き換える。木と Markdown が食い違ったままにならない
     this.doc = ops.settle(this.doc);
     this.history.record(before);
     this.nodes = indexNodes(this.doc.root);
     if (!this.nodes.has(this.selId)) this.selId = this.doc.root.id;
-    const rulesMoved = movedRules(placed, this.doc.root);
-    this.emit({ tree: true, content: true, converted: kindChanges(before.root, this.doc.root, typedId), rulesMoved });
+    const moved = displaced(placed, this.doc.root);
+    this.emit({
+      tree: true,
+      content: true,
+      converted: kindChanges(before.root, this.doc.root, typedId),
+      rulesMoved: moved.rules,
+      othersMoved: moved.others,
+    });
   }
 
   protected emit(change: Partial<EditorChange>): void {
@@ -407,6 +416,7 @@ export abstract class EditorState {
       selectionBefore: change.selectionBefore ?? null,
       converted: change.converted ?? [],
       rulesMoved: change.rulesMoved ?? [],
+      othersMoved: change.othersMoved ?? 0,
     });
   }
 }

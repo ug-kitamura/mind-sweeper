@@ -30,16 +30,14 @@ function unitOfLine(node: MapNode, parent: MapNode): IndentUnit | null {
 /**
  * 見出しやルートのすぐ下に読んだ区切り線を、「見出しどうしの切れ目」の場所へ移す。文書の順は変えない。
  * - すぐ後ろが見出しの線は、その見出しと同じ並びの、すぐ前に置く（線は、次の見出しと同じ階層の切れ目）
- * - 後ろに見出しがもう無い線のうち、ノートのいちばん最後の線は、いちばん上の並び（ルートのすぐ下）のいちばん下に置く
- * - 後ろに見出しがもう無く、線の後ろに中身がある線は、それまでに見出しを区切った線があれば、後ろの中身ごと、いちばん上の並びのいちばん下に置く
- *   （ノートの最後の「線 + 締めの文」が、いちばん上の並びに来る）
- * - それ以外（文と文の間の線など）は、読んだ場所のまま
+ * - ノートのいちばん最後の線（後ろに何も無い線）は、いちばん上の並び（ルートのすぐ下）のいちばん下に置く
+ * - それ以外（後ろに文や項目が続く線）は、読んだ場所のまま
+ * 動かすのは、線そのものだけ。線の後ろの中身は、どの場合も動かさない。置き場所は、線のすぐ後ろに何があるかだけで決まり、
+ * 離れた場所にある別の線や見出しには左右されない（1 つのノードを動かしたときに、別のノードの読み方が変わらないようにするため）。
  * 項目の中の線（字下げした線）は動かさない。続けて並んだ線は、まとめて動かす。
  */
 function placeRules(root: MapNode, seq: readonly MapNode[]): void {
   const isTop = (n: MapNode) => n.kind === "rule" && isContainer(n.parent!);
-  let lastHeading = -1;
-  for (let i = seq.length - 1; i >= 0 && lastHeading < 0; i--) if (seq[i].kind === "heading") lastHeading = i;
   const move = (nodes: MapNode[], to: MapNode, index: number) => {
     const from = nodes[0].parent!;
     from.children.splice(from.children.indexOf(nodes[0]), nodes.length);
@@ -51,8 +49,6 @@ function placeRules(root: MapNode, seq: readonly MapNode[]): void {
     from.raw!.childKeys = from.children.map((c) => c.raw!.key);
     to.raw!.childKeys = to.children.map((c) => c.raw!.key);
   };
-  /** 見出しを区切る線（すぐ後ろが見出しの線）が、ここまでにあったか。 */
-  let separated = false;
   for (let i = 0; i < seq.length; i++) {
     if (!isTop(seq[i])) continue;
     const from = seq[i].parent!;
@@ -61,11 +57,8 @@ function placeRules(root: MapNode, seq: readonly MapNode[]): void {
     const run = seq.slice(i, end + 1);
     const next = seq[end + 1];
     if (next && next.kind === "heading") {
-      separated = true;
       if (next.parent !== from) move(run, next.parent!, next.parent!.children.indexOf(next));
-    } else if (from !== root && end >= lastHeading && (separated || !next)) {
-      move(from.children.slice(from.children.indexOf(run[0])), root, root.children.length);
-    }
+    } else if (!next && from !== root) move(run, root, root.children.length);
     i = end;
   }
 }

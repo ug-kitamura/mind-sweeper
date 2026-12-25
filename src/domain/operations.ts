@@ -81,26 +81,6 @@ export function removeNode(node: MapNode): void {
   if (!node.parent) return;
   const from = detach(node);
   renumberAround(from.parent, from.index, null, from.lead);
-  if (node.kind === "rule") absorbTail(from.parent, from.index);
-}
-
-/**
- * 見出しのすぐ後ろにあった区切り線が、index の位置から無くなった（消した、動かした、線でなくなった）あとの後始末。
- * 線の後ろに続いていた見出し以外の中身は、Markdown の読み方どおり、すぐ上の見出しの枝のいちばん深い見出しの下に入れる
- * （そのままにすると、見出しの後ろの中身として、見出しに変えられてしまう）。
- */
-function absorbTail(parent: MapNode, index: number): void {
-  const kids = parent.children;
-  const above = kids[index - 1];
-  if (!isContainer(parent) || !above || above.kind !== "heading") return;
-  let end = index;
-  while (end < kids.length && kids[end].kind !== "heading" && kids[end].kind !== "rule") end++;
-  if (end === index) return;
-  let target = above;
-  for (let last = target.children[target.children.length - 1]; last && last.kind === "heading"; last = target.children[target.children.length - 1]) target = last;
-  const moved = kids.splice(index, end - index);
-  for (const n of moved) n.parent = target;
-  target.children.push(...moved);
 }
 
 /**
@@ -114,7 +94,6 @@ export function moveNode(root: MapNode, node: MapNode, target: MapNode, zone: Zo
   if (zone === "child" && isBlock(target)) return false;
   const from = detach(node);
   renumberAround(from.parent, from.index, null, from.lead);
-  if (node.kind === "rule" && !(zone !== "child" && target.parent === from.parent)) absorbTail(from.parent, from.index);
   return attach(root, node, target, zone);
 }
 
@@ -240,14 +219,11 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
     // Markdown でこの行が属する見出し（すぐ上の兄弟の枝のいちばん深い見出し）の子の末尾へ
     const chain = headingChainAbove(node);
     if (chain.length) {
-      const wasRule = node.kind === "rule";
       const from = detach(node);
       const target = chain[chain.length - 1];
       target.children.push(node);
       node.parent = target;
       renumberAround(from.parent, from.index, null, from.lead);
-      // 線でなくなったら、線の後ろに続いていた中身も、同じ見出しの下に入る
-      if (wasRule) absorbTail(from.parent, from.index);
     }
   }
   const lead = leadNumber(node);
@@ -275,7 +251,7 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
 }
 
 /**
- * 読み直したら親が変わったノード（区切り線と、その後ろの中身）に、前の id と折りたたみを引き継ぐ。
+ * 読み直したら親が変わったノード（区切り線）に、前の id と折りたたみを引き継ぐ。
  * 親ごとの照らし合わせ（reconcile）で相手が見つからなかったノードどうしを、種類と文字が同じ物の、文書の順で対応させる。
  */
 function adoptMoved(oldRoot: MapNode, newRoot: MapNode): void {

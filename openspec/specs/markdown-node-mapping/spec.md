@@ -1,650 +1,650 @@
 # markdown-node-mapping Specification
 
 ## Purpose
-Markdown のどの行がどの種類のノードになるか、マップでの編集をどうファイルへ書き戻すかを定める。開いただけではファイルを変えず、手を入れたノードの行だけが変わるようにする。
+Defines which line of Markdown becomes which kind of node, and how edits on the map are written back to the file. Opening alone does not change the file, and only the lines of the nodes that were touched change.
 
 ## Requirements
 
-### Requirement: ノードになる行と種類
-Mind Sweeper は、Markdown の内容を次の種類のノードとして読む MUST。ファイル名はルートのノードになる。front matter はノードにせず、そのまま保持する。空行はノードにしない。
+### Requirement: Lines that become nodes, and their kinds
+Mind Sweeper MUST read Markdown content as nodes of the following kinds. The file name becomes the root node. Front matter does not become a node and is kept as it is. Blank lines do not become nodes.
 
-| Markdown | 種類 | ノードの単位 |
+| Markdown | Kind | Unit of a node |
 | --- | --- | --- |
-| `#`〜`######` の ATX 見出し | 見出し | 1 行 |
-| `-` `*` `+` で始まる箇条書きの項目 | バレット | 1 行 |
-| `1.` `1)` のような番号つきの項目 | 番号 | 1 行 |
-| それ以外の文章の行 | 文 | 1 行 |
-| フェンス（`` ``` `` `~~~`）で囲んだコードブロック | コード | ブロック全体で 1 つ |
-| `>` で始まる行の連なり（コールアウトを含む） | 引用 | 連なり全体で 1 つ |
-| `|` 区切りの表 | 表 | 表全体で 1 つ |
-
-`- [ ]` `- [x]` や `1. [ ]` のように、記号のすぐ後ろに `[ ]` `[x]` `[X]` が続く項目は、チェックつきのバレット・番号として読む。コードブロックの中の `# ` や `- ` で始まる行は、見出しやバレットにしない。`#タグ` のように `#` の直後に空白がない行は見出しにしない。
-
-#### Scenario: 見出しと箇条書きが混ざったノート
-- **WHEN** `# 目的`、その下に `- コスト削減` と `- 品質向上`、さらに `## 背景` と書かれたノートを開く
-- **THEN** 「目的」の子として「コスト削減」「品質向上」「背景」の 3 つのノードがこの順に並び、種類はバレット・バレット・見出しになる
-
-#### Scenario: 普通の文章
-- **WHEN** 見出しの下に、改行で区切られた 3 行の文章がある
-- **THEN** 3 行がそれぞれ文のノードとして、その見出しの子に並ぶ
-
-#### Scenario: コードブロックの中の記号
-- **WHEN** コードブロックの中に `# コメント` と `- 項目` の行がある
-- **THEN** コードブロック全体が 1 つのコードのノードになり、中の行は別のノードにならない
-
-#### Scenario: 表
-- **WHEN** 見出しの下に 3 行 3 列の表がある
-- **THEN** 表全体が 1 つの表のノードになる
-
-### Requirement: 親子の決まり方
-見出しの親子は見出しのレベルで決まる MUST。見出しのレベルが飛んでいるとき（`#` の直下の `###` など）は、飛んだまま親子にし、そのノードを動かさない限り、`#` の数は変えない MUST。見出しの下にある見出し以外のノードは、その見出しの子になり、子の見出しより前に並ぶ。箇条書きの親子は字下げで決まり、項目より深く字下げされた行（項目、文、コード、引用、表）はその項目の子になる。深さに上限は設けない。
-
-#### Scenario: 字下げした箇条書き
-- **WHEN** `- 親` の下に、字下げした `- 子` と、さらに字下げした `- 孫` がある
-- **THEN** 親・子・孫の 3 段のノードになる
-
-#### Scenario: 6 段を超える深さ
-- **WHEN** `######` の見出しの下に、3 段に字下げした箇条書きがある
-- **THEN** ルートから数えて 9 段目までのノードが表示され、編集もできる
-
-#### Scenario: 項目に続く字下げした文
-- **WHEN** `- 項目` の次の行に、字下げした文章の行がある
-- **THEN** その行は「項目」の子の文のノードになる
-
-#### Scenario: 飛び階層の見出し
-- **WHEN** `# 目的` のすぐ下に `### 補足` があるノートを開き、「補足」の文字を直して確定する
-- **THEN** 「補足」は「目的」の子のままで、ファイルのその行は `###` のまま書き出される
-
-### Requirement: 触っていない所は書き換えない
-Mind Sweeper は、ノートをマップで開いて閉じただけではファイルを 1 文字も変えない MUST。マップで編集したときは、変更したノードの行（と、その変更で字下げ・番号・区切りの空行が変わる行）だけを書き換え、ほかの行は記号の種類・字下げの幅・空行・行末の空白・改行コードを含めて元のまま残す MUST。
-
-#### Scenario: 開いて閉じる
-- **WHEN** 箇条書き・文章・コード・表・引用・飛び階層の見出しが混ざったノートをマップで開き、何も編集せずに閉じる
-- **THEN** ファイルの内容は開く前と完全に一致する
-
-#### Scenario: 1 つだけ直す
-- **WHEN** 100 行あるノートで、1 つのバレットの文字を直して確定する
-- **THEN** ファイルの差分はそのバレットの 1 行だけになる
-
-#### Scenario: 記号の種類を保つ
-- **WHEN** `*` を記号に使い、タブで字下げした箇条書きの中で、1 つの項目の文字を直す
-- **THEN** 直した項目の記号は `*`、字下げはタブのまま書き出される
-
-### Requirement: 新しいノードの種類は隣に合わせる
-新しく足すノードの種類は、次のとおり決まる MUST。兄弟として足すノードは、元のノードと同じ種類になる。子として足すノードは、親の末尾の子と同じ種類になる。合わせる相手がいないとき（親に子がいない、または、合わせる相手がコード・引用・表のとき）は、親がルートか見出しなら文、親が項目（バレット・番号。子を足すとバレットになる文も含む）ならバレットになる MUST。合わせる相手がチェックつきなら、新しいノードは未チェックのチェックつきになる。7 段目以降になる見出しは作らない。
-
-#### Scenario: 見出しの並びで兄弟を足す
-- **WHEN** `## 背景` を選んで兄弟を足し、「課題」と入力して確定する
-- **THEN** 「背景」の枝の後ろに `## 課題` が書き出される
-
-#### Scenario: 文の並びで兄弟を足す
-- **WHEN** 文のノードを選んで兄弟を足し、文字を入力して確定する
-- **THEN** 新しいノードは文として、元の行のすぐ下に書き出される
-
-#### Scenario: 子のいない見出しに子を足す
-- **WHEN** 子のいない `## 背景` を選んで子を足し、「理由」と入力して確定する
-- **THEN** `## 背景` の下に、記号の無い文として `理由` が書き出される
-
-#### Scenario: 空のノートに最初のノードを足す
-- **WHEN** 空のノートでルートに子を足し、「はじめに」と入力して確定する
-- **THEN** ファイルに `はじめに` が文として書き出される
-
-#### Scenario: 子のいないバレットに子を足す
-- **WHEN** 子のいない `- 背景` を選んで子を足し、「理由」と入力して確定する
-- **THEN** `- 背景` の下に、字下げした `- 理由` が書き出される
-
-#### Scenario: 番号つきの並びで兄弟を足す
-- **WHEN** `1.` `2.` `3.` の並びの 2 番目を選んで兄弟を足し、確定する
-- **THEN** 新しいノードは `3.` になり、元の 3 番目は `4.` に振り直される
-
-#### Scenario: チェック済みの項目で兄弟を足す
-- **WHEN** `- [x] 資料を読む` を選んで兄弟を足し、「返信する」と入力して確定する
-- **THEN** すぐ下に `- [ ] 返信する` が書き出される
-
-### Requirement: 置き場所と合わない種類は自動で変換する
-ノードを動かしたり貼り付けたりしたとき、そのノードの種類は、置く場所を変えずに Markdown として書ける限り元のまま保つ MUST（移動先の隣の兄弟の種類には合わせない）。置く場所は、種類を保つことより優先する MUST。移動・追加・記号の書き換えの結果が Markdown として書けない形になるときだけ、Mind Sweeper は拒否せずに種類を自動で変換する MUST。変換は「元に戻す」で取り消せる MUST。
-
-- バレット・番号は、どこへ動かしても種類は変わらない。見出しの子の並びの中で、見出しより後ろに置いたときだけ、見出しになる
-- 文は、ルートか見出しの下へ動かしたときは文のまま。項目（バレット・番号）や文の子になるよう動かしたときは、項目になる（文のまま置くと、Markdown では親の文の続きとして読まれるため）。隣り合う兄弟に項目があればその種類、無ければバレットになる。隣り合う兄弟が文のときは、文のまま。ファイルに元からある、項目の下の文は変えない
-- ノードを別のノードの子として足す（右半分に落とす、貼り付ける）ときは、必ず子の末尾に置く。子の見出しを持つ見出しに足したバレット・番号・文は、子の見出しの後ろに来るので、見出しになる
-- 見出し以外の親の下に入った見出しは、その子孫の見出しも含めてバレットになる
-- 見出しの子の並びの中で、見出しより後ろに置かれたバレット・番号・文は見出しになる。見出し以外のノードより前に置かれた見出しは、隣り合う兄弟の種類になる。置き場所が合っている見出し（見出しの並びの中へ動かした見出しなど）は、見出しのまま残る
-- 7 段目以降になる見出しは、その子孫の見出しも含めてバレットになる
-- 文のノードに子ができたら、その文はバレットになる
-- バレット・番号が見出しや文に変わったら、チェックは外れる
-- コード・引用・表は種類を変えない。子を持てないので、子を足す操作と、上に貼り付ける操作は、何もしない（通知もしない）。見出しより後ろにも置けないので、そうなる操作は行わない。ドラッグで落としたときと貼り付けたときは、通知もしない（キーでの移動は通知する）
+| ATX headings `#` to `######` | Heading | One line |
+| List items starting with `-`, `*` or `+` | Bullet | One line |
+| Numbered items such as `1.` or `1)` | Numbered | One line |
+| Any other line of prose | Text | One line |
+| Code blocks enclosed in fences (`` ``` ``, `~~~`) | Code | The whole block is one |
+| Runs of lines starting with `>` (callouts included) | Quote | The whole run is one |
+| Tables separated with `|` | Table | The whole table is one |
+
+An item where `[ ]`, `[x]` or `[X]` follows right after the marker, such as `- [ ]`, `- [x]` or `1. [ ]`, is read as a bullet or numbered item with a checkbox. Lines starting with `# ` or `- ` inside a code block do not become headings or bullets. A line with no space right after `#`, such as `#tag`, does not become a heading.
+
+#### Scenario: A note mixing headings and lists
+- **WHEN** a note with `# Purpose`, then `- Cut costs` and `- Improve quality` below it, and then `## Background` is opened
+- **THEN** the three nodes "Cut costs", "Improve quality" and "Background" are lined up in this order as children of "Purpose", with the kinds bullet, bullet and heading
+
+#### Scenario: Ordinary prose
+- **WHEN** there are three lines of prose separated by line breaks under a heading
+- **THEN** each of the three lines is a text node, lined up as children of that heading
+
+#### Scenario: Markers inside a code block
+- **WHEN** a code block contains the lines `# comment` and `- item`
+- **THEN** the whole code block is one code node, and the lines inside do not become separate nodes
+
+#### Scenario: Table
+- **WHEN** there is a table of 3 rows and 3 columns under a heading
+- **THEN** the whole table is one table node
+
+### Requirement: How parent and child are decided
+Parent and child among headings MUST be decided by the heading level. When heading levels skip (such as `###` directly under `#`), they MUST be parent and child as skipped, and the number of `#` MUST NOT change unless that node is moved. Non-heading nodes under a heading are children of that heading and come before the child headings. Parent and child in lists are decided by indentation, and lines indented deeper than an item (items, text, code, quotes, tables) are children of that item. There is no limit on depth.
+
+#### Scenario: An indented list
+- **WHEN** under `- Parent` there is an indented `- Child` and a further indented `- Grandchild`
+- **THEN** they become nodes of three levels: parent, child and grandchild
+
+#### Scenario: Deeper than six levels
+- **WHEN** there is a list indented three levels under a `######` heading
+- **THEN** nodes down to the ninth level counted from the root are shown and can be edited
+
+#### Scenario: Indented text following an item
+- **WHEN** the line after `- Item` is an indented line of prose
+- **THEN** that line is a text node that is a child of "Item"
+
+#### Scenario: A heading with a skipped level
+- **WHEN** a note with `### Note` directly under `# Purpose` is opened, and the text of "Note" is edited and committed
+- **THEN** "Note" stays a child of "Purpose" and that line of the file is written still with `###`
+
+### Requirement: Untouched places are not rewritten
+Mind Sweeper MUST NOT change a single character of the file when a note is only opened as a map and closed. When the note is edited in the map, only the lines of the changed nodes (and the lines whose indentation, number or separating blank line changes because of that change) MUST be rewritten, and the other lines MUST stay as they were, including the kind of marker, the width of indentation, blank lines, trailing whitespace and line endings.
+
+#### Scenario: Open and close
+- **WHEN** a note mixing lists, prose, code, tables, quotes and headings with skipped levels is opened as a map and closed without editing
+- **THEN** the content of the file is exactly the same as before opening
+
+#### Scenario: Fix just one
+- **WHEN** in a note of 100 lines, the text of one bullet is edited and committed
+- **THEN** the diff of the file is only the one line of that bullet
+
+#### Scenario: Keep the kind of marker
+- **WHEN** in a list that uses `*` as the marker and tabs for indentation, the text of one item is edited
+- **THEN** the edited item is written still with the marker `*` and tab indentation
+
+### Requirement: The kind of a new node follows its neighbor
+The kind of a newly added node MUST be decided as follows. A node added as a sibling has the same kind as the original node. A node added as a child has the same kind as the last child of the parent. When there is nothing to follow (the parent has no children, or the one to follow is code, a quote or a table), it MUST be text if the parent is the root or a heading, and a bullet if the parent is an item (a bullet or numbered item; this includes text that becomes a bullet when a child is added). When the one to follow has a checkbox, the new node has an unchecked checkbox. Headings that would be at the seventh level or deeper are not created.
+
+#### Scenario: Add a sibling among headings
+- **WHEN** `## Background` is selected, a sibling is added, and "Issues" is typed and committed
+- **THEN** `## Issues` is written after the branch of "Background"
+
+#### Scenario: Add a sibling among text
+- **WHEN** a text node is selected, a sibling is added, and text is typed and committed
+- **THEN** the new node is written as text just below the original line
+
+#### Scenario: Add a child to a heading without children
+- **WHEN** `## Background`, which has no children, is selected, a child is added, and "Reason" is typed and committed
+- **THEN** `Reason` is written under `## Background` as text without a marker
+
+#### Scenario: Add the first node to an empty note
+- **WHEN** in an empty note a child is added to the root, and "Introduction" is typed and committed
+- **THEN** `Introduction` is written to the file as text
+
+#### Scenario: Add a child to a bullet without children
+- **WHEN** `- Background`, which has no children, is selected, a child is added, and "Reason" is typed and committed
+- **THEN** an indented `- Reason` is written under `- Background`
+
+#### Scenario: Add a sibling among numbered items
+- **WHEN** the second of `1.`, `2.`, `3.` is selected, a sibling is added and committed
+- **THEN** the new node becomes `3.` and the former third is renumbered to `4.`
+
+#### Scenario: Add a sibling to a checked item
+- **WHEN** `- [x] Read the materials` is selected, a sibling is added, and "Reply" is typed and committed
+- **THEN** `- [ ] Reply` is written just below
+
+### Requirement: A kind that does not fit its place is converted automatically
+When a node is moved or pasted, its kind MUST be kept as long as it can be written as Markdown without changing the place (it does not follow the kind of the neighboring siblings at the destination). The place MUST take priority over keeping the kind. Only when the result of a move, an addition or a rewritten marker cannot be written as Markdown, Mind Sweeper MUST convert the kind automatically instead of refusing. The conversion MUST be revertible with "Undo".
+
+- Bullets and numbered items keep their kind wherever they are moved. Only when placed after a heading among the children of a heading do they become headings
+- Text stays text when moved under the root or a heading. When moved to be a child of an item (a bullet or numbered item) or of text, it becomes an item (if it stayed text, Markdown would read it as a continuation of the parent's text). It takes the kind of an adjacent sibling item if there is one, and otherwise becomes a bullet. When the adjacent sibling is text, it stays text. Text under an item that was in the file from the start is not changed
+- When a node is added as a child of another node (dropped on the right half, or pasted), it is always placed at the end of the children. A bullet, numbered item or text added to a heading that has child headings comes after the child headings, so it becomes a heading
+- A heading that went under a non-heading parent becomes a bullet, together with its descendant headings
+- Bullets, numbered items and text placed after a heading among the children of a heading become headings. A heading placed before a non-heading node takes the kind of the adjacent sibling. A heading whose place fits (such as a heading moved among headings) stays a heading
+- A heading that would be at the seventh level or deeper becomes a bullet, together with its descendant headings
+- When a text node gets a child, that text becomes a bullet
+- When a bullet or numbered item changes to a heading or text, its checkbox is removed
+- Code, quotes and tables do not change kind. They cannot have children, so adding a child to them and pasting onto them do nothing (no notice either). They cannot be placed after a heading either, so operations that would do so are not carried out. For a drop by drag and for a paste there is no notice (a move with keys does give a notice)
 
-#### Scenario: 見出しを箇条書きの下へ
-- **WHEN** 子の見出しを 2 つ持つ `## 背景` を、バレット「理由」の子になるよう動かす
-- **THEN** 「背景」と 2 つの子はバレットになり、「理由」の下に字下げして書き出される
+#### Scenario: A heading under a list
+- **WHEN** `## Background`, which has two child headings, is moved to be a child of the bullet "Reason"
+- **THEN** "Background" and its two children become bullets and are written indented under "Reason"
 
-#### Scenario: バレットを見出しの並びへ
-- **WHEN** 子のバレットを持つバレット「課題」を、`## 背景` と `## 対策` の間に動かす
-- **THEN** 「課題」は `## 課題` になり、その子はバレットのまま残る
+#### Scenario: A bullet among headings
+- **WHEN** the bullet "Issues", which has child bullets, is moved between `## Background` and `## Measures`
+- **THEN** "Issues" becomes `## Issues` and its children stay bullets
 
-#### Scenario: 文をバレットの並びへ
-- **WHEN** 見出しの下に文とバレットが並んでいるときに、文をバレットとバレットの間へ動かす
-- **THEN** 動かしたノードは文のままで、前後のバレットとの間に空行が入って書き出される
+#### Scenario: Text among bullets
+- **WHEN** text and bullets are lined up under a heading, and the text is moved between two bullets
+- **THEN** the moved node stays text and is written with blank lines between it and the bullets before and after
 
-#### Scenario: バレットを文の並びへ
-- **WHEN** 見出しの下に文とバレットが並んでいるときに、バレットを文と文の間へ動かす
-- **THEN** 動かしたノードはバレットのまま書き出される
+#### Scenario: A bullet among text
+- **WHEN** text and bullets are lined up under a heading, and a bullet is moved between two text nodes
+- **THEN** the moved node is written still as a bullet
 
-#### Scenario: 番号をバレットの子へ
-- **WHEN** 番号つきの項目を、バレットの子になるよう動かす
-- **THEN** 動かしたノードは番号つきのまま、バレットの下に字下げして書き出される
+#### Scenario: A numbered item as a child of a bullet
+- **WHEN** a numbered item is moved to be a child of a bullet
+- **THEN** the moved node stays numbered and is written indented under the bullet
 
-#### Scenario: 文を項目の子へ
-- **WHEN** 文のノードを、子のいないバレット「a」の子になるよう動かす
-- **THEN** 動かしたノードはバレットになり、「a」の下に字下げして書き出される
+#### Scenario: Text as a child of an item
+- **WHEN** a text node is moved to be a child of the bullet "a", which has no children
+- **THEN** the moved node becomes a bullet and is written indented under "a"
 
-#### Scenario: 子の見出しがある見出しへバレットを落とす
-- **WHEN** 文と子の見出し `### 子` を持つ `## 背景` の右半分に、バレット「x」を落とす
-- **THEN** 「x」は `### x` になり、`### 子` の後ろ（子のいちばん下）に入る
+#### Scenario: Drop a bullet on a heading with child headings
+- **WHEN** the bullet "x" is dropped on the right half of `## Background`, which has text and the child heading `### Child`
+- **THEN** "x" becomes `### x` and goes after `### Child` (the bottom of the children)
 
-#### Scenario: 文に子を足す
-- **WHEN** 文のノードを選んで子を足し、文字を入力して確定する
-- **THEN** 元の文はバレットになり、新しいノードはその下に字下げしたバレットとして書き出される
+#### Scenario: Add a child to text
+- **WHEN** a text node is selected, a child is added, and text is typed and committed
+- **THEN** the original text becomes a bullet and the new node is written as an indented bullet under it
 
-#### Scenario: 変換を取り消す
-- **WHEN** 見出しを箇条書きの下へ動かしてバレットに変わった直後に「元に戻す」を行う
-- **THEN** ノードは元の場所に見出しとして戻り、ファイルは動かす前と完全に一致する
+#### Scenario: Undo a conversion
+- **WHEN** "Undo" is done right after a heading was moved under a list and changed to a bullet
+- **THEN** the node returns to its place as a heading and the file is exactly as before the move
 
-#### Scenario: 表に子を足そうとする
-- **WHEN** 表のノードを選んで子を足す操作をする
-- **THEN** 何も足されず、通知も出ない
+#### Scenario: Trying to add a child to a table
+- **WHEN** a table node is selected and the operation to add a child is done
+- **THEN** nothing is added and no notice appears
 
-### Requirement: 番号の振り直し
-番号つきのノードを足す・消す・並べ替える・出し入れするとき、Mind Sweeper はその並びの番号を先頭の番号から連番に振り直す MUST。触っていない別のリストの番号は変えない MUST。
+### Requirement: Renumbering
+When numbered nodes are added, deleted, reordered, or moved in or out, Mind Sweeper MUST renumber that run consecutively from its first number. The numbers of other lists that were not touched MUST NOT change.
 
-#### Scenario: 並べ替え
-- **WHEN** `1. A` `2. B` `3. C` の C を先頭へ動かす
-- **THEN** `1. C` `2. A` `3. B` と書き出される
+#### Scenario: Reorder
+- **WHEN** C of `1. A`, `2. B`, `3. C` is moved to the top
+- **THEN** `1. C`, `2. A`, `3. B` is written
 
-#### Scenario: 別のリストは変えない
-- **WHEN** ノートに `1.` `1.` `1.` と番号が同じまま書かれたリストがあり、別の見出しの下のリストを並べ替える
-- **THEN** `1.` `1.` `1.` のリストは元のまま残る
+#### Scenario: Other lists do not change
+- **WHEN** the note has a list written with the same number, `1.`, `1.`, `1.`, and a list under another heading is reordered
+- **THEN** the `1.`, `1.`, `1.` list stays as it was
 
-### Requirement: 種類の変換と移動で壊れない
-Mind Sweeper が書き出した Markdown を読み直したとき、マップに表示していたのと同じ木（親子関係・順番・種類・チェックの状態・文字）になる MUST。
+### Requirement: Kind conversion and moves do not break the note
+When the Markdown that Mind Sweeper wrote is read again, it MUST become the same tree that was shown in the map (parent-child relations, order, kinds, checkbox states and text).
 
-#### Scenario: 読み直しても同じ木
-- **WHEN** ランダムに作ったノートに、追加・削除・移動・記号の書き換え・チェックの切り替えをランダムに繰り返し、書き出した Markdown を読み直す
-- **THEN** 読み直した木は、書き出す前の木と親子関係・順番・種類・チェックの状態・文字がすべて一致する
+#### Scenario: The same tree after rereading
+- **WHEN** on a randomly generated note, additions, deletions, moves, marker rewrites and checkbox toggles are repeated at random, and the written Markdown is read again
+- **THEN** the reread tree matches the tree before writing in parent-child relations, order, kinds, checkbox states and text
 
-#### Scenario: 箇条書きの後ろの文
-- **WHEN** バレットの並びのすぐ後ろに、同じ深さの文のノードを足す
-- **THEN** 文は空行で区切って書き出され、読み直しても直前のバレットの続きにならず、同じ深さの文のノードになる
+#### Scenario: Text after a list
+- **WHEN** a text node of the same depth is added right after a run of bullets
+- **THEN** the text is written separated by a blank line, and when reread it is not a continuation of the preceding bullet but a text node of the same depth
 
-### Requirement: チェックつきの項目
-チェックつきの項目は、バレット・番号のノードにチェックの状態（未チェック・チェック済み）が付いたものとして扱う MUST。ノードの文字には `[ ]` `[x]` を含めない。チェックの状態だけを変えたとき、ファイルの差分はその行の `[ ]` の中の 1 文字だけになる MUST。`[ ]` `[x]` `[X]` 以外（`[/]` など）は、文字のまま残す。
+### Requirement: Items with a checkbox
+An item with a checkbox MUST be treated as a bullet or numbered node that carries a checkbox state (unchecked or checked). The text of the node does not include `[ ]` or `[x]`. When only the checkbox state is changed, the diff of the file MUST be only the one character inside `[ ]` on that line. Anything other than `[ ]`, `[x]` and `[X]` (such as `[/]`) stays as text.
 
-#### Scenario: チェックつきの項目を読む
-- **WHEN** `- [ ] 資料を読む` と `- [x] 返信する` と書かれたノートを開く
-- **THEN** 2 つのバレットのノードになり、文字は「資料を読む」「返信する」、1 つ目は未チェック、2 つ目はチェック済みになる
+#### Scenario: Read items with a checkbox
+- **WHEN** a note with `- [ ] Read the materials` and `- [x] Reply` is opened
+- **THEN** they become two bullet nodes with the text "Read the materials" and "Reply"; the first is unchecked and the second is checked
 
-#### Scenario: チェックを付ける
-- **WHEN** `* [ ] 資料を読む` のチェックを付ける
-- **THEN** その行は `* [x] 資料を読む` になり、ほかの行は変わらない
+#### Scenario: Check
+- **WHEN** the checkbox of `* [ ] Read the materials` is checked
+- **THEN** that line becomes `* [x] Read the materials` and no other line changes
 
-#### Scenario: 番号つきのチェック
-- **WHEN** `1. [ ] 下書き` と書かれたノートを開く
-- **THEN** 番号のノードになり、未チェックのチェックが付く
+#### Scenario: A numbered checkbox
+- **WHEN** a note with `1. [ ] Draft` is opened
+- **THEN** it becomes a numbered node with an unchecked checkbox
 
-### Requirement: 記号の書き換えで種類と置き場所が変わる
-編集中に行頭の記号を書き換えて確定したとき、Mind Sweeper はその 1 行をファイルを読むときと同じ決まりで読み、ノードの種類を変える MUST。動くのはそのノードと子孫だけで、ほかのノードの親は変えない MUST。子孫の種類は自動変換の決まりで整える。
+### Requirement: Rewriting the marker changes the kind and the place
+When the leading marker is rewritten while editing and committed, Mind Sweeper MUST read that one line by the same rules as when reading a file and change the kind of the node. Only that node and its descendants MUST move, and the parents of other nodes MUST NOT change. The kinds of the descendants are adjusted by the automatic conversion rules.
 
-- バレット・番号・文どうしの書き換えと、チェックの付け外しは、その場で種類だけが変わる
-- 見出しの `#` を 1 つ増やすと、すぐ上の兄弟の見出しの子の末尾へ動く（チャンクダウンと同じ結果）。すぐ上に見出しの兄弟がいなければ、その場でレベルだけが深くなる
-- 見出しの `#` を 1 つ減らすと、親のすぐ下の兄弟になる（チャンクアップと同じ結果）
-- 見出し以外を見出しにすると、打ったレベルより浅いいちばん近い先祖の見出し（無ければルート）の子になり、見出し以外の並びの後ろに置かれる
-- 見出しを見出し以外にすると、すぐ上の兄弟が見出しならその枝の末尾へ動き、いなければその場で種類だけが変わる
-- 同じ番号つきのまま番号だけを書き換えても、番号は並びの順のまま変わらない
+- Rewriting among bullet, numbered and text, and adding or removing a checkbox, change only the kind in place
+- Adding one `#` to a heading moves it to the end of the children of the sibling heading just above (the same result as chunk down). If there is no sibling heading just above, only the level becomes deeper in place
+- Removing one `#` from a heading makes it the sibling just below its parent (the same result as chunk up)
+- Turning a non-heading into a heading makes it a child of the nearest ancestor heading shallower than the typed level (the root if there is none), placed after the non-heading nodes
+- Turning a heading into a non-heading moves it to the end of the branch of the sibling just above if that is a heading, and otherwise changes only the kind in place
+- Rewriting only the number of an item that stays numbered does not change the numbers, which follow the order of the run
 
-#### Scenario: バレットを番号へ
-- **WHEN** `- 手順` の編集中に `-` を `1.` に打ち替えて確定する
-- **THEN** その行は `1. 手順` になり、子はそのまま付いている
+#### Scenario: A bullet to a numbered item
+- **WHEN** while editing `- Steps`, `-` is retyped as `1.` and committed
+- **THEN** that line becomes `1. Steps` and its children stay attached
 
-#### Scenario: 見出しを 1 段深くする
-- **WHEN** `## 背景` のすぐ下の兄弟 `## 課題` の編集中に `##` を `###` に打ち替えて確定する
-- **THEN** 「課題」は「背景」の子の末尾になり、`### 課題` と書き出される
+#### Scenario: Make a heading one level deeper
+- **WHEN** while editing `## Issues`, the sibling just below `## Background`, `##` is retyped as `###` and committed
+- **THEN** "Issues" becomes the last child of "Background" and is written as `### Issues`
 
-#### Scenario: 見出しを 1 段浅くする
-- **WHEN** `## 背景` の子 `### 課題` の編集中に `###` を `##` に打ち替えて確定する
-- **THEN** 「課題」は「背景」のすぐ下の兄弟になる
+#### Scenario: Make a heading one level shallower
+- **WHEN** while editing `### Issues`, a child of `## Background`, `###` is retyped as `##` and committed
+- **THEN** "Issues" becomes the sibling just below "Background"
 
-#### Scenario: バレットを見出しにする
-- **WHEN** `# 目的` の下に `- a` `- b` `- c` があり、`- b` の編集中に `-` を `##` に打ち替えて確定する
-- **THEN** 「b」は `## b` になって「c」の後ろへ動き、「a」と「c」は「目的」の子のまま残る
+#### Scenario: Turn a bullet into a heading
+- **WHEN** `- a`, `- b`, `- c` are under `# Purpose`, and while editing `- b`, `-` is retyped as `##` and committed
+- **THEN** "b" becomes `## b` and moves after "c", and "a" and "c" stay children of "Purpose"
 
-#### Scenario: 見出しをバレットにする
-- **WHEN** 子の見出しを持つ `## 課題` が `## 背景` のすぐ下にあり、編集中に `##` を `-` に打ち替えて確定する
-- **THEN** 「課題」は「背景」の枝の末尾のバレットになり、子の見出しもバレットになる
+#### Scenario: Turn a heading into a bullet
+- **WHEN** `## Issues`, which has child headings, is just below `## Background`, and while editing, `##` is retyped as `-` and committed
+- **THEN** "Issues" becomes a bullet at the end of the branch of "Background", and its child headings become bullets too
 
-#### Scenario: 番号を書き換える
-- **WHEN** `1.` `2.` `3.` の並びの 2 番目の編集中に `2.` を `7.` に打ち替えて確定する
-- **THEN** 並びは `1.` `2.` `3.` のまま変わらない
+#### Scenario: Rewrite a number
+- **WHEN** while editing the second of `1.`, `2.`, `3.`, `2.` is retyped as `7.` and committed
+- **THEN** the run stays `1.`, `2.`, `3.`
 
-### Requirement: コピーした文字の形
-コピー・カットでクリップボードに入れる文字は、対象のノードと子孫だけを書き出した Markdown にする MUST。見出しは元の `#` の数のままにする MUST。箇条書き・番号・文・コード・引用・表は、先頭のノードの字下げを無くし、子孫はそこからの相対の字下げにする MUST。記号（`*` `+`、番号と区切り、チェック）とブロックの中身は元のまま出す MUST。複数のノードを対象にするときは、ほかの対象の子孫であるノードを除き、文書の順に並べて書き出す MUST。前後に余分な空行を付けない。
+### Requirement: Form of copied text
+The text put on the clipboard by copy and cut MUST be the Markdown of only the target nodes and their descendants. Headings MUST keep their original number of `#`. For lists, numbered items, text, code, quotes and tables, the indentation of the first node MUST be removed and the descendants MUST be indented relative to it. Markers (`*`, `+`, numbers and their delimiters, checkboxes) and the content of blocks MUST be output as they are. When several nodes are targets, nodes that are descendants of other targets MUST be left out and the rest written in document order. No extra blank lines are added before or after.
 
-#### Scenario: 見出しをコピー
-- **WHEN** `## 背景` と、その下の `- 理由` をコピーする
-- **THEN** クリップボードの文字は `## 背景` の行と `- 理由` の行になる
+#### Scenario: Copy a heading
+- **WHEN** `## Background` and `- Reason` under it are copied
+- **THEN** the text on the clipboard is the line `## Background` and the line `- Reason`
 
-#### Scenario: 字下げされた項目をコピー
-- **WHEN** 4 桁の字下げの下にある `* 案 A` と、その子 `* 詳細` をコピーする
-- **THEN** クリップボードの文字は、字下げの無い `* 案 A` と、その 1 段下の `* 詳細` になる
+#### Scenario: Copy an indented item
+- **WHEN** `* Plan A`, which is under an indentation of 4 columns, and its child `* Details` are copied
+- **THEN** the text on the clipboard is `* Plan A` without indentation and `* Details` one level below it
 
-#### Scenario: 親と子の両方を選んでコピー
-- **WHEN** 「A」とその子「B」の両方を選んでコピーする
-- **THEN** クリップボードの文字には「B」が 1 回だけ、「A」の子として入る
+#### Scenario: Copy with both a parent and its child selected
+- **WHEN** both "A" and its child "B" are selected and copied
+- **THEN** the text on the clipboard contains "B" only once, as a child of "A"
 
-### Requirement: 貼り付けた文字の読み方と置き場所
-貼り付ける文字は、ファイルを読むときと同じ決まりで Markdown として読み、いちばん上の階層のノードを、文字の順のまま、選んでいるノードの子の末尾に足す MUST。足したノードの種類は、ドラッグで相手の右半分に落としたときと同じ決まり（`置き場所と合わない種類は自動で変換する`）で、子の末尾に置いたまま書ける限り元のまま保つ MUST。記号（見出し、項目、引用、コードの囲い、表）が 1 つも無く、字下げのある行を含む 2 行以上の文字は、各行をバレットにし、字下げの深さで入れ子にして読む MUST。このマップでコピーしたノードを貼るときは、コピーした時の親子の形のまま足す MUST。1 つでも置けないノード（見出しの後ろに来るコード・引用・表）があるときは、全体を貼り付けない MUST（通知もしない）。コード・引用・表を選んでいるときは、何も貼り付けず、通知もしない MUST。貼り付けは 1 回の「元に戻す」で戻せる MUST。
+### Requirement: How pasted text is read and where it goes
+Pasted text MUST be read as Markdown by the same rules as when reading a file, and its top-level nodes MUST be added, in the order of the text, at the end of the children of the selected node. The kinds of the added nodes MUST be kept as long as they can be written while staying at the end of the children, by the same rules as when dropped by drag on the right half of the target (`A kind that does not fit its place is converted automatically`). Text of two or more lines that has no marker at all (heading, item, quote, code fence, table) and contains indented lines MUST be read with each line as a bullet, nested by the depth of indentation. When nodes copied in this map are pasted, they MUST be added in the parent-child form they had when copied. When even one node cannot be placed (code, a quote or a table that would come after a heading), the whole paste MUST NOT happen (no notice either). When code, a quote or a table is selected, nothing MUST be pasted and no notice shown. A paste MUST be revertible with one "Undo".
 
-#### Scenario: 見出しの下に見出しを貼る
-- **WHEN** `## 案` をコピーして、`### 検討` を選んで貼り付ける
-- **THEN** 「検討」の子の末尾に `#### 案` が入る
+#### Scenario: Paste a heading under a heading
+- **WHEN** `## Plan` is copied, and `### Review` is selected and pasted on
+- **THEN** `#### Plan` goes to the end of the children of "Review"
 
-#### Scenario: バレットの下に見出しを貼る
-- **WHEN** `## 案` とその下の `- 詳細` をコピーして、バレット「メモ」を選んで貼り付ける
-- **THEN** 「メモ」の子の末尾にバレット「案」が入り、その子にバレット「詳細」が入る
+#### Scenario: Paste a heading under a bullet
+- **WHEN** `## Plan` and `- Details` under it are copied, and the bullet "Memo" is selected and pasted on
+- **THEN** the bullet "Plan" goes to the end of the children of "Memo", with the bullet "Details" as its child
 
-#### Scenario: ほかのアプリの Markdown を貼る
-- **WHEN** クリップボードに `- A` と、その下の字下げされた `- B` があるときに、見出しを選んで貼り付ける
-- **THEN** 見出しの下にバレット「A」が入り、その子にバレット「B」が入る
+#### Scenario: Paste Markdown from another app
+- **WHEN** the clipboard has `- A` and an indented `- B` below it, and a heading is selected and pasted on
+- **THEN** the bullet "A" goes under the heading, with the bullet "B" as its child
 
-#### Scenario: 字下げだけの文字を貼る
-- **WHEN** クリップボードに `企画`、字下げされた `背景`、さらに字下げされた `理由` の 3 行があるときに、ノードを選んで貼り付ける
-- **THEN** 選んでいたノードの子にバレット「企画」、その子に「背景」、その子に「理由」が入る
+#### Scenario: Paste text that has only indentation
+- **WHEN** the clipboard has the three lines `Project`, an indented `Background` and a further indented `Reason`, and a node is selected and pasted on
+- **THEN** the bullet "Project" becomes a child of the selected node, with "Background" as its child and "Reason" as the child of that
 
-#### Scenario: 字下げの無い複数の行を貼る
-- **WHEN** クリップボードに、記号も字下げも無い 2 行があるときに、子の無い見出しを選んで貼り付ける
-- **THEN** 見出しの下に文のノードが 2 つ入る
+#### Scenario: Paste several lines without indentation
+- **WHEN** the clipboard has two lines with neither markers nor indentation, and a heading without children is selected and pasted on
+- **THEN** two text nodes go under the heading
 
-#### Scenario: 文の並びにバレットを貼る
-- **WHEN** バレットをコピーして、文のノードだけを子に持つ見出しを選んで貼り付ける
-- **THEN** 見出しの子の末尾に、バレットのまま入る
+#### Scenario: Paste a bullet among text
+- **WHEN** a bullet is copied, and a heading that has only text nodes as children is selected and pasted on
+- **THEN** it goes to the end of the children of the heading, still as a bullet
 
-#### Scenario: 子の見出しがある見出しにコードを貼る
-- **WHEN** クリップボードにコードブロックがあるときに、子の見出しを持つ見出しを選んで貼り付ける
-- **THEN** 何も貼り付けられず、通知も出ない
+#### Scenario: Paste code on a heading with child headings
+- **WHEN** the clipboard has a code block, and a heading that has child headings is selected and pasted on
+- **THEN** nothing is pasted and no notice appears
 
-#### Scenario: 子の見出しがある見出しにバレットを貼る
-- **WHEN** クリップボードに `- A` があるときに、子の見出し `## 案` を持つ `# 企画` を選んで貼り付ける
-- **THEN** 「企画」の子のいちばん下に `## A` が入る
+#### Scenario: Paste a bullet on a heading with child headings
+- **WHEN** the clipboard has `- A`, and `# Project`, which has the child heading `## Plan`, is selected and pasted on
+- **THEN** `## A` goes to the bottom of the children of "Project"
 
-#### Scenario: 表の上で貼り付ける
-- **WHEN** 表のノードを選んで貼り付ける
-- **THEN** 何も貼り付けられず、通知も出ない
+#### Scenario: Paste on a table
+- **WHEN** a table node is selected and pasted on
+- **THEN** nothing is pasted and no notice appears
 
-### Requirement: 記号だけの空のノード
-文字の無い、記号だけの行（`-` `*` `1.` `#` `##` `- [ ]` `- [x]`）は、文字が空のノードとして読み、そのまま書き戻す MUST。マップの上で、見出し・バレット・番号・チェックつきのノードの文字を空にできる MUST。空にしたノードは、記号だけの行として書き出す（`- ` のあとの空白は付けない）。文のノードは、文字の無い行としては残せない（記号が無く、空白だけの行はノードとして読まないため）ので、文を空のまま確定したときは、仮の文字 `...` の文にする MUST。`...` は特別扱いしない、ふつうの文のノードである。空白だけの行（字下げだけの行を含む）は、空行と同じに読み、ノードにしない MUST。文の入力欄に `-` だけを書いて確定すると、空のバレットになる。空のノードにも、子を足せる。
+### Requirement: Empty nodes with only a marker
+A line with only a marker and no text (`-`, `*`, `1.`, `#`, `##`, `- [ ]`, `- [x]`) MUST be read as a node with empty text and written back as it is. On the map, the text of heading, bullet, numbered and checkbox nodes MUST be allowed to be emptied. An emptied node is written as a line with only the marker (without the space after `- `). A text node cannot remain as a line without text (it has no marker, and a whitespace-only line is not read as a node), so when text is committed empty it MUST become text with the placeholder `...`. `...` is an ordinary text node with no special treatment. A whitespace-only line (including a line with only indentation) MUST be read the same as a blank line and MUST NOT become a node. Writing only `-` in the input of a text node and committing makes it an empty bullet. Children can be added to an empty node too.
 
-#### Scenario: 空のノードを読む
-- **WHEN** `-` だけの行と `##` だけの行があるノートを開く
-- **THEN** 文字の無いバレットと、文字の無い見出しのノードになり、何も変えなければファイルは元と完全に同じまま
+#### Scenario: Read empty nodes
+- **WHEN** a note with a line of only `-` and a line of only `##` is opened
+- **THEN** they become a bullet without text and a heading without text, and if nothing is changed the file stays exactly the same
 
-#### Scenario: バレットを空にする
-- **WHEN** `- 背景` の文字を消して確定する
-- **THEN** ファイルのその行は `-` になる
+#### Scenario: Empty a bullet
+- **WHEN** the text of `- Background` is deleted and committed
+- **THEN** that line of the file becomes `-`
 
-#### Scenario: 空のノードに子を足す
-- **WHEN** 文字の無いバレットに子を足し、「理由」と入力して確定する
-- **THEN** `-` の行の下に、字下げした `- 理由` が書き出される
+#### Scenario: Add a child to an empty node
+- **WHEN** a child is added to a bullet without text, and "Reason" is typed and committed
+- **THEN** an indented `- Reason` is written under the `-` line
 
-#### Scenario: 文に記号だけを書く
-- **WHEN** 文のノードの中身を `-` だけに書き換えて確定する
-- **THEN** そのノードは文字の無いバレットになる
+#### Scenario: Write only a marker in text
+- **WHEN** the content of a text node is rewritten to only `-` and committed
+- **THEN** that node becomes a bullet without text
 
-#### Scenario: 文を空のまま確定する
-- **WHEN** 文のノードを選んで兄弟を足し、何も入力せずに `Enter` を押す
-- **THEN** 1 つ下に `...` という文のノードができ、ファイルには `...` の行が足される
+#### Scenario: Commit text while empty
+- **WHEN** a text node is selected, a sibling is added and `Enter` is pressed without typing anything
+- **THEN** a text node `...` is created just below and a line `...` is added to the file
 
-#### Scenario: 空白だけの行があるノートを開く
-- **WHEN** 箇条書きの途中に、字下げだけの行があるノートを開く
-- **THEN** その行はノードにならず、何も変えなければファイルは元と完全に同じまま
+#### Scenario: Open a note with a whitespace-only line
+- **WHEN** a note with a line of only indentation in the middle of a list is opened
+- **THEN** that line does not become a node, and if nothing is changed the file stays exactly the same
 
-### Requirement: 文字全体の書式
-ノードの文字全体を、太字（`**文字**`）、斜体（`*文字*`）、ハイライト（`==文字==`）で囲む・外す操作を備える MUST。文字全体がその書式で囲まれていれば外し、そうでなければ全体を囲む。3 つは重ねられ、外すときはその書式だけを外す MUST。全体を囲むときは、中にある同じ書式の記号を取り除く MUST（二重にすると崩れるため）。斜体で囲むとき、中に `*` があれば `_` で囲む。文字の一部だけに付いた書式は、全体の書式とは数えない。文字の無いノードは変えない。行頭の記号（`- ` `## ` `- [ ] `）は変えない。行頭のアイコン（`行頭のアイコン`）があるときは、アイコンと直後の空白をよけて、残りの文字を全体として扱う MUST（書式の記号は、アイコンの後ろに入る）。アイコンだけで文字の無いノードは変えない。
+### Requirement: Whole-text formatting
+There MUST be operations that wrap and unwrap the whole text of a node in bold (`**text**`), italic (`*text*`) and highlight (`==text==`). If the whole text is wrapped in that format it is unwrapped, and otherwise the whole is wrapped. The three can be combined, and unwrapping MUST remove only that format. When wrapping the whole, markers of the same format inside MUST be removed (doubling them would break the text). When wrapping in italic, `_` is used if there is a `*` inside. A format on only part of the text does not count as the format of the whole. A node without text is not changed. The leading marker (`- `, `## `, `- [ ] `) is not changed. When there is a leading icon (`Leading icon`), the icon and the space after it MUST be skipped and the rest of the text treated as the whole (the format markers go after the icon). A node with only an icon and no text is not changed.
 
-#### Scenario: 太字にする
-- **WHEN** `- 背景` のノードの文字全体を太字にする
-- **THEN** ファイルのその行は `- **背景**` になる
+#### Scenario: Make bold
+- **WHEN** the whole text of the node `- Background` is made bold
+- **THEN** that line of the file becomes `- **Background**`
 
-#### Scenario: 重ねて、1 つだけ外す
-- **WHEN** `==***背景***==` のノードの太字を外す
-- **THEN** 文字は `==*背景*==` になる
+#### Scenario: Combine, and remove just one
+- **WHEN** bold is removed from the node `==***Background***==`
+- **THEN** the text becomes `==*Background*==`
 
-#### Scenario: 一部だけ太字の文字を、全体の太字にする
-- **WHEN** `**a** と **b**` のノードの文字全体を太字にする
-- **THEN** 文字は `**a と b**` になる
+#### Scenario: Make text that is partly bold wholly bold
+- **WHEN** the whole text of the node `**a** and **b**` is made bold
+- **THEN** the text becomes `**a and b**`
 
-#### Scenario: アイコンのあるノードを太字にする
-- **WHEN** `- 💡 案` のノードの文字全体を太字にする
-- **THEN** ファイルのその行は `- 💡 **案**` になる。もう一度太字にすると `- 💡 案` に戻る
+#### Scenario: Make a node with an icon bold
+- **WHEN** the whole text of the node `- 💡 Idea` is made bold
+- **THEN** that line of the file becomes `- 💡 **Idea**`. Making it bold again returns it to `- 💡 Idea`
 
-### Requirement: 行頭のアイコン
-見出し・バレット・番号・文のノードの文字が、決まった 18 個の絵文字（💡 ⭐ ❗ ❓ ⚠️ ✔️ ❌ 👍 🙏 ❤️ 🔥 🤖 🙂 😃 😐 😞 🚩 📌）のどれかで始まり、その直後が空白か行末のとき、その絵文字を行頭のアイコンとして読む MUST。異体字セレクタ（U+FE0F）の有無は問わない MUST。アイコンは Markdown には絵文字の文字として残し、ほかの記号や属性は足さない MUST。アイコンを付けるときは、文字の先頭（行頭の記号 `- ` `## ` `- [ ] ` の後ろ）に、絵文字と空白 1 つを入れる MUST。すでに行頭のアイコンがあれば、それと入れ替える MUST（1 つのノードに行頭のアイコンは 1 つ）。同じアイコンを付けようとしたときは、絵文字と直後の空白を取り除く MUST。ルート（ファイル名）と、コード・引用・表には付けない MUST。アイコンを付け外ししても、ほかの行は変えない MUST。
+### Requirement: Leading icon
+When the text of a heading, bullet, numbered or text node starts with one of the fixed 18 emoji (💡 ⭐ ❗ ❓ ⚠️ ✔️ ❌ 👍 🙏 ❤️ 🔥 🤖 🙂 😃 😐 😞 🚩 📌) and whitespace or the end of the line follows right after, that emoji MUST be read as the leading icon. The presence or absence of the variation selector (U+FE0F) MUST NOT matter. The icon MUST stay in the Markdown as the emoji character, and no other marker or attribute MUST be added. When an icon is set, the emoji and one space MUST be inserted at the start of the text (after the leading marker `- `, `## `, `- [ ] `). If there is already a leading icon, it MUST be replaced (one leading icon per node). When the same icon is set again, the emoji and the space after it MUST be removed. It MUST NOT be set on the root (the file name) or on code, quotes and tables. Setting or removing an icon MUST NOT change other lines.
 
-#### Scenario: 付ける
-- **WHEN** `## 方針` のノードに 💡 を付ける
-- **THEN** ファイルのその行は `## 💡 方針` になり、ほかの行は変わらない
+#### Scenario: Set
+- **WHEN** 💡 is set on the node `## Policy`
+- **THEN** that line of the file becomes `## 💡 Policy` and no other line changes
 
-#### Scenario: チェックつきの項目
-- **WHEN** `- [ ] 資料を読む` のノードに ⭐ を付ける
-- **THEN** ファイルのその行は `- [ ] ⭐ 資料を読む` になる
+#### Scenario: An item with a checkbox
+- **WHEN** ⭐ is set on the node `- [ ] Read the materials`
+- **THEN** that line of the file becomes `- [ ] ⭐ Read the materials`
 
-#### Scenario: 入れ替える
-- **WHEN** `- 💡 案` のノードに ⭐ を付ける
-- **THEN** 文字は `⭐ 案` になる
+#### Scenario: Replace
+- **WHEN** ⭐ is set on the node `- 💡 Idea`
+- **THEN** the text becomes `⭐ Idea`
 
-#### Scenario: 外す
-- **WHEN** `- 💡 案` のノードに 💡 を付けようとする
-- **THEN** 文字は `案` になる
+#### Scenario: Remove
+- **WHEN** 💡 is set again on the node `- 💡 Idea`
+- **THEN** the text becomes `Idea`
 
-#### Scenario: 途中の絵文字
-- **WHEN** `- 案 💡 その 2` のノードに 💡 を付ける
-- **THEN** 文字は `💡 案 💡 その 2` になる（途中の絵文字は、行頭のアイコンではない）
+#### Scenario: An emoji in the middle
+- **WHEN** 💡 is set on the node `- Idea 💡 part 2`
+- **THEN** the text becomes `💡 Idea 💡 part 2` (the emoji in the middle is not a leading icon)
 
-#### Scenario: セレクタの無い形
-- **WHEN** `- ⚠ 注意`（U+FE0F の無い形）のノードに ⚠️ を付けようとする
-- **THEN** 文字は `注意` になる（同じアイコンとして読み、外す）
+#### Scenario: The form without the selector
+- **WHEN** ⚠️ is set again on the node `- ⚠ Caution` (the form without U+FE0F)
+- **THEN** the text becomes `Caution` (it is read as the same icon and removed)
 
-#### Scenario: 空のノード
-- **WHEN** 記号だけの空のバレット `-` に 💡 を付ける
-- **THEN** ファイルのその行は `- 💡` になる
+#### Scenario: An empty node
+- **WHEN** 💡 is set on the empty bullet `-`, which has only the marker
+- **THEN** that line of the file becomes `- 💡`
 
-### Requirement: 範囲の書式
-編集中の入力欄で選んでいる範囲を、太字（`**`）、斜体（`*`）、ハイライト（`==`）、インラインコード（`` ` ``）の記号で囲む・外す操作を備える MUST。範囲の両端の空白は、記号の外に出す MUST（`** 文字**` は太字にならないため）。範囲がすでにその記号で囲まれているとき（記号が範囲のすぐ外側にある、または範囲の内側の両端にある）は、その記号を取り除く MUST。斜体では、`**` の一部である `*` を斜体の記号と見ない MUST。操作のあとは、記号を除いた同じ文字が選ばれたままにする MUST。空白だけの範囲と、何も選んでいないときは、何もしない MUST。見出し・バレット・番号の 1 行の入力欄では、行頭の記号（`- ` `## ` `3. ` `- [ ] `）より前には、書式の記号を入れない MUST（範囲が行頭の記号にかかっていても、記号の後ろから囲む）。入力欄の「元に戻す」（`Ctrl+Z`）で戻せる MUST。
+### Requirement: Range formatting
+There MUST be operations that wrap and unwrap the range selected in the input while editing with the markers of bold (`**`), italic (`*`), highlight (`==`) and inline code (`` ` ``). Whitespace at both ends of the range MUST be left outside the markers (`** text**` does not become bold). When the range is already wrapped in that marker (the markers are just outside the range, or at both ends inside the range), the markers MUST be removed. For italic, a `*` that is part of `**` MUST NOT be seen as an italic marker. After the operation, the same text without the markers MUST stay selected. A whitespace-only range, and no selection, MUST do nothing. In the one-line input of headings, bullets and numbered items, format markers MUST NOT be inserted before the leading marker (`- `, `## `, `3. `, `- [ ] `); even if the range covers the leading marker, wrapping starts after it. It MUST be revertible with the undo of the input (`Ctrl+Z`).
 
-#### Scenario: 囲む
-- **WHEN** `背景と目的` の「目的」を選んで太字にする
-- **THEN** 文字は `背景と**目的**` になり、「目的」が選ばれたままになる
+#### Scenario: Wrap
+- **WHEN** "purpose" in `Background and purpose` is selected and made bold
+- **THEN** the text becomes `Background and **purpose**` and "purpose" stays selected
 
-#### Scenario: 外す（記号が外側）
-- **WHEN** `背景と**目的**` の「目的」を選んで太字にする
-- **THEN** 文字は `背景と目的` になる
+#### Scenario: Unwrap (markers outside)
+- **WHEN** "purpose" in `Background and **purpose**` is selected and made bold
+- **THEN** the text becomes `Background and purpose`
 
-#### Scenario: 外す（記号ごと選んだ）
-- **WHEN** `背景と**目的**` の「**目的**」を選んで太字にする
-- **THEN** 文字は `背景と目的` になる
+#### Scenario: Unwrap (markers selected too)
+- **WHEN** "**purpose**" in `Background and **purpose**` is selected and made bold
+- **THEN** the text becomes `Background and purpose`
 
-#### Scenario: 端の空白
-- **WHEN** `a b c` の「 b 」（前後の空白を含む）を選んで太字にする
-- **THEN** 文字は `a **b** c` になる
+#### Scenario: Whitespace at the ends
+- **WHEN** " b " (including the spaces before and after) in `a b c` is selected and made bold
+- **THEN** the text becomes `a **b** c`
 
-#### Scenario: 太字の中を斜体に
-- **WHEN** `**目的**` の「目的」を選んで斜体にする
-- **THEN** 文字は `***目的***` になる
+#### Scenario: Italic inside bold
+- **WHEN** "purpose" in `**purpose**` is selected and made italic
+- **THEN** the text becomes `***purpose***`
 
-#### Scenario: インラインコード
-- **WHEN** `npm run build を実行` の「npm run build」を選んでインラインコードにする
-- **THEN** 文字は `` `npm run build` を実行 `` になる
+#### Scenario: Inline code
+- **WHEN** "npm run build" in `Run npm run build` is selected and made inline code
+- **THEN** the text becomes `` Run `npm run build` ``
 
-#### Scenario: 行頭の記号ごと選んだ
-- **WHEN** `- 背景` の入力欄で、行頭の `- ` を含めて全部を選んで太字にする
-- **THEN** 文字は `- **背景**` になる（`- ` の前には記号が入らない）
+#### Scenario: Selected together with the leading marker
+- **WHEN** in the input of `- Background`, everything including the leading `- ` is selected and made bold
+- **THEN** the text becomes `- **Background**` (no marker goes before `- `)
 
-### Requirement: 見出しとして読まない書き方
-下線式の見出し（文の次の行に `===` や `---` を書く形式）は見出しにせず、どちらの行も文として読む MUST。HTML コメント（`<!--` と `-->` の間）と `%%` コメントの中の行は、特別扱いせず、ほかの行と同じ決まりで読む MUST（コメントの中の `# ` で始まる行は、見出しになる）。どちらも、何も変えなければ、ファイルは元のまま残す MUST。
+### Requirement: Forms that are not read as headings
+Setext headings (the form with `===` or `---` on the line after the text) MUST NOT become headings, and both lines MUST be read as text. Lines inside HTML comments (between `<!--` and `-->`) and `%%` comments MUST NOT be treated specially and MUST be read by the same rules as other lines (a line starting with `# ` inside a comment becomes a heading). In both cases, if nothing is changed, the file MUST stay as it was.
 
-#### Scenario: 下線式の見出し
-- **WHEN** `タイトル` の次の行に `===` と書かれたノートを開く
-- **THEN** 「タイトル」と「===」の 2 つの文のノードになり、何も変えなければファイルは元と完全に同じまま
+#### Scenario: A setext heading
+- **WHEN** a note with `===` on the line after `Title` is opened
+- **THEN** they become the two text nodes "Title" and "===", and if nothing is changed the file stays exactly the same
 
-#### Scenario: コメントの中の見出し
-- **WHEN** `<!--` の行、`# 下書き` の行、`-->` の行があるノートを開く
-- **THEN** 「下書き」は見出しのノードになる
+#### Scenario: A heading inside a comment
+- **WHEN** a note with a line `<!--`, a line `# Draft` and a line `-->` is opened
+- **THEN** "Draft" becomes a heading node
 
-### Requirement: 新しく書く行の字下げ
-項目の下に、新しく入れ子の行を書くとき（子の無い項目に初めて子を足す、子の無い項目の下へノードを動かす、など）は、親の行の字下げに、そのノートの字下げの単位（タブ、空白 4 つ、空白 2 つ。`ノートの字下げの見分け方` のとおり）を 1 つ足した物を、子の行の字下げにする MUST。
+### Requirement: Indentation of newly written lines
+When a new nested line is written under an item (adding the first child to an item without children, moving a node under an item without children, and so on), the indentation of the child line MUST be the indentation of the parent line plus one indentation unit of that note (a tab, 4 spaces or 2 spaces, as in `How the indentation of a note is detected`).
 
-空白 2 つの単位でも、子の行は、親の項目の中身が始まる桁より左には書かない MUST（番号つきの `1. 項目` の下は 3 桁になる）。兄弟がすでにいる所に足す行は、兄弟の字下げに合わせる MUST（単位は使わない）。すでにある行の字下げは、`触っていない所は書き換えない` のとおり、変えない MUST。
+Even with a unit of 2 spaces, the child line MUST NOT be written to the left of the column where the content of the parent item starts (under the numbered `1. Item` it is 3 columns). A line added where siblings already exist MUST match the indentation of the siblings (the unit is not used). The indentation of existing lines MUST NOT change, as in `Untouched places are not rewritten`.
 
-#### Scenario: 空白 4 つのノート
-- **WHEN** `- 親` の下に、空白 4 つで字下げした `- 子` があるノートで、子の無い `- 別` に子「新」を足す
-- **THEN** `- 別` の下に、空白 4 つで字下げした `- 新` が書き出される
+#### Scenario: A note with 4 spaces
+- **WHEN** in a note where `- Child` is indented with 4 spaces under `- Parent`, the child "New" is added to `- Other`, which has no children
+- **THEN** `- New`, indented with 4 spaces, is written under `- Other`
 
-#### Scenario: タブのノート
-- **WHEN** タブで字下げした箇条書きのあるノートで、子の無い項目に子を足す
-- **THEN** 新しい行は、タブ 1 つで字下げして書き出される
+#### Scenario: A note with tabs
+- **WHEN** in a note with a list indented with tabs, a child is added to an item without children
+- **THEN** the new line is written indented with one tab
 
-#### Scenario: 番号つきの下の空白 2 つ
-- **WHEN** 字下げの単位が空白 2 つのノートで、子の無い `1. 項目` に子を足す
-- **THEN** 新しい行は、空白 3 つで字下げして書き出される
+#### Scenario: 2 spaces under a numbered item
+- **WHEN** in a note whose indentation unit is 2 spaces, a child is added to `1. Item`, which has no children
+- **THEN** the new line is written indented with 3 spaces
 
-#### Scenario: 深い所に足す
-- **WHEN** 空白 4 つのノートで、空白 4 つで字下げされた子の無い項目に、子を足す
-- **THEN** 新しい行は、空白 8 つで字下げして書き出される
+#### Scenario: Add at a deep place
+- **WHEN** in a note with 4 spaces, a child is added to an item without children that is indented with 4 spaces
+- **THEN** the new line is written indented with 8 spaces
 
-#### Scenario: 兄弟のいる所
-- **WHEN** 字下げの単位がタブのノートの中で、空白 2 つで字下げした子を持つ項目に、もう 1 つ子を足す
-- **THEN** 新しい行は、兄弟と同じ空白 2 つで字下げして書き出される
+#### Scenario: Where siblings exist
+- **WHEN** in a note whose indentation unit is the tab, another child is added to an item that has a child indented with 2 spaces
+- **THEN** the new line is written indented with 2 spaces, the same as its sibling
 
-### Requirement: ノートの字下げの見分け方
-ノートの字下げの単位は、項目の下に入れ子になっている行を数えて決める MUST。字下げにタブを使う行はタブ、空白だけの行は、親の行との差が 4 桁以上なら空白 4 つ、3 桁以下なら空白 2 つに数え、いちばん多い単位にする。同じ数なら、ノートの中で先に出たほうにする。親が番号つきで、差が「番号と空白の幅」とちょうど同じ 4 桁以上の行（`10. 項目` の下の 4 桁など）は、数えない。
+### Requirement: How the indentation of a note is detected
+The indentation unit of a note MUST be decided by counting the lines nested under items. A line that uses a tab for indentation counts as tab; a line with only spaces counts as 4 spaces if the difference from its parent line is 4 columns or more, and as 2 spaces if it is 3 columns or less; the most frequent unit wins. On a tie, the one that appears first in the note wins. A line whose parent is numbered and whose difference is 4 columns or more and exactly equals "the width of the number and the space" (such as 4 columns under `10. Item`) is not counted.
 
-入れ子の行が 1 つも無いノートでは、設定「既定の字下げ」の単位を使う MUST。入れ子の行があるノートでは、設定によらず、数えた単位を使う MUST。
+In a note with no nested lines at all, the unit of the setting "Default indentation" MUST be used. In a note with nested lines, the counted unit MUST be used regardless of the setting.
 
-#### Scenario: 空白 2 つのノートと設定
-- **WHEN** 空白 2 つで字下げした箇条書きのあるノートで、設定「既定の字下げ」がタブのときに、子の無い項目に子を足す
-- **THEN** 新しい行は、空白 2 つで字下げして書き出される
+#### Scenario: A note with 2 spaces, and the setting
+- **WHEN** in a note with a list indented with 2 spaces, while the setting "Default indentation" is Tab, a child is added to an item without children
+- **THEN** the new line is written indented with 2 spaces
 
-#### Scenario: 字下げの無いノート
-- **WHEN** 入れ子の行が 1 つも無いノートで、設定「既定の字下げ」が空白 4 つのときに、`- 項目` に子「新」を足す
-- **THEN** `- 項目` の下に、空白 4 つで字下げした `- 新` が書き出される
+#### Scenario: A note without indentation
+- **WHEN** in a note with no nested lines at all, while the setting "Default indentation" is 4 spaces, the child "New" is added to `- Item`
+- **THEN** `- New`, indented with 4 spaces, is written under `- Item`
 
-#### Scenario: 混ざったノート
-- **WHEN** 空白 4 つの入れ子が 3 行、タブの入れ子が 1 行あるノートで、子の無い項目に子を足す
-- **THEN** 新しい行は、空白 4 つで字下げして書き出される
+#### Scenario: A mixed note
+- **WHEN** in a note with three lines nested with 4 spaces and one line nested with a tab, a child is added to an item without children
+- **THEN** the new line is written indented with 4 spaces
 
-#### Scenario: 番号の幅と同じ字下げ
-- **WHEN** 入れ子が `10. 項目` の下の 4 桁の 1 行だけのノートで、設定「既定の字下げ」がタブのときに、子の無いバレットに子を足す
-- **THEN** 新しい行は、タブで字下げして書き出される
+#### Scenario: Indentation equal to the width of the number
+- **WHEN** in a note whose only nested line is one line at 4 columns under `10. Item`, while the setting "Default indentation" is Tab, a child is added to a bullet without children
+- **THEN** the new line is written indented with a tab
 
-### Requirement: バレットの記号と番号の区切り
-`-` `*` `+` で始まる項目は、どれも同じバレットとして読む MUST。番号の後ろの `.` と `)` は、どちらも番号つきとして読む MUST。変えていない項目は、元の記号と区切りのまま書き戻す MUST。
+### Requirement: Bullet markers and number delimiters
+Items starting with `-`, `*` or `+` MUST all be read as the same bullet. Both `.` and `)` after a number MUST be read as numbered. An item that was not changed MUST be written back with its original marker and delimiter.
 
-新しく足したバレット（と、ほかの種類からバレットに変わったノード）の記号は、すぐ上の兄弟、すぐ下の兄弟、親の順に見て、最初に見つかったバレットの記号と同じにする MUST。どれもバレットでなければ `-` にする MUST。番号つきの区切りも、同じ順で番号つきの項目を探して合わせ、無ければ `.` にする MUST。
+The marker of a newly added bullet (and of a node that changed to a bullet from another kind) MUST be the same as the marker of the first bullet found by looking at the sibling just above, the sibling just below and the parent, in that order. If none is a bullet it MUST be `-`. The delimiter of a numbered item MUST also follow the numbered item found in the same order, and MUST be `.` if there is none.
 
-#### Scenario: `*` の並びに足す
-- **WHEN** `* A` と `* B` が並んでいる所で、「A」を選んで `Enter` で兄弟を足す
-- **THEN** 新しい行は `*` で始まる
+#### Scenario: Add among `*`
+- **WHEN** where `* A` and `* B` are lined up, "A" is selected and a sibling is added with `Enter`
+- **THEN** the new line starts with `*`
 
-#### Scenario: 親の記号を借りる
-- **WHEN** 子の無い `* 親` に、子を足す
-- **THEN** 新しい行は `*` で始まる
+#### Scenario: Borrow the marker of the parent
+- **WHEN** a child is added to `* Parent`, which has no children
+- **THEN** the new line starts with `*`
 
-#### Scenario: 合わせる相手がいない
-- **WHEN** 見出しの下に文だけがあるノートで、その文に子を足す
-- **THEN** 文だった行と新しい行は、どちらも `-` で始まる
+#### Scenario: Nothing to follow
+- **WHEN** in a note with only text under a heading, a child is added to that text
+- **THEN** the line that was text and the new line both start with `-`
 
-#### Scenario: `)` の番号に足す
-- **WHEN** `1) 一` と `2) 二` が並んでいる所で、「一」の後ろに兄弟を足す
-- **THEN** 新しい行は `2)` で始まり、後ろは `3)` になる
+#### Scenario: Add to numbers with `)`
+- **WHEN** where `1) One` and `2) Two` are lined up, a sibling is added after "One"
+- **THEN** the new line starts with `2)` and the one after it becomes `3)`
 
-### Requirement: コメントは 1 つのノードとして読む
-行の頭（字下げの後ろ）から始まる HTML コメント（`<!--` から `-->` まで）は、コメントという種類の、1 つのノードとして読む MUST。複数行にわたるコメントも、全体で 1 つのノードにする MUST。コメントの中の `# ` や `- ` で始まる行、コードの囲みや `>` は、見出し・項目・コード・引用にしない MUST。Obsidian のコメント（`%%` から `%%` まで）も、同じに読む MUST。
+### Requirement: A comment is read as one node
+An HTML comment (from `<!--` to `-->`) that starts at the head of a line (after the indentation) MUST be read as one node of the kind comment. A comment that spans several lines MUST also be one node as a whole. Lines starting with `# ` or `- `, code fences and `>` inside a comment MUST NOT become headings, items, code or quotes. Obsidian comments (from `%%` to `%%`) MUST be read the same way.
 
-コメントは、字下げに関わらず、閉じる記号のある行まで続く MUST。続けて書いたコメント（`<!-- a --> <!-- b -->`）は、まとめて 1 つのコメントとして読む MUST。
+A comment MUST continue to the line that has the closing marker, regardless of indentation. Comments written one after another (`<!-- a --> <!-- b -->`) MUST be read together as one comment.
 
-#### Scenario: 1 行のコメント
-- **WHEN** 見出しの下に `<!-- あとで直す -->` の行があるノートを開く
-- **THEN** その行は、見出しの子の、コメントのノード 1 つになる
+#### Scenario: A one-line comment
+- **WHEN** a note with the line `<!-- fix later -->` under a heading is opened
+- **THEN** that line becomes one comment node, a child of the heading
 
-#### Scenario: 複数行のコメント
-- **WHEN** `<!--` の行、`# 下書き` の行、`- 案` の行、`-->` の行が続くノートを開く
-- **THEN** 4 行で 1 つのコメントのノードになり、「下書き」という見出しも、「案」というバレットもできない
+#### Scenario: A multi-line comment
+- **WHEN** a note where a line `<!--`, a line `# Draft`, a line `- Idea` and a line `-->` follow each other is opened
+- **THEN** the four lines become one comment node, and neither a heading "Draft" nor a bullet "Idea" is created
 
-#### Scenario: Obsidian のコメント
-- **WHEN** `%% 非公開のメモ %%` の行があるノートを開く
-- **THEN** その行は、コメントのノードになる
+#### Scenario: An Obsidian comment
+- **WHEN** a note with the line `%% private memo %%` is opened
+- **THEN** that line becomes a comment node
 
-#### Scenario: 項目の下のコメント
-- **WHEN** `- 案` の行の下に、字下げした `<!-- メモ -->` の行があるノートを開く
-- **THEN** コメントのノードは「案」の子になる
+#### Scenario: A comment under an item
+- **WHEN** a note with an indented line `<!-- memo -->` under the line `- Idea` is opened
+- **THEN** the comment node is a child of "Idea"
 
-### Requirement: コメントとして読まないもの
-閉じていないコメント、閉じたあとに同じ行で文字が続くもの（`<!-- メモ --> 文`）、文の途中から始まるコメントは、コメントのノードにせず、ふつうの種類（文、項目、見出し）のノードとして読む MUST（ノートの残りをコメントにのみ込まない。文と分けて別のノードにしない）。そのノードの中の、閉じているコメントの見せ方は、`文の途中のコメントの見た目` のとおり。
+### Requirement: What is not read as a comment
+A comment that is not closed, one followed by text on the same line after closing (`<!-- memo --> text`), and a comment that starts in the middle of a sentence MUST NOT become comment nodes and MUST be read as nodes of the ordinary kinds (text, item, heading); the rest of the note is not swallowed into a comment, and it is not split from the sentence into a separate node. How a closed comment inside such a node looks is as in `Look of comments in the middle of a sentence`.
 
-#### Scenario: 閉じていないコメント
-- **WHEN** `<!-- 途中` の行があり、ノートのどこにも `-->` が無い
-- **THEN** その行は文のノードになり、後ろの行は、ふつうに見出しや項目として読まれる
+#### Scenario: A comment that is not closed
+- **WHEN** there is a line `<!-- unfinished` and no `-->` anywhere in the note
+- **THEN** that line becomes a text node, and the lines after it are read normally as headings and items
 
-#### Scenario: 後ろに文字が続く
-- **WHEN** `<!-- メモ --> 続きの文` の行があるノートを開く
-- **THEN** その行は、文のノードになる
+#### Scenario: Text follows
+- **WHEN** a note with the line `<!-- memo --> the rest of the sentence` is opened
+- **THEN** that line becomes a text node
 
-#### Scenario: 閉じる記号を消す
-- **WHEN** 複数行のコメントのノードを編集して、最後の `-->` を消して確定する（後ろに別の `-->` は無い）
-- **THEN** コメントだった行は、ふつうの読み方（文、見出し、項目）のノードになる
+#### Scenario: Delete the closing marker
+- **WHEN** a multi-line comment node is edited, the final `-->` is deleted and it is committed (there is no other `-->` after it)
+- **THEN** the lines that were the comment become nodes read in the ordinary way (text, headings, items)
 
-### Requirement: コメントのノードの扱い
-コメントのノードは、コード・引用・表と同じに扱う MUST: まとめて 1 つのノードとして動かす・消す・コピーする。子は持てない。入力欄は複数行で、範囲の書式は出さない。変えていないコメントは、`触っていない所は書き換えない` のとおり、元の行のまま書き戻す MUST。
+### Requirement: Handling of comment nodes
+A comment node MUST be handled the same as code, quotes and tables: it is moved, deleted and copied as one node; it cannot have children; its input is multi-line and offers no range formatting. A comment that was not changed MUST be written back with its original lines, as in `Untouched places are not rewritten`.
 
-#### Scenario: コメントに子は付けられない
-- **WHEN** コメントのノードを選んで `Tab` を押す、または別のノードをコメントのノードの右半分へ落とす
-- **THEN** 何も起きず、ファイルは変わらない
+#### Scenario: A comment cannot have children
+- **WHEN** a comment node is selected and `Tab` is pressed, or another node is dropped on the right half of a comment node
+- **THEN** nothing happens and the file does not change
 
-#### Scenario: 項目の下へ動かす
-- **WHEN** 見出しの下の複数行のコメントのノードを、バレットの子として置く
-- **THEN** コメントの全部の行が、そのバレットの子の字下げで書かれ、読み直してもコメントのノード 1 つのまま
+#### Scenario: Move under an item
+- **WHEN** a multi-line comment node under a heading is placed as a child of a bullet
+- **THEN** all the lines of the comment are written with the indentation of a child of that bullet, and when reread it is still one comment node
 
-#### Scenario: 開いて閉じる
-- **WHEN** 字下げされた複数行のコメントと、前後の空行があるノートをマップで開き、ほかのノードを 1 つ直して確定する
-- **THEN** コメントの行と前後の空行は、1 文字も変わらない
+#### Scenario: Open and close
+- **WHEN** a note with an indented multi-line comment and blank lines before and after it is opened as a map, and one other node is edited and committed
+- **THEN** the lines of the comment and the blank lines around it do not change by a single character
 
-### Requirement: 文字がコメントだけの項目と見出し
-バレット・番号・見出しの文字が、コメントだけでできているとき（`- <!-- メモ -->`）は、種類は変えない MUST（子は持てる）。そのノードには、太字・斜体・ハイライト・行内のコードの書式と、行頭のアイコンを付けない MUST（選んでいるときのキーとパネルでも、編集中の範囲でも）。付けると、コメントだけの文字でなくなり、マップで見えなくなるため。コメントのノードにも、同じく付けない MUST。
+### Requirement: Items and headings whose text is only a comment
+When the text of a bullet, numbered item or heading consists only of a comment (`- <!-- memo -->`), the kind MUST NOT change (it can have children). Bold, italic, highlight and inline code formatting, and a leading icon, MUST NOT be set on such a node (neither by keys and the panel while it is selected, nor on a range while editing), because the text would then no longer be only a comment and would disappear from the map. They MUST NOT be set on comment nodes either.
 
-#### Scenario: 太字のキー
-- **WHEN** `- <!-- 項目のメモ -->` のバレットを選んで `Ctrl+B` を押す、またはパネルのアイコンのボタンを押す
-- **THEN** 何も起きず、ファイルは変わらない
+#### Scenario: Bold key
+- **WHEN** the bullet `- <!-- memo for the item -->` is selected and `Ctrl+B` is pressed, or an icon button of the panel is pressed
+- **THEN** nothing happens and the file does not change
 
-#### Scenario: まとめて選ぶ
-- **WHEN** `- <!-- 項目のメモ -->` と `- 項目` をまとめて選んで `Ctrl+B` を押す
-- **THEN** `- **項目**` だけが太字になる
+#### Scenario: Selected together
+- **WHEN** `- <!-- memo for the item -->` and `- Item` are selected together and `Ctrl+B` is pressed
+- **THEN** only `- **Item**` becomes bold
 
-#### Scenario: 編集中の右クリック
-- **WHEN** `- <!-- 項目のメモ -->` のバレットを編集の状態にして、文字を選んで右クリックする
-- **THEN** メニューに、書式の項目は出ない
+#### Scenario: Right-click while editing
+- **WHEN** the bullet `- <!-- memo for the item -->` is put into editing, and text is selected and right-clicked
+- **THEN** the menu shows no format items
 
-### Requirement: 区切り線は 1 つのノードとして読む
-区切り線の行（`---` `***` `___`。3 つ以上で、間に空白があってもよい）は、種類「区切り線」のノードとして読む MUST。ノードは、書いたとおりの記号を文字として持つ MUST。区切り線のノードは、子を持てない MUST。書式とアイコンは付けられない MUST。文のすぐ下（空行をはさまない）の `-` だけの行は、区切り線にせず、今までどおり文として読む MUST（`見出しとして読まない書き方`）。項目の中身のすぐ下に字下げして書いた `-` だけの行も同じ。ノートの先頭の `---` の組は、今までどおり front matter として読む MUST。
+### Requirement: A rule is read as one node
+A rule line (`---`, `***`, `___`; three or more characters, spaces between them allowed) MUST be read as a node of the kind "rule". The node MUST hold the markers as written as its text. A rule node MUST NOT have children. Formatting and icons MUST NOT be set on it. A line of only `-` right below text (with no blank line between) MUST NOT become a rule and MUST be read as text as before (`Forms that are not read as headings`). The same holds for a line of only `-` written indented right below the content of an item. A pair of `---` at the head of the note MUST be read as front matter as before.
 
-#### Scenario: 区切り線の行
-- **WHEN** 空行にはさまれた `---` の行があるノートを開く
-- **THEN** その行は、区切り線のノードになる（「---」という文のノードにはならない）
+#### Scenario: A rule line
+- **WHEN** a note with a `---` line between blank lines is opened
+- **THEN** that line becomes a rule node (not a text node "---")
 
-#### Scenario: 子は足せない
-- **WHEN** 区切り線のノードを選んで `Tab` を押す
-- **THEN** 何も足されない。ファイルは変わらない
+#### Scenario: Children cannot be added
+- **WHEN** a rule node is selected and `Tab` is pressed
+- **THEN** nothing is added. The file does not change
 
-#### Scenario: 文のすぐ下の ---
-- **WHEN** `タイトル` の次の行に `---` と書かれたノートを開く
-- **THEN** 「タイトル」と「---」の 2 つの文のノードになる
+#### Scenario: --- right below text
+- **WHEN** a note with `---` on the line after `Title` is opened
+- **THEN** they become the two text nodes "Title" and "---"
 
-### Requirement: 区切り線の置き場所
-区切り線は、ふつうの文やブロックと同じ決まりで、書かれた場所に置く MUST。見出しやルートのすぐ下に書かれた区切り線は、その行より前で、いちばん近くに開いている見出し（無ければルート）の子にする MUST。項目の中の区切り線（字下げした線）は、その項目の子にする MUST。区切り線を、後ろに何が続くか、ノートのどこにあるか、ほかの区切り線や見出しの有り無しで、別の並びへ動かさない MUST。
+### Requirement: Where a rule is placed
+A rule MUST be placed where it is written, by the same rules as ordinary text and blocks. A rule written right below a heading or the root MUST be a child of the nearest heading that is open before that line (the root if there is none). A rule inside an item (an indented line) MUST be a child of that item. A rule MUST NOT be moved to another run because of what follows it, where in the note it is, or whether there are other rules or headings.
 
-#### Scenario: 見出しの間
-- **WHEN** `### A`、文、`---`、`### B` の順に書かれたノートを開く
-- **THEN** 区切り線は、A の子として、文の下に出る
+#### Scenario: Between headings
+- **WHEN** a note written in the order `### A`, text, `---`, `### B` is opened
+- **THEN** the rule appears as a child of A, below the text
 
-#### Scenario: 深い見出しの下
-- **WHEN** `## A`、`### A1`、文、`---`、`## B` の順に書かれたノートを開く
-- **THEN** 区切り線は、A1 の子として、文の下に出る
+#### Scenario: Under a deep heading
+- **WHEN** a note written in the order `## A`, `### A1`, text, `---`, `## B` is opened
+- **THEN** the rule appears as a child of A1, below the text
 
-#### Scenario: いちばん最後の線
-- **WHEN** `# 題`、`## A`、文、`---` の順に書かれたノートを開く
-- **THEN** 区切り線は、A の子として、文の下に出る
+#### Scenario: The very last line
+- **WHEN** a note written in the order `# Title`, `## A`, text, `---` is opened
+- **THEN** the rule appears as a child of A, below the text
 
-#### Scenario: 文と文の間
-- **WHEN** `# 題`、文、`---`、文、の順に書かれたノートを開く
-- **THEN** 区切り線と後ろの文は、前の文と同じ並び（「題」の子）に出る
+#### Scenario: Between text
+- **WHEN** a note written in the order `# Title`, text, `---`, text is opened
+- **THEN** the rule and the text after it appear in the same run as the text before (children of "Title")
 
-#### Scenario: 最初の見出しより前
-- **WHEN** 文、`---`、`# 題` の順に書かれたノートを開く
-- **THEN** 区切り線は、文と同じ並び（ルートのすぐ下）に出る
+#### Scenario: Before the first heading
+- **WHEN** a note written in the order text, `---`, `# Title` is opened
+- **THEN** the rule appears in the same run as the text (right under the root)
 
-#### Scenario: 項目の中の線
-- **WHEN** `- 項目` の下に、空行をはさんで、字下げした `---` があるノートを開く
-- **THEN** 区切り線は、その項目の子として出る
+#### Scenario: A rule inside an item
+- **WHEN** a note with an indented `---` under `- Item`, after a blank line, is opened
+- **THEN** the rule appears as a child of that item
 
-#### Scenario: 開いて閉じて同じ
-- **WHEN** 区切り線のあるノートを、何も変えずにマップで開いて閉じる
-- **THEN** ファイルは元と完全に同じ
+#### Scenario: The same after opening and closing
+- **WHEN** a note with rules is opened as a map and closed without changing anything
+- **THEN** the file is exactly the same as before
 
-### Requirement: 区切り線を書く・動かす・消す
-入力欄に、区切り線の形の 1 行（`---` など）を書いて確定すると、そのノードは区切り線になる MUST。区切り線は、1 行の入力欄で、書いたとおりの記号を出して直す MUST。記号だけを変えたときは区切り線のまま、区切り線でない文字に書き直したときは、その文字の種類のノードになる MUST。区切り線は、書き戻すとき、前後を空行で区切る MUST（すぐ上の文の下線として読まれないように）。
+### Requirement: Writing, moving and deleting rules
+When one line in the form of a rule (`---` and the like) is written in the input and committed, that node MUST become a rule. A rule MUST be edited in a one-line input that shows the markers as written. When only the markers are changed it MUST stay a rule, and when it is rewritten to text that is not a rule it MUST become a node of the kind of that text. When written back, a rule MUST be separated by blank lines before and after (so that it is not read as the underline of the text just above).
 
-区切り線は、見出し以外の並び（見出しより前）にも、項目の子にも置ける MUST。項目の子に置いた区切り線は、項目の中身の桁まで字下げして書く MUST（「- ---」という文にしない）。区切り線の後ろに足した兄弟は、区切り線ではなく、その並びの既定の種類にする MUST。
+A rule MUST be placeable in a non-heading run (before the headings) and as a child of an item. A rule placed as a child of an item MUST be written indented to the column of the item's content (not as the text "- ---"). A sibling added after a rule MUST be of the default kind of that run, not a rule.
 
-#### Scenario: 線を書く
-- **WHEN** 文のノードの後ろに兄弟を足し、`---` と書いて `Enter` を押す
-- **THEN** その場所で、区切り線のノードになる。ファイルには、前後に空行を置いた `---` の行が入る
+#### Scenario: Write a rule
+- **WHEN** a sibling is added after a text node, `---` is written and `Enter` is pressed
+- **THEN** it becomes a rule node at that place. The file gets a `---` line with blank lines before and after
 
-#### Scenario: 項目へ落とす
-- **WHEN** 区切り線を、バレット「項目」の右半分へ落とす
-- **THEN** 区切り線は「項目」の子になり、ファイルには、空行と、字下げした `---` の行が入る（「- ---」にはならない）
+#### Scenario: Drop on an item
+- **WHEN** a rule is dropped on the right half of the bullet "Item"
+- **THEN** the rule becomes a child of "Item", and the file gets a blank line and an indented `---` line (not "- ---")
 
-#### Scenario: 線の後ろに兄弟を足す
-- **WHEN** 見出し「A」の子のいちばん下にある区切り線を選んで `Enter` を押し、「新」と書く
-- **THEN** 区切り線の後ろに、文「新」が、「A」の子として入る
+#### Scenario: Add a sibling after a rule
+- **WHEN** the rule at the bottom of the children of the heading "A" is selected, `Enter` is pressed and "New" is written
+- **THEN** the text "New" goes after the rule, as a child of "A"
 
-### Requirement: 見出しの後ろに置いた区切り線は、前の見出しの中に入る
-見出しの並びで、見出しより後ろ（見出しどうしの間、並びのいちばん下）に置いた区切り線は、すぐ前の見出しの中（その見出しの枝で、いちばん後ろにある見出しの子のいちばん下）に入れる MUST（Markdown では、その場所の行は、すぐ前の見出しの中身として読まれる。区切り線は見出しになれないので、種類ではなく場所を変える）。そのとき、選択は区切り線のままにし、入った先がたたんであれば開き、右下に知らせる MUST（`messages` の `置いた所と違う場所に出たノードの知らせ`）。
+### Requirement: A rule placed after a heading goes inside the preceding heading
+A rule placed after a heading in a run of headings (between headings, or at the bottom of the run) MUST go inside the heading just before it (the bottom of the children of the last heading in that heading's branch). In Markdown, a line at that place is read as content of the heading just before; a rule cannot become a heading, so its place changes rather than its kind. In that case the selection MUST stay on the rule, the destination MUST unfold if it is folded, and a notice MUST appear at the bottom right (`Notice of nodes that ended up somewhere other than where they were placed` in `messages`).
 
-#### Scenario: 見出しの間へ動かす
-- **WHEN** 区切り線を、見出し「A」と「B」の間へ動かす
-- **THEN** 区切り線は、「A」の子のいちばん下に出る。選択は区切り線のまま。右下に「区切り線を、すぐ前の見出しの中に置きました。」と出る
+#### Scenario: Move between headings
+- **WHEN** a rule is moved between the headings "A" and "B"
+- **THEN** the rule appears at the bottom of the children of "A". The selection stays on the rule. "Placed the rule inside the heading before it." appears at the bottom right
 
-#### Scenario: たたんだ見出しの後ろへ動かす
-- **WHEN** 区切り線を、たたんである見出し「A」のすぐ後ろへ動かす
-- **THEN** 「A」が開き、区切り線が「A」の子のいちばん下に見える
+#### Scenario: Move after a folded heading
+- **WHEN** a rule is moved right after the folded heading "A"
+- **THEN** "A" unfolds and the rule is visible at the bottom of the children of "A"
 
-#### Scenario: 置いたとおりの場所
-- **WHEN** 区切り線を、見出し「A」の子の文のすぐ前へ動かす
-- **THEN** 区切り線は、置いた場所に出る。知らせは出ない
+#### Scenario: The place where it was put
+- **WHEN** a rule is moved right before the text that is a child of the heading "A"
+- **THEN** the rule appears where it was placed. No notice appears
 
-### Requirement: 区切り線の操作で、ほかのノードを動かさない
-区切り線を足す・動かす・消す・書き直すとき、ほかのノード（ほかの区切り線と、区切り線の後ろの中身を含む）の親は変えない MUST（`操作していないノードは動かさない`）。見出しを、区切り線より前へ動かしたときは、後ろの区切り線がその見出しの中に入らないように、動かした見出しの種類を、隣に合わせて変える MUST（`置き場所と合わない種類は自動で変換する`）。
+### Requirement: Operations on rules do not move other nodes
+When a rule is added, moved, deleted or rewritten, the parents of other nodes (including other rules and the content after the rule) MUST NOT change (`Nodes that were not operated on do not move`). When a heading is moved before a rule, the kind of the moved heading MUST change to follow its neighbor, so that the rule after it does not go inside that heading (`A kind that does not fit its place is converted automatically`).
 
-バレットとして書くと区切り線として読まれる文字（`---` など）の文のノードは、項目の並びへ動かしたとき、バレットにせず、区切り線にする MUST。そういうノードには、子を足せない MUST。
+A text node whose text would be read as a rule if written as a bullet (`---` and the like) MUST become a rule, not a bullet, when moved into a run of items. Children MUST NOT be addable to such a node.
 
-#### Scenario: 線を消す
-- **WHEN** `## A`、`---`、`## B`、文、`---`、「締め」の文、のノートで、最後の区切り線を消す
-- **THEN** 「締め」は、文のまま、B の子のまま
+#### Scenario: Delete a rule
+- **WHEN** in a note of `## A`, `---`, `## B`, text, `---` and the text "Closing", the last rule is deleted
+- **THEN** "Closing" stays text and stays a child of B
 
-#### Scenario: 線を動かしても、ほかは動かない
-- **WHEN** 見出し「並べる物」の後ろに見出し「ドラッグ」があり、「ドラッグ」の子が、区切り線、項目、区切り線、項目、の順に並ぶノートで、1 つ目の区切り線を「ドラッグ」のすぐ前へ動かす
-- **THEN** 動かした区切り線だけが、「並べる物」の子のいちばん下に出る。2 つ目の区切り線と 2 つの項目は、「ドラッグ」の子のまま
+#### Scenario: Moving a rule does not move others
+- **WHEN** in a note where the heading "Drag" follows the heading "Things to arrange", and the children of "Drag" are a rule, an item, a rule and an item in that order, the first rule is moved right before "Drag"
+- **THEN** only the moved rule appears at the bottom of the children of "Things to arrange". The second rule and the two items stay children of "Drag"
 
-#### Scenario: 見出しを線の前へ動かす
-- **WHEN** 見出し「題」の子が、文、区切り線、見出し「A」、の順に並ぶノートで、「A」を、文と区切り線の間へ動かす
-- **THEN** 「A」は文になり、区切り線の親は変わらない。右下に、種類が変わった知らせが出る
+#### Scenario: Move a heading before a rule
+- **WHEN** in a note where the children of the heading "Title" are text, a rule and the heading "A" in that order, "A" is moved between the text and the rule
+- **THEN** "A" becomes text and the parent of the rule does not change. A notice that the kind changed appears at the bottom right
 
-#### Scenario: --- という文に子を足す
-- **WHEN** 文のすぐ下に書かれた `---`（文として読む）のノードを選んで `Tab` を押す
-- **THEN** 子は足されない（`- ---` と書くと、区切り線として読まれるため）
+#### Scenario: Add a child to the text ---
+- **WHEN** the node `---` written right below text (read as text) is selected and `Tab` is pressed
+- **THEN** no child is added (because `- ---` would be read as a rule)
 
-### Requirement: 操作していないノードは動かさない
-木を変える命令（足す、消す、動かす、並べ替える、貼る、入力の確定）は、命令が操作したノードとその子孫のほかの、ノードの親を変えない MUST。命令のあとに Markdown として読み直した形でも、同じにする MUST。
+### Requirement: Nodes that were not operated on do not move
+A command that changes the tree (add, delete, move, reorder, paste, commit an input) MUST NOT change the parent of any node other than the nodes the command operated on and their descendants. The same MUST hold for the shape read back as Markdown after the command.
 
-Markdown の読み方の決まりは、1 つのノードを足す・動かす・消すことで、別のノードの親が変わる形にしない MUST（ノードの場所は、その行より前の見出しと字下げだけで決める。後ろに何が続くかや、離れた場所の形では決めない）。
+The rules for reading Markdown MUST NOT be such that adding, moving or deleting one node changes the parent of another node (the place of a node is decided only by the headings before its line and by indentation, not by what follows or by the shape of distant places).
 
-置いた場所に書けない種類のノードは、場所を変えずに、種類を変える MUST（`置き場所と合わない種類は自動で変換する`）。種類を変えられないノード（区切り線）を、書けない場所に置いたときは、命令が操作したそのノードだけを、Markdown として読まれる場所へ動かす MUST（`見出しの後ろに置いた区切り線は、前の見出しの中に入る`）。命令が置いた所と違う親の下にノードが出たときは、右下に知らせる MUST（`messages` の `置いた所と違う場所に出たノードの知らせ`）。
+A node of a kind that cannot be written at the place where it was put MUST change kind without changing place (`A kind that does not fit its place is converted automatically`). When a node whose kind cannot change (a rule) is put at a place where it cannot be written, only that node, which the command operated on, MUST move to the place where Markdown reads it (`A rule placed after a heading goes inside the preceding heading`). When a node ends up under a parent other than where the command placed it, a notice MUST appear at the bottom right (`Notice of nodes that ended up somewhere other than where they were placed` in `messages`).
 
-#### Scenario: 線を動かしても、ほかは動かない
-- **WHEN** 見出しの子が、区切り線、項目、区切り線、項目、の順に並ぶノートで、1 つ目の区切り線を、その見出しのすぐ前へ動かす
-- **THEN** 2 つ目の区切り線と 2 つの項目の親は、変わらない
+#### Scenario: Moving a rule does not move others
+- **WHEN** in a note where the children of a heading are a rule, an item, a rule and an item in that order, the first rule is moved right before that heading
+- **THEN** the parents of the second rule and the two items do not change
 
-#### Scenario: 項目を動かす
-- **WHEN** 項目を、別の見出しの子へ動かす
-- **THEN** 動かした項目とその子のほかに、親が変わるノードは無い
+#### Scenario: Move an item
+- **WHEN** an item is moved to be a child of another heading
+- **THEN** no node other than the moved item and its children changes parent
 
-#### Scenario: 線の前後を変えても、線は動かない
-- **WHEN** 見出し「A」の子のいちばん下の文を消す。その文のすぐ前には区切り線があり、「A」の後ろには見出し「B」がある
-- **THEN** 区切り線は、「A」の子のまま。知らせは出ない
+#### Scenario: Changing what is around a rule does not move the rule
+- **WHEN** the text at the bottom of the children of the heading "A" is deleted; there is a rule right before that text, and the heading "B" follows "A"
+- **THEN** the rule stays a child of "A". No notice appears

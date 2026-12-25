@@ -1,4 +1,4 @@
-# Report dependency updates once a week as PRs ("依存の更新を知らせる" in openspec/specs/distribution)
+# Report dependency updates once a week as PRs ("Notify of dependency updates" in openspec/specs/distribution)
 # A person merges. Nothing is merged automatically
 version: 2
 updates:

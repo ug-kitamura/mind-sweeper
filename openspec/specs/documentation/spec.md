@@ -1,70 +1,103 @@
 # documentation Specification
 
 ## Purpose
-文書の分け方を定める。README は使う人のための説明書、`AGENTS.md` は開発の小さな入り口とし、動きの決まりは `openspec/specs/`、作りの理由と実機での確かめは `docs/` に書く。変更のたびに 1 か所へ積み重ならないようにする。
+Defines how the documents are divided. The README is the manual for users, `AGENTS.md` is a small entry point for development, the rules of behavior go in `openspec/specs/`, and the reasons behind the design and the checks in the real app go in `docs/`. This keeps each change from piling up in one place.
 
 ## Requirements
 
-### Requirement: README は使う人の説明書
-`README.md` は、プラグインを Obsidian のユーザーに公開したときの、プラグインの説明書にする MUST。読む人は、Obsidian を使い始めたばかりで、マインドマップで情報を整理したい人とする。Obsidian そのものの使い方は説明しない MUST（書くのは、このプラグインの入れ方と使い方だけ）。専門の言葉（ノード、ルート、親・子・兄弟）は、最初に出る所で説明する MUST。使い方が変わる変更では、同じ変更の中で README を直す MUST。
+### Requirement: The README is the manual for users
+`README.md` MUST be the manual of the plugin as it is published to Obsidian users. The reader is someone who has just started using Obsidian and wants to organize information with a mind map. It MUST NOT explain how to use Obsidian itself (it covers only how to install and use this plugin). Special terms (node, root, parent, child, sibling) MUST be explained where they first appear. A change that alters how the plugin is used MUST update the README in the same change.
 
-#### Scenario: はじめての人が読む
-- **WHEN** Obsidian を使い始めたばかりの人が、README を上から読む
-- **THEN** 入れ方と、ノートをマップで開いてノードを足して動かすまでが、仕様や作りの話を読まずに分かる
+#### Scenario: A first-time reader
+- **WHEN** someone who has just started using Obsidian reads the README from the top
+- **THEN** they understand how to install the plugin, open a note as a map, add nodes and move them, without reading about specs or internals
 
-### Requirement: README の並び
-README は、次の順に書く MUST: 何ができるか（画面の絵つき）、入れ方、最初の一歩（開く、動く、足す、書く、動かす、たたむ）、できること（目的ごと）、キーの早見表、設定、知っておくこと、ファイルと通信の扱い、ライセンス、開発する人へ。
+### Requirement: Order of the README
+`README.md` and `README.ja.md` MUST both be written in this order: what it does (with a picture of the screen), installation, first steps (open, move around, add, write, move nodes, fold), what you can do (by purpose), key reference, settings, things to know, files and network use, license, for developers.
 
-#### Scenario: 使い始めるまで
-- **WHEN** README の「入れ方」と「最初の一歩」だけを読む
-- **THEN** プラグインを入れ、ノートをマップで開き、ノードを足して動かせる
+#### Scenario: Getting started
+- **WHEN** someone reads only "Installation" and "First steps" of the README
+- **THEN** they can install the plugin, open a note as a map, add nodes and move them
 
-### Requirement: README に書かない物
-README には、作りの話（ソースの構成、関数の名前）、細かい決まり（種類の自動変換の場合分けなど）、開発の手順を書かない MUST。これらは `openspec/specs/` と `AGENTS.md` への案内だけにする MUST。
+### Requirement: What the README leaves out
+The README MUST NOT describe internals (source layout, function names), fine-grained rules (such as the cases of automatic kind conversion) or development procedures. For these it MUST only point to `openspec/specs/` and `AGENTS.md`.
 
-#### Scenario: 細かい決まりを知りたい
-- **WHEN** 置き場所と合わない種類がどう変換されるかを知りたい
-- **THEN** README には場合分けは無く、`openspec/specs/` への案内がある
+#### Scenario: Looking for a fine-grained rule
+- **WHEN** someone wants to know how a kind that does not fit its place is converted
+- **THEN** the README does not list the cases and points to `openspec/specs/`
 
-### Requirement: ファイルと通信の扱いを README に書く
-README には、プラグインがネットワークに何も送らないことと、保管庫の外のファイルを読み書きする場面（外のファイルの取り込み、「毎回選ぶ」でのエクスポート、クリップボード）を書く MUST（Obsidian のコミュニティプラグインの方針）。そういう場面を足す・変える変更では、同じ変更の中でこの節を直す MUST。
+### Requirement: The README describes files and network use
+The README MUST state that the plugin sends nothing over the network and that the only network access is loading an image or video that a note embeds by an `http(s)` address, and MUST list the situations where it reads or writes files outside the vault (importing outside files, exporting with "Ask every time", the clipboard), as the Obsidian community plugin policy requires. A change that adds or alters such a situation MUST update this section in the same change.
 
-#### Scenario: 外のファイルを読む場面が増えた
-- **WHEN** 保管庫の外のファイルを読む機能を足す
-- **THEN** README の「ファイルと通信の扱い」に、その場面が書かれている
+#### Scenario: A new situation that reads outside files
+- **WHEN** a feature that reads a file outside the vault is added
+- **THEN** the "Files and network use" section of the README describes that situation
 
-### Requirement: AGENTS.md は小さく保つ
-`AGENTS.md` は、開発に入る人と AI が最初に読む入り口として、小さく保つ MUST。書くのは、プラグインの 1〜2 行の説明、どこに何があるかの案内、進め方の決まり（守らないと壊れる・揉める物だけ）、コマンド、構成のあらましだけにする MUST。動きの決まり、作りの理由、経緯、検証の記録、候補は書かない MUST。100 行を超えないようにする MUST。
+#### Scenario: A note embeds a web image
+- **WHEN** someone reads "Files and network use" to learn whether the plugin accesses the network
+- **THEN** it says that nothing is sent, and that an image or video embedded by an `http(s)` address is loaded from that address
 
-#### Scenario: 仕様を決めた
-- **WHEN** 機能の動きを新しく決めた、または変えた
-- **THEN** `openspec/specs/` の仕様が変わり、`AGENTS.md` の行は増えない
+### Requirement: AGENTS.md stays small
+`AGENTS.md` MUST stay small, as the entry point that people and AI read first when they start developing. It MUST contain only a one- or two-line description of the plugin, a guide to where things are, the working rules (only those that break things or cause disputes when ignored), the commands and an outline of the layout. It MUST NOT contain rules of behavior, reasons behind the design, history, verification records or candidates. It MUST NOT exceed 100 lines.
 
-### Requirement: 書く場所の分け方
-文書は、次のとおり分けて書く MUST。同じ中身を 2 か所に書かない MUST（片方からもう片方を案内する）。
+#### Scenario: A spec was decided
+- **WHEN** the behavior of a feature is newly decided or changed
+- **THEN** the spec under `openspec/specs/` changes and `AGENTS.md` gains no lines
 
-| 中身 | 置き場所 |
+### Requirement: Where each kind of content goes
+Documents MUST be divided as follows. The same content MUST NOT be written in two places (one points to the other).
+
+| Content | Place |
 | --- | --- |
-| 動きの決まり（何がどう動くか） | `openspec/specs/`（機能ごと。正本） |
-| 変更の提案、設計、仕様の差分、作業の一覧 | `openspec/changes/`（終わったら `archive/`） |
-| 作りの理由、試してやめたこと、実物でつまずいたこと、ソースの構成 | `docs/design-notes.md` |
-| Obsidian の実物で確かめたこと、確かめること | `docs/verification.md` |
-| これからの候補 | `docs/backlog.md` |
-| 使い方 | `README.md` |
-| 開発の方針（何を大切にして作るか） | `README.md` の「開発する人へ」 |
-| 開発の入り口と進め方の決まり | `AGENTS.md` |
+| Rules of behavior (what works how) | `openspec/specs/` (per feature; the source of truth) |
+| Proposals, designs, spec deltas and task lists of changes | `openspec/changes/` (`archive/` once done) |
+| Reasons behind the design, things tried and dropped, pitfalls found in the real app, source layout | `docs/design-notes.md` |
+| What was checked, and what to check, in the real Obsidian | `docs/verification.md` |
+| Candidates for the future | `docs/backlog.md` |
+| How to use the plugin | `README.md` |
+| Development policy (what the project values) | "For developers" in `README.md` |
+| Entry point and working rules for development | `AGENTS.md` |
 
-#### Scenario: 作りの理由を残す
-- **WHEN** 実物でつまずいて、作り方を変えた
-- **THEN** その理由は `docs/design-notes.md` に書かれ、`AGENTS.md` と README には書かれない
+#### Scenario: Recording a reason behind the design
+- **WHEN** a pitfall in the real app made the implementation change
+- **THEN** the reason is written in `docs/design-notes.md`, not in `AGENTS.md` or the README
 
-### Requirement: 「開発する人へ」に開発の方針を書く
-README の最後の節「開発する人へ」には、開発の方針（見た目は控えめに、機能はしぼる、確実に動く、例外を作らない）と、進め方のあらまし（仕様を先に書くこと、人と AI の対話で仕様を決め、決まった仕様をもとに AI がコードを書いていること）を書く MUST。ビルドとテストの手順、進め方の細かい決まりは書かず、`AGENTS.md` と `openspec/specs/` への案内にする MUST。この節は短く保つ MUST（見出しを除いて 15 行まで）。
+### Requirement: "For developers" states the development policy
+The last section of the README, "For developers", MUST state the development policy (keep the look restrained, keep features few, work reliably, make no exceptions) and an outline of how the work proceeds (specs are written first; people and AI decide the specs in dialogue, and AI writes the code from the decided specs). It MUST NOT contain build and test procedures or detailed working rules; it MUST point to `AGENTS.md` and `openspec/specs/` for them. This section MUST stay short (at most 15 lines, not counting the heading).
 
-#### Scenario: 開発に加わる人が読む
-- **WHEN** 開発に加わりたい人が、README の「開発する人へ」を読む
-- **THEN** 何を大切にして作っているかと、仕様を先に書く進め方が分かり、手順は `AGENTS.md` で読めると分かる
+#### Scenario: A new contributor reads it
+- **WHEN** someone who wants to contribute reads "For developers" in the README
+- **THEN** they understand what the project values and that specs are written first, and that the procedures are in `AGENTS.md`
 
-#### Scenario: 機能を足したい
-- **WHEN** 新しい機能や飾りを足す変更を考える
-- **THEN** README の「開発する人へ」の方針に照らして、足すかどうかを判断できる
+#### Scenario: Wanting to add a feature
+- **WHEN** someone considers a change that adds a new feature or decoration
+- **THEN** they can judge whether to add it against the policy in "For developers" in the README
+
+### Requirement: Language of the documents
+`README.md`, `AGENTS.md`, the documents under `docs/`, the specs under `openspec/specs/` and new changes under `openspec/changes/` MUST be written in English. Comments in the source, tests and configuration files MUST be written in English. Changes already in `openspec/changes/archive/` MUST stay as they were written. Japanese sample text MAY stay in tests and in spec scenarios where it checks or shows the handling of Japanese.
+
+#### Scenario: A new change
+- **WHEN** a new change is written under `openspec/changes/`
+- **THEN** its proposal, design, spec deltas and task list are in English
+
+#### Scenario: The archive
+- **WHEN** someone opens a change archived before the documents became English
+- **THEN** it is still in the language it was written in
+
+### Requirement: The Japanese manual
+The manual MUST also be available in Japanese as `README.ja.md`. `README.md` and `README.ja.md` MUST link to each other at the top. `README.ja.md` MUST have the same sections in the same order as `README.md`, and the requirements for the README in this spec MUST apply to both. A change that updates one MUST update the other in the same change. Each MAY use its own picture of the screen (`assets/screenshot.png` for English, `assets/screenshot.ja.png` for Japanese).
+
+#### Scenario: Switching languages
+- **WHEN** a Japanese reader opens `README.md`
+- **THEN** a link at the top leads to `README.ja.md`, and that file has a link back
+
+#### Scenario: Usage changed
+- **WHEN** a change adds a key and updates the key reference of `README.md`
+- **THEN** the same change updates the key reference of `README.ja.md`
+
+### Requirement: The README states where the plugin works
+The README MUST state that the plugin works on the desktop app only, as long as `isDesktopOnly` in `manifest.json` is `true`.
+
+#### Scenario: Someone wants to use it on a phone
+- **WHEN** someone reads the README to learn whether the plugin works on a phone or tablet
+- **THEN** it says that the plugin is for the desktop app only

@@ -1,307 +1,307 @@
 # pointer-operations Specification
 
 ## Purpose
-マウスでの操作（クリックでの選択と開閉、複数のノードの選択、ドラッグでの移動とその途中の色）を定める。クリックは選ぶか開閉するかだけ、ドラッグは落とした場所で子になるか兄弟になるかが決まるという、FreeMind と同じ単純な決まりにして、構成の組み替えで迷わないようにする。
+Defines the mouse operations (selecting and folding by click, selecting several nodes, moving by drag and the colors on the way). A click only selects or folds, and a drag becomes a child or a sibling depending on where it is dropped: the same simple rules as FreeMind, so that rearranging the structure causes no hesitation.
 
 ## Requirements
 
-### Requirement: クリック
-選んでいないノードをクリックすると、そのノードを選ぶ MUST（選ぶ以外のことは起きない）。選んでいるノードをクリックすると、子のあるノードは折りたたみを切り替え（ルートも同じ）、子のいないノードは編集に入る MUST。編集に入ったときのカーソルは、`F2` と同じく末尾に置く。コード・引用・表も子のいないノードなので、選んでいるときのクリックで編集に入る MUST（設定した高さで切って見せているか、全体を見せているかによらない）。子のいないルートは、クリックでは編集に入らない MUST（ルートの編集は `F2` だけ）。子のあるノードの右端の丸をクリックすると、選んでいたかどうかにかかわらず、そのノードを選んで折りたたみを切り替える MUST。設定した高さを超えるコード・引用・表の下の印をクリックすると、そのノードを選んで、全体を見せるか、設定した高さで切って見せるかを切り替える MUST（編集には入らない）。チェックの四角をクリックすると、そのノードを選んでチェックを切り替え、折りたたみは変えない MUST。文字の中のリンクのクリックは、リンクを開くだけで、開閉にも編集にもならない MUST。ダブルクリックに特別な動きは無く、クリック 2 回と同じになる（選んでいない子のいないノードは、選んでから編集に入る）。複数のノードを選んでいるときに、その中の 1 つをクリックすると、そのノードだけを選んだ状態に戻し、折りたたみは変えず、編集にも入らない MUST（丸とチェックの四角のクリックは、1 つに戻したうえで働く）。
+### Requirement: Click
+Clicking a node that is not selected MUST select it (nothing else happens). Clicking the selected node MUST toggle the folding if it has children (the root too) and start editing if it has none. The cursor on starting to edit is at the end, as with `F2`. Code, quote and table nodes have no children either, so a click while selected MUST start editing (whether they are cut at the configured height or shown in full). A root without children MUST NOT start editing by click (the root is edited only with `F2`). Clicking the circle at the right end of a node with children MUST select that node and toggle its folding, whether it was selected or not. Clicking the mark below a code, quote or table node taller than the configured height MUST select that node and toggle between showing it in full and cutting it at the configured height (editing does not start). Clicking the box of a checkbox MUST select that node and toggle the checkbox without changing the folding. Clicking a link in the text MUST only open the link, without folding or editing. A double click has no special behavior and equals two clicks (a node without children that is not selected is selected and then edited). When several nodes are selected, clicking one of them MUST go back to only that node selected, without changing the folding or starting to edit (clicks on the circle and the checkbox box work after reducing to one).
 
-#### Scenario: 別のノードをクリック
-- **WHEN** 選んでいないノードをクリックする
-- **THEN** そのノードが選ばれ、折りたたみの状態は変わらず、編集にも入らない
+#### Scenario: Click another node
+- **WHEN** a node that is not selected is clicked
+- **THEN** that node is selected, the folding state does not change and editing does not start
 
-#### Scenario: 選んでいるノードをクリック
-- **WHEN** 子を持つ、選んでいる開いたノードをクリックする
-- **THEN** そのノードが折りたたまれる
+#### Scenario: Click the selected node
+- **WHEN** the selected, unfolded node with children is clicked
+- **THEN** that node is folded
 
-#### Scenario: 選んでいるルートをクリック
-- **WHEN** 選んでいる開いたルートをクリックする
-- **THEN** ルートが折りたたまれ、ルートだけが表示される
+#### Scenario: Click the selected root
+- **WHEN** the selected, unfolded root is clicked
+- **THEN** the root is folded and only the root is shown
 
-#### Scenario: 選んでいる子のいないノードをクリック
-- **WHEN** 子のいない、選んでいるバレット `- 背景` をクリックする
-- **THEN** 編集の状態になり、入力欄は `- 背景` で、カーソルは末尾にある
+#### Scenario: Click the selected node without children
+- **WHEN** the selected bullet `- Background`, which has no children, is clicked
+- **THEN** editing starts, the input shows `- Background` and the cursor is at the end
 
-#### Scenario: 選んでいる表をクリック
-- **WHEN** 選んでいる表のノードをクリックする
-- **THEN** 表の編集の状態になる
+#### Scenario: Click the selected table
+- **WHEN** the selected table node is clicked
+- **THEN** editing of the table starts
 
-#### Scenario: ダブルクリック
-- **WHEN** 選んでいない、子のいないノードをダブルクリックする
-- **THEN** そのノードが選ばれ、編集の状態になる
+#### Scenario: Double click
+- **WHEN** a node without children that is not selected is double-clicked
+- **THEN** that node is selected and editing starts
 
-#### Scenario: 丸をクリック
-- **WHEN** 選んでいない、子を持つ開いたノードの右端の丸をクリックする
-- **THEN** そのノードが選ばれ、折りたたまれる
+#### Scenario: Click the circle
+- **WHEN** the circle at the right end of an unfolded node with children that is not selected is clicked
+- **THEN** that node is selected and folded
 
-#### Scenario: 下の印をクリック
-- **WHEN** 設定した高さで切って見せているコードのノードの、下の印をクリックする
-- **THEN** そのノードが選ばれ、コードの全体が見えるようになり、編集には入らない
+#### Scenario: Click the mark below
+- **WHEN** the mark below a code node that is cut at the configured height is clicked
+- **THEN** that node is selected, the whole code becomes visible and editing does not start
 
-#### Scenario: チェックの四角をクリック
-- **WHEN** 未チェックのノードの四角をクリックする
-- **THEN** そのノードがチェック済みになり、折りたたみの状態は変わらない
+#### Scenario: Click the box of a checkbox
+- **WHEN** the box of an unchecked node is clicked
+- **THEN** that node becomes checked and the folding state does not change
 
-#### Scenario: 複数選んでいる中の 1 つをクリック
-- **WHEN** 子を持つ開いたノードを含む 3 つを選んでいるときに、そのノードをクリックする
-- **THEN** そのノードだけが選ばれ、折りたたみの状態は変わらない
+#### Scenario: Click one of several selected nodes
+- **WHEN** three nodes including an unfolded node with children are selected and that node is clicked
+- **THEN** only that node is selected and the folding state does not change
 
-### Requirement: ドロップする場所と結果
-ノードをドラッグして別のノードに落としたとき、落とした場所が相手の右半分なら、相手の子の末尾へ動かす MUST。相手の子がどんな種類の並びでも、置く場所は必ず子のいちばん下にし、種類を保ったままそこに置けないときは種類を変える MUST。種類を変えても置けないとき（コード・引用・表を、子の見出しを持つ見出しに落とす）は、動かさない MUST（通知もしない）。左半分なら、相手と同じ階層の、相手の 1 つ上へ動かす MUST。自分自身、自分の子孫、ノードの無い場所、ルートの左半分に落としたときは、何もしない MUST。種類が置き場所と合わないときの扱いは `markdown-node-mapping` の自動変換に従う。
+### Requirement: Drop place and result
+When a node is dragged and dropped on another node, if it is dropped on the right half of the target, it MUST move to the end of the target's children. Whatever the kinds of the target's children, the place MUST always be the bottom of the children, and the kind MUST change when it cannot be placed there with its kind kept. When it cannot be placed even with a changed kind (code, a quote or a table dropped on a heading that has child headings), it MUST NOT move (and there is no notice). On the left half, it MUST move to the same level as the target, just above it. A drop on itself, on its own descendant, where there is no node, or on the left half of the root MUST do nothing. A kind that does not fit the place is handled by the automatic conversion of `markdown-node-mapping`.
 
-#### Scenario: 右半分に落とす
-- **WHEN** ノード「B」をドラッグして、子を 2 つ持つノード「A」の右半分に落とす
-- **THEN** 「B」は「A」の 3 番目の子になる
+#### Scenario: Drop on the right half
+- **WHEN** the node "B" is dragged and dropped on the right half of the node "A", which has two children
+- **THEN** "B" becomes the third child of "A"
 
-#### Scenario: 子の見出しがある見出しの右半分に落とす
-- **WHEN** バレット「x」をドラッグして、文と子の見出し `### 子` を持つ `## 背景` の右半分に落とす
-- **THEN** 「x」は「背景」の子のいちばん下（`### 子` の下）に入り、見出しになる
+#### Scenario: Drop on the right half of a heading with child headings
+- **WHEN** the bullet "x" is dragged and dropped on the right half of `## Background`, which has text and the child heading `### Child`
+- **THEN** "x" goes to the bottom of the children of "Background" (below `### Child`) and becomes a heading
 
-#### Scenario: 置けないコードを落とす
-- **WHEN** コードのノードをドラッグして、子の見出しを持つ見出しの右半分に落とす
-- **THEN** 木もファイルも変わらず、通知も出ない
+#### Scenario: Drop code that cannot be placed
+- **WHEN** a code node is dragged and dropped on the right half of a heading that has child headings
+- **THEN** neither the tree nor the file changes and no notice appears
 
-#### Scenario: 左半分に落とす
-- **WHEN** ノード「B」をドラッグして、ノード「A」の左半分に落とす
-- **THEN** 「B」は「A」と同じ親の下で、「A」の 1 つ上に入る
+#### Scenario: Drop on the left half
+- **WHEN** the node "B" is dragged and dropped on the left half of the node "A"
+- **THEN** "B" goes under the same parent as "A", just above "A"
 
-#### Scenario: 折りたたまれたノードの右半分に落とす
-- **WHEN** ノードをドラッグして、折りたたまれたノードの右半分に落とす
-- **THEN** 落としたノードは相手の子の末尾に入り、相手は開く
+#### Scenario: Drop on the right half of a folded node
+- **WHEN** a node is dragged and dropped on the right half of a folded node
+- **THEN** the dropped node goes to the end of the target's children and the target unfolds
 
-#### Scenario: 何もない場所に落とす
-- **WHEN** ノードをドラッグして、ノードの無い背景に落とす
-- **THEN** 木もファイルも変わらない
+#### Scenario: Drop where there is nothing
+- **WHEN** a node is dragged and dropped on the background where there is no node
+- **THEN** neither the tree nor the file changes
 
-#### Scenario: 自分の子孫に落とす
-- **WHEN** ノードをドラッグして、自分の子の右半分に落とす
-- **THEN** 木もファイルも変わらない
+#### Scenario: Drop on its own descendant
+- **WHEN** a node is dragged and dropped on the right half of its own child
+- **THEN** neither the tree nor the file changes
 
-### Requirement: ドラッグ中の見せ方
-ドラッグ中に別のノードの上へ来たとき、落とした結果が分かるように色を変える MUST。右半分の上にいるときは相手の右半分の色を変え、左半分の上にいるときは相手の上半分の色を変える。色の境目はぼかして、なだらかに変える MUST。落としても場所が変わらない相手（ドラッグしているノードが、すでに末尾の子である親の右半分、すぐ下の兄弟の左半分）でも、同じように色を変える MUST。自分自身、自分の子孫、ルートの左半分、子を持てないノードの右半分では、色を変えない MUST。
+### Requirement: Feedback while dragging
+When a drag comes over another node, the color MUST change so that the result of dropping is clear. Over the right half, the right half of the target changes color; over the left half, the top half of the target changes color. The edge of the color MUST be blurred so that it changes gradually. Targets where dropping changes nothing (the right half of the parent whose last child is already the dragged node, the left half of the sibling just below) MUST change color the same way. Over itself, its own descendants, the left half of the root and the right half of a node that cannot have children, the color MUST NOT change.
 
-#### Scenario: 右半分の上
-- **WHEN** ドラッグ中のポインタが、別のノードの右半分の上にある
-- **THEN** そのノードの右半分の色が変わり、境目はなだらかに薄くなる
+#### Scenario: Over the right half
+- **WHEN** the pointer of a drag is over the right half of another node
+- **THEN** the right half of that node changes color and the edge fades gradually
 
-#### Scenario: 左半分の上
-- **WHEN** ドラッグ中のポインタが、別のノードの左半分の上にある
-- **THEN** そのノードの上半分の色が変わる
+#### Scenario: Over the left half
+- **WHEN** the pointer of a drag is over the left half of another node
+- **THEN** the top half of that node changes color
 
-#### Scenario: 自分の子孫の上
-- **WHEN** ドラッグ中のポインタが、ドラッグしているノードの子孫の上にある
-- **THEN** どのノードの色も変わらない
+#### Scenario: Over its own descendant
+- **WHEN** the pointer of a drag is over a descendant of the dragged node
+- **THEN** no node changes color
 
-#### Scenario: ただ 1 つの子を親の右半分へ
-- **WHEN** ノード「A」の子が「B」だけのとき、「B」をドラッグして「A」の右半分の上へ持っていく
-- **THEN** 「A」の右半分の色が変わり、落としても木とファイルは変わらない
+#### Scenario: The only child to the right half of its parent
+- **WHEN** "B" is the only child of the node "A" and "B" is dragged over the right half of "A"
+- **THEN** the right half of "A" changes color, and dropping changes neither the tree nor the file
 
-### Requirement: 表示位置の操作
-背景のドラッグとホイールで表示位置を動かし、`Ctrl+ホイール` で拡大縮小できる MUST。ノードの上で少しだけポインタが動いたクリックは、ドラッグではなくクリックとして扱う MUST。
+### Requirement: Moving the view
+Dragging the background and the wheel MUST pan the view, and `Ctrl+wheel` MUST zoom. A click during which the pointer moved only slightly over a node MUST be treated as a click, not a drag.
 
-#### Scenario: わずかに動いたクリック
-- **WHEN** ノードの上でボタンを押し、数ピクセルだけ動かして離す
-- **THEN** ノードは動かず、クリックとして扱われる
+#### Scenario: A click that moved slightly
+- **WHEN** the button is pressed over a node, moved only a few pixels and released
+- **THEN** the node does not move and it is treated as a click
 
-### Requirement: 複数のノードを選ぶクリック
-`Ctrl` を押しながらノードをクリックすると、そのノードを選択に足す MUST。すでに選んでいるノードなら選択から外す MUST（選んでいるのが 1 つだけのときは外さない）。`Shift` を押しながらノードをクリックすると、最初に選んだノードからクリックしたノードまで、見えているノードを文書の順でまとめて選ぶ MUST。どちらのクリックでも、折りたたみとチェックは変えない MUST。ルートは複数の選択に入らない。macOS では `Ctrl` の代わりに `Cmd` も使える。
+### Requirement: Clicks that select several nodes
+Clicking a node while holding `Ctrl` MUST add it to the selection. If it is already selected it MUST be removed from the selection (not when it is the only one selected). Clicking a node while holding `Shift` MUST select the visible nodes from the first selected node to the clicked node in document order. Neither click MUST change the folding or checkboxes. The root does not join a multiple selection. On macOS, `Cmd` can be used instead of `Ctrl`.
 
-#### Scenario: Ctrl+クリックで足す
-- **WHEN** 「A」を選んでいるときに、`Ctrl` を押しながら離れた場所の「D」をクリックする
-- **THEN** 「A」と「D」の 2 つが選ばれる
+#### Scenario: Add with Ctrl+click
+- **WHEN** "A" is selected and "D", somewhere apart, is clicked while holding `Ctrl`
+- **THEN** the two nodes "A" and "D" are selected
 
-#### Scenario: Ctrl+クリックで外す
-- **WHEN** 「A」と「D」を選んでいるときに、`Ctrl` を押しながら「A」をクリックする
-- **THEN** 「D」だけが選ばれる
+#### Scenario: Remove with Ctrl+click
+- **WHEN** "A" and "D" are selected and "A" is clicked while holding `Ctrl`
+- **THEN** only "D" is selected
 
-#### Scenario: Shift+クリックで間を選ぶ
-- **WHEN** 兄弟「A」「B」「C」「D」の「A」を選んでいるときに、`Shift` を押しながら「C」をクリックする
-- **THEN** 「A」「B」「C」の 3 つが選ばれる
+#### Scenario: Select a range with Shift+click
+- **WHEN** of the siblings "A", "B", "C", "D", "A" is selected and "C" is clicked while holding `Shift`
+- **THEN** the three nodes "A", "B" and "C" are selected
 
-### Requirement: 複数のノードのドラッグ
-複数のノードを選んでいるときに、その中の 1 つをドラッグすると、選んでいる全部を子ごと動かす MUST。親と子の両方を選んでいるときは、子は親と一緒に動く。落とした場所と結果の決まりは 1 つのときと同じで、動かしたノードどうしの並びは文書の順を保つ MUST。選んでいるノードとその子孫の上には落とせない MUST。1 回の「元に戻す」で全部が戻る MUST。ドラッグ中は、動かすノードの数が分かるようにする。
+### Requirement: Dragging several nodes
+When several nodes are selected and one of them is dragged, all the selected nodes MUST move with their children. When both a parent and its child are selected, the child moves with the parent. The rules for the drop place and the result are the same as for one node, and the moved nodes MUST keep their document order among themselves. They MUST NOT be droppable on the selected nodes or their descendants. One "Undo" MUST revert all of it. While dragging, the number of nodes being moved is indicated.
 
-#### Scenario: 2 つを右半分に落とす
-- **WHEN** 兄弟「B」「C」を選び、「B」をドラッグして、子を 1 つ持つ「A」の右半分に落とす
-- **THEN** 「A」の子は、元の子、「B」、「C」の順になる
+#### Scenario: Drop two on the right half
+- **WHEN** the siblings "B" and "C" are selected and "B" is dragged and dropped on the right half of "A", which has one child
+- **THEN** the children of "A" are the original child, "B", "C", in that order
 
-#### Scenario: 2 つを左半分に落とす
-- **WHEN** 兄弟「C」「D」を選び、「D」をドラッグして、「A」の左半分に落とす
-- **THEN** 「A」と同じ親の下で、「C」「D」「A」の順に並ぶ
+#### Scenario: Drop two on the left half
+- **WHEN** the siblings "C" and "D" are selected and "D" is dragged and dropped on the left half of "A"
+- **THEN** under the same parent as "A", they are in the order "C", "D", "A"
 
-#### Scenario: 元に戻す
-- **WHEN** 2 つのノードをドラッグで動かしたあと、`Ctrl+Z` を 1 回押す
-- **THEN** 2 つとも元の場所に戻り、ファイルは動かす前と完全に一致する
+#### Scenario: Undo
+- **WHEN** after two nodes were moved by drag, `Ctrl+Z` is pressed once
+- **THEN** both return to their places and the file is exactly as before the move
 
-### Requirement: 右クリックのメニュー
-ノードを右クリックすると、そのノードを選んでメニューを開く MUST。メニューには、子ノードを追加、兄弟ノードを追加、編集、折りたたむ（展開する）、切り取り、コピー、貼り付け、太字、斜体、ハイライト、エクスポート（PNG）、エクスポート（PDF）、削除を出す MUST。エクスポートの 2 項目は、ルートでは「全体をエクスポート」、ほかのノードでは「枝をエクスポート」と書く MUST（`export` の `エクスポートする範囲と見た目`）。切り取り・コピー・貼り付けの結果は、`Ctrl+X` `Ctrl+C` `Ctrl+V` と同じにする MUST（貼り付けは、右クリックしたノードの子として足す）。太字・斜体・ハイライトは、ノードの文字全体を切り替える MUST（`markdown-node-mapping` の `文字全体の書式`）。できない項目は出さない: ルートには兄弟の追加・切り取り・削除・太字・斜体・ハイライトを、子のいないノードには開閉を、コード・引用・表には子の追加・貼り付け・太字・斜体・ハイライトを出さない。複数のノードを選んでいるときに、その中の 1 つを右クリックすると、選択をそのままにして、切り取り・コピー・太字・斜体・ハイライト・削除だけを出し（エクスポートは出さない）、選んでいる全部を相手にする MUST。複数のノードの書式は、その書式が付いていないノードが 1 つでもあれば全部に付け、全部に付いていれば全部から外す MUST（コード・引用・表と、文字の無いノードは数えず、変えない）。1 回の「元に戻す」で戻せる MUST。選んでいないノードを右クリックしたときは、そのノードだけを選ぶ。メニューに種類を変える項目は置かない。
+### Requirement: Right-click menu
+Right-clicking a node MUST select that node and open a menu. The menu MUST show add child node, add sibling node, edit, fold (unfold), cut, copy, paste, bold, italic, highlight, export (PNG), export (PDF) and delete. The two export items MUST read "Export whole map" on the root and "Export branch" on other nodes (`Exported range and look` in `export`). The results of cut, copy and paste MUST be the same as `Ctrl+X`, `Ctrl+C` and `Ctrl+V` (paste adds as children of the right-clicked node). Bold, italic and highlight MUST toggle the whole text of the node (`Whole-text formatting` in `markdown-node-mapping`). Items that cannot be done are not shown: the root does not show add sibling, cut, delete, bold, italic or highlight; a node without children does not show fold; code, quotes and tables do not show add child, paste, bold, italic or highlight. When several nodes are selected and one of them is right-clicked, the selection MUST stay, only cut, copy, bold, italic, highlight and delete MUST be shown (no export), and they MUST act on all the selected nodes. A format on several nodes MUST be set on all if even one node lacks it, and removed from all if all have it (code, quotes, tables and nodes without text are not counted and not changed). One "Undo" MUST revert it. When a node that is not selected is right-clicked, only that node is selected. The menu has no item for changing the kind.
 
-#### Scenario: コピーして貼る
-- **WHEN** 子を持つノードを右クリックして「コピー」を選び、別のノードを右クリックして「貼り付け」を選ぶ
-- **THEN** コピーしたノードが子ごと、あとのノードの子の末尾に足される
+#### Scenario: Copy and paste
+- **WHEN** a node with children is right-clicked and "Copy" is chosen, then another node is right-clicked and "Paste" is chosen
+- **THEN** the copied node is added with its children at the end of the children of the second node
 
-#### Scenario: 切り取り
-- **WHEN** ノードを右クリックして「切り取り」を選ぶ
-- **THEN** そのノードが子ごと消え、クリップボードにその Markdown が入り、`Ctrl+Z` で元に戻る
+#### Scenario: Cut
+- **WHEN** a node is right-clicked and "Cut" is chosen
+- **THEN** that node disappears with its children, its Markdown is on the clipboard and `Ctrl+Z` brings it back
 
-#### Scenario: 複数選んで右クリック
-- **WHEN** 3 つのノードを選んで、その中の 1 つを右クリックする
-- **THEN** 3 つとも選ばれたままで、メニューには切り取り・コピー・太字・斜体・ハイライト・削除だけが出る
+#### Scenario: Right-click with several selected
+- **WHEN** three nodes are selected and one of them is right-clicked
+- **THEN** all three stay selected and the menu shows only cut, copy, bold, italic, highlight and delete
 
-#### Scenario: ルート
-- **WHEN** ルートを右クリックする
-- **THEN** メニューに、切り取り・削除・太字・斜体・ハイライトは出ない
+#### Scenario: Root
+- **WHEN** the root is right-clicked
+- **THEN** the menu does not show cut, delete, bold, italic or highlight
 
-#### Scenario: 太字
-- **WHEN** バレット `- 背景` を右クリックして「太字」を選ぶ
-- **THEN** ファイルのその行は `- **背景**` になる。もう一度選ぶと `- 背景` に戻る
+#### Scenario: Bold
+- **WHEN** the bullet `- Background` is right-clicked and "Bold" is chosen
+- **THEN** that line of the file becomes `- **Background**`. Choosing it again returns it to `- Background`
 
-#### Scenario: 複数のノードを太字に
-- **WHEN** 太字のノードと太字でないノードの 2 つを選び、その 1 つを右クリックして「太字」を選ぶ
-- **THEN** 2 つとも太字になり、1 回の `Ctrl+Z` で元に戻る
+#### Scenario: Make several nodes bold
+- **WHEN** a bold node and a non-bold node are selected, one of them is right-clicked and "Bold" is chosen
+- **THEN** both become bold, and one `Ctrl+Z` reverts it
 
-#### Scenario: 表
-- **WHEN** 表のノードを右クリックする
-- **THEN** メニューに、子ノードを追加・貼り付け・太字・斜体・ハイライトは出ない
+#### Scenario: Table
+- **WHEN** a table node is right-clicked
+- **THEN** the menu does not show add child node, paste, bold, italic or highlight
 
-#### Scenario: エクスポートの項目
-- **WHEN** ルートを右クリックし、次に見出しを右クリックする
-- **THEN** ルートのメニューには「全体をエクスポート（PNG）」「全体をエクスポート（PDF）」、見出しのメニューには「枝をエクスポート（PNG）」「枝をエクスポート（PDF）」がある
+#### Scenario: Export items
+- **WHEN** the root is right-clicked, and then a heading is right-clicked
+- **THEN** the menu of the root has "Export whole map (PNG)" and "Export whole map (PDF)", and the menu of the heading has "Export branch (PNG)" and "Export branch (PDF)"
 
-### Requirement: 編集中の右クリックのメニュー
-編集中の入力欄を右クリックすると、編集を続けたまま、入力欄の文字のためのメニューを開く MUST。メニューには、切り取り、コピー、貼り付け、太字、斜体、ハイライト、インラインコード、削除、すべて選択を出す MUST。範囲を選んでいないときは、「貼り付け」と「すべて選択」以外を押せない状態で見せる MUST。範囲を選んでいるときは、「貼り付け」を押せない状態で見せる MUST。貼り付けは、クリップボードの文字を、カーソルの位置に入れる MUST（1 行の入力欄では、改行を空白にする）。切り取りは選んだ文字をクリップボードに入れて取り除き、コピーはクリップボードに入れ、削除は取り除く MUST。太字・斜体・ハイライト・インラインコードは、選んだ範囲の書式を切り替える MUST（`markdown-node-mapping` の `範囲の書式`）。コードブロックの編集中と、ルート（ファイル名）の編集中は、太字・斜体・ハイライト・インラインコードを出さない MUST。表と引用の編集中は出す。メニューを開いても、項目を選んでも、選ばずに閉じても、編集は確定も取り消しもされず、入力欄にフォーカスが戻る MUST。右クリックで、選んでいた範囲は変えない MUST。
+### Requirement: Right-click menu while editing
+Right-clicking the input while editing MUST open a menu for the text of the input, with editing continuing. The menu MUST show cut, copy, paste, bold, italic, highlight, inline code, delete and select all. When no range is selected, everything except "Paste" and "Select all" MUST be shown disabled. When a range is selected, "Paste" MUST be shown disabled. Paste MUST insert the text of the clipboard at the cursor (in a one-line input, line breaks become spaces). Cut MUST put the selected text on the clipboard and remove it, copy MUST put it on the clipboard, and delete MUST remove it. Bold, italic, highlight and inline code MUST toggle the format of the selected range (`Range formatting` in `markdown-node-mapping`). While editing a code block or the root (the file name), bold, italic, highlight and inline code MUST NOT be shown. They are shown while editing tables and quotes. Whether the menu is opened, an item chosen, or it is closed without choosing, the edit MUST be neither committed nor cancelled, and focus MUST return to the input. A right-click MUST NOT change the selected range.
 
-#### Scenario: 範囲を太字にする
-- **WHEN** `- 背景と目的` のノードを編集し、「目的」を選んで右クリックし、「太字」を選ぶ
-- **THEN** 入力欄は `- 背景と**目的**` になり、編集は続いている。`Enter` で確定すると、ファイルのその行は `- 背景と**目的**` になる
+#### Scenario: Make a range bold
+- **WHEN** the node `- Background and purpose` is edited, "purpose" is selected and right-clicked, and "Bold" is chosen
+- **THEN** the input becomes `- Background and **purpose**` and editing continues. Committing with `Enter` makes that line of the file `- Background and **purpose**`
 
-#### Scenario: 切り取り
-- **WHEN** 編集中に「目的」を選んで右クリックし、「切り取り」を選ぶ
-- **THEN** 入力欄から「目的」が消え、クリップボードに「目的」が入り、編集は続いている
+#### Scenario: Cut
+- **WHEN** while editing, "purpose" is selected and right-clicked, and "Cut" is chosen
+- **THEN** "purpose" disappears from the input, "purpose" is on the clipboard and editing continues
 
-#### Scenario: 削除
-- **WHEN** 編集中に「目的」を選んで右クリックし、「削除」を選ぶ
-- **THEN** 入力欄から「目的」が消え、クリップボードは変わらない
+#### Scenario: Delete
+- **WHEN** while editing, "purpose" is selected and right-clicked, and "Delete" is chosen
+- **THEN** "purpose" disappears from the input and the clipboard does not change
 
-#### Scenario: 何も選んでいない
-- **WHEN** 編集中に、範囲を選ばずに右クリックする
-- **THEN** メニューは開くが、押せるのは「貼り付け」と「すべて選択」だけ
+#### Scenario: Nothing selected
+- **WHEN** while editing, a right-click is made without selecting a range
+- **THEN** the menu opens, but only "Paste" and "Select all" are enabled
 
-#### Scenario: 貼り付け
-- **WHEN** クリップボードに「目的」がある状態で、編集中に `- 背景と` の末尾にカーソルを置いて右クリックし、「貼り付け」を選ぶ
-- **THEN** 入力欄は `- 背景と目的` になり、編集は続いている
+#### Scenario: Paste
+- **WHEN** with "purpose" on the clipboard, while editing, the cursor is placed at the end of `- Background and ` and right-clicked, and "Paste" is chosen
+- **THEN** the input becomes `- Background and purpose` and editing continues
 
-#### Scenario: 範囲を選んでいるときの貼り付け
-- **WHEN** 編集中に文字を選んで右クリックする
-- **THEN** 「貼り付け」は、押せない状態で見える
+#### Scenario: Paste while a range is selected
+- **WHEN** while editing, text is selected and right-clicked
+- **THEN** "Paste" is shown disabled
 
-#### Scenario: すべて選択
-- **WHEN** 編集中に右クリックして「すべて選択」を選ぶ
-- **THEN** 入力欄の文字が全部選ばれる
+#### Scenario: Select all
+- **WHEN** while editing, a right-click is made and "Select all" is chosen
+- **THEN** all the text of the input is selected
 
-#### Scenario: コードブロック
-- **WHEN** コードブロックを編集し、文字を選んで右クリックする
-- **THEN** メニューに、太字・斜体・ハイライト・インラインコードは出ない
+#### Scenario: Code block
+- **WHEN** a code block is edited, and text is selected and right-clicked
+- **THEN** the menu does not show bold, italic, highlight or inline code
 
-#### Scenario: 選ばずに閉じる
-- **WHEN** 編集中に右クリックでメニューを開き、何も選ばずに閉じる
-- **THEN** 編集は続いていて、入力欄の文字と選んでいた範囲はそのまま
+#### Scenario: Close without choosing
+- **WHEN** while editing, the menu is opened with a right-click and closed without choosing anything
+- **THEN** editing continues, and the text of the input and the selected range are as they were
 
-### Requirement: サムネイルのクリック
-画像や動画のサムネイルをクリックすると、そのノードを選び、拡大して見るモーダルを開く MUST（`media` の `拡大して見るモーダル`）。選んでいるノードのサムネイルをクリックしても、開閉にも編集にもしない MUST。サムネイルから始めたドラッグは、ノードのドラッグとして扱う MUST。
+### Requirement: Clicking a thumbnail
+Clicking the thumbnail of an image or video MUST select that node and open the modal for enlarged viewing (`Modal for enlarged viewing` in `media`). Clicking the thumbnail of the selected node MUST NOT fold, unfold or edit. A drag that starts on a thumbnail MUST be treated as a drag of the node.
 
-#### Scenario: 選んでいるノードのサムネイル
-- **WHEN** 子のいないノードを選んでから、そのサムネイルをクリックする
-- **THEN** モーダルが開き、編集には入らない
+#### Scenario: Thumbnail of the selected node
+- **WHEN** a node without children is selected and then its thumbnail is clicked
+- **THEN** the modal opens and editing does not start
 
-#### Scenario: サムネイルからドラッグする
-- **WHEN** サムネイルを押したまま、別のノードの右半分まで動かして離す
-- **THEN** ノードがその子の末尾に移り、モーダルは開かない
+#### Scenario: Drag from a thumbnail
+- **WHEN** a thumbnail is pressed, moved to the right half of another node and released
+- **THEN** the node moves to the end of that node's children and the modal does not open
 
-### Requirement: ファイルのドロップ
-ファイルを、マップの上に落とせる MUST。相手は、保管庫の外のファイル（種類を問わない）と、Obsidian の中から運んだ保管庫のファイル（ファイルの一覧からのドラッグなど）MUST。結果は `file-import` のとおり。運んでいる間は、ポインタの下のノードの色を、ノードのドラッグで右半分に重ねたときと同じに変える MUST（左半分・右半分の区別はしない）。ファイルでない物（文字など）のドロップは、受け取らない MUST。
+### Requirement: Dropping files
+Files MUST be droppable on the map. This MUST cover files outside the vault (of any type) and vault files brought from inside Obsidian (such as a drag from the file list). The result is as in `file-import`. While dragging, the node under the pointer MUST change color the same way as when a node drag is over its right half (left and right halves are not distinguished). Drops of things that are not files (such as text) MUST NOT be accepted.
 
-#### Scenario: 運んでいる間
-- **WHEN** 画像のファイルを、`- 資料` のノードの上まで運ぶ
-- **THEN** `資料` のノードの色が変わる
+#### Scenario: While dragging
+- **WHEN** an image file is dragged over the node `- Materials`
+- **THEN** the color of the node `Materials` changes
 
-#### Scenario: 文字を運ぶ
-- **WHEN** ほかのペーンで選んだ文字を、マップの上まで運んで落とす
-- **THEN** マップは受け取らず、木もファイルも変わらない
+#### Scenario: Dragging text
+- **WHEN** text selected in another pane is dragged over the map and dropped
+- **THEN** the map does not accept it, and neither the tree nor the file changes
 
-### Requirement: 長押しで編集に入る
-ノードを、左ボタンで押したまま、動かさずに 0.5 秒ほど待つと、編集に入る MUST。子のあるノードでも、選んでいないノードでも入る MUST（そのノードを選んでから入る）。入ったときは、記号（`## ` `- ` `3. ` `- [ ] `）を除いた文字の全体を選んだ状態にする MUST。文字が空のときは、記号の後ろにカーソルを置く MUST。コード・引用・表は、複数行の入力欄を開いて、全体を選ぶ MUST。そのあとボタンを離しても、選んだ範囲はそのままで、折りたたみは切り替わらない MUST。
+### Requirement: Long press to edit
+Pressing a node with the left button and waiting about 0.5 seconds without moving MUST start editing. It MUST start on a node with children and on a node that is not selected too (that node is selected first). On starting, the whole text without the marker (`## `, `- `, `3. `, `- [ ] `) MUST be selected. When the text is empty, the cursor MUST be placed after the marker. For code, quotes and tables, the multi-line input MUST open with everything selected. When the button is released afterwards, the selected range MUST stay and the folding MUST NOT toggle.
 
-0.5 秒たつ前に 6px 以上動かしたときは、ドラッグにする MUST（編集には入らない）。0.5 秒たつ前に離したときは、クリックにする MUST（`クリック` のとおり）。ルート（ファイル名）は、長押しでは編集に入らない MUST（`F2` でだけ入る）。右端の丸と四角（チェック）の上、`Shift` か `Ctrl` を押しながら、プレゼン中は、長押ししても編集に入らない MUST。リンクとサムネイルの上の長押しは、編集に入り、リンクは開かず、モーダルも開かない MUST。
+Moving 6px or more before 0.5 seconds pass MUST make it a drag (editing does not start). Releasing before 0.5 seconds pass MUST make it a click (as in `Click`). The root (the file name) MUST NOT start editing by long press (only with `F2`). A long press over the circle at the right end or the box (checkbox), with `Shift` or `Ctrl` held, or during a presentation MUST NOT start editing. A long press over a link or a thumbnail MUST start editing, without opening the link or the modal.
 
-#### Scenario: 子のあるノードを長押しする
-- **WHEN** 子を持つ開いたバレット `- 背景` を、押したまま 0.5 秒待つ
-- **THEN** 編集の状態になり、入力欄は `- 背景` で、`背景` が選ばれている。ボタンを離しても、折りたたまれない
+#### Scenario: Long press a node with children
+- **WHEN** the unfolded bullet `- Background`, which has children, is pressed and held for 0.5 seconds
+- **THEN** editing starts, the input shows `- Background` and `Background` is selected. Releasing the button does not fold it
 
-#### Scenario: 見出しを長押しする
-- **WHEN** 選んでいない見出し `## 目的` を長押しする
-- **THEN** その見出しが選ばれて編集の状態になり、入力欄は `## 目的` で、`目的` が選ばれている
+#### Scenario: Long press a heading
+- **WHEN** the heading `## Purpose`, which is not selected, is long-pressed
+- **THEN** that heading is selected and editing starts, the input shows `## Purpose` and `Purpose` is selected
 
-#### Scenario: そのまま打つ
-- **WHEN** `- 背景` を長押しして編集に入り、`理由` と打って `Enter` を押す
-- **THEN** ファイルのその行は `- 理由` になる
+#### Scenario: Type right away
+- **WHEN** `- Background` is long-pressed to start editing, `Reason` is typed and `Enter` is pressed
+- **THEN** that line of the file becomes `- Reason`
 
-#### Scenario: チェックつきのノード
-- **WHEN** `- [ ] 資料を読む` の文字を長押しする
-- **THEN** 入力欄は `- [ ] 資料を読む` で、`資料を読む` が選ばれている
+#### Scenario: A node with a checkbox
+- **WHEN** the text of `- [ ] Read the materials` is long-pressed
+- **THEN** the input shows `- [ ] Read the materials` and `Read the materials` is selected
 
-#### Scenario: 表を長押しする
-- **WHEN** 表のノードを長押しする
-- **THEN** 表の編集の状態になり、全体が選ばれている
+#### Scenario: Long press a table
+- **WHEN** a table node is long-pressed
+- **THEN** editing of the table starts with everything selected
 
-#### Scenario: 動かしたらドラッグ
-- **WHEN** ノードを押して、すぐに別のノードの右半分まで動かし、1 秒待ってから離す
-- **THEN** 編集には入らず、ノードがその子の末尾に移る
+#### Scenario: Moving makes it a drag
+- **WHEN** a node is pressed, moved at once to the right half of another node, and released after waiting 1 second
+- **THEN** editing does not start and the node moves to the end of that node's children
 
-#### Scenario: 短いクリック
-- **WHEN** 子を持つ、選んでいる開いたノードを、すぐに離すクリックをする
-- **THEN** 今までどおり折りたたまれ、編集には入らない
+#### Scenario: A short click
+- **WHEN** the selected, unfolded node with children is clicked with a quick release
+- **THEN** it is folded as before and editing does not start
 
-#### Scenario: ルート
-- **WHEN** ルートを長押しする
-- **THEN** 編集には入らない
+#### Scenario: Root
+- **WHEN** the root is long-pressed
+- **THEN** editing does not start
 
-#### Scenario: リンクの上
-- **WHEN** `- [[企画メモ]]` のノードの、リンクの文字を長押しする
-- **THEN** リンクは開かず、編集の状態になり、`[[企画メモ]]` が選ばれている
+#### Scenario: Over a link
+- **WHEN** the link text of the node `- [[Plan memo]]` is long-pressed
+- **THEN** the link does not open, editing starts and `[[Plan memo]]` is selected
 
-### Requirement: マウスの戻る・進むのボタン
-マップの上でマウスの「戻る」「進む」のボタンを押したとき、Mind Sweeper は表示位置を動かさず、選択も編集も変えず、そのボタンのふつうの動きを止めない MUST（Obsidian の「戻る」「進む」が、Markdown の表示と同じに働く）。プレゼン中は、「戻る」「進む」のボタンでは何も起きない MUST（表示位置も動かさず、ほかのノートへも移らない）。
+### Requirement: Back and forward buttons of the mouse
+When the "back" or "forward" button of the mouse is pressed over the map, Mind Sweeper MUST NOT pan the view, MUST NOT change the selection or the editing, and MUST NOT block the normal behavior of that button (Obsidian's "back" and "forward" work the same as in the Markdown view). During a presentation, the "back" and "forward" buttons MUST do nothing (the view does not pan and no other note opens).
 
-#### Scenario: リンク先から戻る
-- **WHEN** マップでリンクを押して別のノートをマップで開いたあと、マップの上でマウスの「戻る」のボタンを押す
-- **THEN** 元のノートが開く
+#### Scenario: Back from a link target
+- **WHEN** a link is clicked in the map, another note opens as a map, and the "back" button of the mouse is pressed over the map
+- **THEN** the original note opens
 
-#### Scenario: 表示は動かない
-- **WHEN** マップの背景で「戻る」のボタンを押したまま、ポインタを動かす
-- **THEN** 表示位置は動かない
+#### Scenario: The view does not move
+- **WHEN** the "back" button is held on the background of the map and the pointer is moved
+- **THEN** the view does not pan
 
-#### Scenario: プレゼン中
-- **WHEN** プレゼン中に、マップの上で「戻る」のボタンを押す
-- **THEN** 同じノートのプレゼンが続く
+#### Scenario: During a presentation
+- **WHEN** the "back" button is pressed over the map during a presentation
+- **THEN** the presentation of the same note continues
 
-### Requirement: コメントの編集のカーソルと、長押しで選ぶ範囲
-コメントのノードと、文字がコメントだけの項目・見出しでは、編集に入ったときのカーソルを、記号と前後の空白を除いた中身の末尾（閉じる記号の手前）に置く MUST。`長押しで編集に入る` で入ったときは、記号を除いた中身だけを選ぶ MUST（コード・引用・表の「全体を選ぶ」とは違う）。入力欄には、記号も見せたままにする MUST。
+### Requirement: Cursor when editing a comment, and the range selected by long press
+On a comment node, and on an item or heading whose text is only a comment, the cursor on starting to edit MUST be placed at the end of the content without the markers and the surrounding whitespace (just before the closing marker). When started by `Long press to edit`, only the content without the markers MUST be selected (unlike "everything selected" for code, quotes and tables). The input MUST still show the markers.
 
-#### Scenario: F2 で入る
-- **WHEN** `<!-- あとで直す -->` のコメントのノードを選んで `F2` を押し、そのまま `こと` と打って `Enter` を押す
-- **THEN** ファイルの行は `<!-- あとで直すこと -->` になる
+#### Scenario: Start with F2
+- **WHEN** the comment node `<!-- fix later -->` is selected, `F2` is pressed, ` on` is typed right away and `Enter` is pressed
+- **THEN** the line of the file becomes `<!-- fix later on -->`
 
-#### Scenario: 複数行のコメント
-- **WHEN** `<!--`、`下書き`、`-->` の 3 行のコメントのノードを `F2` で編集の状態にする
-- **THEN** カーソルは、`下書き` のすぐ後ろにある
+#### Scenario: A multi-line comment
+- **WHEN** a comment node of the three lines `<!--`, `draft`, `-->` is put into editing with `F2`
+- **THEN** the cursor is right after `draft`
 
-#### Scenario: 長押しで入る
-- **WHEN** `%% 非公開 %%` のコメントのノードを長押しして編集に入り、`公開` と打って `Enter` を押す
-- **THEN** 入力欄では `非公開` だけが選ばれていて、ファイルの行は `%% 公開 %%` になる
+#### Scenario: Start by long press
+- **WHEN** the comment node `%% private %%` is long-pressed to start editing, `public` is typed and `Enter` is pressed
+- **THEN** only `private` was selected in the input, and the line of the file becomes `%% public %%`
 
-#### Scenario: 文字がコメントだけの項目
-- **WHEN** `- <!-- 項目のメモ -->` のバレットを長押しする
-- **THEN** 入力欄に `- <!-- 項目のメモ -->` が出て、`項目のメモ` だけが選ばれている
+#### Scenario: An item whose text is only a comment
+- **WHEN** the bullet `- <!-- memo for the item -->` is long-pressed
+- **THEN** the input shows `- <!-- memo for the item -->` and only `memo for the item` is selected

@@ -1,5 +1,5 @@
 // Checks the licenses of the dependencies that go into the distributed file (main.js) and the notices in THIRD-PARTY-NOTICES.md.
-// Run: npm run check:licenses (the rule is "同梱する依存のライセンスを確かめる" in openspec/specs/distribution)
+// Run: npm run check:licenses (the rule is "Check the licenses of bundled dependencies" in openspec/specs/distribution)
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

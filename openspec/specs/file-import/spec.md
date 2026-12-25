@@ -2,136 +2,136 @@
 
 ## Purpose
 
-ファイルをマップに持ち込む決まりを定める。保管庫の外のファイルは、ノートと同じフォルダにコピーし、保管庫の中のファイルはコピーせずに、そのファイルを指すノード（画像と動画は埋め込み、ほかはリンク）を足す。足す場所、編集中の扱い、元に戻すときの扱いも定める。
+Defines the rules for bringing files into the map. A file outside the vault is copied into the same folder as the note; a file inside the vault is not copied, and a node that points to it is added (an embed for images and videos, a link for others). It also defines where the node is added, what happens while editing and what undo does.
 
 ## Requirements
 
-### Requirement: 外のファイルを取り込む
-保管庫の外のファイルを、マップにドロップするか、マップで貼り付けたとき（`Ctrl+V`。クリップボードに画像やファイルがあるとき）、そのファイルを、ノートと同じフォルダにコピーし、そのファイルを指す 1 行だけを書いたノードを足す MUST。1 つのファイルにつき 1 つのノード MUST（運んだ順）。画像・gif・動画（`media` の拡張子）のファイルは、埋め込み（`![[名前]]`）を書き、サムネイルが出る MUST。そのほかのファイル（PDF、表計算、ノートなど、種類を問わない）は、リンク（`[[名前]]`）を書く MUST。埋め込みとリンクの書き方（`[[ ]]` か Markdown の形か）は、Obsidian の設定に従う MUST。フォルダは受け取らない MUST。
+### Requirement: Import outside files
+When a file outside the vault is dropped on the map or pasted in the map (`Ctrl+V` while the clipboard holds an image or files), the file MUST be copied into the same folder as the note, and a node whose single line points to that file MUST be added. There MUST be one node per file (in the order they were brought). For image, gif and video files (the extensions of `media`), an embed (`![[name]]`) MUST be written and a thumbnail MUST appear. For other files (PDF, spreadsheets, notes and so on, of any type), a link (`[[name]]`) MUST be written. The form of embeds and links (`[[ ]]` or Markdown style) MUST follow Obsidian's settings. Folders MUST NOT be accepted.
 
-#### Scenario: 画像をノードに落とす
-- **WHEN** エクスプローラーから `写真.png` を、`- 資料` のノードの上に落とす
-- **THEN** ノートと同じフォルダに `写真.png` ができ、`資料` の子の末尾に `![[写真.png]]` のノードが足され、サムネイルが出る
+#### Scenario: Drop an image on a node
+- **WHEN** `photo.png` is dropped from the file explorer onto the node `- Materials`
+- **THEN** `photo.png` is created in the same folder as the note, a node `![[photo.png]]` is added at the end of the children of `Materials`, and a thumbnail appears
 
-#### Scenario: ふつうのファイルをノードに落とす
-- **WHEN** エクスプローラーから `資料.pdf` を、`- 資料` のノードの上に落とす
-- **THEN** ノートと同じフォルダに `資料.pdf` ができ、`資料` の子の末尾に `[[資料.pdf]]` のノードが足される。サムネイルは出ない
+#### Scenario: Drop an ordinary file on a node
+- **WHEN** `document.pdf` is dropped from the file explorer onto the node `- Materials`
+- **THEN** `document.pdf` is created in the same folder as the note, and a node `[[document.pdf]]` is added at the end of the children of `Materials`. No thumbnail appears
 
-#### Scenario: ふつうのファイルを貼り付ける
-- **WHEN** エクスプローラーで `見積.xlsx` をコピーして、`- 資料` を選んで `Ctrl+V` を押す
-- **THEN** ノートと同じフォルダに `見積.xlsx` ができ、`資料` の子の末尾に `[[見積.xlsx]]` のノードが足される
+#### Scenario: Paste an ordinary file
+- **WHEN** `estimate.xlsx` is copied in the file explorer, `- Materials` is selected and `Ctrl+V` is pressed
+- **THEN** `estimate.xlsx` is created in the same folder as the note, and a node `[[estimate.xlsx]]` is added at the end of the children of `Materials`
 
-#### Scenario: 混ぜて落とす
-- **WHEN** 画像 1 つ、PDF 1 つ、動画 1 つを、まとめてノードに落とす
-- **THEN** ノードが 3 つ足され、画像と動画は埋め込み、PDF はリンクになる。1 回の `Ctrl+Z` で 3 つとも消える
+#### Scenario: Drop a mix
+- **WHEN** one image, one PDF and one video are dropped together on a node
+- **THEN** three nodes are added; the image and the video are embeds and the PDF is a link. One `Ctrl+Z` removes all three
 
-#### Scenario: フォルダ
-- **WHEN** エクスプローラーからフォルダをノードに落とす
-- **THEN** 何も起きず、通知も出ない
+#### Scenario: Folder
+- **WHEN** a folder is dropped from the file explorer onto a node
+- **THEN** nothing happens and no notice appears
 
-### Requirement: コピーするファイルの名前
-コピーするとき、同じ名前のファイルがフォルダにあれば、上書きせず、名前の後ろに番号を付ける MUST。クリップボードの画像（名前が `image.png`）は、`Pasted image 年月日時分秒.png` という名前にする MUST。リンクに書けない文字（`\ / : * ? " < > | # ^ [ ]`）は、名前から除いて `_` にする MUST。
+### Requirement: Names of copied files
+When copying, if a file with the same name exists in the folder, it MUST NOT be overwritten and a number MUST be added after the name. An image from the clipboard (named `image.png`) MUST be named `Pasted image YYYYMMDDHHmmss.png`. Characters that cannot be written in a link (`\ / : * ? " < > | # ^ [ ]`) MUST be removed from the name and replaced with `_`.
 
-#### Scenario: 同じ名前
-- **WHEN** フォルダに `写真.png` がある状態で、別の `写真.png` を落とす
-- **THEN** 元のファイルはそのままで、`写真 1.png` ができ、ノードはそれを指す
+#### Scenario: Same name
+- **WHEN** another `photo.png` is dropped while the folder has `photo.png`
+- **THEN** the original file is untouched, `photo 1.png` is created and the node points to it
 
-#### Scenario: 画面写しを貼り付ける
-- **WHEN** 画面写しをコピーして、`- 資料` を選んで `Ctrl+V` を押す
-- **THEN** ノートと同じフォルダに `Pasted image 20261223125000.png` のようなファイルができ、`資料` の子の末尾に、その埋め込みのノードが足される
+#### Scenario: Paste a screenshot
+- **WHEN** a screenshot is copied, `- Materials` is selected and `Ctrl+V` is pressed
+- **THEN** a file like `Pasted image 20261223125000.png` is created in the same folder as the note, and a node embedding it is added at the end of the children of `Materials`
 
-### Requirement: 保管庫のファイルはコピーしない
-保管庫の中のファイルを、マップにドロップするか貼り付けたときは、コピーせず、そのファイルを指すノードを足す MUST。画像・gif・動画は埋め込み（サムネイルが出る）、そのほかはリンク、という分け方は、外のファイルと同じ MUST。保管庫の中のファイルと見るのは、次の 2 つ MUST。
+### Requirement: Vault files are not copied
+When a file inside the vault is dropped on the map or pasted, it MUST NOT be copied, and a node that points to it MUST be added. As with outside files, images, gifs and videos MUST become embeds (with thumbnails) and others links. The following two MUST be treated as files inside the vault.
 
-- Obsidian の中から運んだ物: ファイルの一覧から運んだファイル（1 つでも、複数でも）と、リンクを運んだときのリンク先のファイル。フォルダは受け取らない MUST（複数の中のフォルダは除く）
-- PC のエクスプローラーから運んだ・コピーしたファイルで、元の場所が保管庫の中にあると分かる物
+- Things brought from inside Obsidian: files dragged from the file list (one or several), and the target file when a link is dragged. Folders MUST NOT be accepted (folders among several items are skipped)
+- Files dragged or copied from the operating system's file explorer whose original location is known to be inside the vault
 
-Obsidian の中から運んだ物で、受け取るファイルが 1 つも無いとき（フォルダだけ、リンク先が見つからない）は、マップは何もせず、Obsidian に任せる MUST。
+When something is brought from inside Obsidian and there is no file to accept (only folders, or the link target is not found), the map MUST do nothing and leave it to Obsidian.
 
-#### Scenario: ファイルの一覧から画像を落とす
-- **WHEN** Obsidian のファイルの一覧から `構成図.png` を、`- 資料` のノードの上に落とす
-- **THEN** ファイルはコピーされず、`資料` の子の末尾に `![[構成図.png]]` のノードが足され、サムネイルが出る
+#### Scenario: Drop an image from the file list
+- **WHEN** `diagram.png` is dropped from Obsidian's file list onto the node `- Materials`
+- **THEN** the file is not copied, a node `![[diagram.png]]` is added at the end of the children of `Materials`, and a thumbnail appears
 
-#### Scenario: ファイルの一覧からノートを落とす
-- **WHEN** Obsidian のファイルの一覧から `企画メモ.md` を、`- 資料` のノードの上に落とす
-- **THEN** ファイルはコピーされず、`資料` の子の末尾に `[[企画メモ]]` のノードが足される
+#### Scenario: Drop a note from the file list
+- **WHEN** `Plan memo.md` is dropped from Obsidian's file list onto the node `- Materials`
+- **THEN** the file is not copied, and a node `[[Plan memo]]` is added at the end of the children of `Materials`
 
-#### Scenario: ファイルの一覧から複数を落とす
-- **WHEN** Obsidian のファイルの一覧で `構成図.png` と `資料.pdf` を選んで、まとめてノードに落とす
-- **THEN** `![[構成図.png]]` と `[[資料.pdf]]` の 2 つのノードが足され、ファイルは増えない
+#### Scenario: Drop several from the file list
+- **WHEN** `diagram.png` and `document.pdf` are selected in Obsidian's file list and dropped together on a node
+- **THEN** the two nodes `![[diagram.png]]` and `[[document.pdf]]` are added and no file is created
 
-#### Scenario: ファイルの一覧からフォルダを落とす
-- **WHEN** Obsidian のファイルの一覧からフォルダを、ノードの上に落とす
-- **THEN** ノードは足されない
+#### Scenario: Drop a folder from the file list
+- **WHEN** a folder is dropped from Obsidian's file list onto a node
+- **THEN** no node is added
 
-#### Scenario: 保管庫の中のファイルをエクスプローラーから落とす
-- **WHEN** 保管庫のフォルダの中にある `資料.pdf` を、PC のエクスプローラーからノードに落とす
-- **THEN** ファイルはコピーされず、`[[資料.pdf]]` のノードが足される
+#### Scenario: Drop a vault file from the file explorer
+- **WHEN** `document.pdf`, which is inside the vault folder, is dropped from the operating system's file explorer onto a node
+- **THEN** the file is not copied and a node `[[document.pdf]]` is added
 
-### Requirement: ファイルのノードを足す場所
-ファイルを持ち込んで足すノードの場所は、ドロップでは、落とした所のノードの子の末尾（ノードの無い所に落としたときは、選んでいるノードの子の末尾）、貼り付けでは、選んでいるノードの子の末尾 MUST。種類の決まりは、文字の貼り付けと同じ（`keyboard-operations` の貼り付け）。相手がコード・引用・表のときは、何もしない（ファイルもコピーしない） MUST。ファイルをマップの上に運んでいる間は、落とす先のノードの色を変える MUST（外のファイルでも、Obsidian の中から運んだファイルでも）。クリップボードに、ファイルと文字の両方があるときは、ファイルを使う MUST。プレゼン中は、どのファイルのドロップと貼り付けも、何もしない MUST。
+### Requirement: Where file nodes are added
+The node added for a file brought in MUST go, for a drop, at the end of the children of the node it was dropped on (or of the selected node when dropped where there is no node), and for a paste, at the end of the children of the selected node. The kind rules are the same as for pasting text (paste in `keyboard-operations`). When the target is a code, quote or table node, nothing MUST happen (the file is not copied either). While a file is dragged over the map, the color of the target node MUST change (for outside files and for files dragged from inside Obsidian). When the clipboard has both files and text, the files MUST be used. During a presentation, no drop or paste of any file MUST do anything.
 
-#### Scenario: ノードの無い所に落とす
-- **WHEN** `- ほか` を選んでから、ファイルを、ノードの無い所に落とす
-- **THEN** `ほか` の子の末尾にノードが足される
+#### Scenario: Drop where there is no node
+- **WHEN** `- Others` is selected and then a file is dropped where there is no node
+- **THEN** a node is added at the end of the children of `Others`
 
-#### Scenario: 置けない相手
-- **WHEN** ファイルを、表のノードの上に落とす
-- **THEN** 何も起きず、ファイルもコピーされない
+#### Scenario: A target that cannot take it
+- **WHEN** a file is dropped onto a table node
+- **THEN** nothing happens and the file is not copied
 
-#### Scenario: 運んでいる間
-- **WHEN** Obsidian のファイルの一覧からファイルを、`- 資料` のノードの上まで運ぶ
-- **THEN** `資料` のノードの色が変わる
+#### Scenario: While dragging
+- **WHEN** a file is dragged from Obsidian's file list over the node `- Materials`
+- **THEN** the color of the node `Materials` changes
 
-### Requirement: 編集中にファイルを持ち込む
-編集中の入力欄に、ファイルを貼り付けた・落としたときは、ノードを足さず、カーソルの位置に、そのファイルの埋め込みかリンクの文字を入れる MUST（複数のときは、空白で区切って並べる）。コピーするかどうかと、埋め込みかリンクかは、ノードを足すときと同じ MUST。編集は続く MUST。ルート（ファイル名）の編集中は、何もしない MUST。
+### Requirement: Bring files in while editing
+When a file is pasted or dropped into the input while editing, no node MUST be added, and the text of the embed or link of that file MUST be inserted at the cursor (several are separated by spaces). Whether to copy, and whether it is an embed or a link, MUST be the same as when adding a node. Editing MUST continue. While editing the root (the file name), nothing MUST happen.
 
-#### Scenario: 編集中に画面写しを貼り付ける
-- **WHEN** `- 資料` を編集中に、画面写しを貼り付ける
-- **THEN** カーソルの位置に `![[Pasted image ….png]]` が入り、編集は続いている
+#### Scenario: Paste a screenshot while editing
+- **WHEN** a screenshot is pasted while editing `- Materials`
+- **THEN** `![[Pasted image ….png]]` is inserted at the cursor and editing continues
 
-#### Scenario: 編集中にふつうのファイルを落とす
-- **WHEN** `- 資料` を編集中に、`資料.pdf` を落とす
-- **THEN** カーソルの位置に `[[資料.pdf]]` が入り、ノートと同じフォルダに `資料.pdf` ができる
+#### Scenario: Drop an ordinary file while editing
+- **WHEN** `document.pdf` is dropped while editing `- Materials`
+- **THEN** `[[document.pdf]]` is inserted at the cursor and `document.pdf` is created in the same folder as the note
 
-#### Scenario: 編集中に保管庫のノートを落とす
-- **WHEN** `- 資料` を編集中に、Obsidian のファイルの一覧から `企画メモ.md` を落とす
-- **THEN** カーソルの位置に `[[企画メモ]]` が入り、ファイルは増えない
+#### Scenario: Drop a vault note while editing
+- **WHEN** `Plan memo.md` is dropped from Obsidian's file list while editing `- Materials`
+- **THEN** `[[Plan memo]]` is inserted at the cursor and no file is created
 
-### Requirement: 取り込みを元に戻す
-ファイルを持ち込んだあとの「元に戻す」は、足したノードを消す MUST。ノートと同じフォルダにコピーしたファイルは、消さずに残す MUST（ファイルを消す操作は、マップからはしない）。「やり直す」は、残っているファイルを指すノードを戻す MUST。
+### Requirement: Undo an import
+"Undo" after bringing in a file MUST remove the added nodes. Files copied into the same folder as the note MUST stay (the map never deletes files). "Redo" MUST bring back the nodes that point to the remaining files.
 
-#### Scenario: 取り込みを元に戻す
-- **WHEN** ファイルを落としてノードが足された直後に `Ctrl+Z` を押す
-- **THEN** 足されたノードは消え、ノートと同じフォルダにコピーされたファイルは残っている
+#### Scenario: Undo an import
+- **WHEN** `Ctrl+Z` is pressed right after a file was dropped and a node was added
+- **THEN** the added node disappears and the file copied into the same folder as the note remains
 
-### Requirement: コピーを知らせる
-外のファイルを保管庫にコピーしたときは、マップの右下のメッセージ（`messages`）で、コピーしたことを知らせる MUST。知らせは、1 回の持ち込み（1 回のドロップ、1 回の貼り付け）につき 1 つ MUST。1 つコピーしたときは「コピーしました: 」と保管庫に付いた名前（番号が付いたら、付いた後の名前）、複数コピーしたときは、最初の名前に「、ほか n 個」を付ける MUST。コピーしなかったファイル（保管庫の中のファイル）は、数えない MUST。1 つもコピーしなかったときは、出さない MUST。編集中の入力欄に持ち込んだときも同じ MUST。
+### Requirement: Report copies
+When outside files are copied into the vault, a message at the bottom right of the map (`messages`) MUST report the copy. There MUST be one report per import (one drop, one paste). When one file was copied, it MUST say "Copied: " and the name it got in the vault (the name after numbering, if a number was added); when several were copied, the first name followed by " and n more". Files that were not copied (files inside the vault) MUST NOT be counted. When nothing was copied, no message MUST appear. The same MUST apply when files are brought into the input while editing.
 
-コピーを始めてから 0.5 秒たっても終わらないときは、「コピーしています…」を出したままにし、終わったら、その場でコピーしたことの文に変える MUST。0.5 秒より早く終わるときは、「コピーしています…」を出さない MUST。
+When copying has not finished 0.5 seconds after it started, "Copying…" MUST stay shown, and when done it MUST change in place to the text reporting the copy. When copying finishes in less than 0.5 seconds, "Copying…" MUST NOT appear.
 
-取り込めなかったファイルがあるときは、「ファイルを取り込めませんでした: 」と、その名前（複数なら、最初の名前に「、ほか n 個」）を、別のメッセージとして出す MUST。
+When some files could not be imported, "Could not import: " and the name (for several, the first name followed by " and n more") MUST appear as a separate message.
 
-#### Scenario: 1 つコピーする
-- **WHEN** フォルダに `写真.png` がある状態で、別の `写真.png` をノードに落とす
-- **THEN** 右下に「コピーしました: 写真 1.png」が出る
+#### Scenario: Copy one
+- **WHEN** another `photo.png` is dropped on a node while the folder has `photo.png`
+- **THEN** "Copied: photo 1.png" appears at the bottom right
 
-#### Scenario: まとめてコピーする
-- **WHEN** 外のファイルを 3 つ、まとめてノードに落とす
-- **THEN** 右下のメッセージは 1 つだけで、「コピーしました: 」と最初の名前に「、ほか 2 個」が付く
+#### Scenario: Copy several
+- **WHEN** three outside files are dropped together on a node
+- **THEN** there is only one message at the bottom right: "Copied: ", the first name and " and 2 more"
 
-#### Scenario: 保管庫のファイル
-- **WHEN** Obsidian のファイルの一覧から `構成図.png` をノードに落とす
-- **THEN** ノードは足されるが、メッセージは出ない
+#### Scenario: Vault file
+- **WHEN** `diagram.png` is dropped from Obsidian's file list onto a node
+- **THEN** a node is added but no message appears
 
-#### Scenario: 時間がかかる
-- **WHEN** コピーに 2 秒かかる大きなファイルを、ノードに落とす
-- **THEN** 0.5 秒ほどで「コピーしています…」が出て、終わると、その箱が「コピーしました: 」と名前に変わる
+#### Scenario: Takes time
+- **WHEN** a large file that takes 2 seconds to copy is dropped on a node
+- **THEN** "Copying…" appears after about 0.5 seconds, and when done that box changes to "Copied: " and the name
 
-#### Scenario: すぐ終わる
-- **WHEN** 小さな画像をノードに落とす
-- **THEN** 「コピーしています…」は出ず、「コピーしました: 」と名前だけが出る
+#### Scenario: Finishes at once
+- **WHEN** a small image is dropped on a node
+- **THEN** "Copying…" does not appear; only "Copied: " and the name appear
 
-#### Scenario: 取り込めない
-- **WHEN** 読めないファイルをノードに落とす
-- **THEN** ノードは足されず、右下に「ファイルを取り込めませんでした: 」と名前が出る。Obsidian の通知は出ない
+#### Scenario: Cannot import
+- **WHEN** an unreadable file is dropped on a node
+- **THEN** no node is added, and "Could not import: " and the name appear at the bottom right. No Obsidian notice appears

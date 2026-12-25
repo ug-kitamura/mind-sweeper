@@ -3,7 +3,7 @@
   "name": "Mind Sweeper",
   "version": "0.1.0",
   "minAppVersion": "1.5.7",
-  "description": "Markdown の見出し (#, ##, ###...) をツリーとして、ノートをマインドマップで表示・編集します。",
+  "description": "Edit notes as a mind map. Headings, lists and text become nodes, and every change is written straight back to the Markdown file.",
   "author": "ug-kitamura",
-  "isDesktopOnly": false
+  "isDesktopOnly": true
 }

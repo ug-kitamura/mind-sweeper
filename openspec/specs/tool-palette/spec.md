@@ -1,73 +1,73 @@
 # tool-palette Specification
 
 ## Purpose
-マップの右上のパネルから、ノードのアイコンと書式を付け外しする。入力中は、選んだ範囲の書式と右クリックのメニューを扱う。
+Adds and removes node icons and formatting from the panel at the top right of the map. While editing, it handles the formatting of the selected range and the right-click menu.
 
 ## Requirements
 
-### Requirement: パネルの置き場所と並び
-マップの画面の右上に、道具とアイコンのパネルを、マップの上に重ねて置く MUST。パネルは 3 列で、上の 1 段に道具（太字、斜体、ハイライト）、その下にアイコンを並べる MUST。アイコンは次の 18 個で、この順に並べる: 💡 ⭐ ❗ ❓ ⚠️ ✔️ ❌ 👍 🙏 ❤️ 🔥 🤖 🙂 😃 😐 😞 🚩 📌。パネルの上でのクリック・ドラッグ・ホイールは、マップの移動や選択にならない MUST。検索のボタンはパネルに置かない MUST（`obsidian-integration` の `マップ全体のボタンとコマンド`）。
+### Requirement: Placement and order of the panel
+A panel of tools and icons MUST be placed at the top right of the map screen, over the map. The panel MUST have three columns, with the tools (bold, italic, highlight) in the top row and the icons below. The icons are the following 18, in this order: 💡 ⭐ ❗ ❓ ⚠️ ✔️ ❌ 👍 🙏 ❤️ 🔥 🤖 🙂 😃 😐 😞 🚩 📌. Clicks, drags and wheel movement over the panel MUST NOT pan the map or change the selection. The search button MUST NOT be placed in the panel (`Map-wide buttons and commands` in `obsidian-integration`).
 
-#### Scenario: 開いたパネル
-- **WHEN** マップを開く
-- **THEN** 右上にパネルがあり、道具 3 つが 1 段、その下にアイコン 18 個が 3 列 6 段で並ぶ。検索のボタンは無い
+#### Scenario: Open panel
+- **WHEN** a map is opened
+- **THEN** the panel is at the top right, with three tools in one row and 18 icons below in three columns and six rows. There is no search button
 
-#### Scenario: パネルの上でドラッグする
-- **WHEN** パネルの上でマウスを押して動かす
-- **THEN** マップは動かない
+#### Scenario: Dragging over the panel
+- **WHEN** the mouse is pressed and moved over the panel
+- **THEN** the map does not move
 
-### Requirement: パネルの見た目
-パネルのボタンは、色つきの絵文字ではなく、線画で見せる MUST。線の色は 1 色のグレーにし、マウスを載せたボタンはアクセント色にする MUST。選んでいるノードに付いているアイコンのボタンと、選んでいるノードの文字全体に付いている書式のボタンは、アクセント色の線と薄いアクセント色の地で見せる MUST。各ボタンには、名前の説明（ツールチップ）を付ける MUST。
+### Requirement: Look of the panel
+The buttons of the panel MUST be shown as line drawings, not as colored emoji. The lines MUST be a single gray, and the button under the mouse MUST use the accent color. The button of an icon that the selected node has, and the button of a format that covers the whole text of the selected node, MUST be shown with accent-colored lines on a pale accent-colored background. Each button MUST have a tooltip with its name.
 
-#### Scenario: 付いているアイコン
-- **WHEN** `- 💡 案` のノードを選ぶ
-- **THEN** パネルの電球のボタンだけが、アクセント色で見える
+#### Scenario: An icon that is set
+- **WHEN** the node `- 💡 Idea` is selected
+- **THEN** only the light bulb button of the panel is shown in the accent color
 
-#### Scenario: 全体が太字のノード
-- **WHEN** `- **背景**` のノードを選ぶ
-- **THEN** パネルの太字のボタンが、アクセント色で見える
+#### Scenario: A node that is bold as a whole
+- **WHEN** the node `- **Background**` is selected
+- **THEN** the bold button of the panel is shown in the accent color
 
-### Requirement: パネルをたたむ
-パネルは、パネルの右上のボタンでたためる MUST。たたむと、右上に開くためのボタン 1 つだけを残す MUST。そのボタンを押すと元のパネルに戻る MUST。
+### Requirement: Collapsing the panel
+The panel MUST be collapsible with the button at its top right. When collapsed, only one button for opening it MUST remain at the top right. Pressing that button MUST restore the panel.
 
-#### Scenario: たたんで開く
-- **WHEN** パネルの右上のボタンを押し、残ったボタンをもう一度押す
-- **THEN** 1 回目でアイコンの並びが消えてボタン 1 つになり、2 回目で元のパネルに戻る
+#### Scenario: Collapse and open
+- **WHEN** the button at the top right of the panel is pressed, and then the remaining button is pressed
+- **THEN** the first press hides the icons and leaves one button, and the second press restores the panel
 
-### Requirement: アイコンのボタン
-アイコンのボタンを押すと、選んでいるノードの行頭のアイコンを切り替える MUST（`markdown-node-mapping` の `行頭のアイコン`）。複数のノードを選んでいるときは、その全部を相手にし、全部に同じアイコンが付いていれば全部から外し、そうでなければ全部をそのアイコンにする MUST。ルートと、コード・引用・表は変えない MUST。1 回の「元に戻す」で戻せる MUST。ボタンを押しても、マップのフォーカスと選択は変わらない MUST。編集中に押したときは、編集を確定してから、そのノードに付ける MUST。
+### Requirement: Icon buttons
+Pressing an icon button MUST toggle the leading icon of the selected node (`Leading icon` in `markdown-node-mapping`). When several nodes are selected, it MUST act on all of them: if all have the same icon it MUST remove it from all, otherwise it MUST set that icon on all. The root, and code, quote and table nodes, MUST NOT change. One "Undo" MUST revert it. Pressing a button MUST NOT change the focus or the selection of the map. When pressed while editing, the edit MUST be committed first and the icon then set on that node.
 
-#### Scenario: 付ける
-- **WHEN** `- 案` のノードを選んで、電球のボタンを押す
-- **THEN** ファイルのその行は `- 💡 案` になり、選択は同じノードに残る
+#### Scenario: Set
+- **WHEN** the node `- Idea` is selected and the light bulb button is pressed
+- **THEN** that line of the file becomes `- 💡 Idea` and the same node stays selected
 
-#### Scenario: 外す
-- **WHEN** `- 💡 案` のノードを選んで、電球のボタンを押す
-- **THEN** ファイルのその行は `- 案` になる
+#### Scenario: Remove
+- **WHEN** the node `- 💡 Idea` is selected and the light bulb button is pressed
+- **THEN** that line of the file becomes `- Idea`
 
-#### Scenario: 入れ替える
-- **WHEN** `- 💡 案` のノードを選んで、星のボタンを押す
-- **THEN** ファイルのその行は `- ⭐ 案` になる
+#### Scenario: Replace
+- **WHEN** the node `- 💡 Idea` is selected and the star button is pressed
+- **THEN** that line of the file becomes `- ⭐ Idea`
 
-#### Scenario: 複数のノード
-- **WHEN** `- 💡 A` と `- B` の 2 つを選んで、電球のボタンを押す
-- **THEN** 2 つとも行頭が 💡 になり、1 回の `Ctrl+Z` で元に戻る
+#### Scenario: Several nodes
+- **WHEN** the two nodes `- 💡 A` and `- B` are selected and the light bulb button is pressed
+- **THEN** both lines start with 💡, and one `Ctrl+Z` reverts it
 
-#### Scenario: 表
-- **WHEN** 表のノードを選んで、電球のボタンを押す
-- **THEN** 何も変わらない
+#### Scenario: Table
+- **WHEN** a table node is selected and the light bulb button is pressed
+- **THEN** nothing changes
 
-#### Scenario: 編集中に押す
-- **WHEN** `- 案` のノードを編集して `案 2` に書き換え、確定せずに電球のボタンを押す
-- **THEN** 編集が確定し、ファイルのその行は `- 💡 案 2` になる
+#### Scenario: Pressed while editing
+- **WHEN** the node `- Idea` is edited to `Idea 2` and, without committing, the light bulb button is pressed
+- **THEN** the edit is committed and that line of the file becomes `- 💡 Idea 2`
 
-### Requirement: 書式のボタン
-パネルの太字・斜体・ハイライトのボタンは、編集中でないとき、選んでいるノード（複数なら全部）の文字全体の書式を切り替える MUST（右クリックのメニューの同じ項目と同じ結果）。編集中は、入力欄で選んでいる範囲の書式を切り替え、編集は続ける MUST（`markdown-node-mapping` の `範囲の書式`）。編集中に範囲を選んでいないときと、コードブロックとルートの編集中は、何もしない MUST。
+### Requirement: Format buttons
+When not editing, the bold, italic and highlight buttons of the panel MUST toggle the format of the whole text of the selected node (all of them when several are selected), with the same result as the same items of the right-click menu. While editing, they MUST toggle the format of the range selected in the input and keep editing (`Range formatting` in `markdown-node-mapping`). They MUST do nothing when no range is selected while editing, and while editing a code block or the root.
 
-#### Scenario: 全体を太字に
-- **WHEN** `- 背景` のノードを選んで、パネルの太字のボタンを押す
-- **THEN** ファイルのその行は `- **背景**` になる
+#### Scenario: Make the whole text bold
+- **WHEN** the node `- Background` is selected and the bold button of the panel is pressed
+- **THEN** that line of the file becomes `- **Background**`
 
-#### Scenario: 編集中の範囲を太字に
-- **WHEN** `- 背景と目的` のノードを編集し、「目的」を選んで、パネルの太字のボタンを押す
-- **THEN** 入力欄は `- 背景と**目的**` になり、編集は続いている
+#### Scenario: Make a range bold while editing
+- **WHEN** the node `- Background and purpose` is edited, "purpose" is selected and the bold button of the panel is pressed
+- **THEN** the input becomes `- Background and **purpose**` and editing continues

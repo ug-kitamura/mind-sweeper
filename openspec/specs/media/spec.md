@@ -1,132 +1,132 @@
 # media Specification
 
 ## Purpose
-ノードの文字の中の画像と動画の埋め込みを、サムネイルとして見せ、クリックで大きく見せる。前後に切り替えると、マップもそのノードへ移る。
+Shows image and video embeds in node text as thumbnails and enlarges them on click. Switching to the previous or next one also moves the map to that node.
 
 ## Requirements
 
-### Requirement: 画像と動画の埋め込みの読み方
-見出し・バレット・番号・文のノードの文字と、表・引用の中の、画像と動画の埋め込みを読む MUST。読むのは、Obsidian の埋め込み（`![[パス]]`。`|幅` や `#…` が付いていてもよい）と、Markdown の画像（`![文字](パス)`）で、パスの拡張子が、画像（png、jpg、jpeg、webp、svg、bmp、avif）、gif、動画（mp4、webm、mov、m4v、ogv）のどれかである物 MUST。拡張子の大文字と小文字は区別しない。行内のコード（`` `…` ``）の中の物は読まない MUST。保管庫に見つからないファイルは、埋め込みとして扱わず、今までどおり文字として描く MUST。ルート（ファイル名）と、コードブロックの中は対象にしない MUST。表の中では、`|` の前の `\`（`![[図.png\|200]]`）はパスに含めない MUST。埋め込みを読んでも、ファイルは変えない MUST。
+### Requirement: Reading image and video embeds
+Image and video embeds MUST be read in the text of heading, bullet, numbered and text nodes, and inside tables and quotes. What is read MUST be Obsidian embeds (`![[path]]`, with or without `|width` or `#…`) and Markdown images (`![text](path)`) whose path has the extension of an image (png, jpg, jpeg, webp, svg, bmp, avif), a gif or a video (mp4, webm, mov, m4v, ogv). The case of the extension does not matter. Those inside inline code (`` `…` ``) MUST NOT be read. A file not found in the vault MUST NOT be treated as an embed and MUST be rendered as text as before. The root (the file name) and the inside of code blocks MUST be excluded. Inside a table, the `\` before `|` (`![[figure.png\|200]]`) MUST NOT be part of the path. Reading embeds MUST NOT change the file.
 
-#### Scenario: Obsidian の埋め込み
-- **WHEN** `- 構成の図 ![[構成図.png]]` のノードがあり、`構成図.png` が保管庫にある
-- **THEN** ノードの文字は「構成の図」になり、その後ろに画像のサムネイルが出る。ファイルは変わらない
+#### Scenario: Obsidian embed
+- **WHEN** there is a node `- Structure diagram ![[diagram.png]]` and `diagram.png` is in the vault
+- **THEN** the text of the node is "Structure diagram" and the thumbnail of the image follows it. The file does not change
 
-#### Scenario: Markdown の画像
-- **WHEN** `![構成](img/構成図.jpg)` という文のノードがある
-- **THEN** 画像のサムネイルが出る
+#### Scenario: Markdown image
+- **WHEN** there is a text node `![Structure](img/diagram.jpg)`
+- **THEN** the thumbnail of the image appears
 
-#### Scenario: 見つからないファイル
-- **WHEN** `![[無い.png]]` のノードがあり、そのファイルが保管庫に無い
-- **THEN** サムネイルは出ず、今までどおりの表示になる
+#### Scenario: File not found
+- **WHEN** there is a node `![[missing.png]]` and that file is not in the vault
+- **THEN** no thumbnail appears and it is shown as before
 
-#### Scenario: コードの中
-- **WHEN** `` `![[構成図.png]]` と書く `` というノードがある
-- **THEN** サムネイルは出ず、文字のまま見える
+#### Scenario: Inside code
+- **WHEN** there is a node `` Write `![[diagram.png]]` ``
+- **THEN** no thumbnail appears and it stays as text
 
-#### Scenario: 表の中
-- **WHEN** セルに `![[構成図.png]]` と書いた表がある
-- **THEN** そのセルの中に、画像のサムネイルが出る
+#### Scenario: Inside a table
+- **WHEN** there is a table with `![[diagram.png]]` written in a cell
+- **THEN** the thumbnail of the image appears in that cell
 
-#### Scenario: コードブロックの中
-- **WHEN** コードブロックの中に `![[構成図.png]]` と書いてある
-- **THEN** サムネイルは出ず、文字のまま見える
+#### Scenario: Inside a code block
+- **WHEN** `![[diagram.png]]` is written inside a code block
+- **THEN** no thumbnail appears and it stays as text
 
-### Requirement: サムネイル
-読んだ埋め込みは、小さなサムネイルとして見せる MUST（高さは 72px、幅は 160px まで、縦横比は保つ）。見出し・バレット・番号・文では、ノードの文字の後ろに並べる MUST。表と引用では、埋め込みを書いた場所（そのセル、その行）に出す MUST。1 つのノードに複数あれば、書いた順に並べる MUST。動画と gif のサムネイルは、動かさず、▶ の印を重ねる MUST。画像には印を付けない。編集中はサムネイルを隠し、入力欄に元の文字（埋め込みの記法を含む）を見せる MUST。サムネイルの大きさが決まったら、ノードの並びを整え直す MUST。
+### Requirement: Thumbnails
+An embed that was read MUST be shown as a small thumbnail (72px high, at most 160px wide, keeping the aspect ratio). In heading, bullet, numbered and text nodes, thumbnails MUST be lined up after the node text. In tables and quotes, they MUST appear where the embed was written (that cell, that line). When one node has several, they MUST be in the order written. Thumbnails of videos and gifs MUST NOT move and MUST have a ▶ mark over them. Images have no mark. While editing, the thumbnails MUST be hidden and the input MUST show the original text (including the embed syntax). Once the size of a thumbnail is known, the nodes MUST be laid out again.
 
-#### Scenario: 動画
-- **WHEN** `- デモ ![[demo.mp4]]` のノードを表示する
-- **THEN** 動画の最初のコマのサムネイルに ▶ が重なって出る。再生はされない
+#### Scenario: Video
+- **WHEN** the node `- Demo ![[demo.mp4]]` is shown
+- **THEN** the thumbnail of the first frame of the video appears with a ▶ over it. It does not play
 
 #### Scenario: gif
-- **WHEN** `- 操作 ![[操作.gif]]` のノードを表示する
-- **THEN** 動かないサムネイルに ▶ が重なって出る
+- **WHEN** the node `- Operation ![[operation.gif]]` is shown
+- **THEN** a still thumbnail appears with a ▶ over it
 
-#### Scenario: 編集に入る
-- **WHEN** `- 構成の図 ![[構成図.png]]` のノードを選んで `F2` を押す
-- **THEN** 入力欄は `- 構成の図 ![[構成図.png]]` になり、サムネイルは隠れる
+#### Scenario: Start editing
+- **WHEN** the node `- Structure diagram ![[diagram.png]]` is selected and `F2` is pressed
+- **THEN** the input shows `- Structure diagram ![[diagram.png]]` and the thumbnail is hidden
 
-#### Scenario: 引用の中
-- **WHEN** `> 図 ![[構成図.png]] のとおり` という引用のノードを表示する
-- **THEN** 引用の中の「図」と「のとおり」の間に、画像のサムネイルが出る
+#### Scenario: Inside a quote
+- **WHEN** the quote node `> As in the figure ![[diagram.png]] shown here` is displayed
+- **THEN** the thumbnail of the image appears inside the quote, between "As in the figure" and "shown here"
 
-### Requirement: 拡大して見るモーダル
-サムネイルをクリックすると、ウィンドウ全体に重ねたモーダルを開き、その画像や動画を、画面に収まる大きさで見せる MUST。動画は、開いた時点では再生せず、最初のコマの上の中央に ▶ のボタンを出す MUST。▶ か動画を押すと、再生を始め、再生・停止などの操作の部品を出す MUST。`Space` でも、再生と一時停止を切り替える MUST。gif は動く形で見せる MUST。モーダルの幕は、ごく薄いグレーにして、裏のマップが見えるようにする MUST。画像や動画は、背景の色の下地と影で、マップから見分けられるようにする MUST。モーダルには、右上に閉じるボタン、ファイルの名前、「今の番号 / 全部の数」を出す MUST。閉じるボタン、画像や動画の外側のクリック、`Esc` で閉じる MUST。閉じたら、フォーカスをマップに戻す MUST。モーダルを開いている間は、マップのキー操作（矢印での移動、`Delete` など）は働かない MUST。開いた時点では、マップの表示位置は変えない MUST。
+### Requirement: Modal for enlarged viewing
+Clicking a thumbnail MUST open a modal over the whole window and show that image or video at a size that fits the screen. A video MUST NOT play when opened; a ▶ button MUST be shown at the center over the first frame. Pressing the ▶ or the video MUST start playback and show the playback controls. `Space` MUST also toggle play and pause. A gif MUST be shown moving. The backdrop of the modal MUST be a very pale gray so that the map behind stays visible. The image or video MUST be distinguishable from the map by a background-colored base and a shadow. The modal MUST show a close button at the top right, the file name and "current / total". The close button, a click outside the image or video, and `Esc` MUST close it. On closing, focus MUST return to the map. While the modal is open, the key operations of the map (moving with arrows, `Delete` and so on) MUST NOT work. Opening MUST NOT change the view position of the map.
 
-#### Scenario: 画像を開いて閉じる
-- **WHEN** 画像のサムネイルをクリックし、右上の閉じるボタンを押す
-- **THEN** モーダルに画像が大きく出て、閉じるとマップに戻り、矢印キーでマップを動かせる
+#### Scenario: Open and close an image
+- **WHEN** the thumbnail of an image is clicked, and the close button at the top right is pressed
+- **THEN** the image appears large in the modal, and closing returns to the map, where the arrow keys move around
 
-#### Scenario: 外側のクリック
-- **WHEN** モーダルの、画像の外側をクリックする
-- **THEN** モーダルが閉じる
+#### Scenario: Click outside
+- **WHEN** the area outside the image in the modal is clicked
+- **THEN** the modal closes
 
-#### Scenario: 動画
-- **WHEN** 動画のサムネイルをクリックする
-- **THEN** モーダルに、動画の最初のコマと、中央の ▶ が出る。再生は始まらない
+#### Scenario: Video
+- **WHEN** the thumbnail of a video is clicked
+- **THEN** the modal shows the first frame of the video and a ▶ at the center. Playback does not start
 
-#### Scenario: 動画を再生する
-- **WHEN** 動画のモーダルで、中央の ▶ を押す
-- **THEN** ▶ が消え、動画が再生され、操作の部品が出る。モーダルは閉じない
+#### Scenario: Play a video
+- **WHEN** the ▶ at the center is pressed in the modal of a video
+- **THEN** the ▶ disappears, the video plays and the controls appear. The modal does not close
 
-#### Scenario: 裏のマップ
-- **WHEN** モーダルを開く
-- **THEN** 裏のマップのノードが、薄い幕ごしに読める
+#### Scenario: The map behind
+- **WHEN** the modal is opened
+- **THEN** the nodes of the map behind can be read through the pale backdrop
 
-#### Scenario: モーダルの間のキー
-- **WHEN** モーダルを開いたまま `Delete` を押す
-- **THEN** マップのノードは消えない
+#### Scenario: Keys while the modal is open
+- **WHEN** `Delete` is pressed while the modal is open
+- **THEN** no node of the map is deleted
 
-### Requirement: 前後の切り替え
-モーダルには、前へ・次へのボタンを出し、`←` `→` のキーでも切り替えられる MUST。順番は、マップ全体の画像と動画を文書の順に並べたもので、画像と動画を区別しない MUST。折りたたみの中のノードの物も含む MUST。1 つのノードに複数あれば、書いた順 MUST（表と引用の中も同じ）。最後の次は最初、最初の前は最後に循環する MUST。全部で 1 つしか無いときは、前へ・次へのボタンを出さない MUST。切り替えたときは、裏のマップで、その画像や動画のあるノードの折りたたまれた先祖を開き、そのノードを選び、画面の中央に置く MUST。倍率は変えない MUST。開いた先のサムネイルがあとから読み込まれてノードの大きさが変わっても、そのノードは画面の中央のままにする MUST。動画から切り替えるときは、再生を止める MUST。
+### Requirement: Switching to previous and next
+The modal MUST show previous and next buttons, and the `←` and `→` keys MUST switch too. The order MUST be all images and videos of the map in document order, without distinguishing images from videos. Those in nodes inside folded branches MUST be included. When one node has several, they MUST be in the order written (also inside tables and quotes). After the last it MUST wrap to the first, and before the first to the last. When there is only one in total, the previous and next buttons MUST NOT be shown. On switching, in the map behind, the folded ancestors of the node that has that image or video MUST be unfolded, and the node MUST be selected and placed at the center of the screen. The zoom MUST NOT change. Even if a thumbnail in the unfolded branch loads later and changes the size of nodes, that node MUST stay at the center of the screen. When switching away from a video, playback MUST stop.
 
-#### Scenario: 次へ
-- **WHEN** 1 つ目の画像のモーダルで、次へのボタンを押す
-- **THEN** 文書の順で次の画像か動画が出て、番号が「2 / 4」になる
+#### Scenario: Next
+- **WHEN** the next button is pressed in the modal of the first image
+- **THEN** the next image or video in document order appears and the number becomes "2 / 4"
 
-#### Scenario: 裏のマップ
-- **WHEN** 折りたたまれた見出しの中に次の画像があるときに、`→` を押す
-- **THEN** 見出しが開き、その画像のあるノードが選ばれて画面の中央にあり、倍率は変わっていない
+#### Scenario: The map behind
+- **WHEN** `→` is pressed while the next image is inside a folded heading
+- **THEN** the heading unfolds, the node with that image is selected and at the center of the screen, and the zoom is unchanged
 
-#### Scenario: 循環
-- **WHEN** 最後の画像のモーダルで `→` を押す
-- **THEN** 最初の画像が出る
+#### Scenario: Wrap around
+- **WHEN** `→` is pressed in the modal of the last image
+- **THEN** the first image appears
 
-#### Scenario: 1 つだけ
-- **WHEN** 画像が 1 つだけのマップで、そのサムネイルをクリックする
-- **THEN** モーダルに、前へ・次へのボタンは出ない
+#### Scenario: Only one
+- **WHEN** the thumbnail is clicked in a map with only one image
+- **THEN** the modal shows no previous and next buttons
 
-### Requirement: モーダルでの大きさの変更
-モーダルの画像や動画の上で、`Ctrl`（Mac では `Cmd`）を押しながらホイールを回すと、その大きさを変えられる MUST。上へ回すと大きく、下へ回すと小さくなる MUST。縦横の比は保つ MUST。最大は、画面に収まるいちばん大きな大きさ（開いたときに使う枠いっぱい。元の画素より大きくなってもよい）にする MUST。最小は、サムネイルの枠の 2 倍（幅 320px・高さ 144px）に収まる大きさにする MUST。前後に切り替えたときと、開き直したときは、最初の大きさに戻す MUST。大きさを変えても、裏のマップの倍率と位置は変えない MUST。`Ctrl` を押さないホイールは、何もしない MUST。
+### Requirement: Resizing in the modal
+Turning the wheel while holding `Ctrl` (`Cmd` on Mac) over the image or video in the modal MUST change its size. Turning up MUST enlarge and turning down MUST shrink. The aspect ratio MUST be kept. The maximum MUST be the largest size that fits the screen (the full frame used when opening; it may exceed the original pixels). The minimum MUST be the size that fits twice the thumbnail frame (320px wide, 144px high). On switching to previous or next, and on reopening, the size MUST return to the initial one. Resizing MUST NOT change the zoom or position of the map behind. The wheel without `Ctrl` MUST do nothing.
 
-#### Scenario: 小さくする
-- **WHEN** 画像のモーダルで、`Ctrl` を押しながらホイールを下へ回し続ける
-- **THEN** 画像が小さくなっていき、幅 320px・高さ 144px の枠に収まる大きさで止まる
+#### Scenario: Shrink
+- **WHEN** the wheel is kept turning down while holding `Ctrl` in the modal of an image
+- **THEN** the image shrinks and stops at the size that fits a frame 320px wide and 144px high
 
-#### Scenario: 大きくする
-- **WHEN** 小さい画像のモーダルで、`Ctrl` を押しながらホイールを上へ回し続ける
-- **THEN** 画像が大きくなっていき、画面に収まるいちばん大きな大きさで止まる
+#### Scenario: Enlarge
+- **WHEN** the wheel is kept turning up while holding `Ctrl` in the modal of a small image
+- **THEN** the image grows and stops at the largest size that fits the screen
 
-#### Scenario: 切り替えると戻る
-- **WHEN** 大きさを変えたあと、次の画像へ切り替えて、元の画像へ戻る
-- **THEN** 最初に開いたときの大きさで出る
+#### Scenario: Switching resets it
+- **WHEN** after resizing, the next image is shown and then the original one again
+- **THEN** it appears at the size it had when first opened
 
-#### Scenario: マップは変わらない
-- **WHEN** モーダルで `Ctrl` + ホイールを回す
-- **THEN** 裏のマップの倍率は変わらない
+#### Scenario: The map does not change
+- **WHEN** the wheel is turned with `Ctrl` in the modal
+- **THEN** the zoom of the map behind does not change
 
-### Requirement: モーダルの動画の ▶ の大きさ
-モーダルの動画の中央に出す ▶ は、動画の見えている大きさに比例させる MUST。丸の直径は、動画の見えている短い辺の 16% にし、24px より小さくはしない MUST。中の三角も、丸と同じ割合で変える MUST。`Ctrl` + ホイールで動画の大きさを変えたとき、ウィンドウの大きさが変わったとき、動画が読み込まれて大きさが決まったときに、▶ の大きさも合わせて変える MUST。▶ は、どの大きさでも動画の中央に置く MUST。
+### Requirement: Size of the ▶ on a video in the modal
+The ▶ shown at the center of a video in the modal MUST be proportional to the visible size of the video. The diameter of the circle MUST be 16% of the shorter visible side of the video and MUST NOT be smaller than 24px. The triangle inside MUST scale at the same ratio as the circle. When the video is resized with `Ctrl` + wheel, when the window size changes and when the video loads and its size becomes known, the size of the ▶ MUST change with it. The ▶ MUST be at the center of the video at any size.
 
-#### Scenario: 小さくすると ▶ も小さくなる
-- **WHEN** 動画のモーダルで、`Ctrl` を押しながらホイールを下へ回して、動画を小さくする
-- **THEN** ▶ も小さくなり、直径は動画の短い辺の 16% になる
+#### Scenario: Shrinking also shrinks the ▶
+- **WHEN** the video is made smaller by turning the wheel down while holding `Ctrl` in the modal of a video
+- **THEN** the ▶ becomes smaller too, with a diameter of 16% of the shorter side of the video
 
-#### Scenario: いちばん小さいとき
-- **WHEN** 動画をいちばん小さく（高さ 144px に収まる大きさ）する
-- **THEN** ▶ の直径は 24px より小さくならず、動画の中央にある
+#### Scenario: At the smallest
+- **WHEN** the video is made as small as possible (the size that fits a height of 144px)
+- **THEN** the diameter of the ▶ does not go below 24px and it is at the center of the video
 
-#### Scenario: 大きくすると ▶ も大きくなる
-- **WHEN** 小さくした動画を、`Ctrl` を押しながらホイールを上へ回して大きくする
-- **THEN** ▶ も大きくなる
+#### Scenario: Enlarging also enlarges the ▶
+- **WHEN** a video that was made small is enlarged by turning the wheel up while holding `Ctrl`
+- **THEN** the ▶ becomes larger too

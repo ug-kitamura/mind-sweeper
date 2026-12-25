@@ -1,70 +1,70 @@
 # search Specification
 
 ## Purpose
-マップの中の文字を探し、一致したノードへ順に飛ぶ。検索の欄の出し方、一致の決め方、飛んだ先の見せ方（折りたたみを開く、選ぶ、中央に置く、倍率はそのまま）、キーワードの色を定める。
+Finds text in the map and jumps to the matching nodes in order. Defines how the search bar appears, how matches are decided, how the target is shown (unfold, select, center, keep the zoom) and the keyword color.
 
 ## Requirements
 
-### Requirement: 検索の欄
-マップの上部の中央に、検索の欄を出せる MUST。ふだんは出さず、`Ctrl+F` か、マップのヘッダーの検索のボタンで出す MUST。出したら、入力欄にフォーカスを置き、前の文字が残っていれば全部を選ぶ MUST。欄には、入力欄、件数、前へ・次へ・閉じるのボタンを置く MUST。`Esc`（欄の中でも、マップの上でも）か、閉じるのボタンで閉じる MUST。閉じたら、キーワードの色を消し、フォーカスをマップに戻し、選択はそのままにする MUST。欄の上でのクリック・ドラッグ・ホイールは、マップの操作にならない MUST。編集中に `Ctrl+F` を押したときは、編集を確定してから出す MUST。検索はファイルを変えない MUST。
+### Requirement: Search bar
+A search bar MUST be available at the top center of the map. It MUST be hidden normally and shown with `Ctrl+F` or the search button in the map header. When shown, focus MUST go to the input, and if earlier text remains, all of it MUST be selected. The bar MUST hold the input, the count, and the previous, next and close buttons. `Esc` (inside the bar or on the map) or the close button MUST close it. On closing, the keyword color MUST be removed, focus MUST return to the map and the selection MUST stay as it is. Clicks, drags and wheel movement over the bar MUST NOT act on the map. When `Ctrl+F` is pressed while editing, the edit MUST be committed before the bar is shown. Searching MUST NOT change the file.
 
-#### Scenario: 開く
-- **WHEN** マップで `Ctrl+F` を押す
-- **THEN** 上部の中央に検索の欄が出て、入力欄にフォーカスがある
+#### Scenario: Open
+- **WHEN** `Ctrl+F` is pressed on the map
+- **THEN** the search bar appears at the top center and the input has focus
 
-#### Scenario: 閉じる
-- **WHEN** 検索で「マウス」へ飛んだあと、`Esc` を押す
-- **THEN** 欄が消え、キーワードの色が消え、「マウス」が選ばれたままで、矢印キーでマップを動かせる
+#### Scenario: Close
+- **WHEN** after the search jumped to "Mouse", `Esc` is pressed
+- **THEN** the bar disappears, the keyword color disappears, "Mouse" stays selected and the arrow keys move around the map
 
-#### Scenario: ファイルは変わらない
-- **WHEN** 検索して、次へ・前へと飛び、閉じる
-- **THEN** ファイルは開いたときと完全に同じ
+#### Scenario: The file does not change
+- **WHEN** someone searches, jumps to the next and previous matches, and closes the bar
+- **THEN** the file is exactly the same as when it was opened
 
-#### Scenario: ヘッダーのボタン
-- **WHEN** マップの右上の検索のボタンを押す
-- **THEN** 検索の欄が出て、入力欄にフォーカスがある
+#### Scenario: Header button
+- **WHEN** the search button at the top right of the map is pressed
+- **THEN** the search bar appears and the input has focus
 
-### Requirement: 一致の決まり
-入力欄に打った文字を、ルートを含む全部のノードの文字（折りたたみの中のノードも、コード・引用・表も）から探す MUST。大文字と小文字は区別しない MUST。1 つのノードは、キーワードを何回含んでいても 1 件と数える MUST。文字が空のときは、一致なしとして、色も件数も出さない MUST。打つたびに探し直す MUST。検索の欄を開いたままノードを変えたときは、一致を数え直す MUST。
+### Requirement: Matching rule
+The typed text MUST be searched for in the text of all nodes including the root (nodes inside folded branches, and code, quotes and tables too). Upper and lower case MUST NOT be distinguished. A node MUST count as one match however many times it contains the keyword. When the text is empty, there MUST be no matches, with no color and no count. The search MUST run again on every keystroke. When nodes change while the search bar is open, the matches MUST be counted again.
 
-#### Scenario: 大文字と小文字
-- **WHEN** `markdown` と打つ
-- **THEN** 「Markdown をそのままマップで編集する」のノードが一致する
+#### Scenario: Upper and lower case
+- **WHEN** `markdown` is typed
+- **THEN** the node "Edit Markdown directly in the map" matches
 
-#### Scenario: 折りたたみの中
-- **WHEN** 「操作」を折りたたんでから、`ドラッグ` と打つ
-- **THEN** 「操作」が開き、中の「ドラッグで移動」が選ばれる
+#### Scenario: Inside a folded branch
+- **WHEN** "Operations" is folded and then `drag` is typed
+- **THEN** "Operations" unfolds and "Move by drag" inside it is selected
 
-#### Scenario: 一致なし
-- **WHEN** どのノードにも無い文字を打つ
-- **THEN** 件数の所に「一致なし」と出て、選択は動かない
+#### Scenario: No matches
+- **WHEN** text that no node contains is typed
+- **THEN** the count shows "No matches" and the selection does not move
 
-### Requirement: 一致へ飛ぶ
-文字を打ったときは、選んでいるノード自身か、文書の順でそれより後ろにある最初の一致へ飛ぶ MUST（無ければ、先頭の一致へ）。`Enter`、`F3`、次へのボタンは、文書の順で次の一致へ、`Shift+Enter`、`Shift+F3`、前へのボタンは、前の一致へ飛ぶ MUST。最後の一致の次は最初の一致、最初の一致の前は最後の一致に循環する MUST。飛んだ先のノードは、折りたたまれた先祖を開き、選び、画面の中央に置く MUST。倍率は変えない MUST。縦に長いコード・引用・表に飛んだときは、全体を見せる MUST。件数は「今の番号 / 全部の数」の形で出す MUST。`F3` と `Shift+F3` は、検索の欄が出ていれば、フォーカスがマップにあっても働く MUST。日本語入力の変換を確定する `Enter` では飛ばない MUST。
+### Requirement: Jump to a match
+When text is typed, the search MUST jump to the selected node itself or the first match after it in document order (or to the first match if there is none). `Enter`, `F3` and the next button MUST jump to the next match in document order; `Shift+Enter`, `Shift+F3` and the previous button MUST jump to the previous one. After the last match it MUST wrap to the first, and before the first to the last. For the target node, folded ancestors MUST be unfolded, the node MUST be selected and placed at the center of the screen. The zoom MUST NOT change. When the target is a tall code, quote or table node, it MUST be shown in full. The count MUST be shown as "current / total". `F3` and `Shift+F3` MUST work while the search bar is shown even when focus is on the map. An `Enter` that confirms an IME conversion MUST NOT jump.
 
-#### Scenario: 次へ
-- **WHEN** `ノード` と打ち、`Enter` を 2 回押す
-- **THEN** 文書の順で 1 つ目、2 つ目、3 つ目の一致へ順に飛び、件数は「1 / 3」「2 / 3」「3 / 3」と変わる
+#### Scenario: Next
+- **WHEN** `node` is typed and `Enter` is pressed twice
+- **THEN** the search jumps to the first, second and third match in document order, and the count changes to "1 / 3", "2 / 3", "3 / 3"
 
-#### Scenario: 循環
-- **WHEN** 最後の一致にいるときに `Enter` を押す
-- **THEN** 最初の一致へ飛ぶ
+#### Scenario: Wrap around
+- **WHEN** `Enter` is pressed on the last match
+- **THEN** the search jumps to the first match
 
-#### Scenario: 前へ
-- **WHEN** 最初の一致にいるときに `Shift+Enter` を押す
-- **THEN** 最後の一致へ飛ぶ
+#### Scenario: Previous
+- **WHEN** `Shift+Enter` is pressed on the first match
+- **THEN** the search jumps to the last match
 
-#### Scenario: 中央に置き、倍率は変えない
-- **WHEN** 拡大した状態で検索して飛ぶ
-- **THEN** 飛んだ先のノードが画面の中央にあり、倍率は拡大したまま
+#### Scenario: Centered, zoom unchanged
+- **WHEN** someone searches and jumps while zoomed in
+- **THEN** the target node is at the center of the screen and the map stays zoomed in
 
-### Requirement: 一致の見せ方
-飛んだ先のノードは、選んでいるノードと同じ色で見せる MUST。キーワードに当たる文字は、見えている全部のノードで、オレンジで塗る MUST。この色は、ハイライト（`==文字==`）の黄色と見分けられる MUST。色づけは、描いた文字の DOM を書き換えずに行う MUST。
+### Requirement: How matches look
+The target node MUST be shown in the same color as a selected node. The text that matches the keyword MUST be painted orange in all visible nodes. This color MUST be distinguishable from the yellow of highlights (`==text==`). The coloring MUST be done without rewriting the DOM of the rendered text.
 
-#### Scenario: キーワードの色
-- **WHEN** `ノード` と打つ
-- **THEN** 見えているノードの「ノード」の文字がオレンジで塗られ、飛んだ先のノードは選択の色になる
+#### Scenario: Keyword color
+- **WHEN** `node` is typed
+- **THEN** the text "node" in the visible nodes is painted orange and the target node has the selection color
 
-#### Scenario: ハイライトと並ぶ
-- **WHEN** `==重要==な点` のノードがあるマップで `点` と打つ
-- **THEN** 「重要」は黄色、「点」はオレンジで見える
+#### Scenario: Next to a highlight
+- **WHEN** `point` is typed in a map that has the node `==important== point`
+- **THEN** "important" looks yellow and "point" looks orange

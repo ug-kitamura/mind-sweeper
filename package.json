@@ -2,7 +2,7 @@
   "name": "mind-sweeper",
   "version": "0.1.0",
   "private": true,
-  "description": "Obsidian plugin: view and edit a Markdown note as a mind map built from its headings.",
+  "description": "Obsidian plugin: edit notes as a mind map. Headings, lists and text become nodes, and every change is written straight back to the Markdown file.",
   "main": "main.js",
   "author": "ug-kitamura",
   "license": "MIT",

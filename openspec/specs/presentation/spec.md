@@ -2,190 +2,190 @@
 
 ## Purpose
 
-マップを人に見せるためのプレゼンモード。そのペーンだけを広げ、見るだけにする。
+Presentation mode for showing a map to other people. It expands only that pane and makes it view-only.
 
 ## Requirements
 
-### Requirement: プレゼンモードの入り方と終わり方
-マップのヘッダーの、検索のボタンと「すべて展開」のボタンの間に、プレゼンモードに入るボタン（▶）を置く MUST。▶ か、コマンド「プレゼンモードの切り替え」で、プレゼンモードに入る MUST。プレゼン中は、そのボタンを一時停止のアイコン（⏸。lucide の `pause`）に変える MUST。⏸、コマンド、`Esc` で終わる MUST（`Esc` は、検索の欄や画像と動画のモーダルが出ているときは、先にそれを閉じる）。ビューを閉じたとき、Markdown の表示に切り替えたときも終わる MUST。プレゼン中かどうかは保存しない MUST（Obsidian を開き直したら、ふつうの表示）。入るとき、編集中なら確定し、複数の選択は 1 つに戻す MUST。入っても終わっても、選択・開閉は変えない MUST。倍率と位置は、`プレゼンの出入りの表示` のとおりにする。
+### Requirement: Entering and leaving presentation mode
+A button for entering presentation mode (▶) MUST be placed in the map header between the search button and the "Expand all" button. The ▶ or the command "Toggle presentation mode" MUST enter presentation mode. During a presentation, that button MUST change to a pause icon (⏸; `pause` of lucide). The ⏸, the command and `Esc` MUST end it (when the search bar or the modal for images and videos is shown, `Esc` closes that first). Closing the view or switching to the Markdown view MUST also end it. Whether a presentation is running MUST NOT be saved (after reopening Obsidian, the view is normal). On entering, an edit in progress MUST be committed and a multiple selection MUST be reduced to one. Neither entering nor leaving MUST change the selection or the folding. The zoom and position follow `View on entering and leaving a presentation`.
 
-#### Scenario: 入る
-- **WHEN** ヘッダーの ▶ を押す
-- **THEN** プレゼンモードになり、▶ が ⏸ に変わる
+#### Scenario: Enter
+- **WHEN** the ▶ in the header is pressed
+- **THEN** presentation mode starts and the ▶ changes to ⏸
 
-#### Scenario: ボタンで終わる
-- **WHEN** プレゼン中に ⏸ を押す
-- **THEN** ふつうの表示に戻り、⏸ が ▶ に戻る
+#### Scenario: End with the button
+- **WHEN** the ⏸ is pressed during a presentation
+- **THEN** the normal view returns and the ⏸ changes back to ▶
 
-#### Scenario: Esc で終わる
-- **WHEN** プレゼン中に、検索の欄もモーダルも出ていない状態で `Esc` を押す
-- **THEN** ふつうの表示に戻る
+#### Scenario: End with Esc
+- **WHEN** `Esc` is pressed during a presentation while neither the search bar nor the modal is shown
+- **THEN** the normal view returns
 
-#### Scenario: 検索中の Esc
-- **WHEN** プレゼン中に検索の欄を出し、`Esc` を押す
-- **THEN** 検索の欄だけが閉じ、プレゼンモードは続く
+#### Scenario: Esc while searching
+- **WHEN** the search bar is shown during a presentation and `Esc` is pressed
+- **THEN** only the search bar closes and presentation mode continues
 
-#### Scenario: 編集中に入る
-- **WHEN** ノードを編集して書き換え、確定せずに ▶ を押す
-- **THEN** 編集が確定してから、プレゼンモードになる
+#### Scenario: Enter while editing
+- **WHEN** a node is edited and rewritten, and the ▶ is pressed without committing
+- **THEN** the edit is committed and then presentation mode starts
 
-### Requirement: プレゼン中の画面
-プレゼン中は、そのマップのペーンだけを、Obsidian のウィンドウいっぱいに見せる MUST。サイドバー、リボン、タブの見出し、ステータスバー、ほかのペーンは隠す MUST。ヘッダーのボタンは、検索、⏸、すべて展開、すべて折りたたむ、全体を表示だけを残し、Markdown への切り替えのボタンと、ほかのボタンは出さない MUST。アイコンのパネルは出さない MUST。メニュー、通知、画像と動画のモーダルは、今までどおり出せる MUST。終わったら、隠した物を元に戻す MUST。
+### Requirement: Screen during a presentation
+During a presentation, only the pane of that map MUST be shown, filling the Obsidian window. The sidebars, the ribbon, the tab headers, the status bar and other panes MUST be hidden. Of the header buttons, only search, ⏸, expand all, collapse all and fit to view MUST remain; the button for switching to Markdown and the other buttons MUST NOT be shown. The icon panel MUST NOT be shown. Menus, notices and the modal for images and videos MUST remain available as before. On ending, what was hidden MUST be restored.
 
-ウィンドウを操作できる環境（デスクトップ）では、プレゼンモードに入るときに、そのペーンのいるウィンドウを全画面にする MUST。終わるときは、入る前の状態に戻す MUST（入る前から全画面だったときは、全画面のままにする）。プレゼン中は、Obsidian が描くウィンドウのボタン（最小化、最大化、閉じる）を隠し、終わったら戻す MUST。ウィンドウを操作できない環境では、全画面にせず、まわりを隠すだけにする MUST。プレゼン中にほかの方法で全画面をやめても、プレゼンモードは続ける MUST。
+In an environment where the window can be controlled (desktop), entering presentation mode MUST make the window of that pane full screen. On ending, it MUST return to the state before entering (if it was already full screen before entering, it stays full screen). During a presentation, the window buttons that Obsidian draws (minimize, maximize, close) MUST be hidden, and restored on ending. In an environment where the window cannot be controlled, it MUST NOT go full screen and MUST only hide the surroundings. If full screen is left by other means during a presentation, presentation mode MUST continue.
 
-#### Scenario: まわりを隠す
-- **WHEN** サイドバーを開き、ペーンを 2 つに分けた状態で、片方のマップで ▶ を押す
-- **THEN** そのマップだけがウィンドウいっぱいに見える
+#### Scenario: Hide the surroundings
+- **WHEN** with a sidebar open and the pane split in two, the ▶ is pressed in the map on one side
+- **THEN** only that map is shown, filling the window
 
-#### Scenario: ヘッダーのボタン
-- **WHEN** プレゼン中のヘッダーを見る
-- **THEN** 検索、⏸、すべて展開、すべて折りたたむ、全体を表示のボタンだけがあり、Markdown への切り替えのボタンは無い
+#### Scenario: Header buttons
+- **WHEN** someone looks at the header during a presentation
+- **THEN** there are only the search, ⏸, expand all, collapse all and fit to view buttons, and no button for switching to Markdown
 
-#### Scenario: パネル
-- **WHEN** プレゼンモードに入る
-- **THEN** 右上のアイコンのパネルが消える。終わると、入る前と同じ開閉の状態で戻る
+#### Scenario: Panel
+- **WHEN** presentation mode is entered
+- **THEN** the icon panel at the top right disappears. On ending, it returns in the same open or collapsed state as before entering
 
-#### Scenario: 戻す
-- **WHEN** プレゼンモードを終える
-- **THEN** サイドバーとほかのペーンが、入る前と同じに見える
+#### Scenario: Restore
+- **WHEN** presentation mode is ended
+- **THEN** the sidebars and the other panes look the same as before entering
 
-#### Scenario: 全画面にする
-- **WHEN** デスクトップで、全画面でないウィンドウのマップで ▶ を押す
-- **THEN** ウィンドウが全画面になり、右上の最小化・最大化・閉じるのボタンが見えなくなる
+#### Scenario: Go full screen
+- **WHEN** on desktop, the ▶ is pressed in a map in a window that is not full screen
+- **THEN** the window becomes full screen and the minimize, maximize and close buttons at the top right are no longer visible
 
-#### Scenario: 終わると全画面をやめる
-- **WHEN** 全画面でないウィンドウでプレゼンモードに入り、`Esc` で終える
-- **THEN** ウィンドウは全画面でなくなり、右上のボタンが戻る
+#### Scenario: Leaving full screen on ending
+- **WHEN** presentation mode is entered in a window that is not full screen and ended with `Esc`
+- **THEN** the window is no longer full screen and the buttons at the top right return
 
-#### Scenario: 入る前から全画面
-- **WHEN** すでに全画面のウィンドウでプレゼンモードに入り、終える
-- **THEN** ウィンドウは全画面のまま
+#### Scenario: Full screen before entering
+- **WHEN** presentation mode is entered and ended in a window that was already full screen
+- **THEN** the window stays full screen
 
-#### Scenario: ウィンドウを操作できない環境
-- **WHEN** ウィンドウを操作できない環境で ▶ を押す
-- **THEN** エラーにならず、まわりを隠してプレゼンモードになる
+#### Scenario: An environment where the window cannot be controlled
+- **WHEN** the ▶ is pressed in an environment where the window cannot be controlled
+- **THEN** there is no error, the surroundings are hidden and presentation mode starts
 
-### Requirement: プレゼン中は編集しない
-プレゼン中は、ファイルを変える操作を一切受け付けない MUST。編集に入らない MUST（`F2`、`Enter`、`Tab`、`Insert`、文字のキー、日本語入力の打ち始め、選んでいるノードのクリック）。ノードを足す・消す・動かす操作（`Delete`、`Ctrl+矢印`、ドラッグ&ドロップ）、コピー・カット・貼り付け（キーも、クリップボードのイベントも）、元に戻す・やり直す、太字・斜体のキー、チェックの切り替え（`Ctrl+L` と四角のクリック）、外のファイルのドロップと貼り付けは、何もしない MUST。右クリックとメニューのキーでは、メニューを出さない MUST。複数のノードは選べない MUST（`Shift`・`Ctrl` を押しながらのクリックは、ふつうのクリックと同じ。`Shift+↑` `Shift+↓` は何もしない）。止めたキーは、Obsidian の同じキーの割り当てにも渡さない MUST。通知も出さない MUST。
+### Requirement: No editing during a presentation
+During a presentation, no operation that changes the file MUST be accepted. Editing MUST NOT start (`F2`, `Enter`, `Tab`, `Insert`, character keys, the start of IME input, a click on the selected node). Operations that add, delete or move nodes (`Delete`, `Ctrl+arrow`, drag and drop), copy, cut and paste (keys and clipboard events alike), undo and redo, the bold and italic keys, toggling a checkbox (`Ctrl+L` and a click on the box), and drops and pastes of outside files MUST do nothing. A right-click and the menu key MUST NOT show the menu. Several nodes MUST NOT be selectable (a click with `Shift` or `Ctrl` is the same as a plain click; `Shift+↑` and `Shift+↓` do nothing). Blocked keys MUST NOT be passed to Obsidian's assignment for the same key either. No notice MUST be shown.
 
-#### Scenario: キーで編集に入れない
-- **WHEN** プレゼン中にノードを選んで、`F2`、`Enter`、`Tab`、文字のキーを押す
-- **THEN** 入力欄は出ず、ファイルは変わらない
+#### Scenario: Keys do not start editing
+- **WHEN** during a presentation a node is selected and `F2`, `Enter`, `Tab` or a character key is pressed
+- **THEN** no input appears and the file does not change
 
-#### Scenario: クリックで編集に入れない
-- **WHEN** プレゼン中に、選んでいる、子のいないノードをクリックする
-- **THEN** 入力欄は出ない
+#### Scenario: A click does not start editing
+- **WHEN** during a presentation the selected node, which has no children, is clicked
+- **THEN** no input appears
 
-#### Scenario: 削除できない
-- **WHEN** プレゼン中にノードを選んで `Delete` を押す
-- **THEN** ノードは消えない
+#### Scenario: Cannot delete
+- **WHEN** during a presentation a node is selected and `Delete` is pressed
+- **THEN** the node is not deleted
 
-#### Scenario: ドラッグで動かせない
-- **WHEN** プレゼン中に、ノードをつかんで別のノードの上まで動かして放す
-- **THEN** ノードの場所は変わらず、マップの表示位置が、動かした分だけ動く
+#### Scenario: Cannot move by drag
+- **WHEN** during a presentation a node is grabbed, moved over another node and released
+- **THEN** the place of the node does not change, and the view of the map moves by the distance dragged
 
-#### Scenario: コピーと貼り付け
-- **WHEN** プレゼン中に `Ctrl+C` `Ctrl+X` `Ctrl+V` を押す
-- **THEN** クリップボードもファイルも変わらない
+#### Scenario: Copy and paste
+- **WHEN** `Ctrl+C`, `Ctrl+X` or `Ctrl+V` is pressed during a presentation
+- **THEN** neither the clipboard nor the file changes
 
-#### Scenario: 右クリック
-- **WHEN** プレゼン中にノードを右クリックする
-- **THEN** メニューは出ない
+#### Scenario: Right-click
+- **WHEN** a node is right-clicked during a presentation
+- **THEN** no menu appears
 
-#### Scenario: チェック
-- **WHEN** プレゼン中に、チェックの四角をクリックする
-- **THEN** チェックは変わらない
+#### Scenario: Checkbox
+- **WHEN** the box of a checkbox is clicked during a presentation
+- **THEN** the checkbox does not change
 
-#### Scenario: 書式のキー
-- **WHEN** プレゼン中にノードを選んで `Ctrl+B` を押す
-- **THEN** ファイルは変わらない
+#### Scenario: Format keys
+- **WHEN** during a presentation a node is selected and `Ctrl+B` is pressed
+- **THEN** the file does not change
 
-### Requirement: プレゼン中にできること
-プレゼン中も、次の操作は、ふつうの表示と同じに働く MUST: 矢印キーでの選択の移動、`Home` `End` `Ctrl+Home` `Ctrl+End`、クリックでの選択、開閉（`Space`、`Backspace`、`→`、選んでいるノードのクリック、右端の丸のクリック、長いコード・引用・表の下の印）、すべて展開・すべて折りたたむ・全体を表示、ドラッグとホイールでの表示位置の移動、`Ctrl` + ホイールのズーム、検索（`Ctrl+F`、`F3`、ヘッダーのボタン）、サムネイルのクリックで開くモーダル（拡大、再生、前後の切り替え、大きさの変更）。開閉の状態は、今までどおり保存する MUST。
+### Requirement: What works during a presentation
+During a presentation, the following operations MUST work the same as in the normal view: moving the selection with arrow keys, `Home`, `End`, `Ctrl+Home`, `Ctrl+End`, selecting by click, folding and unfolding (`Space`, `Backspace`, `→`, a click on the selected node, a click on the circle at the right end, the mark below long code, quotes and tables), expand all, collapse all and fit to view, panning the view by drag and wheel, zooming with `Ctrl` + wheel, search (`Ctrl+F`, `F3`, the header button), and the modal opened by clicking a thumbnail (enlarging, playing, switching to previous and next, resizing). The folding state MUST be saved as before.
 
-#### Scenario: 開閉
-- **WHEN** プレゼン中に、子を持つノードを選んで `Space` を押す
-- **THEN** そのノードが折りたたまれる。もう一度押すと開く
+#### Scenario: Fold and unfold
+- **WHEN** during a presentation a node with children is selected and `Space` is pressed
+- **THEN** that node is folded. Pressing again unfolds it
 
-#### Scenario: 検索
-- **WHEN** プレゼン中に `Ctrl+F` を押して文字を打つ
-- **THEN** 一致したノードへ飛ぶ
+#### Scenario: Search
+- **WHEN** during a presentation `Ctrl+F` is pressed and text is typed
+- **THEN** the search jumps to the matching node
 
-#### Scenario: 画像と動画
-- **WHEN** プレゼン中にサムネイルをクリックし、`→` を押す
-- **THEN** モーダルが開き、次の画像や動画に切り替わる
+#### Scenario: Images and videos
+- **WHEN** during a presentation a thumbnail is clicked and `→` is pressed
+- **THEN** the modal opens and switches to the next image or video
 
-#### Scenario: ズーム
-- **WHEN** プレゼン中に `Ctrl` を押しながらホイールを回す
-- **THEN** マップの倍率が変わる
+#### Scenario: Zoom
+- **WHEN** during a presentation the wheel is turned while holding `Ctrl`
+- **THEN** the zoom of the map changes
 
-### Requirement: プレゼン中はリンクを開かない
-プレゼン中は、ノードの文字の中のリンク（内部リンク、外のアドレス、`mailto:`）をクリックしても、開かない MUST。`Ctrl` を押しながらのクリックと中クリックも同じ MUST。リンクの上のクリックは、ノードのほかの所のクリックと同じに扱う MUST（選ぶ。選んでいて子がいれば開閉）。
+### Requirement: Links do not open during a presentation
+During a presentation, clicking a link in the text of a node (internal links, outside addresses, `mailto:`) MUST NOT open it. The same MUST hold for a click with `Ctrl` and a middle click. A click on a link MUST be treated the same as a click elsewhere on the node (select; fold or unfold if it is selected and has children).
 
-#### Scenario: 内部リンク
-- **WHEN** プレゼン中に、ノードの文字の中の `[[関連ノート]]` をクリックする
-- **THEN** 「関連ノート」は開かず、そのノードが選ばれる
+#### Scenario: Internal link
+- **WHEN** during a presentation `[[Related note]]` in the text of a node is clicked
+- **THEN** "Related note" does not open and that node is selected
 
-#### Scenario: 外のアドレス
-- **WHEN** プレゼン中に、ノードの文字の中の `https://example.com` をクリックする
-- **THEN** ブラウザは開かない
+#### Scenario: Outside address
+- **WHEN** during a presentation `https://example.com` in the text of a node is clicked
+- **THEN** the browser does not open
 
-### Requirement: プレゼン中のヘッダーの大きさ
-プレゼン中は、ヘッダーの左のノートの名前と道筋の文字、右のボタンを、ふつうの表示より大きくする MUST。文字は 20px、ボタンの絵は 28px、ヘッダーの高さは 56px にする。終わったら、元の大きさに戻す MUST。
+### Requirement: Size of the header during a presentation
+During a presentation, the note name and path text on the left of the header, and the buttons on the right, MUST be larger than in the normal view. The text is 20px, the button icons are 28px and the header is 56px high. On ending, they MUST return to the original size.
 
-#### Scenario: 大きくなる
-- **WHEN** プレゼンモードに入る
-- **THEN** ヘッダーのノートの名前とボタンが、ふつうの表示より大きく見える
+#### Scenario: Becomes larger
+- **WHEN** presentation mode is entered
+- **THEN** the note name and the buttons in the header look larger than in the normal view
 
-#### Scenario: 戻る
-- **WHEN** プレゼンモードを終える
-- **THEN** ヘッダーのノートの名前とボタンは、入る前の大きさに戻る
+#### Scenario: Returns
+- **WHEN** presentation mode is ended
+- **THEN** the note name and the buttons in the header return to the size they had before entering
 
-### Requirement: プレゼンの出入りの表示
-プレゼンモードに入るときも、終えるときも、全体を表示する MUST（`obsidian-integration` の `マップ全体のボタンとコマンド` の「全体を表示」と同じ合わせ方）。入るときは、広がりきったペーンの大きさに、終えるときは、元に戻ったペーンの大きさに合わせる MUST。出入りの直後に、ユーザーが表示を動かした・拡大したときは、そのあと合わせ直さない MUST。
+### Requirement: View on entering and leaving a presentation
+Both on entering and on leaving presentation mode, the map MUST be fitted to view (fitted the same way as "Fit to view" of `Map-wide buttons and commands` in `obsidian-integration`). On entering it MUST fit the size of the fully expanded pane, and on leaving the size of the restored pane. When the user pans or zooms the view right after entering or leaving, it MUST NOT be refitted afterwards.
 
-#### Scenario: 入ると全体が見える
-- **WHEN** マップの一部を拡大して見ているときに、▶ を押す
-- **THEN** ウィンドウいっぱいに広がったペーンに、マップ全体が収まって見える
+#### Scenario: The whole map is visible on entering
+- **WHEN** the ▶ is pressed while looking at an enlarged part of the map
+- **THEN** the whole map fits in the pane that now fills the window
 
-#### Scenario: 終えると全体が見える
-- **WHEN** プレゼン中に表示を拡大してから、`Esc` で終える
-- **THEN** ふつうの表示のペーンに、マップ全体が収まって見える（プレゼン中の倍率と位置は引き継がない）
+#### Scenario: The whole map is visible on leaving
+- **WHEN** the view is zoomed in during a presentation and then it is ended with `Esc`
+- **THEN** the whole map fits in the pane of the normal view (the zoom and position of the presentation are not carried over)
 
-### Requirement: プレゼン中はコメントを見せない
-プレゼンモードの間は、コメントを見せない MUST。コメントのノードは、ノードごとマップから外す（線も引かない。残りのノードを詰めて置き直す）。文字がコメントだけの項目・見出しは、見せる子が無ければ外し、見せる子があれば、文字の無いノードとして残して、子をその下に見せる MUST（コメントでないノードを、プレゼン中に見えなくしない）。文の途中のコメントは、その所だけを消し、ノードは残す。終えると、元どおりに見せる MUST。ファイルと、折りたたみの状態は変えない MUST。
+### Requirement: Comments are hidden during a presentation
+During presentation mode, comments MUST NOT be shown. Comment nodes are removed from the map as whole nodes (no lines are drawn; the remaining nodes close up and are laid out again). An item or heading whose text is only a comment MUST be removed if it has no children to show; if it has children to show, it MUST remain as a node without text, with the children shown under it (a node that is not a comment is never hidden during a presentation). For a comment in the middle of a sentence, only that part is removed and the node remains. On ending, everything MUST be shown as before. The file and the folding state MUST NOT change.
 
-外しているノードは、矢印キーの移動先にも、検索の一致にもしない MUST。入るときに選んでいたノードが外れるときは、見えているいちばん近い先祖を選ぶ MUST。`プレゼンの出入りの表示` の「全体を表示」は、残ったノードに合わせる MUST。
+Removed nodes MUST NOT be targets of arrow-key movement or search matches. When the node selected on entering is removed, the nearest visible ancestor MUST be selected. The "fit to view" of `View on entering and leaving a presentation` MUST fit the remaining nodes.
 
-#### Scenario: コメントのノード
-- **WHEN** `<!-- メモ -->` のコメントのノードがあるマップで、プレゼンモードに入る
-- **THEN** そのノードと線が消え、ほかのノードが詰めて並ぶ。終えると、元の場所に戻る
+#### Scenario: Comment node
+- **WHEN** presentation mode is entered in a map with a comment node `<!-- memo -->`
+- **THEN** that node and its line disappear and the other nodes close up. On ending, it returns to its place
 
-#### Scenario: 文の途中のコメント
-- **WHEN** `- 項目 <!-- 途中 --> 続き` のバレットがあるマップで、プレゼンモードに入る
-- **THEN** ノードには「項目 続き」だけが見え、ノードの幅も、その分だけ狭くなる
+#### Scenario: A comment in the middle of a sentence
+- **WHEN** presentation mode is entered in a map with the bullet `- Item <!-- middle --> continued`
+- **THEN** the node shows only "Item continued" and is narrower by that much
 
-#### Scenario: 文字がコメントだけで、子のある項目
-- **WHEN** `- <!-- 項目のメモ -->` の下に子の項目「子」があるマップで、プレゼンモードに入る
-- **THEN** その項目は、記号（・）だけのノードとして残り、「子」はその下に見える
+#### Scenario: An item whose text is only a comment, with children
+- **WHEN** presentation mode is entered in a map where `- <!-- memo for the item -->` has a child item "Child"
+- **THEN** that item remains as a node with only its marker (•), and "Child" is shown under it
 
-#### Scenario: 文字がコメントだけで、子の無い項目
-- **WHEN** 子の無い `- <!-- メモ -->` があるマップで、プレゼンモードに入る
-- **THEN** その項目は見えない
+#### Scenario: An item whose text is only a comment, without children
+- **WHEN** presentation mode is entered in a map with `- <!-- memo -->` that has no children
+- **THEN** that item is not shown
 
-#### Scenario: 子もコメントだけの項目
-- **WHEN** `- <!-- メモ -->` の下に、`- <!-- 子のメモ -->` だけがあるマップで、プレゼンモードに入る
-- **THEN** その項目も、子も、見えない
+#### Scenario: An item whose children are also only comments
+- **WHEN** presentation mode is entered in a map where `- <!-- memo -->` has only `- <!-- memo for the child -->` under it
+- **THEN** neither that item nor the child is shown
 
-#### Scenario: 選んでいたノードが外れる
-- **WHEN** コメントのノードを選んだまま、プレゼンモードに入る
-- **THEN** 選択は、その親に移る
+#### Scenario: The selected node is removed
+- **WHEN** presentation mode is entered with a comment node selected
+- **THEN** the selection moves to its parent
 
-#### Scenario: 矢印キー
-- **WHEN** プレゼン中に、外れているコメントのノードのすぐ下のノードを選んで `↑` を押す
-- **THEN** コメントのノードを飛ばして、その上の見えているノードに移る
+#### Scenario: Arrow keys
+- **WHEN** during a presentation the node just below a removed comment node is selected and `↑` is pressed
+- **THEN** the selection skips the comment node and moves to the visible node above it
 
-#### Scenario: 検索
-- **WHEN** プレゼン中に、コメントのノードの中にだけある言葉を検索する
-- **THEN** 一致は 0 件になる
+#### Scenario: Search
+- **WHEN** during a presentation a word that exists only inside a comment node is searched for
+- **THEN** there are 0 matches

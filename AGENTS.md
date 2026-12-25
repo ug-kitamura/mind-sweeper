@@ -1,59 +1,61 @@
-# Mind Sweeper（Obsidian プラグイン）
+# Mind Sweeper (Obsidian plugin)
 
-Markdown ノートを、見出し・箇条書き・文をノードとする左から右のマインドマップとして表示・編集する Obsidian プラグイン。
-マップ上の編集は `.md` にそのまま書き戻す。
+An Obsidian plugin that shows and edits a Markdown note as a left-to-right mind map whose nodes are headings, list items and lines of text.
+Edits on the map are written straight back to the `.md` file.
 
-このファイルは小さく保つ。仕様・作りの理由・経緯は、ここに書き足さず、下の置き場所に書く。
+Keep this file small. Do not add specs, design reasons or history here; write them in the places below.
 
-## どこに何があるか
+## Where things are
 
-| 知りたいこと | 置き場所 |
+| What you want to know | Place |
 | --- | --- |
-| 動きの決まり（仕様の正本） | `openspec/specs/`（機能ごと） |
-| 変更の記録（提案、設計、仕様の差分） | `openspec/changes/archive/` |
-| なぜそう作ったか、試してやめたこと、ソースの構成 | `docs/design-notes.md` |
-| Obsidian の実物で確かめたこと・確かめること | `docs/verification.md` |
-| これからの候補 | `docs/backlog.md` |
-| 使う人のための説明書 | `README.md` |
+| Rules of behavior (the source of truth for the specs) | `openspec/specs/` (per feature) |
+| Records of changes (proposals, designs, spec deltas) | `openspec/changes/archive/` (older ones are in Japanese) |
+| Why it was built this way, what was tried and dropped, the source layout | `docs/design-notes.md` |
+| What was checked, and what to check, in the real Obsidian | `docs/verification.md` |
+| Candidates for the future | `docs/backlog.md` |
+| The manual for users | `README.md` (English), `README.ja.md` (Japanese) |
 
-## 進め方の決まり
+## Working rules
 
-- 変更は、必ず openspec の変更（提案、設計、仕様の差分、作業の一覧）を先に書き、決まりが変わるたびに直しながら実装する。実装のあとにまとめて書かない。終わったら archive して `openspec/specs/` に反映する。
-- `openspec/specs/` にある決まりと、`docs/design-notes.md` で「本人」が決めたとある値は、変える前に必ず本人に確認する。
-- コードを直す前に、`docs/design-notes.md` の触る所の節を読む（実物でつまずいた落とし穴が書いてある）。作りの理由が新しくできたら、そこに足す。
-- 使い方が変わったら `README.md` を直す。README は Obsidian を使い始めた人のための説明書なので、細かい決まりや作りの話は書かない（`openspec/specs/documentation`）。
-- Obsidian の実物でしか分からない点は、`docs/verification.md` に足す。
-- ソースは 4 つの層。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）と、CSS のクラスと変数の接頭辞（`mind-sweeper-`）は `npm run check:structure` が、例外なしで見る。決まりの中身は仕様 `architecture`、分け方の理由は `docs/design-notes.md` の「ソースの構成」。
-- ビルドに入る物を足したとき、版を上げたときは、`THIRD-PARTY-NOTICES.md` を直す（名前、著作権の表示、ライセンスの全文。文は元のファイルから写す）。
-- Lint は、誤り 0、警告はわざと残した 4 件まで。警告は行のコメントでは切れない（公式の設定が許していない）。新しい所で `keyCode` `execCommand` `innerHTML` を使わない。
-- `src/domain/` の決まりや `src/editor/` の命令を足す・変えるときは、単体テストも足す。`src/ui/` の挙動を変えたら、操作テストも足す。キーを足す・変えるときは、キーの表（`src/ui/keymap.ts`）を直す。
+- Every change starts with an openspec change (proposal, design, spec deltas, task list), written first and corrected whenever a rule changes during implementation. Do not write it all after the implementation. When done, archive it so that it is reflected in `openspec/specs/`.
+- Rules in `openspec/specs/`, and values that `docs/design-notes.md` says "the author" decided, must be confirmed with the author before they are changed.
+- Before changing code, read the section of `docs/design-notes.md` for the part you touch (it lists pitfalls found in the real app). When a new design reason arises, add it there.
+- When usage changes, update `README.md` and `README.ja.md` together. The README is a manual for people who have just started using Obsidian, so it holds no fine-grained rules or internals (`openspec/specs/documentation`).
+- Documents, specs, new openspec changes, comments, commit messages and pull requests are written in English.
+- Add points that only the real Obsidian can tell to `docs/verification.md`.
+- The source has four layers. The layer rules (dependency direction, where outside things are touched, imports between parts, 500 lines per file) and the prefix of CSS classes and variables (`mind-sweeper-`) are checked by `npm run check:structure`, with no exceptions. The rules are in the spec `architecture`, and the reasons for the division in "Source layout" of `docs/design-notes.md`.
+- When something is added to the build, or its version is raised, update `THIRD-PARTY-NOTICES.md` (name, copyright notice, full license text; copy the text from the original file).
+- Lint: zero errors, and at most the four warnings left on purpose. Warnings cannot be turned off with line comments (the official configuration does not allow it). Do not use `keyCode`, `execCommand` or `innerHTML` in new places.
+- When adding or changing a rule in `src/domain/` or a command in `src/editor/`, add unit tests too. When changing behavior in `src/ui/`, add interaction tests too. When adding or changing a key, update the key table (`src/ui/keymap.ts`).
+- When adding or changing wording, update both tables (`en` and `ja`) in `src/ui/i18n.ts`.
 
-## コマンド
+## Commands
 
 ```sh
 npm install
-npm run build      # 型チェック + main.js の出力
-npm run dev        # 監視ビルド
-npm run lint       # Obsidian の公式のルール。誤り 0、警告は 4 件まで
-npm run check:structure  # ソースの構成の決まり（層、依存の向き、部品どうしの import、1 ファイル 500 行、CSS の接頭辞）
-npm run test:unit  # 画面を使わないテスト（Markdown、木、移動先、選択、検索、編集の命令、キーの表。ランダムテストを含む）
-npm run test:e2e   # ブラウザでの操作テスト。初回だけ npx playwright install chromium が必要
+npm run build      # type check + output of main.js
+npm run dev        # watch build
+npm run lint       # Obsidian's official rules; zero errors, at most 4 warnings
+npm run check:structure  # source layout rules (layers, dependency direction, imports between parts, 500 lines per file, CSS prefix)
+npm run test:unit  # tests without a screen (Markdown, tree, drop targets, selection, search, editing commands, key table; includes random tests)
+npm run test:e2e   # interaction tests in a browser; needs `npx playwright install chromium` the first time
 ```
 
-- 変更したら `npm run lint` と `npm run build` と `npm run check:structure` と両方のテストを通す。コミットの前に、必ず `npm run lint` を流す（コミット前フックは無い）。
-- プルリクエストでは GitHub Actions（`.github/workflows/test.yml`）が同じ物を実行し、ビルドした 3 ファイルを成果物 `mind-sweeper` として残す。
-- リリース: `manifest.json` と `package.json` の `version` を手で上げてコミットし、同じ番号のタグ（`0.2.0` の形。`v` は付けない）を push すると、`.github/workflows/release.yml` がリリースを作る。
-- 実際のノートでの確認: `npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <保管庫のフォルダ>` で、全ファイルが無変更で完全一致するかを見られる。
-- openspec の道具: `npx -y @fission-ai/openspec@latest`（`validate <変更の名前> --strict`、`archive <変更の名前> -y`）。
+- After a change, pass `npm run lint`, `npm run build`, `npm run check:structure` and both test suites. Always run `npm run lint` before committing (there is no pre-commit hook).
+- On pull requests, GitHub Actions (`.github/workflows/test.yml`) runs the same things and keeps the three built files as the artifact `mind-sweeper`.
+- Release: raise `version` in `manifest.json` and `package.json` by hand and commit, then push a tag with the same number (like `0.2.0`, without `v`); `.github/workflows/release.yml` creates the release.
+- Checking with real notes: `npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <vault folder>` shows whether every file round-trips unchanged.
+- The openspec tool: `npx -y @fission-ai/openspec@latest` (`validate <change name> --strict`, `archive <change name> -y`).
 
-## 構成
+## Layout
 
-- `src/domain/` — Markdown と木の決まり（解析と書き戻し、木の操作、レイアウト、移動先、選択、検索）。画面も Obsidian も使わない
-- `src/editor/` — 開いているノートの状態の持ち主（文書、選択、元に戻す記録）と、木を変える命令。木を変える道はここだけ。画面も Obsidian も使わない
-- `src/ui/` — 画面と操作。まとめ役（`mind-map.ts`）が、部品（`parts/`）を作ってつなぐ。部品どうしは import せず、窓口の型（`ports.ts`）で受け取る。キーは 1 つの表（`keymap.ts`）。`obsidian` を import しない
-- `src/obsidian/` — Obsidian とのつなぎ（プラグイン、ビュー、設定、覚えておく物、メニュー、プレゼンの画面、ファイルの取り込み、エクスポートの保存）。`obsidian` と `electron` を import できるのは、ここだけ。入り口は `src/main.ts`
-- `styles.css` — 見た目。色や文字サイズは Obsidian のテーマ変数を使う
-- `test/` — 単体テスト、ブラウザでの操作テスト、実際のノートでの確認
-- `openspec/` `docs/` — 上の表のとおり
+- `src/domain/` — Rules of Markdown and the tree (parsing and writing back, tree operations, layout, drop targets, selection, search). Uses neither the screen nor Obsidian
+- `src/editor/` — The owner of the state of the open note (document, selection, undo history) and the commands that change the tree. This is the only path that changes the tree. Uses neither the screen nor Obsidian
+- `src/ui/` — Screen and interaction. The coordinator (`mind-map.ts`) creates and connects the parts (`parts/`). Parts do not import each other and receive what they need through port types (`ports.ts`). Keys are in one table (`keymap.ts`). Does not import `obsidian`
+- `src/obsidian/` — The connection to Obsidian (plugin, view, settings, stored data, menus, presentation screen, file import, saving exports). Only this layer may import `obsidian` and `electron`. The entry point is `src/main.ts`
+- `styles.css` — The look. Colors and font sizes use Obsidian's theme variables
+- `test/` — Unit tests, interaction tests in a browser, checks with real notes
+- `openspec/`, `docs/` — As in the table above
 
-ファイルごとの役割は `docs/design-notes.md` の「ソースの構成」。
+The role of each file is in "Source layout" of `docs/design-notes.md`.

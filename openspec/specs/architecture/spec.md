@@ -2,115 +2,115 @@
 
 ## Purpose
 
-ソースの構成の決まり（層と依存の向き、外の物に触れる場所、ファイルの大きさ、ノートを変える道、キーの表、名前）を定め、自動の確かめで保つ。機能を足し続けても、どこに何を書くかが崩れないようにする。
+Defines the rules of the source layout (layers and dependency direction, where outside things may be touched, file size, the single path that changes a note, the key table, names) and keeps them with automatic checks. However many features are added, where to write what must not break down.
 
 ## Requirements
 
-### Requirement: 4 つの層に分ける
-`src/` のソースは、4 つの層のフォルダに分けて置く MUST: `domain`（Markdown と木の決まり）、`editor`（開いているノートの状態と、それを変える命令）、`ui`（画面と操作）、`obsidian`（Obsidian とのつなぎ）。層の外に置けるのは、ビルドの入り口の `src/main.ts` だけにする MUST。
+### Requirement: Four layers
+The source under `src/` MUST be placed in four layer folders: `domain` (rules of Markdown and the tree), `editor` (the state of the open note and the commands that change it), `ui` (screen and interaction) and `obsidian` (the connection to Obsidian). Only the build entry point `src/main.ts` MUST be allowed outside the layers.
 
-#### Scenario: 層の外にファイルを置く
-- **WHEN** `src/` の直下に、`main.ts` 以外のソースを足して PR を出す
-- **THEN** 構成の確かめが失敗し、そのファイルの名前が出る
+#### Scenario: A file outside the layers
+- **WHEN** a pull request adds a source file other than `main.ts` directly under `src/`
+- **THEN** the structure check fails and prints the name of that file
 
-### Requirement: 依存は上から下へだけ
-import の向きは、`obsidian` → `ui` → `editor` → `domain` だけにする MUST。下の層は、上の層を読まない MUST（同じ層の中を読むこと、下の層を飛ばして読むことは、よい）。型だけの import も、この向きに従う MUST。値の import が輪になってはならない MUST。
+### Requirement: Dependencies only go downward
+Imports MUST only go in the direction `obsidian` → `ui` → `editor` → `domain`. A lower layer MUST NOT read an upper layer (reading within the same layer, and skipping over a lower layer, are fine). Type-only imports MUST follow this direction too. Value imports MUST NOT form a cycle.
 
-#### Scenario: 下の層から上の層を読む
-- **WHEN** `domain` のファイルから `ui` のファイルを import して PR を出す
-- **THEN** 構成の確かめが失敗し、ファイルの名前、行、合わない決まりが出る
+#### Scenario: A lower layer reads an upper layer
+- **WHEN** a pull request imports a `ui` file from a `domain` file
+- **THEN** the structure check fails and prints the file name, the line and the rule that is broken
 
-#### Scenario: import の輪
-- **WHEN** 同じ層の 2 つのファイルが、互いに値を import し合う
-- **THEN** 構成の確かめが失敗し、輪になっているファイルの並びが出る
+#### Scenario: An import cycle
+- **WHEN** two files in the same layer import values from each other
+- **THEN** the structure check fails and prints the chain of files that forms the cycle
 
-### Requirement: 画面の部品は互いを読まない
-`ui` の層のうち、マップの状態を持つ部品は `src/ui/parts/` に置く MUST。部品は、ほかの部品と、部品をつなぐまとめ役（`src/ui/mind-map.ts`）を import しない MUST（型だけの import も含む）。部品どうしのやりとりは、まとめ役が渡す窓口（`src/ui/ports.ts` の型）を通す MUST。部品を作ってつなぐのは、まとめ役だけにする MUST。
+### Requirement: Screen parts do not read each other
+In the `ui` layer, parts that hold map state MUST be placed in `src/ui/parts/`. A part MUST NOT import another part or the coordinator that connects the parts (`src/ui/mind-map.ts`), type-only imports included. Parts MUST talk to each other through the ports the coordinator hands them (the types in `src/ui/ports.ts`). Only the coordinator MUST create and connect parts.
 
-#### Scenario: 部品から、ほかの部品を読む
-- **WHEN** `src/ui/parts/` のファイルから、`src/ui/parts/` の別のファイルを import して PR を出す
-- **THEN** 構成の確かめが失敗し、ファイルの名前、行、合わない決まりが出る
+#### Scenario: A part reads another part
+- **WHEN** a pull request imports a file in `src/ui/parts/` from another file in `src/ui/parts/`
+- **THEN** the structure check fails and prints the file name, the line and the rule that is broken
 
-#### Scenario: 部品を単独で読む
-- **WHEN** 部品のファイルを 1 つ開く
-- **THEN** 冒頭に、その部品が使う相手と、その中の使う口だけが書いてあり、ほかの部品のファイルを開かずに、何に頼っているかが分かる
+#### Scenario: Reading a part on its own
+- **WHEN** someone opens the file of one part
+- **THEN** its head lists what the part uses and only the entry points it uses from them, so what it depends on is clear without opening the files of other parts
 
-### Requirement: 外の物に触れる場所を限る
-`obsidian` と `electron` を import できるのは、`obsidian` の層だけにする MUST。配る物に入れる外のライブラリを import できるのは、`ui` の層だけにする MUST。`domain` と `editor` の層は、画面の物（DOM）を使わない MUST。これは、DOM の型を読み込まない型検査で確かめる MUST。
+### Requirement: Limit where outside things are touched
+Only the `obsidian` layer MUST be allowed to import `obsidian` and `electron`. Only the `ui` layer MUST be allowed to import outside libraries that go into the distributed bundle. The `domain` and `editor` layers MUST NOT use screen things (the DOM). This MUST be checked by a type check that does not load the DOM types.
 
-#### Scenario: 画面の層で Obsidian を読む
-- **WHEN** `ui` のファイルで `obsidian` を import して PR を出す
-- **THEN** 構成の確かめが失敗する
+#### Scenario: The screen layer reads Obsidian
+- **WHEN** a pull request imports `obsidian` in a `ui` file
+- **THEN** the structure check fails
 
-#### Scenario: 状態の層で DOM を使う
-- **WHEN** `editor` のファイルに `document` を使うコードを書く
-- **THEN** `npm run build` の型検査が失敗する
+#### Scenario: The state layer uses the DOM
+- **WHEN** code that uses `document` is written in an `editor` file
+- **THEN** the type check of `npm run build` fails
 
-### Requirement: ファイルの大きさ
-`src/` の TypeScript のファイルは、1 つ 500 行までにする MUST。`styles.css` とテストのファイルは、この上限の対象にしない MUST（Obsidian のプラグインは、見た目を 1 つの `styles.css` で配るため）。
+### Requirement: File size
+Each TypeScript file under `src/` MUST be at most 500 lines. `styles.css` and the test files MUST be exempt from this limit (an Obsidian plugin ships its look as a single `styles.css`).
 
-#### Scenario: 500 行を超えた
-- **WHEN** `src/` のファイルが 501 行になる変更で PR を出す
-- **THEN** 構成の確かめが失敗し、ファイルの名前と行数が出る
+#### Scenario: Over 500 lines
+- **WHEN** a pull request makes a file under `src/` 501 lines long
+- **THEN** the structure check fails and prints the file name and the line count
 
-### Requirement: ノートを変える道は 1 つ
-ノートの中身（木）、選択、折りたたみ、元に戻す記録を変えるのは、`editor` の層の命令だけにする MUST。`ui` と `obsidian` の層は、木を直接書き換えない MUST（木を変える関数を import できず、木は読み取り専用の形で受け取る）。命令は、いつも同じ順で進む MUST: 見るだけのモード（プレゼン中）なら断る、木を変える、Markdown と合わせる、元に戻す記録を取る、知らせる。
+### Requirement: One path changes a note
+Only the commands of the `editor` layer MUST change the content of a note (the tree), the selection, the folding and the undo history. The `ui` and `obsidian` layers MUST NOT rewrite the tree directly (they cannot import the functions that change the tree, and they receive the tree in a read-only form). A command MUST always proceed in the same order: refuse in view-only mode (during a presentation), change the tree, bring the Markdown in line, record for undo, notify.
 
-#### Scenario: 画面の層から木を直接書き換える
-- **WHEN** `ui` のファイルに、ノードの文字を直接書き換えるコードを書く
-- **THEN** `npm run build` の型検査が失敗する
+#### Scenario: The screen layer rewrites the tree directly
+- **WHEN** code that rewrites the text of a node directly is written in a `ui` file
+- **THEN** the type check of `npm run build` fails
 
-#### Scenario: 見るだけのモード
-- **WHEN** プレゼン中に、キー、マウス、貼り付け、ファイルのドロップ、メニューのどれかから、ノートを変える操作をする
-- **THEN** どの入り口から来ても同じ 1 か所で断られ、ファイルは変わらない
+#### Scenario: View-only mode
+- **WHEN** during a presentation, an operation that changes the note comes from a key, the mouse, a paste, a file drop or a menu
+- **THEN** whichever entry it comes from, it is refused at the same single place and the file does not change
 
-#### Scenario: 1 回の操作は 1 回で戻る
-- **WHEN** ノートを変える操作を 1 回して、「元に戻す」を 1 回する
-- **THEN** ノートの中身と選択が、操作の前に戻る
+#### Scenario: One operation is undone in one step
+- **WHEN** one operation that changes the note is done, then "Undo" once
+- **THEN** the content of the note and the selection return to what they were before the operation
 
-### Requirement: キーの表は 1 つ
-マップが受け取るキーと、モード（ふつう、プレゼン中）ごとの働きは、1 つの表に書く MUST。Obsidian のホットキーより優先させるためのキーの登録は、その表から作る MUST（手で別の一覧を持たない）。
+### Requirement: One key table
+The keys the map accepts, and what they do in each mode (normal, presenting), MUST be written in a single table. The key registrations that take priority over Obsidian's hotkeys MUST be generated from that table (no separate hand-kept list).
 
-#### Scenario: キーを足す
-- **WHEN** 表に新しいキーを 1 行足す
-- **THEN** そのキーは、Obsidian への登録にも入り、Obsidian の同じキーのホットキーより優先される
+#### Scenario: Adding a key
+- **WHEN** a row for a new key is added to the table
+- **THEN** that key is also registered with Obsidian and takes priority over Obsidian's hotkey for the same key
 
-#### Scenario: プレゼン中に止めるキー
-- **WHEN** プレゼン中の働きを、表で「止めるだけ」にしたキーを押す
-- **THEN** 何も起きず、Obsidian の同じキーのホットキーも働かない
+#### Scenario: A key blocked during a presentation
+- **WHEN** a key whose presentation behavior in the table is "block only" is pressed during a presentation
+- **THEN** nothing happens, and Obsidian's hotkey for the same key does not fire either
 
-### Requirement: 決まりは画面なしで試せる
-`domain` と `editor` の層の決まり（Markdown の読み書き、木の操作、種類の決まり、移動先の計算、選択、検索の一致、入力の確定、元に戻す）は、ブラウザも Obsidian も使わない単体テスト（`npm run test:unit`）で確かめられる MUST。これらの決まりを足す・変える変更では、同じ変更の中で単体テストを足す MUST。
+### Requirement: Rules can be tested without a screen
+The rules of the `domain` and `editor` layers (reading and writing Markdown, tree operations, kind rules, computing drop targets, selection, search matching, committing input, undo) MUST be verifiable by unit tests that use neither a browser nor Obsidian (`npm run test:unit`). A change that adds or alters these rules MUST add unit tests in the same change.
 
-#### Scenario: 命令を試す
-- **WHEN** `npm run test:unit` を流す
-- **THEN** ブラウザを立ち上げずに、`editor` の命令（足す、消す、動かす、貼る、元に戻す）のあとの Markdown と選択が確かめられる
+#### Scenario: Testing commands
+- **WHEN** `npm run test:unit` is run
+- **THEN** the Markdown and the selection after `editor` commands (add, delete, move, paste, undo) are verified without launching a browser
 
-### Requirement: 構成の確かめを自動で流す
-層の置き場所、依存の向き、外の物に触れる場所、木を変える関数を読める場所、画面の部品どうしの import、ファイルの大きさを、`npm run check:structure` で確かめられる MUST。PR と main への push のたびに GitHub Actions で流し、合わない所が 1 つでもあれば、ワークフローを失敗にする MUST。リリースのタグでも流し、失敗したらリリースを作らない MUST。失敗のときは、どのファイルの、どの行が、どの決まりに合わないかを出す MUST。例外にするファイルの一覧を持たない MUST。
+### Requirement: The structure check runs automatically
+The layer placement, the dependency direction, where outside things are touched, where the tree-changing functions may be read, the imports between screen parts and the file size MUST be verifiable with `npm run check:structure`. It MUST run in GitHub Actions on every pull request and every push to main, and the workflow MUST fail if even one place does not conform. It MUST also run on release tags, and no release MUST be created if it fails. On failure it MUST print which line of which file breaks which rule. There MUST be no list of exempt files.
 
-#### Scenario: すべて合っている
-- **WHEN** main のコードで `npm run check:structure` を流す
-- **THEN** 成功で終わる
+#### Scenario: Everything conforms
+- **WHEN** `npm run check:structure` is run on the code of main
+- **THEN** it ends successfully
 
-#### Scenario: 合わない PR
-- **WHEN** 決まりに合わない import を足して PR を出す
-- **THEN** GitHub Actions のワークフローが失敗する
+#### Scenario: A non-conforming pull request
+- **WHEN** a pull request adds an import that breaks a rule
+- **THEN** the GitHub Actions workflow fails
 
-#### Scenario: タグ
-- **WHEN** 構成の確かめに失敗するコードに、リリースのタグを付ける
-- **THEN** ワークフローが失敗し、リリースはできない
+#### Scenario: A tag
+- **WHEN** a release tag is put on code that fails the structure check
+- **THEN** the workflow fails and no release is created
 
-### Requirement: 名前の接頭辞
-このプラグインが付ける CSS のクラスと変数は、`mind-sweeper-` で始める MUST（状態を表す `is-` `has-` のクラスを除く）。前の名前の接頭辞 `hmm-` は使わない MUST。`hmm-` が `src/` と `styles.css` に残っていないことを、構成の確かめで見る MUST。
+### Requirement: Name prefix
+CSS classes and variables that this plugin defines MUST start with `mind-sweeper-` (except the state classes `is-` and `has-`). The prefix of the former name, `hmm-`, MUST NOT be used. The structure check MUST verify that no `hmm-` remains in `src/` and `styles.css`.
 
-#### Scenario: 前の接頭辞を使う
-- **WHEN** `hmm-` で始まるクラスをソースか `styles.css` に足して PR を出す
-- **THEN** 構成の確かめが失敗する
+#### Scenario: Using the old prefix
+- **WHEN** a pull request adds a class starting with `hmm-` to the source or `styles.css`
+- **THEN** the structure check fails
 
-### Requirement: 構成を文書に書く
-層の役割と、仕様（機能）ごとに受け持つファイルの対応を、`docs/design-notes.md` の「ソースの構成」に書く MUST。ファイルを足す・移す・分ける変更では、同じ変更の中でこの節を直す MUST。
+### Requirement: The layout is documented
+The roles of the layers, and which files are responsible for each spec (feature), MUST be written in "Source layout" in `docs/design-notes.md`. A change that adds, moves or splits files MUST update that section in the same change.
 
-#### Scenario: 直す所を探す
-- **WHEN** 検索の決まりを直したい人が「ソースの構成」を読む
-- **THEN** 検索の一致の決まり、検索の欄、キーの受け持ちのファイルが、ソースを探し回らずに分かる
+#### Scenario: Finding where to fix
+- **WHEN** someone who wants to change a search rule reads "Source layout"
+- **THEN** they learn which files handle the search matching rule, the search bar and the keys, without hunting through the source

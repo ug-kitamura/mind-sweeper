@@ -1,257 +1,258 @@
-# 作りの覚え書き
+# Design notes
 
-Mind Sweeper を「なぜそう作ったか」「試してやめたこと」「実物でつまずいたこと」の控えです。コードを直す前に、触る所の節を読んでください。
+A record of why Mind Sweeper was built the way it is, what was tried and dropped, and the pitfalls found in the real app. Before changing code, read the section for the part you are about to touch.
 
-- 動きの決まり（何がどう動くか）は、ここではなく `openspec/specs/` にあります。ここには書き足しません。
-- ここに書くのは、仕様からは読み取れない作りの理由と落とし穴だけです。
-- 「本人」は、このプラグインの持ち主（ug-kitamura）です。本人が実物を見て決めた値は、変える前に必ず確認します。
+- The rules of behavior (what works how) are in `openspec/specs/`, not here. They are not added here.
+- Only the reasons behind the design and the pitfalls that cannot be read from the specs are written here.
+- "The author" is the owner of this plugin (ug-kitamura). Values the author decided by looking at the real app must be confirmed before they are changed.
 
-## ソースの構成
+## Source layout
 
-ソースは 4 つの層（`domain` `editor` `ui` `obsidian`）に分かれています。import は、上の層から下の層へだけ向けます（`obsidian` → `ui` → `editor` → `domain`）。層の決まり（依存の向き、外の物に触れる場所、部品どうしの import、1 ファイル 500 行）は、仕様 `architecture`（`openspec/specs/architecture/`）にあり、`npm run check:structure`（`test/check-structure.mjs`）が、`src/` の全部のファイルを例外なしで見ます。CSS のクラスと変数の接頭辞は `mind-sweeper-`（プラグインの id と同じ）。前の接頭辞 `hmm-` が `src/` と `styles.css` に残っていないことも、同じ確かめが見ます。
+The source is divided into four layers (`domain`, `editor`, `ui`, `obsidian`). Imports only go from an upper layer to a lower one (`obsidian` → `ui` → `editor` → `domain`). The layer rules (dependency direction, where outside things are touched, imports between parts, 500 lines per file) are in the spec `architecture` (`openspec/specs/architecture/`), and `npm run check:structure` (`test/check-structure.mjs`) checks every file under `src/` with no exceptions. The prefix of CSS classes and variables is `mind-sweeper-` (the same as the plugin id). The same check also verifies that the former prefix `hmm-` does not remain in `src/` and `styles.css`.
 
-- `src/domain/` — Markdown と木の決まり。画面（DOM）も Obsidian も使わない（`tsconfig.core.json` の型検査が見る）。決まりを足す・変えるときは、単体テストも足す。
-  - `tree.ts` 木の型、たどる・写す・比べる、id の引き継ぎ（`reconcile`）
-  - `kinds.ts` 種類の決まり（`normalizeKinds`、`renumberAround`）
-  - `operations.ts` 追加・削除・移動・貼り付け（`pasteNodes`）・記号の書き換え（`applyLine`）・チェックの切り替えと `settle`
-  - `markdown/` 行単位の解析と書き戻し。ノードごとに元の行（`RawInfo`）を持つ。外からは `markdown/index.ts` を通して読む
-    - `line.ts` 1 行の読み方と、入力欄の 1 行の読み分け（`parseLine`、`linePrefix`）
-    - `marks.ts` 文字全体の書式（`toggleMark`、`hasMark`）と範囲の書式（`toggleMarkRange`）
-    - `parse.ts` Markdown → 木、`serialize.ts` 木 → Markdown
-    - `clipboard.ts` クリップボードの文字（`serializeNodes`、`parseClipboard`、`outlineToMarkdown`）
-  - `layout.ts` 右側だけのレイアウト
-  - `navigation.ts` 移動先の計算（上下の隣、右でいちばん近い子、見えている最後のノード、道筋）
-  - `selection.ts` 複数の選択の並びの計算、取り除いたあとに選ぶノード
-  - `search.ts` 検索の一致と、次に飛ぶ一致
-  - `folds.ts` 折りたたみの覚え方（`data.json` に入る名前）
-  - `icons.ts` ノードのアイコン（絵文字と線画の対応、`splitIcon` `toggleIcon`）
-  - `media.ts` 画像と動画の埋め込みの読み方（`findMedia` `stripMedia`）
-  - `links.ts` 裸のアドレスを表示のときだけリンクにする（`autolink`）
-  - `names.ts` ファイルの名前の決まり。エクスポートする名前（`exportName`）、持ち込んだファイルの名前（`importName`）、使えない字、フォルダと名前をつなぐ、同じ名前に付ける番号
-- `src/editor/` — 開いているノートの状態の持ち主と、木を変える命令。画面（DOM）も Obsidian も使わない。木・選択・折りたたみを変える道は、ここの命令だけ。命令を足す・変えるときは、単体テスト（`test/editor.test.ts`）も足す。
-  - `state.ts` 状態（文書、索引、選択、元に戻す記録、下書き、見るだけのモード）と、命令の流れ（`EditorState`）。読み込み、選択、折りたたみ、元に戻す・やり直す
-  - `editor.ts` 木を変える命令（足す、消す、コピー・切り取り・貼り付け、書式、アイコン、チェック、動かす）と、入力の確定（`finishLine` `finishBlock`）。外から使うのは、この `Editor`
-  - `line-commit.ts` 1 行の入力をノードにどう反映するかの判断（`planLine`）
-  - `history.ts` 元に戻す・やり直すの記録（100 回まで）
-  - `input-rules.ts` 命令や画面の動きの前に、入力中の欄を「確定する・捨てる・そのまま」のどれにするかの表
-- `src/ui/` — 画面と操作。ここでは `obsidian` を import しない（ブラウザ単体でテストするため）。木・選択・折りたたみは自分では書き換えず、`Editor` の命令を呼び、知らせを受けて画面を合わせる。
-  - `mind-map.ts` まとめ役（`MindMap`）。部品を作ってつなぐ、根の要素のイベントを部品に配る、`editor` の知らせを画面と外側へ渡す（`refresh`）、外向きの口（`load` `getText` `handleKey` `setPresenting` `exportImage` `showMessage` など）
-  - `stage.ts` 土台（`Stage`）。根の要素、ノードの要素の表（`views`）、位置の表（`pos`）、`editor`、設定。どの部品も使う物だけ
-  - `ports.ts` 窓口の型。外への窓口（`MapHost`。目的ごとに 9 つ）と、部品どうしの窓口
-  - `keymap.ts` キーとモードの表（`KEYMAP`）、表を引く（`findKey` `mapKey`）、Obsidian に登録するキー（`registeredKeys`）。画面を使わない
-  - `text-field.ts` 入力欄の道具（`isImeKey`、`execInsert` `execDelete`、文字数で数えた範囲）。`keyCode` と `execCommand` は、ここだけ
-  - `dom.ts` 画面の小さな道具（運ばれたファイル `carriedFiles`、重ねた部品の上の操作を止める `shield`）
-  - `palette.ts` 右上のパネル、`search-bar.ts` 検索の欄、`viewer.ts` 画像と動画を大きく見せるモーダル、`help.ts` ショートカットキーの表（どれも、マップを知らない）
-  - `export-image.ts` マップを絵にする（`renderWorld`）、PNG と PDF の中身（`pngBytes` `pdfBytes` `buildPdf`）
-  - `icon-svg.ts` 道具の線画と、線画を画面に入れる `setSvg`
-  - `i18n.ts` 日本語・英語の文言
-  - `parts/` — 部品。マップの状態を持つ物。ほかの部品とまとめ役を import しない（型だけでも。`check:structure` が見る）。冒頭の `Needs` に、使う相手と口を書く
-    - `node-renderer.ts` ノードの要素を木に合わせる、選択の印、縦に長いコード・引用・表の開閉の覚え
-    - `node-media.ts` サムネイル、モーダルを開く
-    - `edges.ts` 線
-    - `layout-runner.ts` 大きさを測る、置く、動かす。次に見せるノード・中央に置くノードの予約
-    - `viewport.ts` 倍率、送る、合わせる、ホイール、外側に覚えてもらう表示の状態
-    - `inline-editor.ts` 1 行と複数行の入力欄、`field-range.ts` 入力欄の範囲と書式とメニュー、`link-suggest.ts` 「[[」の候補
-    - `keyboard.ts` キーの振り分け（表を引く順、働きの中身）、メニューのキーの見張り
-    - `pointer.ts` 押す、運ぶ、長押し、右クリック
-    - `clipboard.ts` コピー・カット・貼り付け、`file-drop.ts` ファイルとリンクの持ち込み
-    - `commands.ts` 画面からの命令（`Editor` の命令に、見える位置に入れる・入力を始める・知らせる、を足した物）。キー、ポインター、メニュー、パネルが同じ命令を呼ぶ
-    - `tool-panel.ts` パネルと、選んでいるノードの映し
-    - `messages.ts` 右下のメッセージ
-    - `search-controller.ts` 検索（飛ぶ、件数、色づけ）
-    - `exporter.ts` エクスポートする枝を絵にする段取り
-- `src/obsidian/` — Obsidian とのつなぎ。`obsidian` と `electron` を import できるのは、この層だけ。
-  - `plugin.ts` プラグインの本体。ビュー、設定の画面、コマンド、ファイルのメニューの項目を登録する。Markdown の表示とマップの表示の切り替え
-  - `stored-data.ts` 覚えておく物（`data.json`）の持ち主 `StoredData`。設定、ファイルごとの折りたたみと表示の状態（300 ファイルまで）、名前の変更と削除への追従。項目の名前と形は、前の版と同じに保つ
-  - `settings-tab.ts` 設定の画面
-  - `view.ts` `TextFileView` を継承したビュー。開く、閉じる、読む、書く、名前の変更、キーのスコープ登録と、マップへの窓口（`MapHost`）のつなぎ。プラグインの本体は知らず、小さな窓口（`ViewOwner`）だけを使う
-  - `menus.ts` ノードのメニューと、入力欄のメニュー
-  - `presentation.ts` プレゼンの画面（まわりを隠す目印、全画面、ヘッダーのボタン）。プレゼン中かどうかは持たない（持ち主は `editor` の見るだけのモード）
-  - `file-import.ts` ファイルの持ち込み（保管庫へのコピー、保管庫の中のファイルの見分け、リンクの書き方）と、Obsidian の中のドラッグで運んでいるファイル（公開されていない `app.dragManager` から読む）
-  - `export-save.ts` エクスポートした絵の保存（ノートと同じフォルダ、または保存のダイアログ）
-  - `link-suggestions.ts` 「[[」の候補（ノートの名前の検索）
-  - `vault-paths.ts` ノートのあるフォルダ（`folderOfFile`）、保管庫の中の空いているパス（同じ名前に番号を付ける）、保管庫の PC の上での場所
-  - `desktop.ts` デスクトップ（Electron）でだけ使える API（全画面、保存のダイアログ、落としたファイルの場所）を、型を付けて取り出す
-- `src/main.ts` — ビルドの入り口。`obsidian/plugin.ts` のプラグインを出すだけ
-- `styles.css` — 色や文字サイズは Obsidian のテーマ変数を使う
-- `test/` — 単体テスト（`markdown.test.ts` `domain.test.ts` `editor.test.ts` `keymap.test.ts`。`run-unit.mjs` がまとめて流す）、構成の確かめ（`check-structure.mjs`）、ブラウザでの操作テスト（`e2e.cjs`。Obsidian API の代用品 `obsidian-mock.ts` の上で動かすので、Obsidian 本体での動作は保証しない）、実際のノートでの完全一致の確かめ（`roundtrip-files.ts`）
+- `src/domain/` — Rules of Markdown and the tree. Uses neither the screen (DOM) nor Obsidian (checked by the type check of `tsconfig.core.json`). When adding or changing a rule, add unit tests too.
+  - `tree.ts` Types of the tree; walking, copying and comparing; carrying over ids (`reconcile`)
+  - `kinds.ts` Kind rules (`normalizeKinds`, `renumberAround`)
+  - `operations.ts` Add, delete, move, paste (`pasteNodes`), rewrite the marker (`applyLine`), toggle a checkbox, and `settle`
+  - `markdown/` Line-based parsing and writing back. Each node holds its original lines (`RawInfo`). Read from outside through `markdown/index.ts`
+    - `line.ts` How one line is read, and how one line of the input is classified (`parseLine`, `linePrefix`)
+    - `marks.ts` Whole-text formatting (`toggleMark`, `hasMark`) and range formatting (`toggleMarkRange`)
+    - `parse.ts` Markdown → tree; `serialize.ts` tree → Markdown
+    - `clipboard.ts` Clipboard text (`serializeNodes`, `parseClipboard`, `outlineToMarkdown`)
+  - `layout.ts` Right-side-only layout
+  - `navigation.ts` Computing where to move (neighbors above and below, the nearest child to the right, the last visible node, the path)
+  - `selection.ts` Computing the run of a multiple selection, and the node to select after a removal
+  - `search.ts` Search matches, and the match to jump to next
+  - `folds.ts` How folding is remembered (the names that go into `data.json`)
+  - `icons.ts` Node icons (mapping between emoji and line drawings, `splitIcon`, `toggleIcon`)
+  - `media.ts` Reading image and video embeds (`findMedia`, `stripMedia`)
+  - `links.ts` Turning bare addresses into links only for display (`autolink`)
+  - `names.ts` File name rules: the export name (`exportName`), the name of an imported file (`importName`), invalid characters, joining a folder and a name, the number added to a duplicate name
+- `src/editor/` — The owner of the state of the open note, and the commands that change the tree. Uses neither the screen (DOM) nor Obsidian. The commands here are the only path that changes the tree, the selection and the folding. When adding or changing a command, add unit tests too (`test/editor.test.ts`).
+  - `state.ts` The state (document, index, selection, undo history, draft, view-only mode) and the flow of a command (`EditorState`). Loading, selection, folding, undo and redo
+  - `editor.ts` The commands that change the tree (add, delete, copy, cut and paste, formatting, icons, checkboxes, move) and committing an input (`finishLine`, `finishBlock`). This `Editor` is what the outside uses
+  - `line-commit.ts` Deciding how one line of input is applied to a node (`planLine`)
+  - `history.ts` The undo and redo history (up to 100 steps)
+  - `input-rules.ts` The table that says, before a command or a screen action, whether the field being typed in is committed, discarded or left as it is
+- `src/ui/` — Screen and interaction. `obsidian` is not imported here (so that it can be tested in a browser alone). It does not rewrite the tree, the selection or the folding itself; it calls the commands of `Editor`, receives the notification and brings the screen in line.
+  - `mind-map.ts` The coordinator (`MindMap`). Creates and connects the parts, hands the events of the root element to the parts, passes the notifications of `editor` to the screen and the outside (`refresh`), and offers the outward entry points (`load`, `getText`, `handleKey`, `setPresenting`, `exportImage`, `showMessage` and so on)
+  - `stage.ts` The base (`Stage`). The root element, the table of node elements (`views`), the table of positions (`pos`), `editor`, the settings. Only what every part uses
+  - `ports.ts` The port types. The ports to the outside (`MapHost`; nine, by purpose) and the ports between parts
+  - `keymap.ts` The table of keys and modes (`KEYMAP`), looking it up (`findKey`, `mapKey`), the keys registered with Obsidian (`registeredKeys`). Does not use the screen
+  - `text-field.ts` Tools for the input (`isImeKey`, `execInsert`, `execDelete`, ranges counted in characters). `keyCode` and `execCommand` appear only here
+  - `dom.ts` Small screen tools (carried files `carriedFiles`, and `shield`, which stops operations over overlaid parts)
+  - `palette.ts` The panel at the top right, `search-bar.ts` the search bar, `viewer.ts` the modal that shows images and videos large, `help.ts` the table of keyboard shortcuts (none of them knows the map)
+  - `export-image.ts` Turning the map into a picture (`renderWorld`), the content of PNG and PDF (`pngBytes`, `pdfBytes`, `buildPdf`)
+  - `icon-svg.ts` The line drawings of the tools, and `setSvg`, which puts a line drawing on the screen
+  - `i18n.ts` The Japanese and English wording
+  - `parts/` — The parts: things that hold map state. They do not import other parts or the coordinator (not even types; `check:structure` checks this). The `Needs` at the head of each lists what it uses and through which entry points
+    - `node-renderer.ts` Brings the node elements in line with the tree, the selection marks, remembering whether tall code, quotes and tables are open
+    - `node-media.ts` Thumbnails, opening the modal
+    - `edges.ts` Lines
+    - `layout-runner.ts` Measures sizes, places and moves. Reserves the node to show next and the node to center
+    - `viewport.ts` Zoom, panning, fitting, the wheel, the view state the outside is asked to remember
+    - `inline-editor.ts` The one-line and multi-line inputs, `field-range.ts` the range, formatting and menu of the input, `link-suggest.ts` the "[[" suggestions
+    - `keyboard.ts` Dispatching keys (the order of looking up the table, what each does), watching the menu key
+    - `pointer.ts` Press, drag, long press, right-click
+    - `clipboard.ts` Copy, cut and paste, `file-drop.ts` bringing in files and links
+    - `commands.ts` Commands from the screen (the commands of `Editor` plus bringing into view, starting input and notifying). Keys, the pointer, the menu and the panel call the same commands
+    - `tool-panel.ts` The panel, and mirroring the selected node
+    - `messages.ts` The messages at the bottom right
+    - `search-controller.ts` Search (jumping, the count, coloring)
+    - `exporter.ts` The steps of turning the branch to export into a picture
+- `src/obsidian/` — The connection to Obsidian. Only this layer may import `obsidian` and `electron`.
+  - `plugin.ts` The plugin itself. Registers the view, the settings screen, the commands and the file menu item. Switching between the Markdown view and the map view
+  - `stored-data.ts` `StoredData`, the owner of what is remembered (`data.json`). The settings, the folding and view state per file (up to 300 files), following renames and deletions. Item names and shapes are kept the same as in earlier versions
+  - `settings-tab.ts` The settings screen
+  - `view.ts` The view that extends `TextFileView`. Open, close, read, write, rename, registering the key scope, and wiring the ports to the map (`MapHost`). It does not know the plugin itself and uses only a small port (`ViewOwner`)
+  - `menus.ts` The node menu and the input menu
+  - `presentation.ts` The presentation screen (the marker that hides the surroundings, full screen, the header buttons). It does not hold whether a presentation is running (the owner is the view-only mode of `editor`)
+  - `file-import.ts` Bringing in files (copying into the vault, telling vault files apart, the form of links) and the files carried by a drag inside Obsidian (read from the unpublished `app.dragManager`)
+  - `export-save.ts` Saving the exported picture (the same folder as the note, or the save dialog)
+  - `link-suggestions.ts` The "[[" suggestions (searching note names)
+  - `vault-paths.ts` The folder of a note (`folderOfFile`), a free path in the vault (adding a number to a duplicate name), the location of the vault on the computer
+  - `desktop.ts` Takes out, with types, the APIs available only on desktop (Electron): full screen, the save dialog, the location of a dropped file
+- `src/main.ts` — The build entry point. It only exports the plugin of `obsidian/plugin.ts`
+- `styles.css` — Colors and font sizes use Obsidian's theme variables
+- `test/` — Unit tests (`markdown.test.ts`, `domain.test.ts`, `editor.test.ts`, `keymap.test.ts`; `run-unit.mjs` runs them together), the structure check (`check-structure.mjs`), browser interaction tests (`e2e.cjs`; they run on `obsidian-mock.ts`, a stand-in for the Obsidian API, so they do not guarantee behavior in Obsidian itself), the exact round-trip check with real notes (`roundtrip-files.ts`)
 
-仕様（`openspec/specs/`）ごとの、主に受け持つファイル:
+The files mainly responsible for each spec (`openspec/specs/`):
 
-| 仕様 | 主なファイル |
+| Spec | Main files |
 | --- | --- |
-| `markdown-node-mapping` | `domain/markdown/`、`domain/tree.ts`、`domain/kinds.ts`、`domain/operations.ts`、`editor/` |
-| `keyboard-operations` | `ui/keymap.ts`、`ui/parts/keyboard.ts`、`ui/parts/commands.ts`、`ui/parts/inline-editor.ts`、`ui/parts/field-range.ts`、`ui/parts/clipboard.ts`、`domain/navigation.ts`、`domain/selection.ts` |
-| `pointer-operations` | `ui/parts/pointer.ts`、`ui/parts/viewport.ts`、`obsidian/menus.ts` |
-| `map-appearance` | `ui/parts/node-renderer.ts`、`ui/parts/edges.ts`、`ui/parts/layout-runner.ts`、`domain/layout.ts`、`styles.css` |
-| `tool-palette` | `ui/parts/tool-panel.ts`、`ui/palette.ts`、`domain/icons.ts` |
-| `search` | `ui/parts/search-controller.ts`、`ui/search-bar.ts`、`domain/search.ts` |
-| `media` | `ui/parts/node-media.ts`、`ui/viewer.ts`、`domain/media.ts` |
-| `file-import` | `ui/parts/file-drop.ts`、`obsidian/file-import.ts`、`domain/names.ts` |
+| `markdown-node-mapping` | `domain/markdown/`, `domain/tree.ts`, `domain/kinds.ts`, `domain/operations.ts`, `editor/` |
+| `keyboard-operations` | `ui/keymap.ts`, `ui/parts/keyboard.ts`, `ui/parts/commands.ts`, `ui/parts/inline-editor.ts`, `ui/parts/field-range.ts`, `ui/parts/clipboard.ts`, `domain/navigation.ts`, `domain/selection.ts` |
+| `pointer-operations` | `ui/parts/pointer.ts`, `ui/parts/viewport.ts`, `obsidian/menus.ts` |
+| `map-appearance` | `ui/parts/node-renderer.ts`, `ui/parts/edges.ts`, `ui/parts/layout-runner.ts`, `domain/layout.ts`, `styles.css` |
+| `tool-palette` | `ui/parts/tool-panel.ts`, `ui/palette.ts`, `domain/icons.ts` |
+| `search` | `ui/parts/search-controller.ts`, `ui/search-bar.ts`, `domain/search.ts` |
+| `media` | `ui/parts/node-media.ts`, `ui/viewer.ts`, `domain/media.ts` |
+| `file-import` | `ui/parts/file-drop.ts`, `obsidian/file-import.ts`, `domain/names.ts` |
 | `messages` | `ui/parts/messages.ts` |
-| `presentation` | `obsidian/presentation.ts`、`obsidian/view.ts`、`editor/state.ts`（見るだけのモード）、`ui/keymap.ts`（プレゼン中のキー） |
-| `export` | `ui/parts/exporter.ts`、`ui/export-image.ts`、`obsidian/export-save.ts`、`domain/names.ts` |
-| `obsidian-integration` | `obsidian/plugin.ts`、`obsidian/view.ts`、`obsidian/stored-data.ts`、`obsidian/settings-tab.ts`、`obsidian/link-suggestions.ts`、`domain/folds.ts` |
-| `distribution` `documentation` | ソースの外（`.github/`、`package.json`、`README.md` など） |
+| `presentation` | `obsidian/presentation.ts`, `obsidian/view.ts`, `editor/state.ts` (view-only mode), `ui/keymap.ts` (keys during a presentation) |
+| `export` | `ui/parts/exporter.ts`, `ui/export-image.ts`, `obsidian/export-save.ts`, `domain/names.ts` |
+| `obsidian-integration` | `obsidian/plugin.ts`, `obsidian/view.ts`, `obsidian/stored-data.ts`, `obsidian/settings-tab.ts`, `obsidian/link-suggestions.ts`, `domain/folds.ts`, `ui/i18n.ts` |
+| `distribution`, `documentation` | Outside the source (`.github/`, `package.json`, `README.md` and so on) |
 
-## Markdown と木（`domain/markdown/` `domain/tree.ts` `domain/kinds.ts` `domain/operations.ts`）
+## Markdown and the tree (`domain/markdown/`, `domain/tree.ts`, `domain/kinds.ts`, `domain/operations.ts`)
 
-- 木を変える操作のあとは、必ず `ops.settle`（書き出して読み直し、id を引き継ぐ）を通す。マップとファイルの読み方が食い違わないようにするため。
-- 変更していないノードは、元の行（`RawInfo`）をそのまま出力する（Git の差分を最小にするため）。
-- 区切り線（`---` など）は、種類 `rule`。子を持てず前後を空行で書く点はブロックと同じなので `isBlock` に入れ、複数行のブロックだけの決まり（複数行の入力欄、長い物の省略、表と引用の中の埋め込み）は `isMultiline` で分ける。
-- 区切り線の置き場所は、ふつうの文と同じ（いちばん深い開いている見出しの子。項目の中なら、その項目の子）。後ろに何が続くかや、ノートのどこにあるかで、別の並びへ移す決まりは、1 つも置かない（本人、2026-12-25 14:16「例外的な処理を無くし一貫性を重視する」、14:46「正確でなくても一貫性を重視します」）。`## A`、文、`---`、`## B` の線は、A の子のいちばん下に出る。
-- やめた読み方: 線を「見出しどうしの切れ目」として、次の見出しと同じ並びへ移す（最後の「線 + 締めの文」は、いちばん上の並びへ上げる）。Markdown には、線がどの階層の切れ目かを書く方法が無いので、前後の形から当てる決まりになり、線の前後のノードを足す・動かす・消すたびに答えが変わる。1 本目の線を見出しの手前へ動かすと、2 本目の線と後ろの項目がいちばん上の並びへ飛んだ（本人が実物で見つけた、2026-12-25）。移すのを線そのものだけにした形も試したが、本人「複雑なことをやろうとすると、おかしなことになりますね」で、移す決まりを全部外した。
-- 見出しの並びで、見出しより後ろに置いた線は、`normalizeKinds` では直さず、`settle` の読み直しに任せる: すぐ前の見出しの中（その枝で、いちばん後ろにある見出しの子の末尾）に入る。文や項目なら見出しに変えて場所を保つが、線は見出しになれないので、場所が変わる。置けないと断る案（コードや表と同じ）は取らない（見出しの間に線を引きたい人には、同じ行になる場所に入れて知らせるほうが、望みに近い）。読み直しで親が変わったノードの id は、`settle` の `adoptMoved` が引き継ぐ（選択が外れないように）。入った先がたたんであれば、開く（`editor/state.ts` の `commit`）。
-- 土台の決まり: 木を変える命令は、操作したノードとその子孫のほかの親を変えない。読み直した形でも同じ。例外は無い（本人、2026-12-25「ノードを動かすことによって、それとは別のノードが勝手に動くのは基本あってはならない」。仕様 `markdown-node-mapping` の「操作していないノードは動かさない」）。置いた場所に書けない種類のノードは、場所ではなく種類を変える。種類を変えられない区切り線だけは、操作したその線が、読まれる場所へ動く。ランダムな操作のテスト（`test/markdown.test.ts` の `randomEdits`）が、操作のたびに「操作したノードのほかは、線も含めて、親が変わらない」「読み直しで親が変わるのは、見出しの中に入る線だけ」を見張る。Markdown の読み方に決まりを足すときは、この見張りが通る形（ノードの場所を、その行より前の見出しと字下げだけで決める）にする。
-- 見張りが見つけた穴 2 つ: (1) 文のすぐ下の `---`（文として読む）に子を足すと、バレット `- ---` として書かれ、読み直すと区切り線になって、子がよその親の下に出ていた。バレットにすると区切り線として読まれる文字のノードは、バレットにせず区切り線にする（`kinds.ts` の `setKind`）。区切り線は子を持てないので、子を足す操作は断る。(2) 見出しを、線のすぐ前へ動かすと、後ろの線が、その見出しの中に入った。動かした見出しが、見出し以外より前に入ったら種類を隣に合わせる決まりを、後ろが線だけのときにも当てる（`normalizeKinds`）。
-- 線の見た目は、枝と同じ色・太さの点線で、親からの枝も点線にする（本人、2026-12-25「接続線と同じ太さ」「点線」「グレー系」。最初はアクセント色の太い線だった）。線そのものは、DOM ではなく、枝と同じ SVG の線として描く（`ui/parts/edges.ts`。親からの曲線に続けて、ノードの幅だけ横へ引く）ので、枝と線がつなぎ目の無い 1 本の点線になる。DOM の側は高さ 0 で、幅と選択の色とクリックを受ける場所だけを持つ。長さは、同じ親の下の、線でないノードのうち、いちばん幅の広い物（`layout-runner.ts` の `sizeRules`。無ければ CSS の既定の 144px。96px〜480px に収める。値は AI の案、本人「極端に長くなったり、短くなるのを防ぐ」）。
-- 文のすぐ下の `-` だけの行（下線式の見出し）は、線にしない。マップで書いた線は、前後に空行を入れて書くので、下線としては読まれない。
-- ルートは仮想ノードで、中身はファイル名。「本文」という別枠は無い。
-- チェックは、バレット・番号の属性（`MapNode.checked`）として持つ。種類は増やさない。
-- 飛び階層（`#` の直下の `###` など）は `MapNode.skip` として持ち、動かさない限り正規化しない。
-- 置き場所に書けない種類の変換は `normalizeKinds` にまとめてある。番号の振り直しは `renumberAround`（変更のあった並びだけ）。
-- 種類の切り替えは、専用のキーやメニューを置かず、入力欄の行頭の記号を確定時に読み直す（`parseLine` → `ops.applyLine`）。
-- 空のまま確定した文の仮の文字「...」は `EMPTY_TEXT`。特別扱いしない、ふつうの文。空のノードに「（無題）」は出さない。
-- 空白だけの行をノードとして読まないのは、ほかの道具が残した字下げだけの行で、空のノードが並ぶため（本人、2026-12-23）。
-- 入力中の新規ノード（draft）は、確定するまでファイルに書き出さない。
-- 新しく書く入れ子の行の字下げは、3 つの単位（`IndentUnit`: タブ、空白 4 つ、空白 2 つ）。文書（`MapDoc`）が、ノートから読んだ `indent`（入れ子が無ければ `null`）と、設定の `defaultIndent` を別々に持つ。分けたのは、マップを開いたまま設定を変えたときに、取り違えないため。書き出しは `indent ?? defaultIndent`（本人、2026-12-24「ノートの字下げに合わせるようにした方が良い」。既定はタブ）。
-  - 読み方は、入れ子の行の多数決（`parse.ts` の `unitOfLine`）。同じ数なら先に出たほう。前の「どこかにタブがあればタブ」は、3 つの単位を同じ決まりで扱うためにやめた。
-  - 番号つきの下は、空白 2 つの単位でも親の中身の桁（`1. ` なら 3 桁）まで字下げする（Markdown の決まり）。だから 3 桁は「空白 2 つ」に数え、番号の幅とちょうど同じ 4 桁以上（`10. ` の下の 4 桁）は数えない。
-  - 単位を使うのは、子の無い項目に初めて子を書くときだけ。兄弟がいる所は、兄弟の字下げに合わせる（前から同じ）。
-  - 設定の値は `MapOptions.defaultIndent` → `MindMap` → `EditorState.setDefaultIndent` と渡り、`parseMarkdown` の 3 つ目の引数と `settle` で引き継ぐ。単体テストの多くは、前からの形（空白 2 つ）を渡して流している。
-- バレットの記号と番号の区切りは、すぐ上の兄弟、すぐ下の兄弟、親の順に借りる（`kinds.ts` の `borrowMarker`）。無ければ `-` と `.`。借りる相手は広げない（本人、2026-12-24「それ自体は問題なさそうでした」）。
-- コメント（`<!-- -->` と `%% %%`）は、ブロックの仲間の種類 `comment`（`isBlock`）。コード・引用・表の仕組み（元の行を控える、複数行の入力欄、子を持てない、置き場所の決まり）をそのまま使う。
-  - 読むのは `line.ts` の `commentEnd`: 字下げの後ろが `<!--` か `%%` で始まり、閉じていて、閉じたあとに（別のコメントのほかは）文字が続かないものだけ。閉じていないコメントでノートの残りをのみ込まないため、後ろに続く文を隠さないため。
-  - 見分けは、ほかの読み方より先（リストの「続きの行」の判定よりも先）。中の `# ` や ``` を、見出しやコードの始まりにしないため。コメントは字下げに関わらず、閉じる記号まで続く（コードの囲みと同じ）。
-  - コードとコメントは、中を Markdown として読まない（`isVerbatim`）: 埋め込みをサムネイルにしない、範囲の書式を出さない。
-- 試してやめたこと:
-  - 字下げだけの文で階層を表す案。作って本人が実物で試し、やめた（2026-12-23。閲覧表示や GitHub で階層が見えず、表・引用・コードの下にも置けない。コミット da1677a に残っている）。
-  - 子として足すノードを「子の見出しの手前に入れて種類を保つ」案。置く場所（必ず子の末尾）を優先することにした（本人、2026-12-23）。
-  - 項目の下の既定の種類を文にする案。項目の下の字下げした文は、Markdown では親の文の続きとして読まれるので、バレットにした（本人、2026-12-22）。
+- After an operation that changes the tree, always go through `ops.settle` (write out, read back and carry over ids), so that the map and the file never read differently.
+- An unchanged node outputs its original lines (`RawInfo`) as they are (to keep the Git diff minimal).
+- A rule (`---` and the like) is the kind `rule`. It cannot have children and is written with blank lines around it, like a block, so it is in `isBlock`; the rules that apply only to multi-line blocks (multi-line input, cutting long content, embeds inside tables and quotes) are separated with `isMultiline`.
+- A rule is placed the same as ordinary text (a child of the deepest open heading; inside an item, a child of that item). There is not a single rule that moves it to another run because of what follows or where in the note it is (the author, 2026-12-25 14:16: "remove exceptional handling and value consistency"; 14:46: "consistency matters even if it is not exact"). The rule in `## A`, text, `---`, `## B` appears at the bottom of the children of A.
+- A reading that was dropped: treating a rule as "a break between headings" and moving it to the same run as the next heading (and lifting the final "rule + closing text" to the top run). Markdown has no way to write which level a rule breaks, so this became a rule that guesses from the surrounding shape, and the answer changed every time a node before or after the rule was added, moved or deleted. Moving the first rule before a heading made the second rule and the items after it jump to the top run (the author found it in the real app, 2026-12-25). A form that moved only the rule itself was also tried, but the author said "trying to do something complicated makes things go wrong", and all the moving rules were removed.
+- A rule placed after a heading in a run of headings is not fixed by `normalizeKinds`; it is left to the rereading of `settle`: it goes inside the heading just before (the end of the children of the last heading in that branch). Text or an item would be turned into a heading to keep its place, but a rule cannot become a heading, so its place changes. Refusing the placement (as for code and tables) was not chosen (for someone who wants to draw a line between headings, putting it at the place that is the same line and saying so is closer to the wish). The id of a node whose parent changed on rereading is carried over by `adoptMoved` of `settle` (so that the selection is not lost). If the destination is folded, it unfolds (`commit` in `editor/state.ts`).
+- The foundation rule: a command that changes the tree does not change the parent of anything other than the nodes it operated on and their descendants. The same holds for the shape read back. There are no exceptions (the author, 2026-12-25: "moving a node must basically never make another node move on its own"; "Nodes that were not operated on do not move" in the spec `markdown-node-mapping`). A node of a kind that cannot be written where it was put changes kind, not place. Only a rule, whose kind cannot change, moves (that rule alone) to where it is read. The random-operation test (`randomEdits` in `test/markdown.test.ts`) watches, after every operation, that "nothing other than the operated nodes, rules included, changes parent" and that "the only thing whose parent changes on rereading is a rule going inside a heading". When adding a rule to how Markdown is read, make it pass this watch (the place of a node is decided only by the headings before its line and by indentation).
+- Two holes the watch found: (1) adding a child to a `---` right below text (read as text) wrote it as the bullet `- ---`, which rereads as a rule, so the child ended up under another parent. A node whose text would be read as a rule when made a bullet becomes a rule instead of a bullet (`setKind` in `kinds.ts`). A rule cannot have children, so the operation of adding a child is refused. (2) Moving a heading right before a rule put the rule after it inside that heading. The rule that a moved heading takes the kind of its neighbor when it lands before a non-heading is now applied also when only a rule follows (`normalizeKinds`).
+- A rule looks like a dotted line of the same color and thickness as the branches, and the branch from the parent is dotted too (the author, 2026-12-25: "the same thickness as the connecting lines", "dotted", "grayish"; at first it was a thick accent-colored line). The line itself is drawn not in the DOM but as an SVG line together with the branches (`ui/parts/edges.ts`: it continues the curve from the parent and runs horizontally for the width of the node), so the branch and the line are one seamless dotted line. The DOM side has zero height and only holds the width, the selection color and the area that receives clicks. Its length is that of the widest non-rule node under the same parent (`sizeRules` in `layout-runner.ts`; the CSS default of 144px if there is none; kept within 96px to 480px. The values were the AI's proposal; the author: "prevent it from becoming extremely long or short").
+- A line of only `-` right below text (a setext heading) does not become a rule. A rule written in the map is written with blank lines around it, so it is not read as an underline.
+- The root is a virtual node whose content is the file name. There is no separate "body" slot.
+- A checkbox is held as an attribute of bullets and numbered items (`MapNode.checked`). No kind is added for it.
+- A skipped level (such as `###` directly under `#`) is held as `MapNode.skip` and not normalized unless the node is moved.
+- The conversion of kinds that cannot be written at their place is gathered in `normalizeKinds`. Renumbering is `renumberAround` (only the runs that changed).
+- Switching kinds has no dedicated key or menu; the leading marker of the input is read again on commit (`parseLine` → `ops.applyLine`).
+- The placeholder "..." for text committed empty is `EMPTY_TEXT`. It is ordinary text with no special treatment. Empty nodes do not show "(untitled)".
+- Whitespace-only lines are not read as nodes because indentation-only lines left by other tools would otherwise line up as empty nodes (the author, 2026-12-23).
+- A new node being typed (the draft) is not written to the file until it is committed.
+- The indentation of a newly written nested line is one of three units (`IndentUnit`: tab, 4 spaces, 2 spaces). The document (`MapDoc`) holds the `indent` read from the note (`null` when there is no nesting) and the `defaultIndent` of the setting separately. They are separate so that they are not confused when the setting changes while a map is open. Writing uses `indent ?? defaultIndent` (the author, 2026-12-24: "it is better to follow the indentation of the note"; the default is the tab).
+  - The reading is a majority vote of the nested lines (`unitOfLine` in `parse.ts`). On a tie, the one that appears first. The former "tab if there is a tab anywhere" was dropped so that the three units follow the same rule.
+  - Under a numbered item, even with the 2-space unit, the line is indented to the column of the parent's content (3 columns for `1. `), as Markdown requires. So 3 columns count as "2 spaces", and 4 or more columns that exactly equal the width of the number (4 columns under `10. `) are not counted.
+  - The unit is used only when the first child is written under an item without children. Where siblings exist, the indentation of the siblings is followed (as before).
+  - The value of the setting travels `MapOptions.defaultIndent` → `MindMap` → `EditorState.setDefaultIndent` and is carried on by the third argument of `parseMarkdown` and by `settle`. Many unit tests pass the earlier form (2 spaces).
+- The bullet marker and the number delimiter are borrowed from the sibling just above, the sibling just below and the parent, in that order (`borrowMarker` in `kinds.ts`). If there is none, `-` and `.`. The range to borrow from is not widened (the author, 2026-12-24: "that part seemed fine as it is").
+- A comment (`<!-- -->` and `%% %%`) is the kind `comment`, a member of the blocks (`isBlock`). It uses the machinery of code, quotes and tables as it is (keeping the original lines, the multi-line input, no children, the placement rules).
+  - It is read by `commentEnd` in `line.ts`: only what starts with `<!--` or `%%` after the indentation, is closed, and has no text after closing (other than another comment). This keeps an unclosed comment from swallowing the rest of the note, and keeps the text that follows from being hidden.
+  - It is recognized before the other readings (even before the "continuation line" check of lists), so that `# ` or ``` inside does not start a heading or code. A comment continues to its closing marker regardless of indentation (like a code fence).
+  - Code and comments are not read as Markdown inside (`isVerbatim`): embeds do not become thumbnails and range formatting is not offered.
+- Tried and dropped:
+  - Expressing hierarchy with indentation-only text. It was built, the author tried it in the real app and dropped it (2026-12-23; the hierarchy is not visible in the reading view or on GitHub, and it cannot be placed under tables, quotes or code. It remains in commit da1677a).
+  - Keeping the kind of a node added as a child by "inserting it before the child headings". The place (always the end of the children) was given priority (the author, 2026-12-23).
+  - Making text the default kind under an item. Indented text under an item is read in Markdown as a continuation of the parent's text, so it became a bullet (the author, 2026-12-22).
 
-## 見た目（`styles.css` `domain/layout.ts` `ui/parts/` の `node-renderer.ts` `edges.ts` `layout-runner.ts` `viewport.ts` `messages.ts`）
+## Look (`styles.css`, `domain/layout.ts`, and `node-renderer.ts`, `edges.ts`, `layout-runner.ts`, `viewport.ts`, `messages.ts` in `ui/parts/`)
 
-- 下線は、枝と同じ SVG のパスとして 1 本で描く（HTML の枠線と別々に描くと、つなぎ目がずれる）。大きさは端数のまま測り、100% のときは位置を整数にそろえる。
-- 枝は、両端で水平になる 3 次ベジェ曲線 1 本。制御点の位置は上下の離れ方で変える（`curve`。近い相手は幅の 5 割、離れた相手は 7.8 割。9 割では丸すぎると本人。全部を大きくすると、近い相手が途中で折れて見える）。親子の横の間隔は 36px。
-- 見出しの折りたたみの丸は、枠の右の線（1px）をまたぐように、中心を線の外側の端から 3px 外に置く（`right: -13px`）。本人が実物を見ながら 0.5px 刻みで決めた値（2026-12-24）。小さな丸は 8px なので、これより右では、丸の左に線が見える。ルートと、枠の無いノードの丸は、端から 4px 外のまま。
-- 文字の大きさをそろえるため、Obsidian やテーマが、描いた Markdown（`.markdown-rendered`）や表・段落・引用に付ける大きさ・書体・行の高さは打ち消す。コードだけは等幅で 0.9 倍（等幅の文字は同じ大きさでも大きく見える。本人の指摘、2026-12-22）。ルートだけ少し大きくするかは、本人が使ってから決める。
-- バレットの丸は SVG の円（0.3em。0.4em でも 0.34em でも大きいと本人）。CSS の角丸の四角で描くと、大きさが画素の端数のときに楕円になる（本人の実物で起きた、2026-12-23）。上下の位置はベースラインから測る（中心が 0.38em 上。`vertical-align: 0.23em`）。色は `--text-muted` と `--text-faint` を 65:35 で混ぜたグレー（`--text-muted` そのままでは濃いと本人）。番号は文字の 0.92 倍。
-- チェックの四角は自前の SVG。Obsidian のアイコン（`setIcon`）は使っていない。
-- 1 行の長さは文字数で決め、CSS では `em` にする（設定 `nodeMaxChars`）。以前の `nodeMaxWidth`（px）は読み込み時に捨てる。
-- 選択の色は `--text-selection` を 6 割に薄めた色。行内のコードの四角は、文字の色を 6% 重ねた半透明。ハイライトは `--text-highlight-bg`。
-- 見出しの枠の太さを `#` の数で変える案は、試して本人が元に戻した。
-- ルートの折りたたみを保存するときの名前は `\u0000`。
-- コード・引用・表の入力欄の幅は、同じ書体の見えない写し（`.mind-sweeper-block-mirror`）で測り、打つたびに `width` を付け直す。
-- 縦に長いコード・引用・表の伸び縮みを `↑` `↓` に割り当てないのは、上下の移動が止まるため。伸ばした状態は `expanded` に、開いている間だけ覚える。
-- 中央に置いたノードは 1.5 秒のあいだ中央に保つ（`centerKeep`）。開いた先のサムネイルがあとから読み込まれて、ノードの幅が変わるため。選択が移るか、ドラッグやホイールで動かしたらやめる。
-- 設定「アニメーション」（`animate`）は、ノードの位置の動きと、右下のメッセージのフェードの両方を切り替える。
-- 知らせは、すべてマップの右下のメッセージ（`MindMap.showMessage`。中身は `parts/messages.ts`）に出す。Obsidian の通知（`Notice`）は使わない（本人、2026-12-24「メッセージは全て右下に揃えます」）。外側は `view.ts` の `message` から出す。出す場面と出さない場面の一覧は `openspec/specs/messages`。本人の方針は「過度な表示は控える」なので、成功の知らせを足すときは、先に本人に聞く。
-- 置いた場所に合わせて種類が自動で変わったとき（見出しを項目の子に置くとバレットになる、など）と、命令が置いた所と違う親の下にノードが出たときは、右下に知らせる（本人、2026-12-25）。数えるのは `editor/state.ts` の `commit`: 種類は、命令の前の木と、読み直したあとの木を id で比べる（`domain/kinds.ts` の `kindChanges`）。場所は、読み直す前の木（命令が置いたとおり）と、読み直したあとの木で、全部のノードの親を比べる（`domain/placement.ts` の `displaced`）。見出しの後ろに置いた区切り線が、すぐ前の見出しの中に入ったときは、その文。そのほかのノードは、決まりの上では動かないが、動いたら数を知らせる（黙って動かさない）。変換の道がいくつあっても 1 か所で拾え、新しく足したノードと、元に戻す・やり直すは、数に入らない。本人が書き直したノード（`finishLine` が id を渡す）は数えない。文を作るのは `ui/notices.ts`（editor は、変わり方と数だけを渡す）。
-- 同じ文の箱は重ねない（`timedMessages`。時間で消える箱どうしに限り、出ている箱の時間を数え直す）。置けない移動を繰り返したときに、箱が積み上がらないようにするため。箱がまだ画面にあるか（`isConnected`）も見る。
-- 「全体を表示」（`Viewport.fit`）は、ズームの下限と上限（20%〜250%）まで合わせる。初めて開くノート（`restoreOrFit`）は、50%〜100% のまま（小さなマップを、開くたびに大きく拡大しない）。本人、2026-12-24「全体表示をクリックしたときのサイズが小さい」「ズームの上限と下限が決められているので大丈夫と思います」。
-- ペーンの大きさが変わったら、中央に見えていた点を中央に保つ（`Viewport.resized`。レイアウトのたびに大きさを受け取り、差の半分だけずらす）。覚えている表示の状態（`ViewState`）が「中央の点」なので、それにそろえた。ペーンの大きさを読んで合わせた所（`fitView`）は、そのときの大きさを控える（あとで来る大きさの知らせで、2 重にずらさないため）。
-- コメントのノードは、Markdown の描画を通さず、文字をそのまま入れる（`node-renderer.ts`。描くと消えて、空のノードに見えるため。本人、2026-12-24）。色は `--text-faint`、空白と改行はそのまま、合字は切る（`-->` が矢印の字に変わるフォントがあるため）。項目や見出しの文字がコメントだけのとき（`isCommentOnly`）も、同じに薄く見せる（種類は変えない）。記号（`<!-- -->`）を通常の表示でも残すのは、薄い色だけではコメントと気づきにくいため（本人、2026-12-24）。
-- 文の途中のコメントは、描く前に目印（`domain/comments.ts` の `markComments`）に置き換え、描いたあとで薄い色の文字（`.mind-sweeper-comment`）に差し替える（`placeComments`。表・引用のサムネイルと同じやり方）。HTML に書き換えて描画に渡す案は、中の記号を 1 文字ずつ逃がす必要があるので取らない。
-- プレゼン中は、コメントを見せない（本人、2026-12-25）。文の途中のコメントは CSS で消す。コメントのノードと、文字がコメントだけで見せる子の無い項目・見出しは、ノードの印 `hidden`（editor が見るだけのモードの出入りで付け外しする）で、`visibleKids` から外す。描く・置く・矢印・範囲の選択が、同じ 1 か所で効く。CSS だけで消す案は、置き場所と線が残るので取らない。文字がコメントだけでも、見せる子があれば残す（文字の無いノードの下に子が見える。本人、2026-12-25「あるべきノードが予期せず見えなくなるのはリスクが大きい」）。
-- 文字がコメントだけの項目・見出しには、書式とアイコンを付けない（`EditorState.markTargets`、入力欄の `formats`）。付けると、コメントだけの文字でなくなって見えなくなるため。
-- コメントの編集に入ったときのカーソルは、中身の末尾（閉じる記号の手前）。長押しは、記号を除いた中身だけを選ぶ（`line.ts` の `commentInner`。`inline-editor.ts` と `pointer.ts` が使う。本人、2026-12-24）。
+- The underline is drawn as one SVG path together with the branch (drawn separately from an HTML border, the joint is offset). Sizes are measured with fractions, and at 100% positions are snapped to integers.
+- A branch is one cubic Bézier curve that is horizontal at both ends. The position of the control points changes with the vertical distance (`curve`: 50% of the width for a near target, 78% for a far one. The author found 90% too round. Making all of them large makes a near target look bent in the middle). The horizontal gap between parent and child is 36px.
+- The fold circle of a heading has its center 3px outside the outer edge of the right line of the frame (1px), so that it straddles the line (`right: -13px`). The author decided this value in 0.5px steps while looking at the real app (2026-12-24). The small circle is 8px, so any further right the line shows to the left of the circle. The circles of the root and of unframed nodes stay 4px outside the edge.
+- To keep text the same size, the size, font and line height that Obsidian and themes apply to rendered Markdown (`.markdown-rendered`), tables, paragraphs and quotes are cancelled. Only code is monospace at 0.9 times (monospace text looks larger at the same size; pointed out by the author, 2026-12-22). Whether to make only the root a little larger will be decided after the author has used it.
+- The bullet circle is an SVG circle (0.3em; the author found both 0.4em and 0.34em too large). Drawn as a CSS rounded square, it becomes an ellipse when its size has fractional pixels (this happened in the author's real app, 2026-12-23). Its vertical position is measured from the baseline (center 0.38em above; `vertical-align: 0.23em`). Its color is a gray mixing `--text-muted` and `--text-faint` at 65:35 (the author found `--text-muted` alone too dark). Numbers are 0.92 times the text.
+- The checkbox square is our own SVG. Obsidian's icons (`setIcon`) are not used.
+- The line length is decided in characters and expressed in `em` in CSS (setting `nodeMaxChars`). The former `nodeMaxWidth` (px) is discarded on load.
+- The selection color is `--text-selection` diluted to 60%. The rectangle of inline code is translucent, the text color overlaid at 6%. Highlights use `--text-highlight-bg`.
+- Changing the thickness of the heading frame by the number of `#` was tried and reverted by the author.
+- The name used when saving the folding of the root is `\u0000`.
+- The width of the input of code, quotes and tables is measured with an invisible copy in the same font (`.mind-sweeper-block-mirror`), and `width` is set again on every keystroke.
+- Expanding and collapsing tall code, quotes and tables is not assigned to `↑` and `↓` because it would stop vertical movement. The expanded state is remembered in `expanded`, only while the map is open.
+- A centered node is kept centered for 1.5 seconds (`centerKeep`), because thumbnails in the unfolded branch load later and change node widths. It stops when the selection moves or the view is moved by drag or wheel.
+- The setting "Animation" (`animate`) switches both the movement of node positions and the fading of the messages at the bottom right.
+- All notices appear as messages at the bottom right of the map (`MindMap.showMessage`; the content is in `parts/messages.ts`). Obsidian's notices (`Notice`) are not used (the author, 2026-12-24: "all messages go to the bottom right"). The outside shows them through `message` in `view.ts`. The list of situations that do and do not show one is in `openspec/specs/messages`. The author's policy is "avoid excessive display", so ask the author before adding a notice for a success.
+- When a kind changes automatically to fit where it was placed (a heading placed as a child of an item becomes a bullet, and so on), and when a node ends up under a parent other than where the command placed it, a notice appears at the bottom right (the author, 2026-12-25). The counting is done by `commit` in `editor/state.ts`: for kinds, the tree before the command and the tree after rereading are compared by id (`kindChanges` in `domain/kinds.ts`). For places, the parents of all nodes are compared between the tree before rereading (as the command placed them) and the tree after rereading (`displaced` in `domain/placement.ts`). When a rule placed after a heading went inside the heading just before, the notice says that. Other nodes do not move under the rules, but if they do their number is reported (nothing moves silently). However many conversion paths there are, they are caught in one place, and newly added nodes and undo and redo are not counted. A node the user rewrote (`finishLine` passes its id) is not counted. The text is built by `ui/notices.ts` (the editor passes only how things changed and how many).
+- Boxes with the same text are not stacked (`timedMessages`; only among timed boxes, the time of the shown box restarts), so that boxes do not pile up when a move that cannot be placed is repeated. Whether the box is still on the screen (`isConnected`) is also checked.
+- "Fit to view" (`Viewport.fit`) fits up to the lower and upper zoom limits (20% to 250%). A note opened for the first time (`restoreOrFit`) stays within 50% to 100% (a small map is not enlarged a lot every time it is opened). The author, 2026-12-24: "the size after clicking fit to view is small", "there are upper and lower zoom limits, so it should be fine".
+- When the pane size changes, the point that was visible at the center is kept at the center (`Viewport.resized`: it receives the size on every layout and shifts by half the difference). The remembered view state (`ViewState`) is "the center point", so this follows it. Where the pane size is read to fit (`fitView`), the size at that time is recorded (so that the size notification that comes later does not shift it twice).
+- A comment node does not go through Markdown rendering; its text is inserted as it is (`node-renderer.ts`; rendered, it would disappear and look like an empty node. The author, 2026-12-24). The color is `--text-faint`, whitespace and line breaks are kept, and ligatures are turned off (some fonts turn `-->` into an arrow glyph). When the text of an item or heading is only a comment (`isCommentOnly`), it is shown pale the same way (the kind does not change). The markers (`<!-- -->`) stay in the normal view because the pale color alone does not make it obvious that it is a comment (the author, 2026-12-24).
+- A comment in the middle of a sentence is replaced by a marker before rendering (`markComments` in `domain/comments.ts`) and replaced after rendering by pale text (`.mind-sweeper-comment`) (`placeComments`; the same technique as the thumbnails in tables and quotes). Rewriting it into HTML and handing that to the renderer was not chosen, because every marker character inside would have to be escaped.
+- During a presentation, comments are not shown (the author, 2026-12-25). Comments in the middle of a sentence are hidden with CSS. Comment nodes, and items and headings whose text is only a comment and that have no children to show, are removed from `visibleKids` by the node flag `hidden` (the editor sets and clears it on entering and leaving view-only mode). Drawing, placing, arrows and range selection all take effect from that one place. Hiding with CSS alone was not chosen because the place and the line would remain. Even when the text is only a comment, the node remains if it has children to show (the children are visible under a node without text. The author, 2026-12-25: "a node that should be there disappearing unexpectedly is a big risk").
+- Formatting and icons are not set on items and headings whose text is only a comment (`EditorState.markTargets`, `formats` of the input), because the text would no longer be only a comment and would disappear.
+- The cursor on starting to edit a comment is at the end of the content (before the closing marker). A long press selects only the content without the markers (`commentInner` in `line.ts`, used by `inline-editor.ts` and `pointer.ts`. The author, 2026-12-24).
 
-## キーと入力（`ui/keymap.ts` `ui/text-field.ts` `ui/parts/` の `keyboard.ts` `inline-editor.ts` `field-range.ts` `link-suggest.ts` `clipboard.ts`）
+## Keys and input (`ui/keymap.ts`, `ui/text-field.ts`, and `keyboard.ts`, `inline-editor.ts`, `field-range.ts`, `link-suggest.ts`, `clipboard.ts` in `ui/parts/`)
 
-- マップが受け取るキーは、`ui/keymap.ts` の表（`KEYMAP`）に 1 行ずつ書く。キーを足す・変えるときは、表を直す（Obsidian への登録は、表から作られる）。表を引く順（モーダル → 検索 → 編集中 → プレゼン中 → ふつう）と、働きの中の場合分け（`Esc`、`Backspace` など）は `parts/keyboard.ts`。日本語入力の打ち始めと、1 文字のキーで編集に入る決まりは、表のあとの決まりとして `keymap.ts` の `mapKey` に 1 か所。入力欄の中だけのキー（確定、取り消し、候補の上下、複数行の欄の改行と字下げ）は、表ではなく `parts/inline-editor.ts`。
-- プレゼン中の「止めるだけ」の行は、修飾キーを問わない書き方（`"*"` など）がある。前のコードが、修飾キーを見ずに止めていたのを、そのまま写した。
-- 新しいキーを決めるときの注意: 本人の PC では `Ctrl+Enter` と `Alt+矢印` が OS 側の別の役割に割り当て済みで、`Ctrl+L` は `F5` として届く。これらは避ける（`Ctrl+L` はほかの人向けに残してある）。
-- 日本語入力の変換確定の `Enter`（`isComposing` / keyCode 229）では確定しない。選んだまま日本語入力で打ち始めたら、空の入力欄で編集に入る（keydown の既定の動作は止めない）。`keyCode` を見るのは `isImeKey` だけ。
-- コピー・カット・貼り付けは、キーではなく DOM の `copy` `cut` `paste` のイベントで扱う。`Scope` に `Ctrl+C` などを登録しない（登録して既定の動作を止めると、イベントが出ない）。
-- クリップボードの文字は `serializeNodes`。貼り付けは `ops.pasteNodes`。このマップでコピーした物は、文字を読み直さず、コピーした時の木を使う（`editor/editor.ts` の `lastCopy`）。記号の無い字下げだけの文字は `outlineToMarkdown` でバレットの入れ子にする（本人が FreeMind からの貼り付けの決まりを変えるかもしれないので、この関数だけ切り離してある）。
-- 右クリックのメニューの切り取り・コピー・貼り付けは `navigator.clipboard` を使い、結果はキーと同じにする（`copyText` `cutText` `pasteText`）。
-- メニューのキー（アプリケーションキー、`Shift+F10`）は、keydown では開かない。キーを離したあとに届く contextmenu を右クリックと同じ所で受けて 1 回だけ開き、届かない環境では 150ms 待ってから開く（keydown で開くと、Windows ではあとから来る contextmenu でメニューが閉じ、押しっぱなしで何枚も重なる）。
-- 選択は「最後に選んだ 1 つ」（`selectedId`、キーの操作の相手）と、複数選んでいる間だけ持つ「選んだ順の並び」（`picked`、末尾が `selectedId`）。持ち主は `editor` の層（`EditorState`）。
-- 範囲の書式（`toggleMarkRange`）のあとの入力欄の書き換えは、変わった所だけを `execCommand` で打ち直す（入力欄の「元に戻す」に残すため）。`execCommand` を使うのは `execInsert` `execDelete` だけ。
-- 入力中の右クリックのメニューは外側（`showEditMenu`）が開く。開いている間は `editHold` に範囲を覚え、フォーカスが外れても確定しない。右ボタンの mousedown は既定の動作を止め、選んでいた範囲を保つ。入力中のメニューの「貼り付け」は、最初は「載せない」だったが、範囲を選んでいないときだけ押せる形にした（本人、2026-12-23）。
-- 入力中の `[[` の候補は、一覧の中身を `MapHost.links.suggestLinks` で外側に頼む。入れる文字は `generateMarkdownLink`（Obsidian の設定に従う）。
-- コード・引用・表に子を足す・上に貼る操作を、通知なしで何もしない形にしたのは、本人が「通知は邪魔」としたため。通知するのは `Ctrl+矢印` での移動だけ。
+- The keys the map accepts are written one per row in the table of `ui/keymap.ts` (`KEYMAP`). To add or change a key, change the table (the registration with Obsidian is generated from it). The order of looking up the table (modal → search → editing → presenting → normal) and the cases inside an action (`Esc`, `Backspace` and so on) are in `parts/keyboard.ts`. The start of IME input and the rule that a single character key starts editing are in one place, `mapKey` in `keymap.ts`, as rules applied after the table. Keys that work only inside the input (commit, cancel, moving through suggestions, line breaks and indentation in the multi-line input) are in `parts/inline-editor.ts`, not the table.
+- Some "block only" rows for presentations are written to ignore modifiers (`"*"` and so on). The earlier code blocked without looking at modifiers, and this was carried over as it was.
+- A caution when choosing new keys: on the author's computer, `Ctrl+Enter` and `Alt+arrow` are already assigned to other roles by the operating system, and `Ctrl+L` arrives as `F5`. Avoid these (`Ctrl+L` is kept for other people).
+- The `Enter` that confirms an IME conversion (`isComposing` / keyCode 229) does not commit. When typing starts with an IME while a node is selected, editing starts with an empty input (the default action of the keydown is not prevented). Only `isImeKey` looks at `keyCode`.
+- Copy, cut and paste are handled with the DOM events `copy`, `cut` and `paste`, not with keys. `Ctrl+C` and the like are not registered with `Scope` (registering them and preventing the default action stops the events).
+- The clipboard text is `serializeNodes`. Pasting is `ops.pasteNodes`. What was copied in this map is not reread from text; the tree at the time of copying is used (`lastCopy` in `editor/editor.ts`). Text with only indentation and no markers is turned into nested bullets by `outlineToMarkdown` (this function is kept separate because the author may change the rule for pasting from FreeMind).
+- Cut, copy and paste in the right-click menu use `navigator.clipboard`, with the same results as the keys (`copyText`, `cutText`, `pasteText`).
+- The menu key (the application key, `Shift+F10`) does not open the menu on keydown. The contextmenu event that arrives after the key is released is received at the same place as a right-click and opens it once; where it does not arrive, the menu opens after waiting 150ms (opening on keydown makes the contextmenu that comes later close the menu on Windows, and holding the key stacks several menus).
+- The selection is "the one selected last" (`selectedId`, the target of key operations) and "the sequence in the order selected" (`picked`, whose last entry is `selectedId`), held only while several are selected. The owner is the `editor` layer (`EditorState`).
+- After range formatting (`toggleMarkRange`), the input is rewritten by retyping only the changed part with `execCommand` (so that it stays in the undo of the input). Only `execInsert` and `execDelete` use `execCommand`.
+- The right-click menu while typing is opened by the outside (`showEditMenu`). While it is open the range is remembered in `editHold`, and losing focus does not commit. The mousedown of the right button prevents the default action and keeps the selected range. "Paste" in the menu while typing was at first "not listed", then became enabled only when no range is selected (the author, 2026-12-23).
+- For the `[[` suggestions while typing, the content of the list is requested from the outside through `MapHost.links.suggestLinks`. The inserted text is `generateMarkdownLink` (following Obsidian's settings).
+- Adding a child to, or pasting onto, code, quotes and tables does nothing without a notice because the author found the notice "in the way". Only a move with `Ctrl+arrow` gives a notice.
 
-- 長押し（`LONG_PRESS_MS` = 0.5 秒）で編集に入る（`onLongPress`）。タイマーは `press.timer` に持ち、ドラッグになったとき（6px）と `cancelPress` で止める。入ったら `press` を消すので、離してもクリックの動き（開閉）は起きない。子のあるノードは、クリックが開閉なので、マウスでの編集の入り口はこれと右クリックのメニューだけ（本人の要望、2026-12-24）。ルートは、意図せず名前を変えないよう `F2` だけのまま。
-- 長押しで選ぶ範囲は、記号（`linePrefix`）の後ろから末尾まで。押した時点では入力欄ではなかったので、離すまでのマウスの動きで範囲が崩れることがあり、`pointerup` でもう一度選び直す（その前に打ち始めていたら、しない）。
+- A long press (`LONG_PRESS_MS` = 0.5 seconds) starts editing (`onLongPress`). The timer is held in `press.timer` and stopped when it becomes a drag (6px) and by `cancelPress`. Once editing starts, `press` is cleared, so releasing does not trigger the click behavior (folding). For a node with children a click folds, so this and the right-click menu are the only ways to start editing with the mouse (requested by the author, 2026-12-24). The root stays `F2` only, so that its name is not changed unintentionally.
+- The range selected by a long press is from after the marker (`linePrefix`) to the end. It was not an input when the press began, so the mouse movement before release can break the range; it is selected again on `pointerup` (not if typing has already started).
 
-## アイコンとパネル（`domain/icons.ts` `ui/icon-svg.ts` `ui/palette.ts` `ui/parts/tool-panel.ts`）
+## Icons and the panel (`domain/icons.ts`, `ui/icon-svg.ts`, `ui/palette.ts`, `ui/parts/tool-panel.ts`)
 
-- アイコンは `domain/icons.ts` の 18 個。マップでは専用の要素（`.mind-sweeper-icon`）に線画を描く。線画の元が lucide に無い絵文字は入れない（本人、2026-12-23。追加は lucide の名前で指定される）。チェックは `- [x]` の四角と紛れないよう、囲みの無い ✔ にした。
-- 線画は `setSvg`（SVG として読んだ要素を写す）で描く。`innerHTML` は使わない。
-- パネルの開閉は `data.json` の `paletteOpen`（全ノート共通）。パネルと検索の欄は `shield` で、マップの操作（移動、選択）とフォーカスの移動を止める。
-- ヘッダーのボタンは `addAction` で足す。あとに足した物ほど左に並ぶ。
-- ヘルプのボタン（本人、2026-12-25。「Markdown として開く」と 3 点メニューの間）は、いちばん先に足す。絵は丸の中の「?」。lucide が名前を変えてきた（`help-circle` → `circle-help` → `circle-question-mark`）ので、`obsidian/view.ts` の `helpIcon` が、Obsidian の `getIcon` で、ある名前を新しい順に探す。プレゼン中は残さない（`setButtons` に渡さない）。
-- ショートカットキーの表（`ui/help.ts`）は、まとめ役が持つ（`MindMap.toggleHelp`）。ウィンドウの中央、幕は画像と動画のモーダルと同じ色（本人の指定。右上だとアイコンのパネルと重なる）。開いている間は、まとめ役のキーの入り口が表に渡し、表は `Esc` だけを受ける。表の中身（`HELP_SECTIONS`）は README の「キーの早見表」と同じ行で、キーを足す・変えるときは両方を直す。表に、キーの表（`KEYMAP`）に無いキーを書くと、単体テストが失敗する。mac では `Ctrl+` を `⌘` と書く。
-- 色は本人の方針で 1 色（カラフルにしない、デザイン重視）。
+- The icons are the 18 in `domain/icons.ts`. On the map, a line drawing is drawn in a dedicated element (`.mind-sweeper-icon`). An emoji with no source drawing in lucide is not included (the author, 2026-12-23; additions are specified by lucide names). The check is a ✔ without a box, so that it is not confused with the square of `- [x]`.
+- Line drawings are drawn with `setSvg` (copying elements parsed as SVG). `innerHTML` is not used.
+- Whether the panel is open is `paletteOpen` in `data.json` (shared by all notes). The panel and the search bar use `shield` to stop map operations (panning, selection) and focus changes.
+- Header buttons are added with `addAction`. The later one is added, the further left it sits.
+- The help button (the author, 2026-12-25; between "Open as Markdown" and the three-dot menu) is added first. Its picture is a "?" in a circle. Lucide has renamed it over time (`help-circle` → `circle-help` → `circle-question-mark`), so `helpIcon` in `obsidian/view.ts` looks for an existing name, newest first, with Obsidian's `getIcon`. It is not kept during a presentation (not passed to `setButtons`).
+- The table of keyboard shortcuts (`ui/help.ts`) is held by the coordinator (`MindMap.toggleHelp`). It is at the center of the window, with a backdrop of the same color as the modal for images and videos (specified by the author; at the top right it would overlap the icon panel). While it is open, the key entry point of the coordinator hands keys to the table, and the table accepts only `Esc`. The content of the table (`HELP_SECTIONS`) has the same rows as the "Key reference" of the README; when adding or changing a key, change both. Writing a key in the table that is not in the key table (`KEYMAP`) makes a unit test fail. On Mac, `Ctrl+` is written `⌘`.
+- The color is a single one by the author's policy (not colorful; design first).
 
-## 検索（`domain/search.ts` `ui/search-bar.ts` `ui/parts/search-controller.ts`）
+## Search (`domain/search.ts`, `ui/search-bar.ts`, `ui/parts/search-controller.ts`)
 
-- キーワードの色は、CSS Custom Highlight API（`::highlight(mind-sweeper-search)`）で塗り、描いた DOM は書き換えない。書式の境目をまたぐ一致は色が付かない。
-- 色をオレンジにしたのは、`==ハイライト==` の黄色と見分けるため（本人の心配）。
-- 飛ぶ処理は `jumpTo`（先祖を開いて選び、`centerId` で中央に置く。倍率は変えない）。モーダルの前後の切り替えも同じ道を通る。
+- The keyword color is painted with the CSS Custom Highlight API (`::highlight(mind-sweeper-search)`), and the rendered DOM is not rewritten. A match that crosses a formatting boundary is not colored.
+- The color is orange to tell it apart from the yellow of `==highlight==` (a concern of the author).
+- Jumping is done by `jumpTo` (unfold the ancestors, select, and center with `centerId`; the zoom does not change). Switching to previous and next in the modal goes through the same path.
 
-## 画像と動画（`domain/media.ts` `ui/viewer.ts` `ui/parts/` の `node-media.ts` `file-drop.ts`）
+## Images and videos (`domain/media.ts`, `ui/viewer.ts`, and `node-media.ts`, `file-drop.ts` in `ui/parts/`)
 
-- ファイルの場所は外側に聞く（`MapHost.resources.resolveMedia`）。見つからない物、ルート、コードブロック、行内のコードの中は、外側の描画に任せる。
-- 動画は最初のコマ、gif は 1 コマ目をキャンバスに写して、動かないサムネイルにする。
-- 表と引用の中の埋め込みは、外側に描かせる前に記法を目印（私用領域の文字 U+E000 と U+E001 で挟んだ番号）に置き換え、描き終わってからサムネイルに差し替える（`placeThumbs`。Obsidian が埋め込みをどう描くかに頼らない）。
-- モーダルは `document.body` に置く（ウィンドウ全体に重ねるため）。大きさの変更は `viewer.ts` の `resize`（`width` `height` を px で付け、前後に切り替えたら消す）。▶ の大きさは `watchPlaySize` が `ResizeObserver` で見て、枠に `--mind-sweeper-play-size` を付ける。
-- コピーの知らせは、1 回の持ち込みにつき 1 つ（`obsidian/file-import.ts` の `importFiles`。最初の名前と「、ほか n 個」）。「コピーしています…」は、0.5 秒（`COPYING_WAIT_MS`）たっても終わらないときだけ出し、終わったら同じ箱を結果に変える（すぐ終わるコピーで出すと、ちらつくだけ）。
-- 外のファイルの取り込みは `parts/file-drop.ts` の `addFiles`（編集中は `insertFiles`）。コピーと、ノードに書く文字（画像と動画は埋め込み、ほかはリンク）を作るのは外側（`MapHost.files.importFiles` → `view.ts` の `copyIntoVault` と `linkTo`）。コピー先をノートと同じフォルダにしたのは、本人の言う「作業フォルダ」をそう読んだため（設定にはしていない）。ノードは、貼り付けと同じ道（`pasteText`）で足す。決まりは `openspec/specs/file-import`。
-- 埋め込みかリンクかは、拡張子（`mediaKind`）だけで決める。`fileManager.generateMarkdownLink` は、ノート以外に `!` を付けて返すので、いったん除いてから、画像と動画にだけ付け直す（`linkTo`）。PDF や音声は Obsidian なら埋め込めるが、本人の指定でリンクにしている。
-- Obsidian のファイルの一覧からのドラッグは、ブラウザのファイル（`dataTransfer.files`）を運ばない。運んでいる物は `app.dragManager.draggable`（`type` が `file` `files` `link` `folder`）にあるので、そこから読む（`obsidian/file-import.ts` の `draggedVaultFiles`。Kanban なども同じ所を読んでいる）。公開の API ではないので、形を 1 つずつ確かめ、読めなければ何もしない。1.16.1 からの `getDraggable(event)` があれば、そちらを使う。`dataTransfer` の `obsidian://` の URL を読む案は、`dragover` の間は中身が読めず、落とす先の色を変えられないのでやめた。
-- 上のドラッグでは、`dragover` は `preventDefault` だけにして伝わりは止めず（Obsidian が運んでいる物の表示を続けられるように）、`dropEffect` も決めない（運ぶ側の `effectAllowed` と合わないと落とせなくなる）。`drop` は外のファイルと同じく `stopPropagation` もする。実物ではまだ確かめていない（`docs/verification.md`）。
-- ドロップと貼り付けの中のフォルダは、`webkitGetAsEntry().isDirectory` で見分けて除く（`carriedFiles`）。除かないと、中身を読めずに「取り込めませんでした」の通知が出る。
-- 裸のアドレスのリンクは、描く前に `<…>` で囲んで外側に渡すだけ（`domain/links.ts` の `autolink`）。ファイルも入力欄も元のまま（本人の心配: ただの文字として書いた物を書き換えたくない）。
+- The location of a file is asked of the outside (`MapHost.resources.resolveMedia`). What is not found, the root, code blocks and the inside of inline code are left to the rendering of the outside.
+- A video's first frame, and a gif's first frame, are copied to a canvas to make a still thumbnail.
+- Embeds inside tables and quotes are replaced, before the outside renders them, by markers (a number between the private-use characters U+E000 and U+E001), and replaced by thumbnails after rendering (`placeThumbs`; this does not rely on how Obsidian renders embeds).
+- The modal is placed in `document.body` (to overlay the whole window). Resizing is `resize` in `viewer.ts` (it sets `width` and `height` in px and clears them on switching to previous or next). The size of the ▶ is watched by `watchPlaySize` with a `ResizeObserver`, which sets `--mind-sweeper-play-size` on the frame.
+- There is one copy notice per import (`importFiles` in `obsidian/file-import.ts`: the first name and " and n more"). "Copying…" appears only when the copy has not finished after 0.5 seconds (`COPYING_WAIT_MS`), and the same box changes to the result when done (shown for a copy that finishes at once, it would only flicker).
+- Importing outside files is `addFiles` in `parts/file-drop.ts` (`insertFiles` while editing). The copy, and the text written in the node (an embed for images and videos, a link for others), are made by the outside (`MapHost.files.importFiles` → `copyIntoVault` and `linkTo` in `view.ts`). The copy goes to the same folder as the note because that is how the author's "working folder" was read (it is not a setting). The node is added through the same path as a paste (`pasteText`). The rules are in `openspec/specs/file-import`.
+- Whether it is an embed or a link is decided by the extension alone (`mediaKind`). `fileManager.generateMarkdownLink` returns non-notes with a `!`, so it is removed once and added back only for images and videos (`linkTo`). Obsidian could embed PDFs and audio, but they are links as the author specified.
+- A drag from Obsidian's file list does not carry browser files (`dataTransfer.files`). What is being carried is in `app.dragManager.draggable` (whose `type` is `file`, `files`, `link` or `folder`), so it is read from there (`draggedVaultFiles` in `obsidian/file-import.ts`; Kanban and others read the same place). It is not a public API, so each shape is checked and nothing is done if it cannot be read. If `getDraggable(event)`, available from 1.16.1, exists, it is used. Reading the `obsidian://` URL from `dataTransfer` was dropped because the content cannot be read during `dragover`, so the color of the target could not change.
+- For the drag above, `dragover` only calls `preventDefault` and does not stop propagation (so that Obsidian can keep showing what is being carried), and does not set `dropEffect` either (if it does not match the `effectAllowed` of the source, the drop becomes impossible). `drop` also calls `stopPropagation`, as for outside files.
+- Folders in a drop or a paste are told apart with `webkitGetAsEntry().isDirectory` and left out (`carriedFiles`). Otherwise their content cannot be read and a "could not import" notice appears.
+- A bare address becomes a link only by being wrapped in `<…>` before it is handed to the outside for rendering (`autolink` in `domain/links.ts`). The file and the input stay as they are (a concern of the author: what was written as plain text should not be rewritten).
 
-## プレゼンモード（`obsidian/presentation.ts` `obsidian/view.ts` `ui/mind-map.ts` `ui/keymap.ts`）
+## Presentation mode (`obsidian/presentation.ts`, `obsidian/view.ts`, `ui/mind-map.ts`, `ui/keymap.ts`)
 
-- プレゼンの画面（`obsidian/presentation.ts` の `PresentationScreen.show`。呼ぶのは `obsidian/view.ts` の `setPresenting`）が、ペーンから `body` の手前までの先祖に `mind-sweeper-present-path` を付け、目印の無い兄弟を CSS で隠して、ペーンをウィンドウいっぱいにする。`position: fixed` で重ねる案は、Obsidian のペーンの `contain` と重なりの順に左右されるので取らない。ヘッダーに残すボタンは `mind-sweeper-present-keep`。
-- マップ（`MindMap.setPresenting`）は読み取り専用で、入り口ごと（キーの表の場面 `present`、クリック、ドラッグ、メニュー、クリップボード、ファイルのドロップ）に止め、さらに `editor` の層の命令の流れ（`EditorState.mutate`、下書きを足す所、`prepareEdit`、`undo` `redo`）でも止める。
-- リンクは CSS（`pointer-events: none`）で押せなくし、ノードのクリックとして扱う。
-- `Esc` の順番（検索とモーダルが先、最後にプレゼン）は、キーの働き `exitPresent`（検索の欄が出ていれば閉じ、出ていなければ `MapHost.presentation.exit`）で守る。
-- プレゼン中かどうかの持ち主は、`editor` の見るだけのモード 1 つ。ビューの `isPresenting` は、マップ（`MindMap.isPresenting`）を読むだけで、別の印を持たない（前は、ビューとマップが別々に持っていて、合わせる行が要った）。プレゼンの画面が持つのは、画面の側の事（目印のクラス、こちらで全画面にしたか、ヘッダーのボタン）だけ。
-- 全画面は `obsidian/presentation.ts` の `setFullScreen`（ペーンのいるウィンドウの `electronWindow`、無ければ `remote.getCurrentWindow()`）。こちらで全画面にしたときだけ、終わるときに戻す（`madeFullScreen`）。HTML の `requestFullscreen` は使わない（`Esc` をブラウザが先に取り、検索とモーダルを先に閉じる順番が守れない）。
-- プレゼン中は `body` に `mind-sweeper-presenting` を付け、Obsidian が描くウィンドウのボタン（`.titlebar-button-container`）を隠す。Obsidian のクラス名に頼っている。
-- 終了のボタンは lucide の `pause`（本人、2026-12-24。最初は `square`）。
-- 入るときも終えるときも、全体を表示する（`ui/parts/viewport.ts` の `fitAcrossPresentation`。本人、2026-12-24「プレゼンモード開始時には全体表示にしてほしい」、2026-12-25「通常モードに戻る際も全体表示を実行してほしい」。最初は、終えるときにプレゼン中の倍率と位置を引き継いでいたが、マップがペーンからはみ出すので変えた）。ペーンは、出入りのあとで大きさが変わる（まわりを隠す、全画面にする。全画面は少し遅れる）ので、出入りから 1.5 秒（`SETTLE_MS`）は、大きさが変わるたびに合わせ直す。本人が動かしたら、合わせ直しをやめる。
-- 今の倍率は、ヘッダーのボタンの列の左に出す（`obsidian/view.ts` の `showScale`。本人、2026-12-25「倍率をどこかに載せてほしい」。場所は AI が決めた: マップにも右下のメッセージにも重ならず、プレゼン中も同じ場所に残る）。倍率が変わった事は、`viewport.ts` の `applyTransform` が窓口 `MapHost.display.onScaleChange` で知らせる（表示の状態の保存の知らせは、少し待ってから届くので使わない）。
-- プレゼン中は、ヘッダーの文字とボタンを大きくする（本人、2026-12-24「2周りくらい大きく」）。`styles.css` のプレゼンモードの節の 3 つの値（文字 20px、ボタンの絵 28px、高さ 56px。AI が決めた）。Obsidian のヘッダーのクラス（`.view-header` `.view-header-title` `.view-header-breadcrumb` `.view-actions .clickable-icon`）に頼っている。
-- マウスの「戻る」「進む」のボタン（`button` が 3 と 4）は、`ui/parts/pointer.ts` の `down` の最初で、何もせずに返す。`pointerdown` のふつうの動きを止めると、あとに続くマウスの知らせが出なくなり、Obsidian の「戻る」「進む」が動かないため。プレゼン中だけは止める（ヘッダーの「戻る」「進む」を隠しているのと同じ理由）。
+- The presentation screen (`PresentationScreen.show` in `obsidian/presentation.ts`, called by `setPresenting` in `obsidian/view.ts`) sets `mind-sweeper-present-path` on the ancestors from the pane up to just below `body`, hides the siblings without the marker with CSS, and makes the pane fill the window. Overlaying with `position: fixed` was not chosen because it depends on the `contain` and the stacking order of Obsidian's panes. The buttons kept in the header are marked `mind-sweeper-present-keep`.
+- The map (`MindMap.setPresenting`) is read-only: it is blocked at each entry (the `present` scene of the key table, clicks, drags, the menu, the clipboard, file drops) and also in the command flow of the `editor` layer (`EditorState.mutate`, where a draft is added, `prepareEdit`, `undo`, `redo`).
+- Links are made unclickable with CSS (`pointer-events: none`) and treated as clicks on the node.
+- The order of `Esc` (search and the modal first, the presentation last) is kept by the key action `exitPresent` (close the search bar if it is shown, otherwise `MapHost.presentation.exit`).
+- The single owner of whether a presentation is running is the view-only mode of `editor`. `isPresenting` of the view only reads the map (`MindMap.isPresenting`) and holds no separate flag (before, the view and the map each held one and a line was needed to keep them in step). The presentation screen holds only screen-side things (the marker classes, whether it made the window full screen, the header buttons).
+- Full screen is `setFullScreen` in `obsidian/presentation.ts` (the `electronWindow` of the window the pane is in, or `remote.getCurrentWindow()` if there is none). Only when it made the window full screen does it restore it on ending (`madeFullScreen`). The HTML `requestFullscreen` is not used (the browser takes `Esc` first, and the order of closing search and the modal first cannot be kept).
+- During a presentation, `mind-sweeper-presenting` is set on `body` and the window buttons that Obsidian draws (`.titlebar-button-container`) are hidden. This relies on Obsidian's class name.
+- The end button is `pause` of lucide (the author, 2026-12-24; at first it was `square`).
+- Both on entering and on leaving, the map is fitted to view (`fitAcrossPresentation` in `ui/parts/viewport.ts`. The author, 2026-12-24: "fit to view when presentation mode starts"; 2026-12-25: "fit to view also when returning to normal mode". At first the zoom and position of the presentation were carried over on leaving, but the map overflowed the pane, so this changed). The pane changes size after entering or leaving (hiding the surroundings, going full screen; full screen is slightly delayed), so for 1.5 seconds (`SETTLE_MS`) after entering or leaving it is refitted every time the size changes. Once the user moves the view, refitting stops.
+- The current zoom is shown to the left of the row of buttons in the header (`showScale` in `obsidian/view.ts`. The author, 2026-12-25: "show the zoom somewhere". The AI chose the place: it overlaps neither the map nor the messages at the bottom right, and stays in the same place during a presentation). A zoom change is reported by `applyTransform` in `viewport.ts` through the port `MapHost.display.onScaleChange` (the notification for saving the view state arrives after a short wait, so it is not used).
+- During a presentation, the text and the buttons of the header are larger (the author, 2026-12-24: "about two sizes larger"). They are the three values in the presentation section of `styles.css` (text 20px, button icons 28px, height 56px; chosen by the AI). This relies on Obsidian's header classes (`.view-header`, `.view-header-title`, `.view-header-breadcrumb`, `.view-actions .clickable-icon`).
+- For the "back" and "forward" buttons of the mouse (`button` 3 and 4), `down` in `ui/parts/pointer.ts` returns at once without doing anything. Preventing the normal behavior of `pointerdown` stops the mouse events that follow, and Obsidian's "back" and "forward" would not work. Only during a presentation are they blocked (for the same reason the "back" and "forward" of the header are hidden).
 
-## エクスポート（`ui/export-image.ts` `ui/parts/exporter.ts` `obsidian/export-save.ts`）
+## Export (`ui/export-image.ts`, `ui/parts/exporter.ts`, `obsidian/export-save.ts`)
 
-- メニューを PNG と PDF の 2 項目に分けたのは、Obsidian の公開の API にサブメニューが無いため。
-- `MindMap.exportImage`（`parts/exporter.ts`）が、ノードと見えている子孫だけを `html-to-image` で絵にする（`renderWorld`）。枝の外のノードと線は `filter` で除き、枝の先頭の線は下線だけにする（`exportTop`）。選択の色は外す（`exporting`）。
-- 余白は 24px、解像度は 2 倍（上限は 1 辺 16000px、5000 万画素）。書体の埋め込みはしない（`skipFonts`）。読み出せない動画やキャンバス（ほかの出どころ）は除き、それでも失敗したらサムネイルを除いてもう一度。
-- PDF は、同じ絵を 1 ページに置いた物を自前で書く（`buildPdf`。Flate、96px = 72pt）。
-- 保存は `obsidian/export-save.ts`。設定 `exportTo` の「毎回選ぶ」（`ask`）を残したのは AI の案（本人の要望は「既定はノートと同じフォルダ」）。ダイアログは Electron の `remote.dialog.showSaveDialog`、最初の場所は `dialogPath`（保管庫の場所 `vaultBasePath` + ノートのフォルダ + 名前）。
-- メッセージは Obsidian の `Notice` ではなく `MindMap.showMessage`（`.mind-sweeper-toasts`）。`Notice` は場所を選べないため。位置の「下の端から 44px」は、Obsidian のステータスバーが右下のペーンに重なるための決め打ち（高さは測っていない）。フェードの時間は `MESSAGE_FADE_MS` と `styles.css` を合わせる。経過の文は、終わったらその場で結果に変える（`MapMessage.set`。消して出し直すと、がたつく）。
-- メッセージをフェードするかどうかは、プラグインの設定「アニメーション」（`options.animate`）で決め、OS の「動きを減らす」設定（`prefers-reduced-motion`）は見ない（本人、2026-12-24）。経緯: 本人の PC は Windows の「アニメーション効果」がオフで、最初は「フェードが動作していない」となった。OS の設定に従う形と、従わない形を行き来したあと、プラグインの設定で決める形に落ち着いた。
-- 遅さ: クラウドの headless で、300 ノードで 7 秒、1000 ノードで 29 秒かかる（高速化の候補）。
+- The menu has two separate items for PNG and PDF because Obsidian's public API has no submenus.
+- `MindMap.exportImage` (`parts/exporter.ts`) turns only the node and its visible descendants into a picture with `html-to-image` (`renderWorld`). Nodes and lines outside the branch are removed with `filter`, and the line at the head of the branch is reduced to the underline (`exportTop`). The selection color is removed (`exporting`).
+- The margin is 24px and the resolution double (limits: 16000px on a side, 50 million pixels). Fonts are not embedded (`skipFonts`). Videos and canvases that cannot be read (another origin) are left out, and if it still fails it is tried again without thumbnails.
+- The PDF is written by our own code, with the same picture placed on one page (`buildPdf`; Flate, 96px = 72pt).
+- Saving is in `obsidian/export-save.ts`. Keeping "Ask every time" (`ask`) for the setting `exportTo` was the AI's proposal (the author's request was "the default is the same folder as the note"). The dialog is Electron's `remote.dialog.showSaveDialog`, and its initial location is `dialogPath` (the vault location `vaultBasePath` + the folder of the note + the name).
+- Messages use `MindMap.showMessage` (`.mind-sweeper-toasts`), not Obsidian's `Notice`, because the place of a `Notice` cannot be chosen. The position "44px from the bottom edge" is hard-coded because Obsidian's status bar overlaps the pane at the bottom right (its height is not measured). The fade time must match between `MESSAGE_FADE_MS` and `styles.css`. A progress text changes in place to the result when done (`MapMessage.set`; removing and showing again makes it jump).
+- Whether messages fade is decided by the plugin setting "Animation" (`options.animate`), and the operating system's "reduce motion" setting (`prefers-reduced-motion`) is not consulted (the author, 2026-12-24). History: "Animation effects" of Windows is off on the author's computer, and at first this was reported as "the fade is not working". After going back and forth between following and not following the OS setting, it settled on the plugin setting.
+- Slowness: on a cloud headless browser it takes 7 seconds for 300 nodes and 29 seconds for 1000 nodes (a candidate for speeding up).
 
-## Obsidian とのつなぎ（`src/obsidian/`）
+## Connection to Obsidian (`src/obsidian/`)
 
-- 表示の切り替えの相手は、操作中のペーンがノートでなければ `getMostRecentLeaf()`（サイドバーを触ったあとでも働くように）。
-- 折りたたみは `data.json` の `folds`、倍率・位置・選択は `views` に、ファイルごとに保存する。位置は画面の中央に見えているマップ上の点、選択はルートからの子の番号の並び（ノートの文字はデータに写さない）。変化は 0.4 秒待ってまとめて知らせる（`MapHost.store.onViewChange`。待つのは `ui/parts/viewport.ts`）。
-- フロントマターは表示しない。Obsidian 標準の「プロパティビュー」がマップでも働く（本人が 2026-12-22 に確認）。
+- The target of the view switch is `getMostRecentLeaf()` when the active pane is not a note (so that it works after the sidebar was touched).
+- The folding is saved per file in `folds` of `data.json`, and the zoom, position and selection in `views`. The position is the point on the map visible at the center of the screen, and the selection is the sequence of child indexes from the root (the text of the note is not copied into the data). Changes are reported together after waiting 0.4 seconds (`MapHost.store.onViewChange`; the waiting is in `ui/parts/viewport.ts`).
+- Front matter is not shown. Obsidian's standard properties view works with the map too (confirmed by the author on 2026-12-22).
 
-- 言語の設定（`language`）: プラグインの `t` は入れ替えず、呼ばれるたびに今の文言の表を引く。`t` を受け取った先を作り直さなくても、次に出す文言から言語が変わる。コマンドの名前、リボンのボタン、開いているマップのボタンは、作ったときの文言を持つので、Obsidian を読み込み直すまで前の言語のまま（コマンドの名前を変える公開の API が無く、開いているビューを作り直すと編集中の入力に触るため。設定の説明に書いてある）。
+- The language setting (`language`): `t` of the plugin is not replaced; every call looks up the current table of wording. The language changes from the next wording shown, without rebuilding whatever received `t`. Command names, the ribbon button and the buttons of open maps hold the wording from when they were created, so they stay in the previous language until Obsidian is reloaded (there is no public API to rename a command, and rebuilding open views would touch an input being edited. The description of the setting says so).
+- The plugin is desktop only (`isDesktopOnly: true` in `manifest.json`; the author, 2026-12-25). It has only been checked on the desktop app, and touch operation (pinch zoom, dragging by long press) is not implemented. Viewing and presenting on a tablet is a candidate in `docs/backlog.md`. The code that uses Electron and Node is still enclosed in `Platform.isDesktopApp` (in `desktop.ts`), so lifting the restriction later does not require changes there.
 
-## 配る物（ライセンス、Lint、リリース）
+## What is distributed (license, lint, release)
 
-- 使う人に届くのは `main.js` `manifest.json` `styles.css` だけなので、`esbuild.config.mjs` が、`LICENSE` と `THIRD-PARTY-NOTICES.md` の中身を `main.js` の先頭にコメントで入れる。GitHub Actions が、入っていることを確かめる。
-- `THIRD-PARTY-NOTICES.md` に今入っているのは、html-to-image（MIT）と、Lucide の線画の形（ISC。一部は Feather から来ていて MIT）。開発にだけ使う物（esbuild、ESLint、Playwright など）と、`external` の物（`obsidian` `electron`）は、書かなくてよい。Lucide の線画を足すときは、形を写すだけなので、今の表示のままでよい。
-- 著作権者と作者の名前は `ug-kitamura`（本人が選んだ、2026-12-24。本名にはしない）。
-- Lint のルールは `eslint-plugin-obsidianmd` の推奨セットをそのまま使う（コミュニティの自動審査と同じ目。`eslint.config.mjs`）。自分でルールを足さない・切らない。
-- わざと残した警告は 4 件（`--max-warnings 4`）: `isImeKey` の `keyCode`、`execInsert` `execDelete` の `execCommand`、設定画面の `getSettingDefinitions`（Obsidian 1.13 から）。公式の設定は、これらを行のコメントで切ることを許していない（`eslint-comments/no-restricted-disable`）ので、数で止めている。
-- Lint に合わせた書き方: Electron と Node の API は `src/obsidian/desktop.ts` にまとめ、使う分だけ型を書く（`any` を通さない）。`Platform.isDesktopApp` で囲む（囲まない `require("fs")` は誤りになる）。後読みの正規表現（`(?<=…)` `(?<!…)`）は使わない（iOS 16.4 より前で動かない）。スタイルの決まった値は、`style` に直に入れず、クラスで付ける。要素の種類は `localName` で見分ける。
-- TypeScript は 6（typescript-eslint が 7 に対応していない）。`manifest.json` の説明の書き方の確かめだけは、英語にするときまで外してある。
-- 依存の脆弱性は、配る物に入る依存だけを見る（`npm run check:deps` = `npm audit --omit=dev`。GitHub Actions のテストとリリースで流す。本人が grill で「自動チェックを足す」を選んだ、2026-12-24）。開発にだけ使う依存は、使う人の PC では動かないので、失敗にしない。入れた時点で、開発用に中程度が 4 件あった（`eslint-plugin-obsidianmd` が使う `minimatch`。直すには公式の Lint を古い版に下げるしかないので、上流を待つ）。
-- 依存の更新は Dependabot（`.github/dependabot.yml`）が週に 1 回、PR で知らせる。開発用は 1 つにまとめ、TypeScript と ESLint のメジャー更新は除く（公式の Lint が未対応。対応したら外す）。マージは本人で、自動ではマージしない。html-to-image の版が上がったら、`THIRD-PARTY-NOTICES.md` の版と著作権の表示を直す（直さないと `npm run check:licenses` が失敗する）。
-- 同梱する依存のライセンスは、`npm run check:licenses`（`test/check-licenses.mjs`）が見る（本人が grill で「自動チェックを足す」を選んだ、2026-12-24）。配る物に入る依存（`package-lock.json` で開発用の印の無い物。間接の依存も）が、許したライセンス（MIT、ISC、BSD-2-Clause、BSD-3-Clause、0BSD、Apache-2.0）で、`THIRD-PARTY-NOTICES.md` に `## 名前 版` の見出しがあること。許す物を足すときは、本人に確かめる。見出しがあることだけを見るので、ライセンスの全文は、人が元のファイルから写す。写して入れた物（Lucide の線画の形）は、依存ではないので、この確かめにはかからない。足すときは、人が見る。
-- ソースの構成の決まりは、`npm run check:structure`（`test/check-structure.mjs`）が見る（本人が grill で「向きと大きさを自動で守る」を選んだ、2026-12-24）。Lint のルールを足さない決まりなので、別のスクリプトにした。import の読み取りには、開発用に入っている TypeScript を使う（道具は足さない）。画面（DOM）を使わない層は、DOM の型を読み込まない型検査（`tsconfig.core.json`。`npm run build` が流す）で見る。
-- プラグインのコードは、外へ通信しない（`fetch` `requestUrl` などを使わない）。`eval` と `new Function` も使わない。足すときは、本人に確かめる（README の「ファイルと通信の扱い」に書いてあることが変わる）。
-- コミット前フックは入れていない。関所は GitHub Actions（本人に、1 つだけならそちらと答えた、2026-12-24）。
-- リリースは、バージョンの番号だけのタグ（`0.2.0` の形。`manifest.json` の `version` と同じ）の push で `.github/workflows/release.yml` が作る。バージョンは手で上げる。
+- Only `main.js`, `manifest.json` and `styles.css` reach users, so `esbuild.config.mjs` puts the content of `LICENSE` and `THIRD-PARTY-NOTICES.md` as a comment at the head of `main.js`. GitHub Actions verifies that it is there.
+- `THIRD-PARTY-NOTICES.md` currently lists html-to-image (MIT) and the icon shapes of Lucide (ISC; some come from Feather and are MIT). Things used only for development (esbuild, ESLint, Playwright and so on) and `external` things (`obsidian`, `electron`) need not be listed. Adding a Lucide drawing only copies a shape, so the current notice is enough.
+- The name of the copyright holder and author is `ug-kitamura` (chosen by the author, 2026-12-24).
+- The lint rules are the recommended set of `eslint-plugin-obsidianmd` as it is (the same eyes as the community's automatic review; `eslint.config.mjs`). No rules are added or turned off by us.
+- Four warnings are left on purpose (`--max-warnings 4`): `keyCode` in `isImeKey`, `execCommand` in `execInsert` and `execDelete`, and `getSettingDefinitions` of the settings screen (from Obsidian 1.13). The official configuration does not allow turning these off with line comments (`eslint-comments/no-restricted-disable`), so they are capped by count.
+- Ways of writing that follow the lint: the Electron and Node APIs are gathered in `src/obsidian/desktop.ts`, with types written only for what is used (no `any`). They are enclosed in `Platform.isDesktopApp` (an unenclosed `require("fs")` is an error). Lookbehind regular expressions (`(?<=…)`, `(?<!…)`) are not used (they do not work before iOS 16.4). Fixed style values are set with classes, not directly in `style`. Element types are told apart with `localName`.
+- TypeScript is 6 (typescript-eslint does not support 7).
+- Dependency vulnerabilities are checked only for the dependencies that go into the distributed file (`npm run check:deps` = `npm audit --omit=dev`, run in the test and release workflows of GitHub Actions. The author chose "add an automatic check", 2026-12-24). Development-only dependencies do not run on users' computers, so they do not cause a failure. When this was introduced there were four moderate ones on the development side (`minimatch`, used by `eslint-plugin-obsidianmd`; fixing it would mean downgrading the official lint, so we wait for upstream).
+- Dependency updates are announced by Dependabot (`.github/dependabot.yml`) once a week as pull requests. Development ones are grouped into one, and major updates of TypeScript and ESLint are excluded (the official lint does not support them; remove the exclusion once it does). The author merges; nothing is merged automatically. When the version of html-to-image goes up, update the version and the copyright notice in `THIRD-PARTY-NOTICES.md` (otherwise `npm run check:licenses` fails).
+- The licenses of bundled dependencies are checked by `npm run check:licenses` (`test/check-licenses.mjs`) (the author chose "add an automatic check", 2026-12-24): the dependencies that go into the distributed file (those not marked as development in `package-lock.json`, indirect ones included) must have an allowed license (MIT, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0) and a `## name version` heading in `THIRD-PARTY-NOTICES.md`. Confirm with the author before adding an allowed license. Only the presence of the heading is checked, so a person copies the full license text from the original file. Things that were copied in (the icon shapes of Lucide) are not dependencies and are not covered by this check; a person looks when adding one.
+- The source layout rules are checked by `npm run check:structure` (`test/check-structure.mjs`) (the author chose "keep the direction and the size automatically", 2026-12-24). Because lint rules are not to be added, it is a separate script. It reads imports with the TypeScript already installed for development (no tool is added). The layers that do not use the screen (DOM) are checked with a type check that does not load the DOM types (`tsconfig.core.json`, run by `npm run build`).
+- The plugin's code does not send anything out (`fetch`, `requestUrl` and the like are not used). The only network access is the app loading an image or video when a note embeds one by an `http(s)` address (`resolveMedia` in `obsidian/view.ts` hands such an address to the element as it is). `eval` and `new Function` are not used either. Confirm with the author before adding any of these (what "Files and network use" of the README says would change).
+- There is no pre-commit hook. The gate is GitHub Actions (when asked which one to have if only one, the answer to the author was that one, 2026-12-24).
+- A release is created by `.github/workflows/release.yml` on the push of a tag that is only a version number (like `0.2.0`, the same as `version` in `manifest.json`). The version is raised by hand.

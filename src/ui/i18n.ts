@@ -84,6 +84,9 @@ const ja = {
   settingIndentTab: "タブ",
   settingIndentSpace4: "空白 4 つ",
   settingIndentSpace2: "空白 2 つ",
+  settingLanguage: "言語",
+  settingLanguageDesc: "メニュー、ヘルプ、メッセージの言語。コマンドの名前と開いているマップのボタンは、Obsidian を読み込み直すと変わります。",
+  settingLanguageAuto: "Obsidian に合わせる",
   help: "ショートカットキー",
   zoom: "倍率",
   kindHeading: "見出し",
@@ -224,6 +227,9 @@ const en: Record<StringKey, string> = {
   settingIndentTab: "Tab",
   settingIndentSpace4: "4 spaces",
   settingIndentSpace2: "2 spaces",
+  settingLanguage: "Language",
+  settingLanguageDesc: "Language of menus, help and messages. Command names and the buttons of open maps change after Obsidian is reloaded.",
+  settingLanguageAuto: "Follow Obsidian",
   help: "Keyboard shortcuts",
   zoom: "Zoom",
   kindHeading: "heading",
@@ -275,6 +281,18 @@ const en: Record<StringKey, string> = {
   helpNewline: "New line (code, tables…)",
   helpLink: "Suggest note names",
 };
+
+/** 設定「言語」の値。auto: Obsidian の言語に合わせる。 */
+export const LANGUAGE_SETTINGS = ["auto", "en", "ja"] as const;
+export type LanguageSetting = (typeof LANGUAGE_SETTINGS)[number];
+
+/** 選択肢に出す言語の名前。どの言語のときも、その言語の名前のまま出す（読めない言語にしても戻せるように）。 */
+export const LANGUAGE_NAMES: Record<Exclude<LanguageSetting, "auto">, string> = { en: "English", ja: "日本語" };
+
+/** 設定と Obsidian の言語から、文言の言語を決める。 */
+export function resolveLanguage(setting: LanguageSetting, appLanguage: string): string {
+  return setting === "auto" ? appLanguage : setting;
+}
 
 export function translator(language: string): (key: StringKey) => string {
   const table = language.toLowerCase().startsWith("ja") ? ja : en;

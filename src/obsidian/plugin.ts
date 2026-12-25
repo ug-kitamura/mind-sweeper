@@ -1,6 +1,6 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import * as obsidian from "obsidian";
-import { StringKey, translator } from "../ui/i18n";
+import { StringKey, resolveLanguage, translator } from "../ui/i18n";
 import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";
 import { PluginData, StoredData } from "./stored-data";
 import { MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner } from "./view";
@@ -14,7 +14,10 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     () => this.loadData(),
     (data) => this.saveData(data),
   );
-  t: (key: StringKey) => string = translator("en");
+  /** 今の言語の文言の表。設定「言語」を変えると、選び直す。 */
+  private strings = translator("en");
+  /** 文言を引く。渡した先を作り直さなくても言語が変わるよう、呼ばれるたびに今の表を見る。 */
+  t = (key: StringKey): string => this.strings(key);
 
   /** 覚えておく物の中身。設定の画面とテストが、ここから読み書きする。 */
   get data(): PluginData {
@@ -22,8 +25,8 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
   }
 
   async onload(): Promise<void> {
-    this.t = translator(currentLanguage());
     await this.store.load();
+    this.applyLanguage();
 
     this.registerView(VIEW_TYPE, (leaf) => new MindMapView(leaf, this));
     this.addSettingTab(new MindSweeperSettingTab(this.app, this));
@@ -79,7 +82,13 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
   /** 設定を今すぐ書き、開いているマップに映す。 */
   async saveSettings(): Promise<void> {
     await this.store.save();
+    this.applyLanguage();
     this.applyOptions();
+  }
+
+  /** 設定「言語」と Obsidian の言語から、文言の表を選ぶ。 */
+  private applyLanguage(): void {
+    this.strings = translator(resolveLanguage(this.data.language, currentLanguage()));
   }
 
   /** パネルの開閉は、すべてのノートで共通。開いているほかのマップにも映す。 */

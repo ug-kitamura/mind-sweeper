@@ -1,5 +1,6 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
+import { LANGUAGE_NAMES, LANGUAGE_SETTINGS } from "../ui/i18n";
 import type { Translate } from "../ui/ports";
 import type { PluginData } from "./stored-data";
 
@@ -46,6 +47,23 @@ export class MindSweeperSettingTab extends PluginSettingTab {
             await plugin.saveSettings();
           });
         });
+
+    // 言語は、読めない言語のときでも見つけられるよう、いちばん上に置く
+    new Setting(containerEl)
+      .setName(t("settingLanguage"))
+      .setDesc(t("settingLanguageDesc"))
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption("auto", t("settingLanguageAuto"))
+          .addOption("en", LANGUAGE_NAMES.en)
+          .addOption("ja", LANGUAGE_NAMES.ja)
+          .setValue(plugin.data.language)
+          .onChange(async (value) => {
+            plugin.data.language = LANGUAGE_SETTINGS.find((one) => one === value) ?? "auto";
+            await plugin.saveSettings();
+            this.display(); // 選んだ言語で描き直す
+          }),
+      );
 
     numberSetting(t("settingWidth"), t("settingWidthDesc"), "nodeMaxChars", 10, 200);
     numberSetting(t("settingBodyHeight"), t("settingBodyHeightDesc"), "bodyMaxHeight", 0, 2000);

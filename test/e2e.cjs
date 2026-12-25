@@ -1721,6 +1721,28 @@ const step = async (name, fn) => {
     assert.deepEqual((await lastMenu()).items, ["兄弟ノードを追加", "編集", "切り取り", "コピー", "枝をエクスポート（PNG）", "枝をエクスポート（PDF）", "削除"]);
   });
 
+  await step("Language setting: the menu switches at once, and an unknown or missing value follows Obsidian", async () => {
+    const setLanguage = (language) =>
+      page.evaluate(async (value) => {
+        window.h.plugin.data.language = value;
+        await window.h.plugin.saveSettings();
+      }, language);
+    const firstItem = async () => {
+      const b = await need("キーボード");
+      await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+      return (await lastMenu()).items[0];
+    };
+    // The test's Obsidian is Japanese, and data.json has no language yet
+    assert.equal(await page.evaluate(() => window.h.plugin.data.language), "auto");
+    assert.equal(await firstItem(), "子ノードを追加");
+    await setLanguage("en");
+    assert.equal(await firstItem(), "Add child node");
+    await setLanguage("ja");
+    assert.equal(await firstItem(), "子ノードを追加");
+    await setLanguage("auto");
+    assert.equal(await firstItem(), "子ノードを追加");
+  });
+
   await step("メニューのコピー・切り取り・貼り付けは、Ctrl+C・Ctrl+X・Ctrl+V と同じ結果になる", async () => {
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
     const b = await need("Enter: 兄弟ノード");

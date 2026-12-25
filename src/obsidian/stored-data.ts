@@ -1,5 +1,6 @@
 import { debounce } from "obsidian";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
+import { LANGUAGE_SETTINGS, LanguageSetting } from "../ui/i18n";
 import type { MapOptions, ViewState } from "../ui/ports";
 
 /** エクスポートの保存先。note: ノートと同じフォルダ、ask: 毎回、保存先を選ぶダイアログを出す。 */
@@ -8,6 +9,8 @@ export type ExportTarget = "note" | "ask";
 /** `data.json` に覚えておく物。項目の名前と形は、前の版の `data.json` と同じに保つ。 */
 export interface PluginData extends MapOptions {
   exportTo: ExportTarget;
+  /** 文言の言語。auto は Obsidian の言語に合わせる。 */
+  language: LanguageSetting;
   /** ファイルごとの、折りたたんでいるノードの一覧。 */
   folds: Record<string, string[]>;
   /** ファイルごとの、倍率・位置・選んでいるノード。 */
@@ -21,6 +24,7 @@ export const DEFAULT_DATA: PluginData = {
   paletteOpen: true,
   defaultIndent: DEFAULT_INDENT,
   exportTo: "note",
+  language: "auto",
   folds: {},
   views: {},
 };
@@ -62,6 +66,8 @@ export class StoredData {
     };
     // 手で書き換えた data.json などの、知らない字下げは既定に戻す
     if (!INDENT_UNITS.includes(this.data.defaultIndent)) this.data.defaultIndent = DEFAULT_INDENT;
+    // 知らない言語は「Obsidian に合わせる」に戻す
+    if (!LANGUAGE_SETTINGS.includes(this.data.language)) this.data.language = "auto";
     // 以前の版の「ノードの展開方向」は使わない（右側だけに並べる）。最大幅は px から文字数に変えた
     delete (this.data as { layout?: unknown }).layout;
     delete (this.data as { nodeMaxWidth?: unknown }).nodeMaxWidth;

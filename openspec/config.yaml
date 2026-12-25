@@ -1,1 +1,19 @@
 schema: spec-driven
+
+# Shown to the AI when it writes any openspec artifact.
+context: |
+  Language:
+  - A change in progress under openspec/changes/ (proposal, design, spec
+    deltas, task list) may be written in Japanese or in English. The author
+    works in Japanese, so Japanese is fine while a change is being discussed.
+  - The specs under openspec/specs/ are always in English. Before running
+    `openspec archive`, translate the spec deltas of the change into English
+    and run `validate --strict` again, so that archiving writes only English
+    into openspec/specs/. The proposal, design and task list may stay in
+    Japanese in the archive.
+  - Commit messages and pull request titles are in English.
+
+rules:
+  specs:
+    - Use the English name of an existing requirement when a delta modifies, renames or removes it, even when the rest of the delta is in Japanese.
+    - Before the change is archived, every spec delta must be in English.

@@ -47,7 +47,7 @@ npm run test:e2e   # interaction tests in a browser; needs `npx playwright insta
 
 - After a change, pass `npm run lint`, `npm run build`, `npm run check:structure` and both test suites. Always run `npm run lint` before committing (the git hooks that `npm install` turns on run only the privacy check, on the staged files and the commit message).
 - On pull requests, GitHub Actions (`.github/workflows/test.yml`) runs the same things (the privacy check is in `privacy.yml`, which also reads the pull request's commit messages, title and description) and keeps the three built files as the artifact `mind-sweeper`.
-- Release: raise `version` in `manifest.json` and `package.json` by hand, add the entry to `versions.json` (`npm run check:versions` tells when one is missing) and commit, then push a tag with the same number (like `0.2.0`, without `v`); `.github/workflows/release.yml` creates the release.
+- Release: raise `version` in `manifest.json` and `package.json` by hand, add the entry to `versions.json` (`npm run check:versions` tells when one is missing) and commit, then push a tag with the same number (like `0.2.0`, without `v`); `.github/workflows/release.yml` creates the release (notes: `.github/release-notes/<version>.md` if it exists, generated otherwise; a release created by hand on GitHub gets the files attached).
 - Checking with real notes: `npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <vault folder>` shows whether every file round-trips unchanged.
 - The openspec tool: `npx -y @fission-ai/openspec@latest` (`validate <change name> --strict`, `archive <change name> -y`).
 

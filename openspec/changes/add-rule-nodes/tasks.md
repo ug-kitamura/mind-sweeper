@@ -44,4 +44,4 @@
 - [x] 6.3 `placement.ts` `editor/state.ts` `ui/notices.ts`: 線の知らせを「すぐ前の見出しの中に置きました」の 1 つにする。入った先がたたんであれば開く
 - [x] 6.4 単体テストと操作テストを合わせる。ランダムな操作の見張りを、区切り線も含めた「操作していないノードは 1 つも動かない」に強める
 - [x] 6.5 `README.md`、`docs/design-notes.md`。変更の名前を `add-rule-nodes` に替える（前の名前 `place-rules-between-headings` は、やめた読み方の名前）
-- [ ] 6.6 実物（Obsidian）で確かめる
+- [x] 6.6 実物（Obsidian）で確かめる（本人が試して OK、2026-12-25 15:16）

@@ -4,7 +4,7 @@ English | [日本語](README.ja.md)
 
 <img src="assets/logo.svg" alt="Mind Sweeper logo" width="96">
 
-<h3><i>Turn the clutter in your head into structure. Before it blows up.</i></h3><br>
+<h3><i>— Turn the clutter in your head into structure. Before it blows up.</i></h3><br>
 
 A plugin that lets you view, write and rearrange an Obsidian note as a mind map, just as it is.
 

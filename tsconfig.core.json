@@ -1,3 +1,4 @@
+// Type-checks the domain and editor layers without DOM types, to prove they do not use the screen
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {

@@ -17,6 +17,9 @@ type Needs = {
 
 /** これを超える数のノードが見えているときは、位置のアニメーションを省く。 */
 const ANIMATION_NODE_LIMIT = 400;
+/** 区切り線の長さの最小と最大（px）。同じ並びのノードが無いときの既定の長さ（144px）は、styles.css にある。 */
+const RULE_MIN_WIDTH = 96;
+const RULE_MAX_WIDTH = 480;
 
 export class LayoutRunner implements LayoutPort {
   needsFit = true;
@@ -144,7 +147,10 @@ export class LayoutRunner implements LayoutPort {
     this.to.viewport.markBaseline();
   }
 
-  /** 区切り線の長さを、同じ親の下でいちばん幅の広いノードに合わせる。ほかにノードが無ければ、CSS の既定の長さ。 */
+  /**
+   * 区切り線の長さを、同じ親の下でいちばん幅の広いノードに合わせる。ほかにノードが無ければ、CSS の既定の長さ。
+   * 短すぎる線（線に見えない）と、長すぎる線（広い表や絵に合わせて伸びる）にならないよう、最小と最大のあいだに収める。
+   */
   private sizeRules(): void {
     const { stage } = this;
     const editingId = this.to.input.editing?.id ?? null;
@@ -154,6 +160,7 @@ export class LayoutRunner implements LayoutPort {
       for (const sibling of stage.editor.node(id)?.parent?.children ?? []) {
         if (sibling.kind !== "rule") widest = Math.max(widest, stage.views.get(sibling.id)?.w ?? 0);
       }
+      if (widest > 0) widest = Math.min(RULE_MAX_WIDTH, Math.max(RULE_MIN_WIDTH, widest));
       if (widest > 0) view.el.style.setProperty("--mind-sweeper-rule-width", `${widest}px`);
       else view.el.style.removeProperty("--mind-sweeper-rule-width");
       if (widest > 0 && id !== editingId) view.w = widest;

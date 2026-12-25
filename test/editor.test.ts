@@ -539,7 +539,7 @@ test("選択の置き換えは、前に選んでいたノードを知らせる�
   const first = other.root.children[0];
   other.select([first.id]);
   assert.deepEqual(seen, [
-    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: 0 },
+    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: [] },
   ]);
   ed.select([find("a11").id, find("a12").id]);
   assert.equal(ed.selected.text, "a12");
@@ -884,7 +884,7 @@ test("置いた場所に合わせて種類が変わると、変わり方ごと�
   // 見出しを項目の子に動かすと、バレットになる
   assert.equal(ed.move(find("A1"), find("x"), "child"), "moved");
   assert.deepEqual(last().converted, [{ from: "heading", to: "bullet", count: 1 }]);
-  assert.equal(last().rulesMoved, 0);
+  assert.deepEqual(last().rulesMoved, []);
   // 文を 2 つまとめて項目の子に動かすと、2 個と数える
   assert.ok(ed.moveAll([find("文 1"), find("文 2")], find("y"), "child"));
   assert.deepEqual(last().converted, [{ from: "text", to: "bullet", count: 2 }]);
@@ -905,13 +905,21 @@ test("置いた場所に合わせて種類が変わると、変わり方ごと�
   // 区切り線: いちばん最後の見出しの中に置いた線は、いちばん上の並びへ置き直され、その数を知らせる
   ed.load("# A\n\na\n\n---\n\n# B\n\nb\n", "t", { reset: true });
   assert.equal(ed.move(find("---"), find("B"), "child"), "moved");
-  assert.equal(last().rulesMoved, 1);
+  assert.deepEqual(last().rulesMoved, ["top"]);
   assert.equal(find("---").parent, ed.root);
   // 見出しの中の最後に置いた線は、次の見出しの手前へ置き直される
   assert.equal(ed.move(find("---"), find("a"), "after"), "moved");
-  assert.equal(last().rulesMoved, 1);
+  assert.deepEqual(last().rulesMoved, ["beforeHeading"]);
   // 置いたとおりの場所に残る線は、知らせない
   assert.equal(ed.move(find("---"), find("a"), "before"), "moved");
-  assert.equal(last().rulesMoved, 0);
+  assert.deepEqual(last().rulesMoved, []);
   assert.equal(find("---").parent, find("A"));
+  // 見出しの子のいちばん下に置いても、その中の最後の見出しの中に出る線は、そう知らせる
+  // 見出しを区切っていた線を動かして、見出しを区切る線が無くなると、最後の線と締めの文は、すぐ前の見出しの中に入る
+  ed.load("# A\n\n---\n\n## A1\n\na\n\n---\n\n終わり\n", "t", { reset: true });
+  assert.equal(find("終わり").parent, ed.root);
+  assert.equal(ed.move(find("---"), find("A"), "child"), "moved");
+  assert.deepEqual(last().rulesMoved, ["inside", "inside"]);
+  assert.equal(find("---").parent, find("A1"));
+  assert.equal(find("終わり").parent, find("A1"));
 });

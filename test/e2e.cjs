@@ -4479,8 +4479,20 @@ const step = async (name, fn) => {
     for (const title of ["要約", "仕組み", "締めの文"]) widths.push((await need(title)).w / zoomNow);
     for (const r of shown) {
       assert.deepEqual({ text: r.text, line: r.line, dotted: r.dotted, bar: r.bar }, { text: "", line: `1px 2px, 3px ${faint}`, dotted: true, bar: 0 });
-      assert.ok(Math.abs(r.w - Math.max(...widths)) < 1, JSON.stringify([r, widths]));
+      // このノートの並びは、いちばん広いノードでも 96px より狭いので、最小の長さになる
+      assert.ok(Math.max(...widths) < 96, JSON.stringify(widths));
+      assert.ok(Math.abs(r.w - 96) < 1, JSON.stringify([r, widths]));
     }
+    // 96px〜480px のあいだなら、いちばん幅の広いノードと同じ長さ。それより広いノード（表）があっても、480px で止まる
+    await load("## 要約\n\nこの文は、同じ並びでいちばん長い文のノードです。\n\n---\n\n締め\n");
+    const fitTo = await page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.textContent.startsWith("この文は")).offsetWidth);
+    assert.ok(fitTo > 96 && fitTo < 480, String(fitTo));
+    assert.ok(Math.abs((await rules())[0].w - fitTo) < 1, JSON.stringify([await rules(), fitTo]));
+    await load("## 要約\n\n| 一つ目の列の見出し | 二つ目の列の見出し | 三つ目の列の見出し | 四つ目の列の見出し | 五つ目の列の見出し |\n| --- | --- | --- | --- | --- |\n| あいうえおかきくけこ | あいうえおかきくけこ | あいうえおかきくけこ | あいうえおかきくけこ | あいうえおかきくけこ |\n\n---\n\n締め\n");
+    const wide = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.mind-sweeper-node[data-kind="table"]')].map((n) => n.offsetWidth)));
+    assert.ok(wide > 480, String(wide));
+    assert.ok(Math.abs((await rules())[0].w - 480) < 1, JSON.stringify([await rules(), wide]));
+    await load(NOTE);
     // 2 本の線と締めの文は、いちばん上の見出しと同じ並び（左端がそろい、上から 要約 → 線 → 仕組み → 線 → 締めの文）
     const top = [await need("要約"), shown[0], await need("仕組み"), shown[1], await need("締めの文")];
     for (const b of top) assert.ok(Math.abs(b.x - top[0].x) < 1.5, JSON.stringify(top.map((t) => t.x)));
@@ -4517,7 +4529,7 @@ const step = async (name, fn) => {
     assert.equal(await text(), NOTE.replace("要約の文\n\n---", "要約の文\n\n***\n\n---"));
     assert.equal((await rules()).length, 3);
     // 置いた所と違う場所に出たので、右下に知らせる
-    assert.ok((await shownMessages()).some((m) => m.startsWith("区切り線を、次の見出しの手前")), JSON.stringify(await shownMessages()));
+    assert.ok((await shownMessages()).some((m) => m === "区切り線を、次の見出しの手前に置きました。"), JSON.stringify(await shownMessages()));
     assert.ok(Math.abs((await rules())[0].x - top[0].x) < 1.5);
     await key("Control+z");
     assert.equal(await text(), NOTE);

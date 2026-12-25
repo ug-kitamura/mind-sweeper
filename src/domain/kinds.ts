@@ -209,6 +209,27 @@ export function kindChanges(before: ReadonlyNode, after: ReadonlyNode, except: n
   return [...counts.values()].sort((a, b) => b.count - a.count);
 }
 
+/** 置き直された区切り線が、どこに出たか。次の見出しの手前、いちばん上の並びの最後、すぐ前の見出しの中。 */
+export type RulePlace = "beforeHeading" | "top" | "inside";
+
+/**
+ * 読み直しで親が変わった区切り線が、どこに出たか（線ごとに 1 つ）。
+ * placed は、読み直す前の木（操作が置いたとおりの木）の `ruleParents`。
+ */
+export function movedRules(placed: ReadonlyMap<number, number>, root: ReadonlyNode): RulePlace[] {
+  const out: RulePlace[] = [];
+  const visit = (n: ReadonlyNode): void => {
+    const parent = n.parent;
+    if (n.kind === "rule" && parent && placed.has(n.id) && placed.get(n.id) !== parent.id) {
+      const next = parent.children.slice(parent.children.indexOf(n) + 1).find((s) => s.kind !== "rule");
+      out.push(next?.kind === "heading" ? "beforeHeading" : parent.parent ? "inside" : "top");
+    }
+    n.children.forEach(visit);
+  };
+  visit(root);
+  return out;
+}
+
 /** 区切り線ごとの、親の id。読み直しで、線の置き場所が変わったかを見るため。 */
 export function ruleParents(root: ReadonlyNode): Map<number, number> {
   const out = new Map<number, number>();

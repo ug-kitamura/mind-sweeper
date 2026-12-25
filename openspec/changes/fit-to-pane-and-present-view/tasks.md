@@ -29,4 +29,4 @@
 - [x] 5.2 ヘッダーに倍率を出す（`ports.ts` の `DisplayPort`、`viewport.ts`、`obsidian/view.ts`、`styles.css`）
 - [x] 5.3 操作テスト: 終えると全体が収まる、倍率の数字が出て、変わると合う、プレゼン中も出る
 - [x] 5.4 `README.md`、`docs/design-notes.md`
-- [ ] 5.5 実物（Obsidian）で、終えたときの表示と、倍率の表示の場所と大きさを確かめる
+- [x] 5.5 実物（Obsidian）で、終えたときの表示と、倍率の表示の場所と大きさを確かめる

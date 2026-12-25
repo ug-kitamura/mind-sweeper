@@ -8,7 +8,7 @@
  */
 import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldedPaths } from "../domain/folds";
-import { KindChange, kindChanges, ruleParents } from "../domain/kinds";
+import { KindChange, kindChanges, movedRules, RulePlace, ruleParents } from "../domain/kinds";
 import { isCommentOnly, parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
@@ -46,8 +46,8 @@ export interface EditorChange {
   selectionBefore: readonly number[] | null;
   /** 置いた場所に合わせて、種類が自動で変わったノード（変わり方ごとの数）。無ければ空。 */
   converted: readonly KindChange[];
-  /** Markdown の並びに合わせて、置き場所が変わった区切り線の数。 */
-  rulesMoved: number;
+  /** Markdown の並びに合わせて、置いた所と違う親の下に出た区切り線が、どこに出たか（線ごとに 1 つ）。無ければ空。 */
+  rulesMoved: readonly RulePlace[];
 }
 
 /** 画面の側の、入力中の欄。 */
@@ -390,8 +390,7 @@ export abstract class EditorState {
     this.history.record(before);
     this.nodes = indexNodes(this.doc.root);
     if (!this.nodes.has(this.selId)) this.selId = this.doc.root.id;
-    let rulesMoved = 0;
-    for (const [id, parent] of ruleParents(this.doc.root)) if (placed.has(id) && placed.get(id) !== parent) rulesMoved++;
+    const rulesMoved = movedRules(placed, this.doc.root);
     this.emit({ tree: true, content: true, converted: kindChanges(before.root, this.doc.root, typedId), rulesMoved });
   }
 
@@ -407,7 +406,7 @@ export abstract class EditorState {
       restored: change.restored ?? false,
       selectionBefore: change.selectionBefore ?? null,
       converted: change.converted ?? [],
-      rulesMoved: change.rulesMoved ?? 0,
+      rulesMoved: change.rulesMoved ?? [],
     });
   }
 }

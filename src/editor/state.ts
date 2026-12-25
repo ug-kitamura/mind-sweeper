@@ -15,6 +15,7 @@ import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { extendSelection, keptSelection, rangeSelection, selectedTops, toggleSelection } from "../domain/selection";
 import {
+  adoptNumbers,
   cloneTree,
   indexNodes,
   isAncestorOrSelf,
@@ -25,6 +26,7 @@ import {
   ReadonlyNode,
   reconcile,
   relink,
+  sameTree,
   walk,
 } from "../domain/tree";
 import { History, KeptHistory, Snapshot } from "./history";
@@ -200,10 +202,15 @@ export abstract class EditorState {
     const next = parseMarkdown(text, rootTitle, this.doc.defaultIndent);
     if (opts.reset) applyFolds(next.root, opts.folded ?? []);
     else reconcile(this.doc.root, next.root);
+    this.history.clear();
+    if (opts.reset && opts.history && opts.history.text === text) {
+      this.history.adopt(opts.history);
+      // The same text gives the same tree. Give it the node numbers from before leaving, so that the first undo
+      // moves the nodes already on screen instead of building all of them again
+      if (sameTree(opts.history.root, next.root)) adoptNumbers(opts.history.root, next.root);
+    }
     this.doc = next;
     this.nodes = indexNodes(next.root);
-    this.history.clear();
-    if (opts.reset && opts.history && opts.history.text === text) this.history.adopt(opts.history);
     this.draft = null;
     if (opts.reset) this.pickedIds = [];
     if (opts.reset || !this.nodes.has(this.selId)) this.selId = next.root.id;
@@ -342,7 +349,7 @@ export abstract class EditorState {
    * null when there is nothing to undo or redo. An input in progress is not part of it (like `text()`).
    */
   keepHistory(): KeptHistory | null {
-    return this.history.keep(this.text());
+    return this.history.keep(this.text(), cloneTree(this.draft ? this.draft.snapshot.root : this.doc.root));
   }
 
   undo(): void {

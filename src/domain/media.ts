@@ -1,13 +1,13 @@
-/** ノードの文字の中の、画像と動画の埋め込み。 */
+/** Image and video embeds in a node's text. */
 
-/** image は止まった絵、motion は gif（動く絵）、video は動画。 */
+/** image is a still picture, motion is a gif (a moving picture), video is a video. */
 export type MediaKind = "image" | "motion" | "video";
 
 export interface MediaRef {
-  /** 埋め込みの先（保管庫の中のパスや名前、または http(s) の URL）。 */
+  /** The target of the embed (a path or name in the vault, or an http(s) URL). */
   link: string;
   kind: MediaKind;
-  /** 文字の中での、埋め込みの記法の範囲。 */
+  /** The range of the embed syntax in the text. */
   start: number;
   end: number;
 }
@@ -18,7 +18,7 @@ const KINDS: Record<string, MediaKind> = {
   mp4: "video", webm: "video", mov: "video", m4v: "video", ogv: "video",
 };
 
-/** リンクの拡張子から種類を決める。画像でも動画でもなければ null。 */
+/** Decides the kind from the link's extension. null if it is neither an image nor a video. */
 export function mediaKind(link: string): MediaKind | null {
   const path = /^https?:\/\//i.test(link) ? link.replace(/[?#].*$/, "") : link;
   const ext = /\.([A-Za-z0-9]+)$/.exec(path)?.[1].toLowerCase();
@@ -26,9 +26,9 @@ export function mediaKind(link: string): MediaKind | null {
 }
 
 /**
- * 文字の中の、画像と動画の埋め込みを、書いた順に返す。
- * 読むのは、Obsidian の埋め込み（![[パス]]、![[パス|幅]]）と、Markdown の画像（![文字](パス)、![文字](<パス> "題")）。
- * 行内のコード（`…`）の中の物は読まない。
+ * Returns the image and video embeds in the text, in the order written.
+ * Reads Obsidian embeds (![[path]], ![[path|width]]) and Markdown images (![text](path), ![text](<path> "title")).
+ * Those inside inline code (`…`) are not read.
  */
 export function findMedia(text: string): MediaRef[] {
   if (!text.includes("![")) return [];
@@ -37,7 +37,7 @@ export function findMedia(text: string): MediaRef[] {
   const refs: MediaRef[] = [];
   const pattern = /!\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]|!\[[^\]\n]*\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"\n]*")?\)/g;
   for (const m of text.matchAll(pattern)) {
-    // 表の中では「|」を「\|」と書くので、パスの末尾の「\」は除く
+    // Inside a table "|" is written as "\|", so a trailing "\" of the path is dropped
     const link = (m[1] ?? m[2] ?? m[3]).trim().replace(/\\$/, "");
     const kind = mediaKind(link);
     const start = m.index;
@@ -47,7 +47,7 @@ export function findMedia(text: string): MediaRef[] {
   return refs;
 }
 
-/** 埋め込みの記法を除いた文字。除いた所の前後の空白は 1 つにまとめる。 */
+/** The text without the embed syntax. Whitespace around a removed part is collapsed to one space. */
 export function stripMedia(text: string, refs: MediaRef[]): string {
   let out = "";
   let at = 0;
@@ -59,14 +59,14 @@ export function stripMedia(text: string, refs: MediaRef[]): string {
   return refs.length ? out.replace(/[ \t]{2,}/g, " ").trim() : text;
 }
 
-/** 見せるときの名前（パスの最後の部分）。 */
+/** The name to show (the last part of the path). */
 export function mediaName(link: string): string {
   const path = link.replace(/[?#].*$/, "");
   let name = path.slice(path.lastIndexOf("/") + 1);
   try {
     name = decodeURIComponent(name);
   } catch {
-    // そのまま見せる
+    // Shown as it is
   }
   return name;
 }

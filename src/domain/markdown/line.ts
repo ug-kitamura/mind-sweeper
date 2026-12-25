@@ -1,27 +1,27 @@
-/** 1 行の読み方: 見出し、項目、チェック、字下げの桁。1 行の入力から種類を読む所も、ここ。 */
+/** How one line is read: heading, list item, checkbox, indent column. Reading the kind from one line of input is here too. */
 import { NodeKind, ReadonlyNode, levelOf } from "../tree";
 
 /**
- * ATX 見出し（# 〜 ######）だけを見出しとして扱う。
- * 「#タグ」のように # の直後に空白がないものは見出しではない。
+ * Only ATX headings (# to ######) are treated as headings.
+ * Something with no space right after the #, like "#tag", is not a heading.
  */
 export function matchHeading(line: string): { level: number; title: string } | null {
   const m = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
   if (!m) return null;
   let title = (m[2] ?? "").trimEnd();
-  // 「## タイトル ##」のような閉じ記号を取り除く
+  // Remove a closing sequence like "## Title ##"
   title = title.replace(/(?:^|[ \t]+)#+$/, "");
   return { level: m[1].length, title: title.trim() };
 }
 
-/** 入力された 1 行の文字を、書き出して読み直したときと同じ形にそろえる。 */
+/** Normalizes one line of input to the form it would have after being written out and re-parsed. */
 export function normalizeTitle(input: string, kind: NodeKind = "heading"): string {
   const oneLine = input.replace(/\s*[\r\n]+\s*/g, " ").trim();
   if (kind !== "heading") return oneLine;
   return matchHeading("# " + oneLine)?.title ?? oneLine;
 }
 
-/** ブロックの改行をそろえ、前後の空行を取り除く。 */
+/** Normalizes the line breaks of a block and removes blank lines around it. */
 export function normalizeBlock(input: string): string {
   const lines = input.replace(/\r/g, "").split("\n");
   let start = 0;
@@ -34,11 +34,11 @@ export function normalizeBlock(input: string): string {
     .join("\n");
 }
 
-// ---------------------------------------------------------------- 行の読み方
+// ---------------------------------------------------------------- Reading a line
 
 const TAB = 4;
 
-/** 桁 start から空白の並び ws を進めた先の桁。タブは 4 桁ごとの位置まで進む。 */
+/** The column reached by advancing the whitespace ws from column start. A tab advances to the next multiple of 4. */
 function advance(start: number, ws: string): number {
   let col = start;
   for (const ch of ws) col = ch === "\t" ? col + TAB - (col % TAB) : col + 1;
@@ -53,7 +53,7 @@ export function indentOf(line: string): string {
   return /^[ \t]*/.exec(line)![0];
 }
 
-/** 行頭の空白を、最大 n 桁ぶんだけ取り除く。 */
+/** Removes up to n columns of leading whitespace. */
 export function stripCols(line: string, n: number): string {
   let col = 0;
   let i = 0;
@@ -67,11 +67,11 @@ export function stripCols(line: string, n: number): string {
   return line.slice(i);
 }
 
-/** 区切り線の行（`---` `***` `___`。間に空白があってもよい）。 */
+/** A rule line (`---` `***` `___`; spaces in between are allowed). */
 export const THEMATIC = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
 export const FENCE_CLOSE = /^(`{3,}|~{3,})[ \t]*$/;
-/** 項目の文字の頭にあるチェック。[ ] [x] [X] だけを読む。 */
+/** The checkbox at the start of a list item's text. Only [ ] [x] [X] are read. */
 const CHECKBOX = /^\[([ xX])\](?:[ \t]+(.*))?$/;
 export const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 
@@ -79,14 +79,14 @@ interface Item {
   ordered: boolean;
   marker: string;
   number: number;
-  /** チェックつきの項目（[ ] / [x]）の状態。チェックが無ければ null。 */
+  /** The state of a task item ([ ] / [x]). null when there is no checkbox. */
   checked: boolean | null;
   text: string;
-  /** 項目の文字が始まる桁。これ以上に字下げされた行は、この項目の子になる。 */
+  /** The column where the item's text starts. A line indented this far or more is a child of this item. */
   contentCols: number;
 }
 
-/** 字下げを除いた行 rest（桁 cols から始まる）を、リストの項目として読む。 */
+/** Reads the line rest, with its indent removed (it starts at column cols), as a list item. */
 export function parseItem(rest: string, cols: number): Item | null {
   if (THEMATIC.test(rest)) return null;
   let width: number;
@@ -126,10 +126,10 @@ export function parseItem(rest: string, cols: number): Item | null {
   return { ordered, marker, number, checked, text, contentCols };
 }
 
-/** 入力欄の 1 行を読み分けた結果。 */
+/** The result of reading one line of the input field. */
 export interface LineInfo {
   kind: "heading" | "bullet" | "ordered" | "text" | "rule";
-  /** 見出しのレベル。見出し以外は 0。 */
+  /** Heading level. 0 for non-headings. */
   level: number;
   marker: string;
   number: number;
@@ -137,12 +137,12 @@ export interface LineInfo {
   text: string;
 }
 
-/** 入力欄の 1 行を、ファイルを読むときと同じ決まりで「種類・記号・文字」に読み分ける。 */
+/** Reads one line of the input field into "kind, marker, text" by the same rules as reading a file. */
 export function parseLine(input: string): LineInfo {
   const line = input.replace(/\s*[\r\n]+\s*/g, " ").trim();
   const heading = matchHeading(line);
   if (heading) return { kind: "heading", level: heading.level, marker: "", number: 1, checked: null, text: heading.title };
-  // 区切り線。文字として、書いたとおりの記号を持つ
+  // A rule. Its text holds the marker exactly as written
   if (THEMATIC.test(line)) return { kind: "rule", level: 0, marker: "", number: 1, checked: null, text: line };
   const item = parseItem(line, 0);
   if (item) {
@@ -158,7 +158,7 @@ export function parseLine(input: string): LineInfo {
   return { kind: "text", level: 0, marker: "", number: 1, checked: null, text: line };
 }
 
-/** 編集中の入力欄で、文字の前に見せる記号（「## 」「- 」「3. 」「- [ ] 」）。文とルートには無い。 */
+/** The marker shown before the text in the input field while editing ("## ", "- ", "3. ", "- [ ] "). Text nodes and the root have none. */
 export function linePrefix(node: ReadonlyNode): string {
   if (!node.parent) return "";
   if (node.kind === "heading") return "#".repeat(levelOf(node)) + " ";
@@ -173,16 +173,16 @@ export function isFenceOpen(rest: string): RegExpExecArray | null {
   return m && !(m[1][0] === "`" && m[2].includes("`")) ? m : null;
 }
 
-/** コメントの始まりと終わりの記号。HTML のコメントと、Obsidian のコメント。 */
+/** The opening and closing markers of comments: HTML comments and Obsidian comments. */
 const COMMENT_MARKS: readonly (readonly [string, string])[] = [
   ["<!--", "-->"],
   ["%%", "%%"],
 ];
 
 /**
- * lines[start] の at 文字目からコメントが始まるとき、コメントが終わる行の次の番号を返す。コメントでなければ 0。
- * コメントとして読むのは、閉じていて、閉じたあとに（別のコメントのほかは）文字が続かないものだけ。
- * 閉じていないコメントで残りを全部のみ込まないため、後ろに続く文を隠さないため。
+ * When a comment starts at character at of lines[start], returns the number of the line after the one where it ends. 0 if it is not a comment.
+ * Only a comment that is closed, with no text after the close (other than another comment), is read as a comment.
+ * This keeps an unclosed comment from swallowing everything after it, and keeps text after a comment from being hidden.
  */
 export function commentEnd(lines: readonly string[], start: number, at: number): number {
   let row = start;
@@ -206,15 +206,15 @@ export function commentEnd(lines: readonly string[], start: number, at: number):
   }
 }
 
-/** 文字の全体が、コメントだけでできているか（項目や見出しの文字がコメントだけ、を見分ける）。 */
+/** Whether the whole text consists of comments only (to recognize a list item or heading whose text is only a comment). */
 export function isCommentOnly(text: string): boolean {
   const lines = text.split("\n");
   return commentEnd(lines, 0, 0) === lines.length;
 }
 
 /**
- * コメントだけでできた文字の、記号と前後の空白を除いた中身の範囲。コメントだけでなければ null。
- * 編集に入ったときのカーソル（中身の末尾）と、長押しで選ぶ範囲（中身の全体）に使う。
+ * The range of the content of a comment-only text, without the markers and surrounding whitespace. null if it is not comment-only.
+ * Used for the caret when editing starts (end of the content) and for the range selected by a long press (the whole content).
  */
 export function commentInner(text: string): { start: number; end: number } | null {
   if (!isCommentOnly(text)) return null;
@@ -226,7 +226,7 @@ export function commentInner(text: string): { start: number; end: number } | nul
   return { start, end };
 }
 
-/** リストの中で、字下げが足りなくても直前の項目の続きとして読む行かどうか。 */
+/** Whether a line inside a list is read as a continuation of the previous item even though it is not indented enough. */
 export function isPlain(line: string, rest: string, cols: number): boolean {
   if (cols < 4 && matchHeading(line)) return false;
   if (isFenceOpen(rest) || rest.startsWith(">")) return false;
@@ -234,6 +234,6 @@ export function isPlain(line: string, rest: string, cols: number): boolean {
   return true;
 }
 
-/** 空のまま確定した文に入れる、仮の文字。特別扱いはしない、ふつうの文。 */
+/** The placeholder text put into a text node committed empty. It is ordinary text with no special handling. */
 export const EMPTY_TEXT = "...";
 

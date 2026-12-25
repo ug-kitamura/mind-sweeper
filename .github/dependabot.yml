@@ -1,5 +1,5 @@
-# 依存の更新を、週に 1 回、PR で知らせる（openspec/specs/distribution の「依存の更新を知らせる」）
-# マージは人がする。自動ではマージしない
+# Report dependency updates once a week as PRs ("依存の更新を知らせる" in openspec/specs/distribution)
+# A person merges. Nothing is merged automatically
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,12 +8,12 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      # 開発にだけ使う依存は、1 つの PR にまとめる
-      # 配る物に入る依存（html-to-image）は、THIRD-PARTY-NOTICES.md を直すので、別の PR にする
+      # Dev-only dependencies are grouped into one PR
+      # The bundled dependency (html-to-image) needs THIRD-PARTY-NOTICES.md updated, so it gets its own PR
       dev-dependencies:
         dependency-type: development
     ignore:
-      # 公式の Lint（eslint-plugin-obsidianmd）が、ESLint 9、TypeScript 6 までにしか対応していない。対応したら外す
+      # The official lint plugin (eslint-plugin-obsidianmd) supports only up to ESLint 9 and TypeScript 6. Remove this once it supports newer ones
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
       - dependency-name: eslint

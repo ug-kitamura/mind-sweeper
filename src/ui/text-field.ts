@@ -1,37 +1,37 @@
-// 入力欄の道具。日本語入力の見分け、入力欄の「元に戻す」に残る書き換え、文字数で数えた範囲。
-// keyCode と execCommand を使うのは、このファイルだけ（Lint の警告を、わざと残している 3 件）。
+// Input field helpers: recognizing IME input, rewrites that stay in the field's undo history, and ranges counted in characters.
+// Only this file uses keyCode and execCommand (the 3 lint warnings left on purpose).
 
 /**
- * 日本語入力の変換中のキーか。isComposing だけでは、変換を確定する Enter を取りこぼす環境があるので、keyCode の 229 も見る。
+ * Whether the key belongs to an IME composition. isComposing alone misses the confirming Enter in some environments, so keyCode 229 is checked too.
  */
 export function isImeKey(e: KeyboardEvent): boolean {
-  // keyCode は非推奨だが、変換中を見分ける手がかりが、ほかに無い（Lint の警告を、わざと残している）
+  // keyCode is deprecated, but there is no other clue for recognizing composition (the lint warning is left on purpose)
   return e.isComposing || e.keyCode === 229;
 }
 
 /**
- * フォーカスのある入力欄の、選んでいる範囲を text に置き換える。入力欄の「元に戻す」に残る。できなければ false。
+ * Replaces the selected range of the focused input field with text. It stays in the field's undo history. false if it cannot.
  */
 export function execInsert(doc: Document, text: string): boolean {
-  // execCommand は非推奨だが、入力欄の「元に戻す」に残して書き換える API が、ほかに無い（Lint の警告を、わざと残している）
+  // execCommand is deprecated, but there is no other API that rewrites while staying in the field's undo history (the lint warning is left on purpose)
   return doc.execCommand("insertText", false, text);
 }
 
-/** フォーカスのある入力欄の、選んでいる範囲を消す。入力欄の「元に戻す」に残る。できなければ false。 */
+/** Deletes the selected range of the focused input field. It stays in the field's undo history. false if it cannot. */
 export function execDelete(doc: Document): boolean {
-  // execCommand は非推奨だが、入力欄の「元に戻す」に残して書き換える API が、ほかに無い（Lint の警告を、わざと残している）
+  // execCommand is deprecated, but there is no other API that rewrites while staying in the field's undo history (the lint warning is left on purpose)
   return doc.execCommand("delete");
 }
 
-/** 入力欄の右クリックで、選んでいる範囲を変えない。 */
+/** Keeps a right-click on the input field from changing the selected range. */
 export function keepRangeOnRightPress(e: MouseEvent): void {
   if (e.button === 2) e.preventDefault();
 }
 
-/** 複数行の入力欄の start から end までを、text に置き換える。 */
+/** Replaces from start to end of a multi-line input field with text. */
 export function insertText(area: HTMLTextAreaElement, start: number, end: number, text: string): void {
   area.setSelectionRange(start, end);
-  // execCommand は入力欄の Undo 履歴に残る。使えない環境では直接書き換える
+  // execCommand stays in the field's undo history. Where it is unavailable, rewrite directly
   const doc = area.ownerDocument;
   const ok = text === "" ? start === end || execDelete(doc) : execInsert(doc, text);
   if (!ok) {
@@ -39,7 +39,7 @@ export function insertText(area: HTMLTextAreaElement, start: number, end: number
   }
 }
 
-/** Tab / Shift+Tab で、選択している行を 2 文字ずつ字下げ・字上げする。 */
+/** Tab / Shift+Tab indents or outdents the selected lines by 2 characters. */
 export function indentLines(area: HTMLTextAreaElement, outdent: boolean): void {
   const { selectionStart, selectionEnd, value } = area;
   const start = value.lastIndexOf("\n", selectionStart - 1) + 1;
@@ -64,7 +64,7 @@ export function indentLines(area: HTMLTextAreaElement, outdent: boolean): void {
   );
 }
 
-/** 入力欄のカーソルの位置（文字の先頭から数えた文字数）。範囲を選んでいるときや、欄の外にあるときは -1。 */
+/** The caret position of the input field (in characters from the start of the text). -1 when a range is selected or it is outside the field. */
 export function caretOffset(win: Window, field: HTMLElement): number {
   const selection = win.getSelection();
   const at = selection?.focusNode;
@@ -75,7 +75,7 @@ export function caretOffset(win: Window, field: HTMLElement): number {
   return range.toString().length;
 }
 
-/** 入力欄の start 文字目から end 文字目までの範囲。 */
+/** The range from character start to character end of the input field. */
 export function rangeAt(field: HTMLElement, start: number, end: number): Range {
   const doc = field.ownerDocument;
   const range = doc.createRange();

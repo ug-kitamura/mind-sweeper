@@ -26,8 +26,8 @@ import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode
 import { displaced, parentIds } from "../src/domain/placement";
 
 /**
- * このファイルのテストは、設定「既定の字下げ」が空白 2 つのときの形で書いてある（字下げの無いノートに、初めて入れ子を書くと空白 2 つ）。
- * 既定（タブ）と、ノートの字下げに合わせる決まりは、「新しく書く行の字下げ」のテストで見る。
+ * The tests in this file are written for the shape with the "Default indentation" setting at 2 spaces (the first nested line in a note without indentation gets 2 spaces).
+ * The default (tab) and the rule of following the note's indent are checked in the "indent of newly written lines" tests.
  */
 const parseMarkdown = (text: string, rootTitle: string, unit: IndentUnit = "space2"): MapDoc => parseWithDefault(text, rootTitle, unit);
 
@@ -55,7 +55,7 @@ const SHORT: Record<NodeKind, string> = {
 };
 const label = (c: MapNode) =>
   (c.kind === "ordered" ? String(c.number) + c.marker : SHORT[c.kind]) + (c.checked === null ? "" : c.checked ? "[x]" : "[ ]");
-/** 編集で 1 行を書き換えたのと同じ操作。 */
+/** The same operation as rewriting one line by editing. */
 const rewrite = (doc: MapDoc, text: string, line: string): boolean => applyLine(doc.root, find(doc, text), parseLine(line));
 const outline = (n: MapNode, depth = 0): string =>
   n.children
@@ -69,7 +69,7 @@ const find = (doc: MapDoc, text: string): MapNode => {
   assert.ok(hit, "ノードが見つからない: " + text);
   return hit!;
 };
-/** 操作のあとに通す。書き出して読み直した木が、操作後の木と同じであることも確かめる。 */
+/** Run after an operation. Also checks that the tree written out and re-parsed equals the tree after the operation. */
 const commit = (doc: MapDoc): MapDoc => {
   const text = serializeMarkdown(doc);
   const next = settle(doc);
@@ -83,7 +83,7 @@ const fill = (node: MapNode | null, text: string): MapNode => {
   return node!;
 };
 
-test("見出しの判定", () => {
+test("Recognizing headings", () => {
   assert.deepEqual(matchHeading("# A"), { level: 1, title: "A" });
   assert.deepEqual(matchHeading("###### 深い"), { level: 6, title: "深い" });
   assert.equal(matchHeading("####### 7 個"), null);
@@ -139,7 +139,7 @@ tags: [a, b]
 ## まとめ ##
 `;
 
-test("構造の読み取り", () => {
+test("Reading the structure", () => {
   const doc = parseMarkdown(SAMPLE, "sample");
   assert.equal(
     outline(doc.root),
@@ -171,19 +171,19 @@ test("構造の読み取り", () => {
   assert.equal(find(doc, "飛び階層の下").skip, 0);
 });
 
-test("親子の決まり方", () => {
+test("How parent and child are decided", () => {
   const doc = parseMarkdown("###### 深い\n- a\n  - b\n    - c\n      文\n", "t");
   assert.equal(outline(doc.root), "H 深い\n  - a\n    - b\n      - c\n        T 文\n");
-  // 字下げの足りない続きの行は、直前の項目の子として読む
+  // An under-indented continuation line is read as a child of the previous item
   const lazy = parseMarkdown("- a\n続き\n\n別の段落\n", "t");
   assert.equal(outline(lazy.root), "- a\n  T 続き\nT 別の段落\n");
   const tabs = parseMarkdown("* a\n\t* b\n\t\t1) c\n* d\n", "t");
   assert.equal(outline(tabs.root), "- a\n  - b\n    1) c\n- d\n");
   assert.equal(tabs.indent, "tab");
-  // チェックつきの項目は、チェックの状態を持つバレットとして読む
+  // A task item is read as a bullet that has a checkbox state
   const task = parseMarkdown("- [ ] やること\n- [x] 済み\n", "t");
   assert.equal(outline(task.root), "-[ ] やること\n-[x] 済み\n");
-  // 区切り線は、区切り線のノード。「#タグ」は文
+  // A rule is a rule node. "#tag" is text
   const misc = parseMarkdown("---\n#tag\n* * *\n-ではない\n", "t");
   assert.equal(outline(misc.root), "R ---\nT #tag\nR * * *\nT -ではない\n");
 });
@@ -220,34 +220,34 @@ const ROUND_TRIP = [
   "%% Obsidian %%\n%%\n# 中\n%%\n<!-- a --> 後ろの文\n<!-- a --> <!-- b -->\n%%\n",
 ];
 
-test("コメントは 1 つのノードとして読む", () => {
-  // 1 行と複数行。中の「# 」「- 」やコードの囲みは、見出し・項目・コードにしない
+test("A comment is read as one node", () => {
+  // One line and several lines. A "# ", "- " or code fence inside is not a heading, item or code
   let doc = parseMarkdown("# A\n<!-- メモ -->\n\n<!--\n# 下書き\n\n- 案\n```\n-->\n文\n", "t");
   assert.equal(outline(doc.root), ["H A", "  M <!-- メモ -->", "  M <!--", "  T 文", ""].join("\n"));
   assert.equal(find(doc, "<!--").text, "<!--\n# 下書き\n\n- 案\n```\n-->");
   assert.ok(isBlock(find(doc, "<!--")));
 
-  // Obsidian のコメント、続けて書いたコメント
+  // Obsidian comments, and comments written one after another
   doc = parseMarkdown("%% 非公開 %%\n%%\n# 中\n%%\n<!-- a --> <!-- b -->\n", "t");
   assert.equal(outline(doc.root), ["M %% 非公開 %%", "M %%", "M <!-- a --> <!-- b -->", ""].join("\n"));
 
-  // 閉じていないコメントと、後ろに文字が続く行は、今までどおり文。後ろの行はふつうに読む
+  // An unclosed comment, and a line with text after it, are text as before. Later lines are read normally
   doc = parseMarkdown("<!-- 途中\n# 見出し\n<!-- メモ --> 続きの文\n%%\n", "t");
   assert.equal(outline(doc.root), ["T <!-- 途中", "H 見出し", "  T <!-- メモ --> 続きの文", "  T %%", ""].join("\n"));
-  // 閉じた行の後ろに文字が続くときも、コメントにしない
+  // When text follows on the closing line, it is not a comment either
   doc = parseMarkdown("<!-- a\nb --> c\n", "t");
   assert.equal(outline(doc.root), ["T <!-- a", "T b --> c", ""].join("\n"));
 
-  // 項目の下のコメントは、その項目の子。字下げが足りなくても、直前の項目の続きにはしない
+  // A comment under an item is that item's child. Even when under-indented, it is not a continuation of the previous item
   doc = parseMarkdown("- a\n  <!-- 子 -->\n- b\n<!-- 外 -->\n", "t");
   assert.equal(outline(doc.root), ["- a", "  M <!-- 子 -->", "- b", "M <!-- 外 -->", ""].join("\n"));
-  // 項目の文字がコメントだけのときは、項目のまま（見た目だけ、コメントとして薄く見せる）
+  // When an item's text is only a comment, it stays an item (only shown dimmed, as a comment)
   doc = parseMarkdown("- <!-- メモ -->\n# %% 見出し %%\n", "t");
   assert.equal(outline(doc.root), ["- <!-- メモ -->", "H %% 見出し %%", ""].join("\n"));
   assert.ok(isCommentOnly("<!-- メモ -->") && isCommentOnly("%% 見出し %%") && isCommentOnly("<!-- a --> %%b%%"));
   assert.ok(!isCommentOnly("文 <!-- メモ -->") && !isCommentOnly("<!-- メモ --> 文") && !isCommentOnly("<!-- メモ") && !isCommentOnly(""));
 
-  // 記号と前後の空白を除いた中身（編集に入ったときのカーソルと、長押しで選ぶ範囲）
+  // The content without markers and surrounding whitespace (the caret when editing starts, and the range selected by a long press)
   const inner = (text: string) => {
     const r = commentInner(text);
     return r && text.slice(r.start, r.end);
@@ -262,15 +262,15 @@ test("コメントは 1 つのノードとして読む", () => {
   assert.equal(commentInner("文 <!-- メモ -->"), null);
 });
 
-test("コメントは、まとめて動かせる。直すと、読み直した形になる", () => {
+test("A comment moves as a whole. When edited, it takes the re-parsed shape", () => {
   const src = "# A\n\n<!--\n  メモ\n-->\n\n- 項目\n  - 子\n";
-  // ほかのノードを直しても、コメントの行と前後の空行は変わらない
+  // Editing other nodes does not change the comment's lines or the blank lines around it
   let doc = parseMarkdown(src, "t");
   find(doc, "子").text = "子 2";
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), src.replace("子", "子 2"));
 
-  // 項目の下へ動かすと、字下げされたコメントになる。子は持てない
+  // Moved under an item, it becomes an indented comment. It cannot have children
   assert.ok(moveNode(doc.root, find(doc, "<!--"), find(doc, "項目"), "child"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# A\n\n- 項目\n  - 子 2\n\n  <!--\n    メモ\n  -->\n");
@@ -278,7 +278,7 @@ test("コメントは、まとめて動かせる。直すと、読み直した�
   assert.equal(insertChild(doc.root, find(doc, "<!--")), null);
   assert.ok(!moveNode(doc.root, find(doc, "子 2"), find(doc, "<!--"), "child"));
 
-  // 閉じる記号を消すと、文になる。文にコメントを書くと、コメントになる
+  // Deleting the closing marker makes it text. Writing a comment in text makes it a comment
   doc = parseMarkdown("# A\n\n<!-- メモ -->\n\n文\n", "t");
   find(doc, "<!-- メモ -->").text = "<!-- メモ";
   doc = settle(doc);
@@ -288,16 +288,16 @@ test("コメントは、まとめて動かせる。直すと、読み直した�
   assert.equal(outline(doc.root), ["H A", "  T <!-- メモ", "  M %% 文 %%", ""].join("\n"));
 });
 
-test("無変更なら完全に同じテキストに戻る", () => {
+test("Unchanged, it goes back to exactly the same text", () => {
   for (const text of ROUND_TRIP) {
     const doc = parseMarkdown(text, "t");
     assert.equal(serializeMarkdown(doc), text, JSON.stringify(text));
-    // 読み直した木を複製してから書いても同じ
+    // The same when written after cloning the re-parsed tree
     assert.equal(serializeMarkdown(settle(doc)), text, JSON.stringify(text));
   }
 });
 
-test("文字を 1 つ変えると 1 行だけ変わる", () => {
+test("Changing one character changes just one line", () => {
   const cases: [string, string, string][] = [
     ["目的", "ねらい", "## ねらい"],
     ["コスト削減", "費用を下げる", "- 費用を下げる"],
@@ -321,7 +321,7 @@ test("文字を 1 つ変えると 1 行だけ変わる", () => {
   }
 });
 
-test("記号の種類と字下げを保つ", () => {
+test("The marker kind and the indent are kept", () => {
   const src = "* a\n\t* b\n\t* c\n";
   let doc = parseMarkdown(src, "t");
   find(doc, "b").text = "B";
@@ -335,43 +335,43 @@ test("記号の種類と字下げを保つ", () => {
   commit(doc);
 });
 
-test("新しく書く行の字下げ: ノートの字下げ（タブ、空白 4 つ、空白 2 つ）に合わせる", () => {
-  /** 子の無い項目「別」に、子「新」を足して書き出す。設定の既定は、ノートの字下げと違う物にしておく。 */
+test("Indent of newly written lines: follows the note's indent (tab, 4 spaces, 2 spaces)", () => {
+  /** Adds a child "新" to the childless item "別" and writes out. The setting's default is made different from the note's indent. */
   const addUnder = (src: string, unit: IndentUnit, parent = "別"): string => {
     let doc = parseMarkdown(src, "t", unit);
     fill(insertChild(doc.root, find(doc, parent)), "新");
     doc = commit(doc);
     return serializeMarkdown(doc);
   };
-  // 空白 4 つのノート。設定がタブでも、ノートに合わせる
+  // A 4-space note. Even with the setting at tab, the note is followed
   assert.equal(parseMarkdown("- 親\n    - 子\n- 別\n", "t", "tab").indent, "space4");
   assert.equal(addUnder("- 親\n    - 子\n- 別\n", "tab"), "- 親\n    - 子\n- 別\n    - 新\n");
-  // タブのノート
+  // A tab note
   assert.equal(addUnder("- 親\n\t- 子\n- 別\n", "space2"), "- 親\n\t- 子\n- 別\n\t- 新\n");
-  // 空白 2 つのノート
+  // A 2-space note
   assert.equal(addUnder("- 親\n  - 子\n- 別\n", "tab"), "- 親\n  - 子\n- 別\n  - 新\n");
-  // 深い所: 親の字下げに、単位を 1 つ足す
+  // Deep down: one unit is added to the parent's indent
   assert.equal(addUnder("- 親\n    - 別\n", "tab"), "- 親\n    - 別\n        - 新\n");
   assert.equal(addUnder("- 親\n\t- 別\n", "space2"), "- 親\n\t- 別\n\t\t- 新\n");
-  // 番号つきの下: 空白 2 つの単位でも、親の中身の桁（3 桁）まで字下げする。空白 4 つとタブは、そのまま届く
+  // Under a numbered item: even with the 2-space unit, it indents to the parent's content column (3 columns). 4 spaces and tab reach it as they are
   assert.equal(addUnder("- 親\n  - 子\n\n1. 別\n", "tab"), "- 親\n  - 子\n\n1. 別\n   - 新\n");
   assert.equal(addUnder("- 親\n    - 子\n\n1. 別\n", "tab"), "- 親\n    - 子\n\n1. 別\n    - 新\n");
   assert.equal(addUnder("- 親\n\t- 子\n\n1. 別\n", "space2"), "- 親\n\t- 子\n\n1. 別\n\t- 新\n");
-  // 兄弟のいる所は、兄弟の字下げに合わせる（単位は使わない）
+  // Where there are siblings, their indent is followed (the unit is not used)
   assert.equal(
     addUnder("- 親\n\t- 子\n\t- 子 2\n- 別\n  - 兄\n", "tab", "別"),
     "- 親\n\t- 子\n\t- 子 2\n- 別\n  - 兄\n  - 新\n",
   );
-  // 子の無い項目の下へ動かしたノードも、同じ字下げで書く
+  // A node moved under a childless item is written with the same indent too
   let doc = parseMarkdown("- 親\n    - 子\n- 別\n- 動く\n", "t", "tab");
   assert.ok(moveNode(doc.root, find(doc, "動く"), find(doc, "別"), "child"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "- 親\n    - 子\n- 別\n    - 動く\n");
 });
 
-test("ノートの字下げの見分け方: 入れ子の行の多数決。無ければ、設定の既定", () => {
+test("How the note's indent is recognized: a majority vote of nested lines. If none, the setting's default", () => {
   const unitOf = (src: string): IndentUnit | null => parseMarkdown(src, "t", "tab").indent;
-  // 入れ子の行が無いノートは、決まらない（設定の既定を使う）
+  // A note with no nested lines is undecided (the setting's default is used)
   assert.equal(unitOf(""), null);
   assert.equal(unitOf("# 章\n\n- a\n- b\n\n文\n"), null);
   for (const unit of ["tab", "space4", "space2"] as const) {
@@ -381,71 +381,71 @@ test("ノートの字下げの見分け方: 入れ子の行の多数決。無け
     doc = commit(doc);
     const step = { tab: "\t", space4: "    ", space2: "  " }[unit];
     assert.equal(serializeMarkdown(doc), "- 項目\n" + step + "- 新\n");
-    // 書き出したあとは、そのノートの字下げとして読める。設定の値も引き継ぐ
+    // After writing out, it reads as that note's indent. The setting's value carries over too
     assert.equal(doc.indent, unit);
     assert.equal(doc.defaultIndent, unit);
   }
-  // 既定の引数はタブ
+  // The default argument is tab
   assert.equal(parseWithDefault("- 項目\n", "t").defaultIndent, "tab");
-  // 3 桁以下は空白 2 つ、4 桁以上は空白 4 つ
+  // 3 columns or fewer is 2 spaces, 4 or more is 4 spaces
   assert.equal(unitOf("- a\n  - b\n"), "space2");
   assert.equal(unitOf("- a\n   - b\n"), "space2");
   assert.equal(unitOf("- a\n    - b\n"), "space4");
   assert.equal(unitOf("- a\n      - b\n"), "space4");
   assert.equal(unitOf("1. a\n   - b\n"), "space2");
   assert.equal(unitOf("1. a\n    - b\n"), "space4");
-  // 項目に続く、字下げした文も数える
+  // Indented text following an item counts too
   assert.equal(unitOf("- a\n    続きの文\n"), "space4");
-  // 番号と空白の幅とちょうど同じ 4 桁以上は、どちらとも言えないので数えない
+  // Exactly the width of the number and the space, when 4 columns or more, could be either, so it is not counted
   assert.equal(unitOf("10. a\n    - b\n"), null);
   assert.equal(unitOf("10. a\n    - b\n- c\n  - d\n"), "space2");
   assert.equal(unitOf("10. a\n\t- b\n"), "tab");
-  // 混ざったノートは、多いほう。同じ数なら、先に出たほう
+  // A mixed note takes the majority. On a tie, the one seen first
   assert.equal(unitOf("- a\n    - b\n    - c\n        - d\n- e\n\t- f\n"), "space4");
   assert.equal(unitOf("- a\n\t- b\n- c\n    - d\n    - e\n"), "space4");
   assert.equal(unitOf("- a\n\t- b\n- c\n    - d\n"), "tab");
   assert.equal(unitOf("- a\n  - b\n- c\n\t- d\n"), "space2");
-  // 見出しの下の、字下げした行は数えない（項目の下の入れ子ではない）
+  // Indented lines under a heading are not counted (they are not nested under an item)
   assert.equal(unitOf("# 章\n\n   文\n"), null);
-  // コピーした文字も、ノートの字下げで書く
+  // Copied text is written with the note's indent too
   const doc = parseMarkdown("- 親\n\t- 子\n\t\t- 孫\n", "t", "space2");
   assert.equal(serializeNodes(doc, [find(doc, "子")]), "- 子\n\t- 孫");
 });
 
-test("バレットの記号と番号の区切り: 元のまま書き戻し、足すときは隣と親から借りる", () => {
-  // `-` `*` `+` はどれもバレット、`.` と `)` はどちらも番号つき。変えなければ元のまま
+test("Bullet markers and number delimiters: written back as they were; a new one borrows from the neighbor and the parent", () => {
+  // `-` `*` `+` are all bullets; `.` and `)` are both numbered. Unchanged, they stay as they were
   const src = "- a\n* b\n+ c\n\n1. 一\n\n1) 壱\n";
   let doc = parseMarkdown(src, "t");
   assert.equal(outline(doc.root), "- a\n- b\n- c\n1. 一\n1) 壱\n");
   assert.equal(serializeMarkdown(doc), src);
-  // `*` の並びに兄弟を足す: すぐ上の兄弟から借りる
+  // Adding a sibling in a run of `*`: borrows from the sibling just above
   doc = parseMarkdown("* A\n* B\n", "t");
   fill(insertSibling(doc.root, find(doc, "A"), false), "新");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "* A\n* 新\n* B\n");
-  // 上に兄弟がいなければ、すぐ下の兄弟から借りる
+  // With no sibling above, borrows from the sibling just below
   doc = parseMarkdown("# 章\n\n+ A\n", "t");
   fill(insertSibling(doc.root, find(doc, "A"), true), "新");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n+ 新\n+ A\n");
-  // 兄弟がいなければ、親から借りる
+  // With no sibling, borrows from the parent
   doc = parseMarkdown("* 親\n", "t");
   fill(insertChild(doc.root, find(doc, "親")), "新");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "* 親\n  * 新\n");
-  // 合わせる相手がいなければ `-`
+  // With nothing to match, `-`
   doc = parseMarkdown("# 章\n\n文\n", "t");
   fill(insertChild(doc.root, find(doc, "文")), "新");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n- 文\n  - 新\n");
-  // 番号の区切りも、隣から借りる。無ければ `.`
+  // The number delimiter is borrowed from the neighbor too. If none, `.`
   doc = parseMarkdown("1) 一\n2) 二\n", "t");
   fill(insertSibling(doc.root, find(doc, "一"), false), "新");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "1) 一\n2) 新\n3) 二\n");
 });
 
-test("新しいノードの種類は隣に合わせる", () => {
+test("A new node's kind matches its neighbor", () => {
   let doc = parseMarkdown("# A\n\n## 背景\n\n## 対策\n文 1\n文 2\n\n1. 一\n2. 二\n3. 三\n", "t");
   fill(insertSibling(doc.root, find(doc, "背景"), false), "課題");
   doc = commit(doc);
@@ -455,35 +455,35 @@ test("新しいノードの種類は隣に合わせる", () => {
   assert.ok(serializeMarkdown(doc).includes("## 対策\n文 1\n文 1.5\n文 2\n"));
   fill(insertChild(doc.root, find(doc, "背景")), "理由");
   doc = commit(doc);
-  // 見出しの下に合わせる相手がいなければ、文になる
+  // Under a heading with nothing to match, it becomes text
   assert.ok(serializeMarkdown(doc).includes("## 背景\n\n理由\n\n## 課題"), serializeMarkdown(doc));
   fill(insertSibling(doc.root, find(doc, "二"), false), "二の次");
   doc = commit(doc);
   assert.ok(serializeMarkdown(doc).endsWith("1. 一\n2. 二\n3. 二の次\n4. 三\n"), serializeMarkdown(doc));
-  // 子として足すときは末尾の子に合わせる
+  // Added as a child, it matches the last child
   fill(insertChild(doc.root, find(doc, "A")), "末尾");
   doc = commit(doc);
   assert.equal(find(doc, "末尾").kind, "heading");
   assert.ok(serializeMarkdown(doc).endsWith("4. 三\n\n## 末尾\n"), serializeMarkdown(doc));
-  // 前に足す
+  // Adding before
   fill(insertSibling(doc.root, find(doc, "一"), true), "零");
   doc = commit(doc);
   assert.ok(serializeMarkdown(doc).includes("1. 零\n2. 一\n3. 二\n4. 二の次\n5. 三\n"), serializeMarkdown(doc));
 });
 
-test("合わせる相手がいないときは、ルートと見出しの下では文、項目の下ではバレット", () => {
-  // 項目の下の最初の子はバレット（字下げした文は、Markdown では親の文の続きとして読まれるため）
+test("With nothing to match: text under the root and headings, bullet under items", () => {
+  // The first child under an item is a bullet (indented text is read as a continuation of the parent in Markdown)
   let doc = parseMarkdown("# A\n\n- a\n\n1. 一\n", "t");
   fill(insertChild(doc.root, find(doc, "a")), "子");
   fill(insertChild(doc.root, find(doc, "一")), "孫");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# A\n\n- a\n  - 子\n\n1. 一\n   - 孫\n");
-  // 文に子を足すと、文はバレットになり、子もバレット
+  // Adding a child to text makes the text a bullet, and the child a bullet too
   doc = parseMarkdown("# A\n\n文\n", "t");
   fill(insertChild(doc.root, find(doc, "文")), "子");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# A\n\n- 文\n  - 子\n");
-  // コード・表の隣: 見出しの下なら文、項目の下ならバレット
+  // Next to code or a table: text under a heading, bullet under an item
   doc = parseMarkdown("# A\n\n```\ncode\n```\n\n- a\n\n  ```\n  inner\n  ```\n", "t");
   const blocks: MapNode[] = [];
   walk(doc.root, (n) => void (isBlock(n) && blocks.push(n)));
@@ -493,70 +493,70 @@ test("合わせる相手がいないときは、ルートと見出しの下で�
   doc = commit(doc);
   assert.equal(find(doc, "前").kind, "text");
   assert.equal(find(doc, "後").kind, "bullet");
-  // ルートの下に見出ししか無ければ、見出しに合わせる
+  // If the root has only headings under it, it matches the headings
   doc = parseMarkdown("# A\n", "t");
   fill(insertChild(doc.root, doc.root), "B");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# A\n\n# B\n");
 });
 
-test("空白だけの行はノードにしない。文字の無い文は「...」で残す", () => {
-  // ほかの道具が残した字下げだけの行は、空行として読み、そのまま書き戻す
+test("A whitespace-only line is not a node. Text with no text stays as '...'", () => {
+  // An indent-only line left by another tool is read as a blank line and written back as it is
   const src = "# A\n\n文\n\t\n次\n \n- a\n  \n  - b\n";
   let doc = parseMarkdown(src, "t");
   assert.equal(outline(doc.root), "H A\n  T 文\n  T 次\n  - a\n    - b\n");
   assert.equal(serializeMarkdown(doc), src);
-  // 文字の無い文は行として残せないので、仮の文字にする
+  // Text with no text cannot stay as a line, so it becomes the placeholder
   doc = parseMarkdown("# A\n\n文\n", "t");
   assert.ok(insertSibling(doc.root, find(doc, "文"), false));
   assert.equal(serializeMarkdown(doc), "# A\n\n文\n...\n");
 });
 
-test("文字全体の太字・斜体・ハイライトを切り替える", () => {
+test("Toggles bold, italic and highlight on the whole text", () => {
   assert.equal(toggleMark("文", "bold"), "**文**");
   assert.equal(toggleMark("**文**", "bold"), "文");
   assert.equal(toggleMark("文", "italic"), "*文*");
   assert.equal(toggleMark("文", "highlight"), "==文==");
-  // 重ねられる。外すのは、その書式だけ
+  // They can be stacked. Only that mark is removed
   assert.equal(toggleMark("**文**", "italic"), "***文***");
   assert.equal(toggleMark("***文***", "highlight"), "==***文***==");
   assert.equal(toggleMark("==***文***==", "bold"), "==*文*==");
   assert.ok(hasMark("==***文***==", "bold") && hasMark("==***文***==", "italic") && hasMark("==***文***==", "highlight"));
-  // 一部だけの書式は、全体の書式とは数えない。全体を囲むときは、中の同じ記号を取り除く
+  // A mark on only part is not a mark on the whole. Wrapping the whole removes the same markers inside
   assert.equal(hasMark("**a** と **b**", "bold"), false);
   assert.equal(toggleMark("**a** と **b**", "bold"), "**a と b**");
   assert.equal(toggleMark("==a== と b", "highlight"), "==a と b==");
-  // 中に * があるときの斜体は _ で囲む
+  // Italic uses _ when the text contains *
   assert.equal(toggleMark("a *b* c", "italic"), "_a *b* c_");
   assert.equal(toggleMark("_a *b* c_", "italic"), "a *b* c");
-  // 文字が無ければ何もしない
+  // Nothing happens when there is no text
   assert.equal(toggleMark("", "bold"), "");
 });
 
-test("行頭のアイコンを付ける・外す・入れ替える", () => {
+test("Adds, removes and replaces the leading icon", () => {
   assert.equal(NODE_ICONS.length, 18);
   assert.equal(toggleIcon("案", "idea"), "💡 案");
   assert.equal(toggleIcon("💡 案", "idea"), "案");
   assert.equal(toggleIcon("💡 案", "star"), "⭐ 案");
   assert.equal(toggleIcon("", "idea"), "💡");
   assert.equal(toggleIcon("💡", "idea"), "");
-  // 途中の絵文字と、すぐ後ろに文字が続く絵文字は、行頭のアイコンではない
+  // An emoji in the middle, and one directly followed by text, are not leading icons
   assert.equal(toggleIcon("案 💡 その 2", "idea"), "💡 案 💡 その 2");
   assert.equal(splitIcon("💡案").icon, null);
   assert.equal(toggleIcon("💡案", "idea"), "💡 💡案");
-  // 異体字セレクタ（U+FE0F）の有無は問わない。書くときはセレクタつき
+  // The variation selector (U+FE0F) is optional. It is written with the selector
   assert.equal(toggleIcon("\u26A0 注意", "warning"), "注意");
   assert.equal(toggleIcon("\u26A0\uFE0F 注意", "warning"), "注意");
   assert.equal(toggleIcon("注意", "warning"), "\u26A0\uFE0F 注意");
   assert.ok(hasIcon("\u26A0 注意", "warning") && !hasIcon("注意 \u26A0", "warning"));
-  // どのアイコンも、付けて読めて、外すと元に戻る
+  // Every icon can be added and read, and removing it restores the original
   for (const icon of NODE_ICONS) {
     const text = toggleIcon("文", icon.id);
     assert.equal(splitIcon(text).icon, icon);
     assert.equal(splitIcon(text).rest, "文");
     assert.equal(toggleIcon(text, icon.id), "文");
   }
-  // ファイルでは、行頭の記号の後ろの絵文字として残る
+  // In the file it stays as an emoji after the leading marker
   const doc = parseMarkdown("## 方針\n\n- [ ] 資料を読む\n-\n", "t");
   const [h] = doc.root.children;
   h.text = toggleIcon(h.text, "idea");
@@ -565,18 +565,18 @@ test("行頭のアイコンを付ける・外す・入れ替える", () => {
   assert.equal(serializeMarkdown(settle(doc)), "## 💡 方針\n\n- [ ] ⭐ 資料を読む\n- 💡\n");
 });
 
-test("文字全体の書式は、行頭のアイコンをよける", () => {
+test("Marks on the whole text skip the leading icon", () => {
   assert.equal(toggleMark("💡 案", "bold"), "💡 **案**");
   assert.equal(toggleMark("💡 **案**", "bold"), "💡 案");
   assert.ok(hasMark("💡 **案**", "bold") && !hasMark("💡 案", "bold"));
   assert.equal(toggleMark("💡 **案**", "highlight"), "💡 ==**案**==");
-  // アイコンだけのノードは変えない
+  // A node with only an icon is not changed
   assert.equal(toggleMark("💡", "bold"), "💡");
-  // 書式が先に付いている文字にアイコンを足すと、書式の外側の先頭に入る
+  // Adding an icon to text that already has a mark puts it at the start, outside the mark
   assert.equal(toggleIcon("**案**", "idea"), "💡 **案**");
 });
 
-test("範囲の書式を切り替える", () => {
+test("Toggles a mark on a range", () => {
   const run = (text: string, part: string, mark: Parameters<typeof toggleMarkRange>[3]) => {
     const at = text.indexOf(part);
     const r = toggleMarkRange(text, at, at + part.length, mark);
@@ -585,11 +585,11 @@ test("範囲の書式を切り替える", () => {
   assert.equal(run("背景と目的", "目的", "bold"), "背景と**目的** | 目的");
   assert.equal(run("背景と**目的**", "目的", "bold"), "背景と目的 | 目的");
   assert.equal(run("背景と**目的**", "**目的**", "bold"), "背景と目的 | 目的");
-  // 端の空白は記号の外に出す
+  // Whitespace at the ends is moved outside the markers
   assert.equal(run("a b c", " b ", "bold"), "a **b** c | b");
   assert.equal(run("a   c", "  ", "bold"), null);
   assert.equal(toggleMarkRange("abc", 1, 1, "bold"), null);
-  // 斜体は、太字の ** の一部である * を記号と見ない
+  // For italic, a * that is part of the ** of bold is not seen as a marker
   assert.equal(run("**目的**", "目的", "italic"), "***目的*** | 目的");
   assert.equal(run("***目的***", "目的", "italic"), "**目的** | 目的");
   assert.equal(run("***目的***", "目的", "bold"), "*目的* | 目的");
@@ -599,11 +599,11 @@ test("範囲の書式を切り替える", () => {
   assert.equal(run("a ==b== c", "b", "highlight"), "a b c | b");
   assert.equal(run("npm run build を実行", "npm run build", "code"), "`npm run build` を実行 | npm run build");
   assert.equal(run("`npm` を実行", "npm", "code"), "npm を実行 | npm");
-  // 逆向きに選んでも同じ
+  // The same when selected backwards
   assert.deepEqual(toggleMarkRange("背景と目的", 5, 3, "bold"), { text: "背景と**目的**", start: 5, end: 7 });
 });
 
-test("画像と動画の埋め込みを読む", () => {
+test("Reads image and video embeds", () => {
   const read = (text: string) => findMedia(text).map((r) => r.kind + ":" + r.link);
   assert.deepEqual(read("構成の図 ![[構成図.png]]"), ["image:構成図.png"]);
   assert.deepEqual(read("![[img/a.JPG|200]] と ![[b.gif]] と ![[c.mp4#t=3]]"), ["image:img/a.JPG", "motion:b.gif", "video:c.mp4"]);
@@ -612,37 +612,37 @@ test("画像と動画の埋め込みを読む", () => {
     "video:a b.webm",
     "image:https://example.com/p.png?w=10",
   ]);
-  // 画像でも動画でもない埋め込み、ふつうのリンク、コードの中は読まない
+  // Embeds that are neither images nor videos, ordinary links, and anything inside code are not read
   assert.deepEqual(read("![[メモ]] ![[資料.pdf]] [[構成図.png]] [図](a.png) `![[a.png]]` ``![](b.png)``"), []);
   assert.equal(mediaKind("a.PNG"), "image");
   assert.equal(mediaKind("a.png.txt"), null);
   assert.equal(mediaName("img/a%20b.png?x=1"), "a b.png");
-  // 記法を除いた文字。前後の空白は 1 つにまとめる
+  // The text without the syntax. Surrounding whitespace is collapsed to one space
   const text = "写真 ![横長](img/wide.jpg) と ![[構成図.png|200]]";
   assert.equal(stripMedia(text, findMedia(text)), "写真 と");
   assert.equal(stripMedia("![[a.png]]", findMedia("![[a.png]]")), "");
   assert.equal(stripMedia("a  b", []), "a  b");
-  // 見つからなかった物は残す
+  // What was not found is left
   assert.equal(stripMedia(text, findMedia(text).slice(1)), "写真 ![横長](img/wide.jpg) と");
-  // 表の中では「|」を「\\|」と書く。「\\」はパスに含めない
+  // Inside a table "|" is written as "\\|". The "\\" is not part of the path
   assert.deepEqual(read("| 表 | ![[構成図.png\\|80]] |"), ["image:構成図.png"]);
 });
 
-test("裸のアドレスを、表示のときだけ自動リンクにする", () => {
+test("Bare addresses become autolinks for display only", () => {
   assert.equal(autolink("詳しくは https://example.com/a を見る"), "詳しくは <https://example.com/a> を見る");
   assert.equal(autolink("連絡は mailto:taro@example.com まで"), "連絡は <mailto:taro@example.com> まで");
   assert.equal(autolink("HTTP://EXAMPLE.COM/x"), "<HTTP://EXAMPLE.COM/x>");
-  // 日本語の文字の手前で終わる。末尾の句読点と、対になっていない閉じ括弧は含めない
+  // It ends before a Japanese character. Trailing punctuation and unmatched closing brackets are not included
   assert.equal(autolink("https://example.com/bを見る。"), "<https://example.com/b>を見る。");
   assert.equal(autolink("(https://example.com/c_(d)) です, http://example.com/e."), "(<https://example.com/c_(d)>) です, <http://example.com/e>.");
   assert.equal(autolink("**https://example.com/f**"), "**<https://example.com/f>**");
   assert.equal(autolink("a?b=1&c=2 https://example.com/?q=1&r=2#x!"), "a?b=1&c=2 <https://example.com/?q=1&r=2#x>!");
-  // 直前が英数字なら、ほかの語の一部なので、リンクにしない。行の頭、記号や日本語の文字の直後は、リンクにする
+  // Right after an alphanumeric character it is part of another word and is not linked. At the start of a line and right after a symbol or a Japanese character, it is
   assert.equal(autolink("xhttps://example.com/a と shttp://example.com/b"), "xhttps://example.com/a と shttp://example.com/b");
   assert.equal(autolink("https://example.com/a\nhttps://example.com/b"), "<https://example.com/a>\n<https://example.com/b>");
   assert.equal(autolink("先はhttps://example.com/a、(mailto:a@example.com)"), "先は<https://example.com/a>、(<mailto:a@example.com>)");
   assert.equal(autolink("https://example.com/a https://example.com/b"), "<https://example.com/a> <https://example.com/b>");
-  // すでにリンクの物、コードの中、[[…]]、アドレスの形でない物は、そのまま
+  // Existing links, code, [[…]] and things that are not addresses stay as they are
   for (const same of [
     "`https://example.com/a` と書く",
     "[公式](https://example.com/a) と <https://example.com/b>",
@@ -656,49 +656,49 @@ test("裸のアドレスを、表示のときだけ自動リンクにする", ()
     assert.equal(autolink(same), same);
   }
   assert.equal(autolink("[公式](https://example.com/a) と https://example.com/b"), "[公式](https://example.com/a) と <https://example.com/b>");
-  // 表と引用は、行ごとに。コードの囲みの中は変えない
+  // Tables and quotes are handled line by line. Nothing inside a code fence changes
   assert.equal(
     mapProseLines("> https://example.com/a\n> ```\n> https://example.com/b\n> ```\n> mailto:a@example.com", autolink),
     "> <https://example.com/a>\n> ```\n> https://example.com/b\n> ```\n> <mailto:a@example.com>",
   );
 });
 
-test("記号だけの空のノードを読み書きできる", () => {
+test("Marker-only empty nodes can be read and written", () => {
   const src = "#\n\n-\n- a\n  -\n  - [ ]\n\n1.\n2. 二\n\n##\n\n- [x]\n";
   let doc = parseMarkdown(src, "t");
   assert.equal(serializeMarkdown(doc), src);
   const kinds: string[] = [];
   walk(doc.root, (n) => void (n.parent && kinds.push(n.kind + ":" + n.text)));
   assert.deepEqual(kinds, ["heading:", "bullet:", "bullet:a", "bullet:", "bullet:", "ordered:", "ordered:二", "heading:", "bullet:"]);
-  // 中身を消して空にする
+  // Emptying the content
   doc = parseMarkdown("# A\n\n- a\n- b\n  - c\n\n1. 一\n2. 二\n\n## B\n\n- [x] 済み\n", "t");
   for (const [title, line] of [["a", "- "], ["c", "-"], ["一", "1. "], ["B", "##"], ["済み", "- [x] "]]) {
     assert.ok(applyLine(doc.root, find(doc, title), parseLine(line)), title);
     doc = commit(doc);
   }
   assert.equal(serializeMarkdown(doc), "# A\n\n-\n- b\n  -\n\n1.\n2. 二\n\n##\n\n- [x]\n");
-  // 文に「-」だけを書くと、空のバレットになる
+  // Writing just "-" in text makes an empty bullet
   doc = parseMarkdown("# A\n\n文\n次\n", "t");
   assert.ok(applyLine(doc.root, find(doc, "文"), parseLine("-")));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# A\n\n-\n\n次\n");
-  // 空のノードの下にも足せる
+  // Children can be added under an empty node too
   fill(insertChild(doc.root, find(doc, "")), "子");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# A\n\n-\n  - 子\n\n次\n");
 });
 
-test("6 段を超える深さ", () => {
+test("Deeper than 6 levels", () => {
   let doc = parseMarkdown("# 1\n## 2\n### 3\n#### 4\n##### 5\n###### 6\n", "t");
   fill(insertChild(doc.root, find(doc, "6")), "七");
   doc = commit(doc);
-  // 6 段目の見出しの下に足すと、見出しにはならず文になる。子を足すとバレットになる
+  // Adding under a level-6 heading gives text, not a heading. Adding a child gives a bullet
   assert.equal(find(doc, "七").kind, "text");
   fill(insertChild(doc.root, find(doc, "七")), "八");
   fill(insertChild(doc.root, find(doc, "八")), "九");
   doc = commit(doc);
   assert.ok(serializeMarkdown(doc).endsWith("###### 6\n\n- 七\n  - 八\n    - 九\n"));
-  // 見出しを 6 段目の見出しの下へ動かすと、子ごとバレットになる
+  // Moving a heading under a level-6 heading turns it and its children into bullets
   let deep = parseMarkdown("# 1\n## 2\n### 3\n#### 4\n##### 5\n###### 6\n# X\n## Y\n文\n", "t");
   assert.ok(moveNode(deep.root, find(deep, "X"), find(deep, "6"), "child"));
   deep = commit(deep);
@@ -706,9 +706,9 @@ test("6 段を超える深さ", () => {
   walk(deep.root, (n) => n.kind === "heading" && assert.ok(levelOf(n) <= MAX_LEVEL));
 });
 
-test("動かしたノードの種類は保つ。書けない形になるときだけ変える", () => {
+test("A moved node keeps its kind. It changes only when the shape could not be written", () => {
   const src = "# 章\n\n- 理由\n- 別の理由\n\n## 背景\n\n文\n\n### 子 1\n\n### 子 2\n\n## 対策\n";
-  // 見出しを箇条書きの下へ。見出しのままではいられないので、バレットになる
+  // A heading under a list: it cannot stay a heading, so it becomes a bullet
   let doc = parseMarkdown(src, "t");
   assert.ok(moveNode(doc.root, find(doc, "背景"), find(doc, "理由"), "child"));
   doc = commit(doc);
@@ -716,35 +716,35 @@ test("動かしたノードの種類は保つ。書けない形になるとき�
     serializeMarkdown(doc),
     "# 章\n\n- 理由\n  - 背景\n    文\n\n    - 子 1\n    - 子 2\n- 別の理由\n\n## 対策\n",
   );
-  // 元のテキストから読み直して同じ操作をし、木を元に戻すと完全に一致する
+  // Re-parsing the original text, doing the same operation and undoing the tree gives an exact match
   const again = parseMarkdown(src, "t");
   assert.equal(serializeMarkdown(again), src);
 
-  // バレットを見出しの並びへ
+  // A bullet into a run of headings
   doc = parseMarkdown("# 章\n\n- 課題\n  - 子\n\n## 背景\n\n## 対策\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "課題"), find(doc, "対策"), "before"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n## 課題\n\n- 子\n\n## 対策\n");
 
-  // バレットを最初の見出しのすぐ上へ動かしても、見出しにはならない
+  // Moving a bullet to just above the first heading does not make it a heading
   doc = parseMarkdown("# 章\n\n- a\n\n## 背景\n\n- b\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "b"), find(doc, "背景"), "before"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n- a\n- b\n\n## 背景\n");
 
-  // 見出しを、見出し以外の並びの中へ動かすと、見出しのままではいられないので、隣の種類になる
+  // Moving a heading into a run of non-headings: it cannot stay a heading, so it takes its neighbor's kind
   doc = parseMarkdown("# 章\n\n1. a\n2. b\n\n## 背景\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "背景"), find(doc, "b"), "before"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n1. a\n2. 背景\n3. b\n");
 
-  // 文に子を足すと、親はバレットになる
+  // Adding a child to text makes the parent a bullet
   doc = parseMarkdown("# 章\n文 1\n文 2\n", "t");
   fill(insertChild(doc.root, find(doc, "文 1")), "子");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n- 文 1\n  - 子\n\n文 2\n");
 
-  // 見出しの下では、文をバレットの並びへ動かしても文のまま、バレットを文の並びへ動かしてもバレットのまま
+  // Under a heading, text moved into a run of bullets stays text, and a bullet moved into a run of text stays a bullet
   doc = parseMarkdown("# 章\n文 1\n文 2\n\n- a\n- b\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "文 2"), find(doc, "b"), "before"));
   doc = commit(doc);
@@ -753,14 +753,14 @@ test("動かしたノードの種類は保つ。書けない形になるとき�
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n- b\n\n文 1\n\n- a\n\n文 2\n");
 
-  // 番号をバレットの子にしても番号のまま。バレットを文の子にすると、親の文がバレットになる
+  // A numbered item made a child of a bullet stays numbered. Making a bullet a child of text makes the parent text a bullet
   doc = parseMarkdown("# 章\n\n文\n\n- a\n- b\n\n1. 一\n2. 二\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "a"), find(doc, "文"), "child"));
   doc = commit(doc);
   assert.ok(moveNode(doc.root, find(doc, "二"), find(doc, "b"), "child"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n- 文\n  - a\n- b\n  1. 二\n\n1. 一\n");
-  // 文を項目の子にすると、文のままでは親の続きとして読まれるので、項目になる（隣に項目があればその種類、無ければバレット）
+  // Text made a child of an item would be read as a continuation of the parent, so it becomes an item (the neighbor's kind if there is an item next to it, otherwise a bullet)
   doc = parseMarkdown("# 章\n\n文 1\n文 2\n\n- a\n- b\n  1. 一\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "文 1"), find(doc, "a"), "child"));
   doc = commit(doc);
@@ -768,20 +768,20 @@ test("動かしたノードの種類は保つ。書けない形になるとき�
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n- a\n  - 文 1\n- b\n  1. 一\n  2. 文 2\n");
 
-  // 子として足すノードは、必ず子の末尾に置く。子の見出しの後ろに来たバレットは、見出しになる（置く場所が種類より先）
+  // A node added as a child always goes at the end of the children. A bullet that lands after child headings becomes a heading (the place comes before the kind)
   doc = parseMarkdown("# 章\n\n- a\n\n## 背景\n\n文\n\n### 子\n\n## 対策\n\n- x\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "x"), find(doc, "背景"), "child"));
   doc = commit(doc);
   assert.ok(moveNode(doc.root, find(doc, "a"), find(doc, "章"), "child"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n文\n\n### 子\n\n### x\n\n## 対策\n\n## a\n");
-  // 子の見出しが無ければ、種類はそのまま末尾に入る
+  // With no child headings, it goes at the end with its kind unchanged
   doc = parseMarkdown("# 章\n\n## 背景\n\n文\n\n## 対策\n\n- x\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "x"), find(doc, "背景"), "child"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n文\n\n- x\n\n## 対策\n");
 
-  // 表には子を足せず、見出しの後ろにも置けない
+  // A table cannot get children and cannot be placed after a heading
   doc = parseMarkdown("# 章\n\n| a |\n| - |\n\n## 背景\n\n## 対策\n", "t");
   const table = find(doc, "| a |");
   assert.ok(isBlock(table));
@@ -789,14 +789,14 @@ test("動かしたノードの種類は保つ。書けない形になるとき�
   assert.equal(moveNode(doc.root, find(doc, "背景"), table, "child"), false);
   doc = parseMarkdown(serializeMarkdown(doc), "t");
   assert.equal(moveNode(doc.root, find(doc, "| a |"), find(doc, "対策"), "before"), false);
-  // 見出しの下の、見出しより前へは動かせる
+  // It can be moved under a heading, before the headings
   doc = parseMarkdown("# 章\n\n| a |\n| - |\n\n## 背景\n\n- x\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "| a |"), find(doc, "x"), "after"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- x\n\n| a |\n| - |\n");
 });
 
-test("番号の振り直し", () => {
+test("Renumbering", () => {
   let doc = parseMarkdown("1. A\n2. B\n3. C\n\n## 別\n\n1. x\n1. y\n1. z\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "C"), find(doc, "A"), "before"));
   doc = commit(doc);
@@ -807,54 +807,54 @@ test("番号の振り直し", () => {
   removeNode(find(doc, "A"));
   doc = commit(doc);
   assert.ok(serializeMarkdown(doc).startsWith("1. C\n2. B\n\n## 別"), serializeMarkdown(doc));
-  // 別のリストへ動かすと、両方が振り直される
+  // Moving to another list renumbers both
   assert.ok(moveNode(doc.root, find(doc, "C"), find(doc, "y"), "after"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "1. B\n\n## 別\n\n1. x\n2. y\n3. C\n4. z\n");
-  // 5 から始まるリストは 5 から
+  // A list that starts at 5 starts at 5
   doc = parseMarkdown("5. a\n6. b\n7. c\n", "t");
   assert.ok(reorder(doc.root, find(doc, "a"), 1));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "5. b\n6. a\n7. c\n");
-  // 桁が変わると、子の字下げも付け直す
+  // When the number of digits changes, the children's indent is redone too
   doc = parseMarkdown("8. a\n9. b\n   - 子\n", "t");
   fill(insertSibling(doc.root, find(doc, "a"), false), "新");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "8. a\n9. 新\n10. b\n    - 子\n");
 });
 
-test("チェックつきの項目", () => {
+test("Task items", () => {
   const src = "- [ ] 資料を読む\n  - 子\n* [X] 返信する\n1. [ ] 下書き\n- [/] 途中\n- [ ]\n- [x]続き\n";
   let doc = parseMarkdown(src, "t");
   assert.equal(outline(doc.root), "-[ ] 資料を読む\n  - 子\n-[x] 返信する\n1.[ ] 下書き\n- [/] 途中\n-[ ] \n- [x]続き\n");
   assert.equal(serializeMarkdown(doc), src);
-  // 状態だけを変えると、その行の 1 文字だけが変わる（記号 * と大文字の X があった行でも）
+  // Changing only the state changes just one character of that line (even on lines that had the marker * and an uppercase X)
   assert.ok(toggleCheck(find(doc, "資料を読む")));
   assert.ok(toggleCheck(find(doc, "返信する")));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), src.replace("- [ ] 資料", "- [x] 資料").replace("* [X] 返信", "* [ ] 返信"));
-  // チェックの無いバレットは未チェックのチェックつきになる。見出しと文では何もしない
+  // A bullet without a checkbox becomes an unchecked task item. Nothing happens on headings and text
   doc = parseMarkdown("# 章\n\n文\n\n- a\n", "t");
   assert.ok(toggleCheck(find(doc, "a")));
   assert.ok(!toggleCheck(find(doc, "章")));
   assert.ok(!toggleCheck(find(doc, "文")));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n文\n\n- [ ] a\n");
-  // 新しいノードは、チェックつきの隣に合わせて未チェックになる
+  // A new node next to a task item becomes unchecked to match
   doc = parseMarkdown("- [x] a\n  - [x] 子\n- b\n", "t");
   fill(insertSibling(doc.root, find(doc, "a"), false), "新");
   fill(insertChild(doc.root, find(doc, "a")), "孫");
   fill(insertSibling(doc.root, find(doc, "b"), false), "c");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "- [x] a\n  - [x] 子\n  - [ ] 孫\n- [ ] 新\n- b\n- c\n");
-  // 見出しの並びへ動かして見出しになったら、チェックは外れる
+  // When moved into a run of headings and turned into a heading, the checkbox is dropped
   doc = parseMarkdown("# 章\n\n- [x] a\n\n## 節\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "a"), find(doc, "節"), "after"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 節\n\n## a\n");
 });
 
-test("入力欄の 1 行の読み分け", () => {
+test("Reading one line of the input field", () => {
   assert.deepEqual(parseLine("## 背景"), { kind: "heading", level: 2, marker: "", number: 1, checked: null, text: "背景" });
   assert.deepEqual(parseLine("* 項目 "), { kind: "bullet", level: 0, marker: "*", number: 1, checked: null, text: "項目" });
   assert.deepEqual(parseLine("3) 手順"), { kind: "ordered", level: 0, marker: ")", number: 3, checked: null, text: "手順" });
@@ -866,7 +866,7 @@ test("入力欄の 1 行の読み分け", () => {
   assert.equal(parseLine("- [ ] ").text, "");
   assert.equal(parseLine("#タグ").kind, "text");
   assert.equal(parseLine("####### 7 個").kind, "text");
-  // 入力欄に出す記号は、読み直すと同じ種類になる
+  // The marker shown in the input field reads back as the same kind
   const doc = parseMarkdown("# 章\n\n### 飛び\n\n- a\n* [x] b\n\n7. c\n\n文\n", "t");
   const shown = (text: string) => linePrefix(find(doc, text)) + text;
   assert.equal(shown("章"), "# 章");
@@ -878,8 +878,8 @@ test("入力欄の 1 行の読み分け", () => {
   assert.equal(linePrefix(doc.root), "");
 });
 
-test("記号の書き換えで種類と置き場所が変わる", () => {
-  // バレット・番号・文どうしは、その場で種類だけが変わる。子は付いてくる
+test("Rewriting the marker changes the kind and the place", () => {
+  // Among bullets, numbered items and text, only the kind changes in place. Children come along
   let doc = parseMarkdown("# 章\n\n- a\n- b\n  - 子\n\n## 節\n", "t");
   assert.ok(rewrite(doc, "a", "1. a"));
   doc = commit(doc);
@@ -887,67 +887,67 @@ test("記号の書き換えで種類と置き場所が変わる", () => {
   assert.ok(rewrite(doc, "b", "5. b2"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n1. a\n2. b2\n   - 子\n\n## 節\n");
-  // 同じ番号つきのまま番号を書き換えても、並びの順のまま
+  // Rewriting the number of an item that stays numbered keeps the order of the run
   assert.ok(rewrite(doc, "b2", "7. b2"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n1. a\n2. b2\n   - 子\n\n## 節\n");
-  // 並びの先頭が番号つきをやめると、後ろの並びが先頭の番号を引き継ぐ
+  // When the first of a run stops being numbered, the rest of the run takes over the first number
   assert.ok(rewrite(doc, "a", "a"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\na\n\n1. b2\n   - 子\n\n## 節\n");
-  // 隣に番号つきが無ければ、打った番号から始める
+  // When no neighbor is numbered, it starts from the number typed
   doc = parseMarkdown("- a\n- b\n", "t");
   assert.ok(rewrite(doc, "b", "3. b"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "- a\n\n3. b\n");
-  // 子のいるバレットの記号を消しても、文は子を持てないのでバレットのまま
+  // Deleting the marker of a bullet that has children leaves it a bullet, since text cannot have children
   doc = parseMarkdown("- a\n  - 子\n", "t");
   assert.ok(rewrite(doc, "a", "a2"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "- a2\n  - 子\n");
-  // チェックの付け外しと、記号の打ち替え
+  // Adding and removing a checkbox, and retyping the marker
   doc = parseMarkdown("- a\n- [ ] b\n", "t");
   assert.ok(rewrite(doc, "a", "* [x] a"));
   assert.ok(rewrite(doc, "b", "- b"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "* [x] a\n- b\n");
 
-  // # を 1 つ増やす: すぐ上の兄弟の見出しの子の末尾へ（チャンクダウンと同じ）
+  // One more #: to the end of the children of the heading sibling just above (the same as moving a level down)
   const H = "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n## 課題\n\n### 詳細\n\n## 対策\n";
   doc = parseMarkdown(H, "t");
   assert.ok(rewrite(doc, "課題", "### 課題"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n### 課題\n\n#### 詳細\n\n## 対策\n");
-  // # を 1 つ減らす: 親のすぐ下の兄弟へ（チャンクアップと同じ）
+  // One fewer #: to the sibling right below the parent (the same as moving a level up)
   assert.ok(rewrite(doc, "課題", "## 課題"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), H);
-  // 2 つ増やす: 上の枝の、打ったレベルより浅いいちばん深い見出しの子になる
+  // Two more: becomes a child of the deepest heading in the branch above that is shallower than the level typed
   assert.ok(rewrite(doc, "課題", "#### 課題"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n#### 課題\n\n##### 詳細\n\n## 対策\n");
-  // いちばん浅くする: ルートの子になり、元の枝のすぐ下に置かれる
+  // Making it the shallowest: becomes a child of the root, placed right below its former branch
   assert.ok(rewrite(doc, "課題", "# 課題"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n## 対策\n\n# 課題\n\n## 詳細\n");
-  // すぐ上に見出しの兄弟がいなければ、その場でレベルだけが深くなる（飛び階層）
+  // With no heading sibling just above, only the level gets deeper in place (skipped levels)
   doc = parseMarkdown("# 章\n\n- a\n\n## 節\n\n## 次\n", "t");
   assert.ok(rewrite(doc, "節", "### 節"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n- a\n\n### 節\n\n## 次\n");
 
-  // 後ろに飛び階層の見出しが続くときは、その後ろに置く（ほかの見出しのレベルを変えない）
+  // When headings with skipped levels follow, it is placed after them (the levels of other headings do not change)
   doc = parseMarkdown("## A\n\n### A1\n\n## B\n", "t");
   assert.ok(rewrite(doc, "A1", "# A1"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "## A\n\n## B\n\n# A1\n");
 
-  // 見出し以外を見出しにする: 動くのはそのノードだけで、見出し以外の並びの後ろに置かれる
+  // Turning a non-heading into a heading: only that node moves, and it is placed after the run of non-headings
   doc = parseMarkdown("# 目的\n\n- a\n- b\n  - 子\n- c\n\n## 節\n", "t");
   assert.ok(rewrite(doc, "b", "## b"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 目的\n\n- a\n- c\n\n## b\n\n- 子\n\n## 節\n");
-  // 入れ子の中のバレットを見出しにすると、打ったレベルの先祖の下へ出る
+  // Turning a nested bullet into a heading moves it out under the ancestor of the level typed
   doc = parseMarkdown("# 目的\n\n## 節\n\n- a\n  - b\n    - 孫\n- c\n\n## 次\n", "t");
   assert.ok(rewrite(doc, "b", "## b"));
   doc = commit(doc);
@@ -956,41 +956,41 @@ test("記号の書き換えで種類と置き場所が変わる", () => {
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 目的\n\n## 節\n\n- a\n\n### c\n\n## b\n\n- 孫\n\n## 次\n");
 
-  // 見出しを見出し以外にする: すぐ上の兄弟の枝の末尾へ。子の見出しもバレットになる
+  // Turning a heading into a non-heading: to the end of the branch of the sibling just above. Child headings become bullets too
   doc = parseMarkdown(H, "t");
   assert.ok(rewrite(doc, "課題", "- 課題"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n## 背景\n\n- 理由\n\n### 経緯\n\n- 課題\n  - 詳細\n\n## 対策\n");
-  // すぐ上に見出しがいなければ、その場で種類だけが変わる
+  // With no heading just above, only the kind changes in place
   doc = parseMarkdown(H, "t");
   assert.ok(rewrite(doc, "背景", "背景"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# 章\n\n- 背景\n  - 理由\n  - 経緯\n\n## 課題\n\n### 詳細\n\n## 対策\n");
-  // 文字だけの書き換えは 1 行だけ変わる
+  // Rewriting only the text changes just one line
   doc = parseMarkdown(H, "t");
   assert.ok(rewrite(doc, "経緯", "### 経緯と背景"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), H.replace("### 経緯", "### 経緯と背景"));
 });
 
-test("空行の入れ方", () => {
-  // 箇条書きの後ろの文は、空行で区切らないと直前の項目の続きになる
+test("Where blank lines go", () => {
+  // Text after a list must be separated by a blank line, or it continues the previous item
   let doc = parseMarkdown("- a\n- b\n", "t");
   fill(insertSibling(doc.root, find(doc, "b"), false), "x");
   assert.ok(rewrite(doc, "x", "文"));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "- a\n- b\n\n文\n");
-  // 空行で区切られたリストでは、足した項目も区切る
+  // In a list separated by blank lines, an added item is separated too
   doc = parseMarkdown("- a\n\n- b\n\n- c\n", "t");
   fill(insertSibling(doc.root, find(doc, "a"), false), "新");
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "- a\n\n- 新\n\n- b\n\n- c\n");
-  // 末尾のノードを入れ替えても最後の改行は残る
+  // Swapping the last node keeps the final newline
   doc = parseMarkdown("# A\n- a\n# B\n- b\n", "t");
   assert.ok(reorder(doc.root, find(doc, "A"), 1));
   doc = commit(doc);
   assert.equal(serializeMarkdown(doc), "# B\n- b\n\n# A\n- a\n");
-  // 空のファイルに足す
+  // Adding to an empty file
   doc = parseMarkdown("", "t");
   fill(insertChild(doc.root, doc.root), "最初");
   doc = commit(doc);
@@ -1001,7 +1001,7 @@ test("空行の入れ方", () => {
   assert.equal(serializeMarkdown(doc), "---\nx: 1\n---\n\n最初\n");
 });
 
-test("文の中身が別の記法として読めるときは、読み直した形になる", () => {
+test("When the content of text can be read as other syntax, it takes the re-parsed shape", () => {
   let doc = parseMarkdown("文\n", "t");
   find(doc, "文").text = "- 項目になる";
   doc = settle(doc);
@@ -1010,16 +1010,16 @@ test("文の中身が別の記法として読めるときは、読み直した�
 });
 
 
-// ---- コピーと貼り付け ----
-/** text のノードを src から選んでコピーしたときの文字。 */
+// ---- Copy and paste ----
+/** The text when the node text is selected from src and copied. */
 const copy = (doc: MapDoc, ...texts: string[]): string => serializeNodes(doc, texts.map((t) => find(doc, t)));
-/** 文字を、text のノードの子の末尾に貼り付ける。 */
+/** Pastes text as the last children of the node text. */
 const paste = (doc: MapDoc, target: string, text: string): MapDoc => {
-  assert.ok(pasteNodes(doc.root, target ? find(doc, target) : doc.root, parseClipboard(text)), "貼り付けられない");
+  assert.ok(pasteNodes(doc.root, target ? find(doc, target) : doc.root, parseClipboard(text)), "Cannot be pasted");
   return commit(doc);
 };
 
-test("コピーした文字の形", () => {
+test("The shape of copied text", () => {
   const src = [
     "# 企画",
     "",
@@ -1043,30 +1043,30 @@ test("コピーした文字の形", () => {
     "",
   ].join("\n");
   const doc = parseMarkdown(src, "t");
-  // 見出しは # の数のまま。下の中身も付いてくる
+  // Headings keep their number of #. The content below comes along
   assert.equal(copy(doc, "補足"), "### 補足\n\n文");
   assert.equal(copy(doc, "背景").split("\n")[0], "## 背景");
-  assert.ok(copy(doc, "背景").includes("    * 案 A\n        * 詳細"), "触っていない子孫は元の行のまま");
-  // 字下げされた項目は、左の字下げだけ詰める。記号は元のまま
+  assert.ok(copy(doc, "背景").includes("    * 案 A\n        * 詳細"), "Untouched descendants keep their original lines");
+  // Indented items lose only the indent on the left. Markers stay as they were
   assert.equal(copy(doc, "案 A"), "* 案 A\n    * 詳細");
   assert.equal(copy(doc, "済み"), "- [x] 済み");
-  // ブロックを持つ番号つき
+  // A numbered item that has a block
   assert.equal(copy(doc, "二"), "2. 二\n   ```js\n   code\n   ```");
   assert.equal(copy(doc, "```js"), "```js\ncode\n```");
-  // 複数のノードは文書の順に並べる
+  // Several nodes are in document order
   assert.equal(copy(doc, "案 A", "案 B"), "* 案 A\n    * 詳細\n* 案 B");
   assert.equal(copy(doc, "済み", "補足"), "- [x] 済み\n\n### 補足\n\n文");
-  // コピーしても元の木と文字は変わらない
+  // Copying changes neither the original tree nor the text
   assert.equal(serializeMarkdown(doc), src);
-  // CRLF のノートは CRLF で出す
+  // A CRLF note is output with CRLF
   const crlf = parseMarkdown("- a\r\n  - b\r\n", "t");
   assert.equal(copy(crlf, "a"), "- a\r\n  - b");
 });
 
-test("字下げだけの文字はバレットの入れ子にする", () => {
+test("Indent-only text becomes nested bullets", () => {
   assert.equal(outlineToMarkdown("企画\n    背景\n        理由\n    方針\n次"), "- 企画\n  - 背景\n    - 理由\n  - 方針\n- 次");
   assert.equal(outlineToMarkdown("a\r\n\tb\r\n\t\tc\r\n"), "- a\n  - b\n    - c");
-  // 字下げが無い、1 行だけ、Markdown の記号がある、というときは変換しない
+  // No conversion when there is no indent, only one line, or a Markdown marker
   assert.equal(outlineToMarkdown("a\nb"), null);
   assert.equal(outlineToMarkdown("  a"), null);
   assert.equal(outlineToMarkdown("a\n  - b"), null);
@@ -1077,23 +1077,23 @@ test("字下げだけの文字はバレットの入れ子にする", () => {
   const nodes = parseClipboard("企画\n    背景\n        理由");
   assert.equal(nodes.length, 1);
   assert.equal(nodes[0].children[0].children[0].text, "理由");
-  // 記号も字下げも無い行は、文のノードになる
+  // A line with neither marker nor indent becomes a text node
   assert.deepEqual(parseClipboard("一行目\n二行目").map((n) => n.kind + ":" + n.text), ["text:一行目", "text:二行目"]);
 });
 
-test("貼り付けは右半分に落としたときと同じ結果になる", () => {
+test("Paste gives the same result as dropping on the right half", () => {
   const src = "# 企画\n\n## 案\n\n- 詳細\n\n### 検討\n\n- メモ\n\n## 表\n\n| a |\n| - |\n";
-  // 見出しの下に見出しを貼ると、相手の 1 段下の見出しになる
+  // Pasting a heading under a heading makes it a heading one level below the target
   let doc = parseMarkdown(src, "t");
   doc = paste(doc, "検討", "## 貼る\n\n- 中身");
   assert.ok(serializeMarkdown(doc).includes("### 検討\n\n- メモ\n\n#### 貼る\n\n- 中身\n"), serializeMarkdown(doc));
 
-  // バレットの下に見出しを貼ると、子ごとバレットになる
+  // Pasting a heading under a bullet turns it and its children into bullets
   doc = parseMarkdown(src, "t");
   doc = paste(doc, "メモ", "## 貼る\n\n- 中身\n\n### 下");
   assert.ok(serializeMarkdown(doc).includes("- メモ\n  - 貼る\n    - 中身\n    - 下\n"), serializeMarkdown(doc));
 
-  // 入れ子のバレットを、子の見出しを持つ見出しに貼ると、子の末尾に入る。見出しの後ろなので見出しになり、その子はバレットのまま
+  // Pasting nested bullets into a heading that has child headings puts them at the end of the children. Being after headings it becomes a heading, and its children stay bullets
   doc = parseMarkdown(src, "t");
   doc = paste(doc, "案", "- A\n  - B");
   assert.equal(
@@ -1101,34 +1101,34 @@ test("貼り付けは右半分に落としたときと同じ結果になる", ()
     "- 詳細\nH 検討\n  - メモ\nH A\n  - B\n",
   );
 
-  // 子の無い見出しの下に、記号の無い 2 行を貼ると文のノードが 2 つ
+  // Pasting 2 lines without markers under a childless heading gives 2 text nodes
   doc = parseMarkdown("# 空\n", "t");
   doc = paste(doc, "空", "一行目\n二行目");
   assert.equal(serializeMarkdown(doc), "# 空\n\n一行目\n二行目\n");
 
-  // 番号つきの並びの下に貼ると、続きの番号になる
+  // Pasting under a run of numbered items continues the numbers
   doc = parseMarkdown("- 親\n  1. 一\n  2. 二\n", "t");
   doc = paste(doc, "親", "5. 五\n6. 六");
   assert.equal(serializeMarkdown(doc), "- 親\n  1. 一\n  2. 二\n  3. 五\n  4. 六\n");
 
-  // バレットの並びの下に文を貼ると、バレットになる
+  // Pasting text under a run of bullets makes it a bullet
   doc = parseMarkdown("- 親\n  - 子\n", "t");
   doc = paste(doc, "親", "文字");
   assert.equal(serializeMarkdown(doc), "- 親\n  - 子\n  - 文字\n");
 
-  // ルートに貼る
+  // Pasting into the root
   doc = parseMarkdown("# A\n", "t");
   doc = paste(doc, "", "# B\n\n- b");
   assert.equal(serializeMarkdown(doc), "# A\n\n# B\n\n- b\n");
 
-  // 表・コード・引用の下には貼れない
+  // Nothing can be pasted under tables, code or quotes
   doc = parseMarkdown(src, "t");
   assert.equal(pasteNodes(doc.root, find(doc, "| a |"), parseClipboard("- x")), null);
-  // コードは見出しにできないので、子の見出しを持つ見出しには貼れない
+  // Code cannot become a heading, so it cannot be pasted into a heading that has child headings
   doc = parseMarkdown(src, "t");
   assert.equal(pasteNodes(doc.root, find(doc, "企画"), parseClipboard("```\ncode\n```")), null);
 
-  // 貼り付けたノードは新しい id になり、元の行は引き継がない
+  // Pasted nodes get new ids and do not carry over the original lines
   doc = parseMarkdown("- a\n  - b\n", "t");
   const source = [find(doc, "a")];
   const added = pasteNodes(doc.root, find(doc, "b"), source)!;
@@ -1138,7 +1138,7 @@ test("貼り付けは右半分に落としたときと同じ結果になる", ()
   assert.equal(serializeMarkdown(commit(doc)), "- a\n  - b\n    - a\n      - b\n");
 });
 
-test("コピーした文字を貼ると、同じ形の枝になる", () => {
+test("Pasting copied text gives a branch of the same shape", () => {
   const src = "# 企画\n\n## 背景\n\n- 理由\n    * 案 A\n        * 詳細\n    * 案 B\n- [x] 済み\n\n1. 一\n2. 二\n\n## 先\n";
   for (const title of ["背景", "理由", "案 A", "済み", "二"]) {
     let doc = parseMarkdown(src, "t");
@@ -1147,14 +1147,14 @@ test("コピーした文字を貼ると、同じ形の枝になる", () => {
     const before = shape(find(doc, title));
     doc = paste(doc, "先", text);
     const pasted = find(doc, "先").children[find(doc, "先").children.length - 1];
-    // 見出しは相手の下の段になるので、種類の印だけ比べる
+    // A heading goes one level below the target, so only the kind marks are compared
     assert.equal(shape(pasted), before, title);
   }
 });
 
-// ---- 区切り線 ----
+// ---- Rules ----
 
-test("区切り線は、ふつうの文と同じ場所に読む（いちばん近くに開いている見出しの子）。別の並びへは動かさない", () => {
+test("A rule is read at the same place as ordinary text (a child of the nearest open heading). It is not moved to another column", () => {
   const same = (src: string, expected: string) => {
     const doc = parseMarkdown(src, "t");
     assert.equal(outline(doc.root), expected, src);
@@ -1162,34 +1162,34 @@ test("区切り線は、ふつうの文と同じ場所に読む（いちばん�
     assert.equal(serializeMarkdown(settle(doc)), src);
     return doc;
   };
-  // 見出しの間の線は、前の見出しの中のいちばん下。後ろに文が続く線も、書かれた場所のまま
+  // A rule between headings is the last thing inside the earlier heading. A rule followed by text also stays where it was written
   same("### A\n\na\n\n---\n\n### B\n\n#### B1\n\nb\n\n---\n\n締め\n", "H A\n  T a\n  R ---\nH B\n  H B1\n    T b\n    R ---\n    T 締め\n");
   same("# T\n\n## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n- x\n", "H T\n  H A\n    T a\n    R ---\n  H B\n    T b\n    R ---\n    T 締め\n    - x\n");
-  // 深い見出しの下の線は、その深い見出しの子（次の見出しの階層へは上げない）。空行が無くても、記号が違っても同じ
+  // A rule under a deep heading is a child of that deep heading (it is not raised to the level of the next heading). The same without blank lines and with other markers
   same("# T\n## A\n### A1\na\n\n***\n## B\n### B1\n___\n### B2\n", "H T\n  H A\n    H A1\n      T a\n      R ***\n  H B\n    H B1\n      R ___\n    H B2\n");
-  // 続けて並んだ線も、1 本ずつ、同じ場所
+  // Rules in a row stay, one by one, at the same place
   same("## A\n\n---\n* * *\n\n## B\n", "H A\n  R ---\n  R * * *\nH B\n");
-  // ノートのいちばん最後の線も、最後の見出しの中
+  // A rule at the very end of the note is inside the last heading too
   same("## A\n\na\n\n---\n\n## B\n\nb\n\n---\n", "H A\n  T a\n  R ---\nH B\n  T b\n  R ---\n");
   same("# T\n\na\n\n---\n", "H T\n  T a\n  R ---\n");
   same("# T\n\n## A\n\na\n\n---\n***\n", "H T\n  H A\n    T a\n    R ---\n    R ***\n");
-  // 見出しの無いノート、最初の見出しより前の線は、ルートの子
+  // In a note without headings, and before the first heading, a rule is a child of the root
   same("- a\n- b\n\n---\n", "- a\n- b\nR ---\n");
   same("a\n\n---\n\nb\n", "T a\nR ---\nT b\n");
   same("a\n\n---\n\n# T\n", "T a\nR ---\nH T\n");
-  // 文と文の間の線は、その文と同じ並び
+  // A rule between text lines is in the same column as that text
   same("# T\n\na\n\n---\n\nb\n", "H T\n  T a\n  R ---\n  T b\n");
   same("# T\n\na\n\n---\n\nb\n\n## U\n\n---\n\n## V\n", "H T\n  T a\n  R ---\n  T b\n  H U\n    R ---\n  H V\n");
-  // 文のすぐ下の --- は、Markdown では文を見出しにする下線なので、線にしない（文のまま）。項目の中も同じ。空行をはさめば線
+  // A --- right below text is an underline that makes the text a heading in Markdown, so it is not a rule (it stays text). The same inside an item. With a blank line in between it is a rule
   same("文\n---\n\n- 項目\n  ---\n\n- 項目 2\n\n  ---\n", "T 文\nT ---\n- 項目\n  T ---\n- 項目 2\n  R ---\n");
-  // 項目の中の線は、その項目の子。リストのあとの、字下げの無い線は、リストを終える
+  // A rule inside an item is that item's child. An unindented rule after a list ends the list
   same("## A\n\n- a\n\n  ---\n\n- b\n---\n\n## B\n", "H A\n  - a\n    R ---\n  - b\n  R ---\nH B\n");
-  // 先頭の --- の組は、今までどおりフロントマター
+  // A leading pair of --- is front matter, as before
   const front = same("---\ntags: [a]\n---\n\n# T\n\n---\n\n# U\n", "H T\n  R ---\nH U\n");
   assert.equal(front.frontMatter.length, 3);
 });
 
-test("区切り線を書く・動かす・消す: 子は持てず、項目の下では字下げした線になり、見出しの後ろに置くと前の見出しの中に入る", () => {
+test("Writing, moving and removing a rule: it cannot have children, becomes an indented rule under an item, and goes into the previous heading when placed after a heading", () => {
   const land = (doc: MapDoc): MapDoc => {
     const text = serializeMarkdown(doc);
     const next = settle(doc);
@@ -1203,49 +1203,49 @@ test("区切り線を書く・動かす・消す: 子は持てず、項目の下
     assert.ok(hits[at], text);
     return hits[at];
   };
-  // 入力欄の --- は、区切り線として読む（記号も文字も、書いたとおりに持つ）
+  // A --- in the input field is read as a rule (marker and text are held as written)
   assert.deepEqual(parseLine("---"), { kind: "rule", level: 0, marker: "", number: 1, checked: null, text: "---" });
   assert.equal(parseLine("* * *").kind, "rule");
   assert.equal(parseLine("- - -").kind, "rule");
   assert.equal(parseLine("--").kind, "text");
   assert.equal(parseLine("- --- x").kind, "bullet");
 
-  // 文の後ろに足したノードに --- と書くと、線になる。前後は空行で区切る（下線として読まれない）
+  // Writing --- in a node added after text makes a rule. It is separated by blank lines (so it is not read as an underline)
   let doc = parseMarkdown("## A\n\n- a1\n- a2\n\n## B\n\nb\n", "t", "space2");
   const fresh = insertSibling(doc.root, find(doc, "b"), false)!;
   assert.ok(applyLine(doc.root, fresh, parseLine("---")));
   const lineId = fresh.id;
   doc = land(doc);
   assert.equal(serializeMarkdown(doc), "## A\n\n- a1\n- a2\n\n## B\n\nb\n\n---\n");
-  // 足した場所（文の後ろ）のまま
+  // It stays where it was added (after the text)
   assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nH B\n  T b\n  R ---\n");
   assert.equal(find(doc, "---").id, lineId);
-  // 見出しの後ろ（見出しどうしの間）へ動かすと、すぐ前の見出しの中のいちばん下に入る。id は引き継ぐ
+  // Moved after a heading (between headings), it goes to the bottom inside the heading just before. The id carries over
   assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "A"), "after"));
   doc = land(doc);
   assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\n  R ---\nH B\n  T b\n");
   assert.equal(find(doc, "---").id, lineId);
-  // 見出しの並びのいちばん下へ動かしても、すぐ前の見出しの中に入る
+  // Moved to the very bottom of the run of headings, it also goes into the heading just before
   assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "B"), "after"));
   doc = land(doc);
   assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nH B\n  T b\n  R ---\n");
   assert.equal(find(doc, "---").id, lineId);
-  // 見出しより前（見出し以外の並び）に置いた線は、置いた場所のまま
+  // A rule placed before the headings (among the non-headings) stays where it was placed
   assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "a1"), "before"));
   doc = land(doc);
   assert.equal(outline(doc.root), "H A\n  R ---\n  - a1\n  - a2\nH B\n  T b\n");
-  // 項目の子に落とすと、字下げした線になる（「- ---」という文にはならない）
+  // Dropped as a child of an item, it becomes an indented rule (not the text "- ---")
   assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "a1"), "child"));
   doc = land(doc);
   assert.equal(outline(doc.root), "H A\n  - a1\n    R ---\n  - a2\nH B\n  T b\n");
   assert.equal(serializeMarkdown(doc), "## A\n\n- a1\n\n  ---\n\n- a2\n\n## B\n\nb\n");
-  // 線は子を持てない
+  // A rule cannot have children
   assert.equal(moveNode(doc.root, find(doc, "a2"), find(doc, "---"), "child"), false);
   doc = parseMarkdown(serializeMarkdown(land(parseMarkdown("## A\n\n- a1\n\n  ---\n", "t"))), "t");
   assert.equal(insertChild(doc.root, find(doc, "---")), null);
   assert.equal(pasteNodes(doc.root, find(doc, "---"), parseClipboard("- x")), null);
 
-  // 線の後ろに足した兄弟は、文で、同じ見出しの中（後ろに見出しが続く線でも、文が続く線でも同じ）
+  // A sibling added after a rule is text, inside the same heading (whether a heading or text follows the rule)
   const NOTE = "## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n";
   doc = parseMarkdown(NOTE, "t");
   fill(insertSibling(doc.root, nth(doc, "---", 0), false), "新");
@@ -1256,40 +1256,40 @@ test("区切り線を書く・動かす・消す: 子は持てず、項目の下
   fill(insertSibling(doc.root, nth(doc, "---", 1), false), "追記");
   doc = land(doc);
   assert.equal(outline(doc.root), "H A\n  T a\n  R ---\nH B\n  T b\n  R ---\n  T 追記\n  T 締め\n");
-  // 線を消しても、後ろの文の場所は変わらない
+  // Removing a rule does not change the place of the text after it
   doc = parseMarkdown(NOTE, "t");
   removeNode(nth(doc, "---", 1));
   doc = land(doc);
   assert.equal(outline(doc.root), "H A\n  T a\n  R ---\nH B\n  T b\n  T 締め\n");
-  // ノートの最後の線の後ろに足した兄弟も、文で、同じ見出しの中
+  // A sibling added after the last rule of the note is text too, inside the same heading
   doc = parseMarkdown("# T\n\na\n\n---\n", "t");
   fill(insertSibling(doc.root, find(doc, "---"), false), "追記");
   doc = land(doc);
   assert.equal(outline(doc.root), "H T\n  T a\n  R ---\n  T 追記\n");
-  // 線より前の文を見出しに書き直すと、書き直したノードが、見出し以外の後ろへ回る。線と後ろの文は動かない
+  // Rewriting text before a rule into a heading moves the rewritten node behind the non-headings. The rule and the text after it do not move
   doc = parseMarkdown("a\n\n---\n\nb\n", "t");
   assert.ok(applyLine(doc.root, find(doc, "a"), parseLine("# a")));
   doc = land(doc);
   assert.equal(outline(doc.root), "R ---\nT b\nH a\n");
 
-  // 線を動かしても、ほかのノードはつられて動かない（離れた線と、その後ろの項目は、そのまま）。
-  // 見出しのすぐ前（見出しどうしの間）に置いた線は、前の見出しの中に入る
+  // Moving a rule does not drag other nodes along (a distant rule and the items after it stay).
+  // A rule placed right before a heading (between headings) goes into the earlier heading
   const DRAG = "# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n";
   doc = parseMarkdown(DRAG, "t", "space2");
   assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n  H ドラッグ\n    R ---\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
   assert.ok(moveNode(doc.root, nth(doc, "---", 0), find(doc, "ドラッグ"), "before"));
   doc = land(doc);
   assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n    R ---\n  H ドラッグ\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
-  // 元の場所へ戻しても、ほかのノードは動かない
+  // Moving it back does not move other nodes either
   assert.ok(moveNode(doc.root, nth(doc, "---", 0), find(doc, "動かすノード"), "before"));
   doc = land(doc);
   assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n  H ドラッグ\n    R ---\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
-  // 見出しを、線のすぐ前へ動かすと、動かした見出しが文になる（見出しのままだと、後ろの線が、その見出しの中に入ってしまう）
+  // Moving a heading to right before a rule turns the moved heading into text (as a heading, the rule after it would go inside that heading)
   doc = parseMarkdown("# 題\n\n文\n\n---\n\n## A\n", "t");
   assert.ok(moveNode(doc.root, find(doc, "A"), find(doc, "---"), "before"));
   doc = land(doc);
   assert.equal(outline(doc.root), "H 題\n  T 文\n  T A\n  R ---\n");
-  // 線の文字を書き直すと、ふつうのノードになる。記号だけを変えれば、線のまま
+  // Rewriting a rule's text makes it an ordinary node. Changing only the marker keeps it a rule
   doc = parseMarkdown(NOTE, "t");
   assert.ok(applyLine(doc.root, nth(doc, "---", 1), parseLine("***")));
   doc = land(doc);
@@ -1297,7 +1297,7 @@ test("区切り線を書く・動かす・消す: 子は持てず、項目の下
   assert.ok(applyLine(doc.root, find(doc, "***"), parseLine("- まとめ")));
   doc = land(doc);
   assert.equal(outline(doc.root), "H A\n  T a\n  R ---\nH B\n  T b\n  - まとめ\n  T 締め\n");
-  // コピーした線を貼ると、線のまま
+  // Pasting a copied rule keeps it a rule
   doc = parseMarkdown("## A\n\n---\n\n## B\n\n- b\n", "t", "space2");
   assert.equal(serializeNodes(doc, [find(doc, "---")]), "---");
   assert.ok(pasteNodes(doc.root, find(doc, "b"), parseClipboard("---")));
@@ -1305,7 +1305,7 @@ test("区切り線を書く・動かす・消す: 子は持てず、項目の下
   assert.equal(outline(doc.root), "H A\n  R ---\nH B\n  - b\n    R ---\n");
 });
 
-// ---- ランダムテスト ----
+// ---- Random tests ----
 let seed = 12345;
 const rand = () => {
   seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -1313,7 +1313,7 @@ const rand = () => {
 };
 const pick = <T>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
 
-test("ランダムな Markdown は無変更で元に戻る", () => {
+test("Random Markdown round-trips unchanged", () => {
   const pieces = [
     "# A", "## B", "### C", "#### D", "##### E", "###### F", "####### G", "#tag", "- item", "  - nested",
     "", "", "text", "```", "~~~", "```js", "    # indented", "> # quote", "## T ##", "#", "##  ", "---",
@@ -1332,7 +1332,7 @@ test("ランダムな Markdown は無変更で元に戻る", () => {
   }
 });
 
-/** rules は、区切り線の行を混ぜるか。 */
+/** rules is whether rule lines are mixed in. */
 function randomSource(rules = false): string {
   const src: string[] = [];
   const count = 1 + Math.floor(rand() * 14);
@@ -1375,13 +1375,13 @@ function randomSource(rules = false): string {
 }
 
 /**
- * rules が false: 操作のあとの木が、そのまま、書き出して読み直した木と同じ。
- * rules が true（区切り線を混ぜる）: 見出しの後ろに置いた区切り線は、読み直すと前の見出しの中に入るので、操作のあとの木は読み直すと変わってよい。
- * 書き出した文字が読み直しても変わらないことと、読み直した木がもう変わらないことを確かめる。
+ * rules false: the tree after an operation equals, as it is, the tree written out and re-parsed.
+ * rules true (rules mixed in): a rule placed after a heading goes into the previous heading on re-parsing, so the tree after an operation may change when re-parsed.
+ * It checks that the written text does not change when re-parsed, and that the re-parsed tree no longer changes.
  *
- * どちらでも、「つられて動かない」ことを確かめる:
- * - 操作したノード（と、その子孫）のほかは、操作の前と後で親が変わらない。変わってよいのは、区切り線だけ
- * - 区切り線が読み直しで動く先は、見出しの中だけ（`displaced` の others が 0）
+ * Either way it checks that nothing is "dragged along":
+ * - other than the operated node (and its descendants), no parent changes across the operation. Only rules may change
+ * - a rule moves on re-parsing only into a heading (`displaced` others is 0)
  */
 function randomEdits(rules: boolean): void {
   let moves = 0;
@@ -1428,19 +1428,19 @@ function randomEdits(rules: boolean): void {
       } else if (op === 5 && node.parent) {
         ok = reorder(doc.root, node, rand() < 0.5 ? 1 : -1);
       } else if (op === 6) {
-        // コピーして別のノードに貼る。文字を読み直して貼る場合と、木のまま貼る場合の両方
+        // Copies and pastes into another node: both re-parsing the text and pasting the tree as it is
         const sources = [node, pick(all)].filter((x, i, xs) => x.parent && xs.indexOf(x) === i);
         const tops = sources.filter((x) => !sources.some((y) => y !== x && isUnder(y, x)));
         const target = pick(all);
         if (!tops.length) ok = false;
         else {
           const copied = serializeNodes(doc, tops);
-          assert.equal(serializeMarkdown(doc), snapshot, "コピーで文書が変わった");
+          assert.equal(serializeMarkdown(doc), snapshot, "copy changed the document");
           ok = pasteNodes(doc.root, target, rand() < 0.5 ? tops : parseClipboard(copied)) !== null;
           if (ok) pastes++;
         }
       }
-      // できない操作のあとは、元のテキストから読み直して続ける
+      // After an operation that cannot be done, re-parse the original text and continue
       try {
         const placed = parentIds(doc.root);
         if (!ok) doc = parseMarkdown(snapshot, "t");
@@ -1448,20 +1448,20 @@ function randomEdits(rules: boolean): void {
         else {
           const text = serializeMarkdown(doc);
           doc = settle(doc);
-          assert.equal(serializeMarkdown(doc), text, "読み直すと文字が変わる");
+          assert.equal(serializeMarkdown(doc), text, "the text changes when re-parsed");
           const again = settle(doc);
           assert.ok(sameTree(doc.root, again.root), "読み直した木が、もう一度読み直すと変わる:\n" + text);
-          // 読み直しで id が増えたり重なったりしない
+          // Re-parsing neither adds nor duplicates ids
           const ids = new Set<number>();
           walk(doc.root, (x) => {
-            assert.ok(!ids.has(x.id), "id が重なった");
+            assert.ok(!ids.has(x.id), "duplicate ids");
             ids.add(x.id);
           });
         }
         if (ok) {
-          // 読み直しで場所が変わるのは、見出しの後ろに置かれた区切り線が、前の見出しの中に入るときだけ
-          assert.equal(displaced(placed, doc.root).others, 0, "見出しの後ろの区切り線のほかで、読み直しでノードの場所が変わった");
-          // 操作したノードのほかは、親が変わらない（区切り線を除く）
+          // A place changes on re-parsing only when a rule placed after a heading goes into the previous heading
+          assert.equal(displaced(placed, doc.root).others, 0, "a node other than a rule after a heading changed place on re-parsing");
+          // Other than the operated node, no parent changes (except rules)
           walk(doc.root, (x) => {
             const was = parentsBefore.get(x.id);
             if (!x.parent || was === undefined || x.id === node.id) return;
@@ -1483,33 +1483,33 @@ function randomEdits(rules: boolean): void {
   assert.ok(pastes > 1000, "貼り付けが十分に試されていない: " + pastes);
 }
 
-test("ランダムな編集後も、書き出して読み直すと同じ木になる", () => randomEdits(false));
+test("After random edits too, writing out and re-parsing gives the same tree", () => randomEdits(false));
 
-test("区切り線を混ぜたランダムな編集: 書き出した文字は読み直しても変わらず、読み直した木はもう変わらない", () => randomEdits(true));
+test("Random edits with rules mixed in: the written text does not change when re-parsed, and the re-parsed tree no longer changes", () => randomEdits(true));
 
-test("エクスポートの名前: 全体はノートの名前、枝は「ノートの名前 - ノードの文字」", () => {
+test("Export names: the note's name for the whole map, 'note name - node text' for a branch", () => {
   assert.equal(exportName("検討メモ", null), "検討メモ");
   assert.equal(exportName("検討メモ", "操作"), "検討メモ - 操作");
-  // アイコン、書式の記号、埋め込み、リンクの記法は除く
+  // Icons, mark markers, embeds and link syntax are removed
   assert.equal(exportName("検討メモ", "💡 **大事な** ==案== と `code`"), "検討メモ - 大事な 案 と code");
   assert.equal(exportName("検討メモ", "図 ![[構成図.png]] の説明"), "検討メモ - 図 の説明");
   assert.equal(exportName("検討メモ", "[[関連ノート|関連]] と [公式](https://example.com/a)"), "検討メモ - 関連 と 公式");
-  // ファイル名に使えない文字は _ に、長い物は 40 文字で切る
+  // Characters that cannot be used in a file name become _, and long names are cut at 40 characters
   assert.equal(exportName("検討メモ", "a/b:c?d"), "検討メモ - a_b_c_d");
   assert.equal(exportName("検討メモ", "あ".repeat(60)), "検討メモ - " + "あ".repeat(40));
-  // 複数行（コード・引用・表）は 1 行目。文字が残らなければノートの名前だけ
+  // Multiple lines (code, quotes, tables) use the first line. If no text remains, just the note's name
   assert.equal(exportName("検討メモ", "> 引用\n> 2 行目"), "検討メモ - 引用");
   assert.equal(exportName("検討メモ", "![[構成図.png]]"), "検討メモ");
 });
 
-test("エクスポートの解像度: ふつうは 2 倍、大きなマップは上限に収める", () => {
+test("Export resolution: normally 2x; a large map is fitted within the limits", () => {
   assert.equal(pixelRatioFor(400, 200), 2);
   assert.equal(pixelRatioFor(16000, 100), 1);
   assert.ok(pixelRatioFor(10000, 10000) * 10000 * pixelRatioFor(10000, 10000) * 10000 <= 50_000_000 + 1);
 });
 
 async function testPdf(): Promise<void> {
-  // 2 × 1 画素（赤、緑）を、100% の大きさ 96 × 48 px の 1 ページにする
+  // Makes 2 × 1 pixels (red, green) into one page of 96 × 48 px at 100% size
   const bytes = new Uint8Array(await buildPdf(new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255]), 2, 1, 96, 48));
   const textOf = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).join("");
   const pdf = textOf(bytes);
@@ -1520,12 +1520,12 @@ async function testPdf(): Promise<void> {
   assert.ok(pdf.includes("/MediaBox [0 0 72 36]"));
   assert.ok(pdf.includes("/Width 2 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode"));
   assert.ok(pdf.includes("q 72 0 0 36 0 0 cm /Im0 Do Q"));
-  // xref の位置が、それぞれの obj の先頭を指している
+  // The xref positions point to the start of each obj
   const xref = Number(/startxref\n(\d+)\n/.exec(pdf)![1]);
   assert.equal(pdf.slice(xref, xref + 4), "xref");
   const rows = pdf.slice(xref).split("\n").slice(3, 8);
   rows.forEach((row, i) => assert.equal(pdf.slice(Number(row.slice(0, 10))).split("\n")[0], `${i + 1} 0 obj`));
-  // 絵の中身を伸ばすと、元の RGB に戻る
+  // Inflating the image content gives back the original RGB
   const length = Number(/\/Length (\d+) >>\nstream\n/.exec(pdf)![1]);
   const start = pdf.indexOf("stream\n") + 7;
   const stream = new Blob([bytes.slice(start, start + length)]).stream().pipeThrough(new DecompressionStream("deflate"));

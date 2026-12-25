@@ -1,10 +1,10 @@
 /**
- * 開いているノートの状態の持ち主と、命令の流れ。
+ * The owner of the open note's state, and the flow of a command.
  *
- * 持っている物: 文書（木と字下げの種類）、ノードの索引、選択、元に戻す記録、下書き、見るだけのモード。
- * 木・選択・折りたたみを変える道は、このクラスと、これを継ぐ `Editor`（`editor.ts`）の命令だけ。命令は次の順で流れる:
- * 入力中の欄を片付ける → 見るだけのモードなら断る → 記録を取る → 木の操作 → Markdown と合わせる →
- * 元に戻す記録に積む → 知らせる（1 回）。
+ * It holds: the document (the tree and the indent kind), the node index, the selection, the undo records, the draft, and the view-only mode.
+ * The only ways to change the tree, selection and folds are the commands of this class and of `Editor` (`editor.ts`), which extends it. A command flows in this order:
+ * settle the open input field → refuse in view-only mode → take a record → operate on the tree → reconcile with Markdown →
+ * push to the undo records → notify (once).
  */
 import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldedPaths } from "../domain/folds";
@@ -30,54 +30,54 @@ import {
 import { History, Snapshot } from "./history";
 import { ActionName, INPUT_RULES } from "./input-rules";
 
-/** 命令が断られた理由の名前。文言にするのは画面の側。 */
+/** The name of the reason a command was refused. The screen side turns it into a message. */
 export type Failure = "cannotPlace";
 
-/** 命令のあとの知らせ。1 つの命令につき 1 回。 */
+/** The notification after a command. Once per command. */
 export interface EditorChange {
-  /** 木の形・中身・折りたたみ・モードが変わった（画面のノードを合わせ直す）。 */
+  /** The shape, content, folds or mode of the tree changed (re-sync the nodes on screen). */
   tree: boolean;
-  /** ファイルに書く中身が変わった（保存を頼む）。 */
+  /** The content to write to the file changed (ask for a save). */
   content: boolean;
-  /** 折りたたみが変わった（覚える）。 */
+  /** Folds changed (remember them). */
   folds: boolean;
-  /** 記録の状態に戻した（元に戻す、やり直す、断られた命令、下書きの取り消し）。 */
+  /** Went back to a recorded state (undo, redo, a refused command, a cancelled draft). */
   restored: boolean;
-  /** 選択を置き換えた。その前に選んでいたノード。置き換えていなければ null。 */
+  /** The selection was replaced: the node selected before. null if it was not replaced. */
   selectionBefore: readonly number[] | null;
-  /** 置いた場所に合わせて、種類が自動で変わったノード（変わり方ごとの数）。無ければ空。 */
+  /** Nodes whose kind changed automatically to fit the place (count per kind of change). Empty if none. */
   converted: readonly KindChange[];
-  /** 見出しの後ろに置かれて、すぐ前の見出しの中へ入った区切り線の数。 */
+  /** The number of rules placed after a heading that went into the heading just before. */
   rulesMoved: number;
-  /** そのほかで、命令が置いた所と違う場所に出たノードの数。ふつうは 0。 */
+  /** The number of other nodes that came out somewhere other than where the command placed them. Normally 0. */
   othersMoved: number;
 }
 
-/** 画面の側の、入力中の欄。 */
+/** The open input field on the screen side. */
 export interface PendingInput {
-  /** 入力しているノード。 */
+  /** The node being edited. */
   readonly id: number;
-  /** 入力を終える。commit が false なら捨てる。 */
+  /** Ends the input. Discards if commit is false. */
   finish(commit: boolean): void;
 }
 
-/** 動かす命令の結果。refused は条件に合わず何もしなかった、failed は置けずに元へ戻した。 */
+/** The result of a move command. refused: conditions not met, nothing done. failed: could not be placed and was reverted. */
 export type MoveResult = "moved" | "refused" | "failed";
 
-/** ノードを指す物。命令は、番号で今の木のノードを引き直す。 */
+/** Something that refers to a node. Commands look up the node of the current tree again by its number. */
 export type NodeRef = { readonly id: number };
 
 export abstract class EditorState {
   protected doc: MapDoc;
   protected nodes: Map<number, MapNode>;
-  /** 最後に選んだノード。キーの操作の相手になる。 */
+  /** The node selected last. It is the target of key operations. */
   protected selId: number;
-  /** 複数選んでいる間だけ持つ、選んだ順の並び（末尾が selId）。1 つだけ選んでいるときは空。 */
+  /** The order of selection, kept only while several are selected (the last is selId). Empty when only one is selected. */
   protected pickedIds: number[] = [];
   private history = new History();
-  /** 題を入力中の新しいノード。確定するまではファイルに書き出さない。 */
+  /** The new node whose title is being typed. Not written to the file until committed. */
   protected draft: { id: number; snapshot: Snapshot } | null = null;
-  /** 見るだけのモード（プレゼン中）。木を変える命令を断る。 */
+  /** View-only mode (while presenting). Commands that change the tree are refused. */
   protected viewOnly = false;
   protected pending: PendingInput | null = null;
 
@@ -87,7 +87,7 @@ export abstract class EditorState {
     this.selId = this.doc.root.id;
   }
 
-  // ------------------------------------------------------------------ 読む（外へは、書き換えられない型で見せる）
+  // ------------------------------------------------------------------ Read (shown to the outside as read-only types)
 
   get root(): ReadonlyNode {
     return this.doc.root;
@@ -109,7 +109,7 @@ export abstract class EditorState {
     return this.current;
   }
 
-  /** 最後に選んだノード（命令の中で使う、書き換えられる形）。 */
+  /** The node selected last (the modifiable form, for use inside commands). */
   protected get current(): MapNode {
     return this.nodes.get(this.selId) ?? this.doc.root;
   }
@@ -123,19 +123,19 @@ export abstract class EditorState {
   }
 
   /**
-   * 設定「既定の字下げ」を受け取る。入れ子の行が無いノートで、新しく書く入れ子の行に使う。
-   * 開いている文書にもすぐ効く（ファイルは、次に木を変えるまで書き換えない）。
+   * Receives the "Default indentation" setting. Used for newly written nested lines in a note that has none.
+   * It takes effect on the open document at once (the file is not rewritten until the tree next changes).
    */
   setDefaultIndent(unit: IndentUnit): void {
     this.doc.defaultIndent = unit;
   }
 
-  /** 題を入力中の新しいノードがあるか。 */
+  /** Whether there is a new node whose title is being typed. */
   get hasDraft(): boolean {
     return this.draft !== null;
   }
 
-  /** ファイルに書く Markdown。入力中の新しいノードは、確定するまで書き出さない。 */
+  /** The Markdown to write to the file. A new node being typed is not written until committed. */
   text(): string {
     if (this.draft) return serializeMarkdown({ ...this.doc, root: this.draft.snapshot.root });
     return serializeMarkdown(this.doc);
@@ -145,12 +145,12 @@ export abstract class EditorState {
     return foldedPaths(this.doc.root);
   }
 
-  /** 操作の相手にするノード。複数選んでいるときは、ほかの選んだノードの子孫を除いて、文書の順に並べる。 */
+  /** The nodes an operation acts on. With several selected, descendants of other selected nodes are dropped and the rest are in document order. */
   selection(): ReadonlyNode[] {
     return this.targets();
   }
 
-  /** 書式とアイコンの相手。選んでいるノード（複数なら全部）のうち、ルートと、コード・引用・表を除いたもの。 */
+  /** The targets of marks and icons: the selected nodes (all of them when several), except the root, code, quotes and tables. */
   markable(): ReadonlyNode[] {
     return this.markTargets();
   }
@@ -161,33 +161,33 @@ export abstract class EditorState {
 
   protected markTargets(): MapNode[] {
     const picked = this.pickedIds.length > 1 ? this.pickedIds.map((id) => this.nodes.get(id)) : [this.current];
-    // 文字がコメントだけのノードは除く（書式やアイコンを付けると、コメントでなくなって見えなくなる）
+    // Nodes whose text is only a comment are skipped (a mark or icon would stop it from being a comment, and it would disappear)
     return picked.filter((n): n is MapNode => !!n && !!n.parent && !isBlock(n) && !isCommentOnly(n.text));
   }
 
-  // ------------------------------------------------------------------ 入力中の欄
+  // ------------------------------------------------------------------ The open input field
 
-  /** 画面の側が、入力を始めたことを届ける。 */
+  /** The screen side reports that input started. */
   beginInput(input: PendingInput): void {
     this.pending = input;
   }
 
-  /** 画面の側が、入力を終えたことを届ける（片付けの最初に呼ぶ）。 */
+  /** The screen side reports that input ended (called first when settling). */
   endInput(input: PendingInput): void {
     if (this.pending === input) this.pending = null;
   }
 
-  /** 入力中の欄を、表（`INPUT_RULES`）のとおりに片付ける。命令と、画面だけの動きの、最初に通る 1 か所。 */
+  /** Settles the open input field as the table (`INPUT_RULES`) says. The one place every command and screen-only action goes through first. */
   settleInput(action: ActionName): void {
     const rule = INPUT_RULES[action];
     if (rule !== "keep") this.pending?.finish(rule === "commit");
   }
 
-  // ------------------------------------------------------------------ 読み込みとモード
+  // ------------------------------------------------------------------ Loading and modes
 
   /**
-   * Markdown を読み込む。reset が false のときは、外で書き換えられたファイルの読み直しとして、ノードの番号・選択・折りたたみを保つ。
-   * selectedPath は、前回選んでいたノード（reset のときだけ使う）。
+   * Loads Markdown. When reset is false it is a reload of a file changed outside, and node numbers, selection and folds are kept.
+   * selectedPath is the node selected last time (used only on reset).
    */
   load(
     text: string,
@@ -205,7 +205,7 @@ export abstract class EditorState {
     if (opts.reset) this.pickedIds = [];
     if (opts.reset || !this.nodes.has(this.selId)) this.selId = next.root.id;
     if (opts.reset && opts.selectedPath) {
-      // 前回選んでいたノード。折りたたみの中にあれば、いちばん上の折りたたんだ先祖にする
+      // The node selected last time. If it is inside a fold, use the topmost folded ancestor
       let node = nodeAt(next.root, opts.selectedPath) ?? next.root;
       for (let n = node.parent; n; n = n.parent) if (n.collapsed) node = n;
       this.selId = node.id;
@@ -214,13 +214,13 @@ export abstract class EditorState {
     this.emit({ tree: true });
   }
 
-  /** ルートの名前（ファイル名）を合わせる。ファイルの中身は変わらない。 */
+  /** Syncs the root's name (the file name). The file content does not change. */
   setRootTitle(title: string): void {
     this.doc.root.text = title;
     this.emit({ tree: true });
   }
 
-  /** 見るだけのモードに入る・終える。 */
+  /** Enters or leaves view-only mode. */
   setReadOnly(on: boolean): void {
     if (on) this.settleInput("present");
     this.viewOnly = on;
@@ -229,8 +229,8 @@ export abstract class EditorState {
   }
 
   /**
-   * 見るだけのモードの間は、コメントのノードを隠す。出たら、戻す。
-   * 選んでいるノードが隠れるときは、見えているいちばん近い先祖を選ぶ。
+   * Comment nodes are hidden during view-only mode, and restored on leaving.
+   * When the selected node gets hidden, the nearest visible ancestor is selected.
    */
   private markHidden(): void {
     walk(this.doc.root, (n) => void (n.hidden = this.viewOnly && hidesWhenPresenting(n)));
@@ -239,9 +239,9 @@ export abstract class EditorState {
     this.selId = shown.id;
   }
 
-  // ------------------------------------------------------------------ 選択
+  // ------------------------------------------------------------------ Selection
 
-  /** 選択を置き換える。ids は選んだ順で、末尾が最後に選んだノード。 */
+  /** Replaces the selection. ids is in the order selected, the last being the node selected last. */
   select(ids: readonly number[]): void {
     this.settleInput("select");
     const before = [this.selId, ...this.pickedIds];
@@ -250,12 +250,12 @@ export abstract class EditorState {
     this.emit({ selectionBefore: before });
   }
 
-  /** 複数選んでいれば、最後に選んだ 1 つだけを選んだ状態に戻す。 */
+  /** If several are selected, goes back to only the last one being selected. */
   clearPicked(): void {
     if (this.pickedIds.length) this.select([this.selId]);
   }
 
-  /** ↑↓ と同じ決まりで隣へ移り、通ったノードを選択に足す。来た方向へ戻ると外れる。移った先を返す（無ければ null）。 */
+  /** Moves to the neighbor by the same rule as ↑↓ and adds the nodes passed to the selection. Going back the way it came removes them. Returns the destination (null if none). */
   extendSelection(up: boolean): number | null {
     const node = this.current;
     const next = node.parent ? verticalNeighbour(node, up) : null;
@@ -264,7 +264,7 @@ export abstract class EditorState {
     return next.id;
   }
 
-  /** 選択に足す。選んであれば外す（最後の 1 つは外さない）。ルートは複数の選択に入れない。 */
+  /** Adds to the selection; removes if already selected (the last one is not removed). The root is never part of a multiple selection. */
   togglePick(ref: NodeRef): void {
     const node = this.nodes.get(ref.id);
     if (!node) return;
@@ -272,15 +272,15 @@ export abstract class EditorState {
     this.select(toggleSelection(this.pickedIds, this.selId, this.doc.root.id, node.id));
   }
 
-  /** 最初に選んだノードからこのノードまで、見えているノードを文書の順でまとめて選ぶ。 */
+  /** Selects the visible nodes from the first selected node to this node, in document order. */
   pickRange(ref: NodeRef): void {
     const range = rangeSelection(this.doc.root, this.pickedIds, this.selId, ref.id);
     this.select(range ?? [ref.id]);
   }
 
-  // ------------------------------------------------------------------ 折りたたみ
+  // ------------------------------------------------------------------ Folding
 
-  /** 子のあるノードの折りたたみを切り替える。選択がその中にあれば、そのノードへ移す。 */
+  /** Toggles the fold of a node with children. If the selection is inside, it moves to that node. */
   toggleFold(ref: NodeRef): boolean {
     this.settleInput("toggleFold");
     const node = this.nodes.get(ref.id);
@@ -291,7 +291,7 @@ export abstract class EditorState {
     return true;
   }
 
-  /** 全部を折りたたむ・開く。折りたたむときも、ルートは開いたままにする。 */
+  /** Folds or unfolds everything. Even when folding, the root stays open. */
   setAllCollapsed(collapsed: boolean): void {
     this.settleInput("foldAll");
     walk(this.doc.root, (n) => {
@@ -306,8 +306,8 @@ export abstract class EditorState {
   }
 
   /**
-   * 折りたたまれた先祖を開いて、そのノードだけを選ぶ。開いた先祖があったかを返す。
-   * remember は、開いたことを覚えるか（検索で飛ぶときは覚え、編集に入るときは覚えない。今の動きのまま）。
+   * Unfolds the folded ancestors and selects just that node. Returns whether any ancestor was unfolded.
+   * remember is whether the unfolding is remembered (yes when jumping from search, no when starting to edit; as it behaves today).
    */
   revealAndSelect(ref: NodeRef, remember: boolean): boolean {
     const node = this.nodes.get(ref.id);
@@ -324,7 +324,7 @@ export abstract class EditorState {
     return opened;
   }
 
-  /** 編集に入る前の用意。ほかのノードの入力を確定し、先祖を開いて、そのノードを選ぶ。入れないときは false。 */
+  /** Preparation before editing: commits the input of another node, unfolds ancestors and selects the node. false when editing cannot start. */
   prepareEdit(ref: NodeRef): boolean {
     this.settleInput("edit");
     if (this.viewOnly || !this.nodes.has(ref.id)) return false;
@@ -332,7 +332,7 @@ export abstract class EditorState {
     return true;
   }
 
-  // ------------------------------------------------------------------ 元に戻す
+  // ------------------------------------------------------------------ Undo
 
   undo(): void {
     if (this.viewOnly) return;
@@ -352,7 +352,7 @@ export abstract class EditorState {
     this.emit({ tree: true, restored: true, content: true });
   }
 
-  // ------------------------------------------------------------------ 命令の流れ
+  // ------------------------------------------------------------------ The flow of a command
 
   protected snapshot(): Snapshot {
     return { root: cloneTree(this.doc.root), indent: this.doc.indent, selectedId: this.selId, picked: [...this.pickedIds] };
@@ -368,11 +368,11 @@ export abstract class EditorState {
   }
 
   /**
-   * 木を変える処理を実行し、元に戻す記録に積んで知らせる。
-   * fn が false を返したときは、変更を取り消して false を返す。見るだけのモードでは、何もせずに false を返す。
+   * Runs the code that changes the tree, pushes to the undo records and notifies.
+   * When fn returns false, the change is reverted and false is returned. In view-only mode, does nothing and returns false.
    */
   protected mutate(fn: () => boolean | void, typedId: number | null = null): boolean {
-    // 見るだけのモードでは、どの入り口から来ても、木を変えない
+    // In view-only mode the tree is not changed, whatever the entry point
     if (this.viewOnly) return false;
     const snap = this.snapshot();
     if (fn() === false) {
@@ -385,16 +385,16 @@ export abstract class EditorState {
     return true;
   }
 
-  /** typedId は、本人が行を書き直したノード（種類が変わっても、自動の変換として知らせない）。 */
+  /** typedId is the node whose line the user rewrote (even if its kind changed, it is not reported as an automatic conversion). */
   protected commit(before: Snapshot, typedId: number | null = null): void {
     const placed = parentIds(this.doc.root);
-    // 書き出した Markdown を読み直した木に置き換える。木と Markdown が食い違ったままにならない
+    // Replace the tree with the one re-parsed from the written Markdown, so the tree and the Markdown never stay out of sync
     this.doc = ops.settle(this.doc);
     this.history.record(before);
     this.nodes = indexNodes(this.doc.root);
     if (!this.nodes.has(this.selId)) this.selId = this.doc.root.id;
     const moved = displaced(placed, this.doc.root);
-    // 置いた所と違う場所に出たノードが、たたんだ枝の中に隠れないように、そこまでを開く
+    // Unfold down to any node that came out somewhere other than where it was placed, so it is not hidden in a folded branch
     let opened = false;
     for (const id of moved.ids) {
       for (let p = this.nodes.get(id)?.parent; p; p = p.parent) {
@@ -414,7 +414,7 @@ export abstract class EditorState {
 
   protected emit(change: Partial<EditorChange>): void {
     if (change.tree && this.pickedIds.length) {
-      // 選択が別のノードへ移った、選んでいたノードが無くなった、というときは複数の選択をやめる
+      // When the selection moved to another node, or a selected node is gone, the multiple selection ends
       this.pickedIds = keptSelection(this.pickedIds, this.selId, (id) => this.nodes.has(id));
     }
     this.listener({

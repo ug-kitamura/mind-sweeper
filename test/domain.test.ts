@@ -1,5 +1,5 @@
-// 画面に触らない決まり（移動先、選択、検索、折りたたみ）の単体テスト。
-// 期待する結果は、openspec/specs/ の決まりと、切り出す前の動き。
+// Unit tests for the rules that do not touch the screen (navigation, selection, search, folds).
+// The expected results are the rules in openspec/specs/ and the behavior before these were extracted.
 import { strict as assert } from "node:assert";
 import { parseMarkdown } from "../src/domain/markdown";
 import { MapDoc, MapNode, walk } from "../src/domain/tree";
@@ -76,9 +76,9 @@ const names = (nodes: readonly (MapNode | null)[]) => nodes.map((n) => n?.text ?
 const ids = (doc: MapDoc, ...texts: string[]) => texts.map((t) => find(doc, t).id);
 const texts = (doc: MapDoc, list: number[]) => list.map((id) => docOrder(doc.root).find((n) => n.id === id)!.text);
 
-// ---------------------------------------------------------------- コメント
+// ---------------------------------------------------------------- Comments
 
-test("文の途中のコメント: 閉じているコメントを目印に置き換える。行内のコードの中は、そのまま", () => {
+test("Comments inside a line: closed comments are replaced with placeholders. Inside inline code they stay", () => {
   const mark = (text: string) => {
     const found: string[] = [];
     return [markComments(text, found), ...found];
@@ -86,18 +86,18 @@ test("文の途中のコメント: 閉じているコメントを目印に置き
   assert.deepEqual(mark("文 <!-- メモ --> 続き"), ["文 \uE0020\uE003 続き", "<!-- メモ -->"]);
   assert.deepEqual(mark("<!-- a --> 文 %% b %%"), ["\uE0020\uE003 文 \uE0021\uE003", "<!-- a -->", "%% b %%"]);
   assert.deepEqual(mark("`<!-- コード -->` と <!-- メモ -->"), ["`<!-- コード -->` と \uE0020\uE003", "<!-- メモ -->"]);
-  // 閉じていないコメントと、コメントの無い文字は、そのまま
+  // Unclosed comments and text without comments stay as they are
   assert.deepEqual(mark("文 <!-- 途中"), ["文 <!-- 途中"]);
   assert.deepEqual(mark("100% と 50%"), ["100% と 50%"]);
   assert.deepEqual(mark("ふつうの文"), ["ふつうの文"]);
 });
 
-test("プレゼン中に隠すノード: コメントと、文字がコメントだけで見せる子の無い項目。隠したノードは、移動先にも検索にも出ない", () => {
+test("Nodes hidden while presenting: comments, and items whose text is only a comment with no visible child. Hidden nodes show up in neither navigation nor search", () => {
   const doc = load(
     "# A\n\n<!-- メモ -->\n\n- a1 <!-- 途中 -->\n- <!-- 項目のメモ -->\n- <!-- 親のメモ -->\n  - 子\n- <!-- 中もメモ -->\n  - %% 孫のメモ %%\n- a2\n\n## %% 見出しのメモ %%\n",
   );
   const hide = docOrder(doc.root).filter(hidesWhenPresenting);
-  // 文字がコメントだけでも、見せる子（「子」）があれば隠さない。子がコメントだけなら、まとめて隠す
+  // Even when the text is only a comment, a node with a visible child ("子") is not hidden. If the children are only comments, all are hidden together
   assert.deepEqual(names(hide), ["<!-- メモ -->", "<!-- 項目のメモ -->", "<!-- 中もメモ -->", "%% 孫のメモ %%", "%% 見出しのメモ %%"]);
   assert.equal(hidesWhenPresenting(doc.root), false);
   for (const n of hide) n.hidden = true;
@@ -106,7 +106,7 @@ test("プレゼン中に隠すノード: コメントと、文字がコメント
   assert.equal(lastVisible(doc.root).text, "a2");
   assert.equal(verticalNeighbour(find(doc, "a1 <!-- 途中 -->"), false)?.text, "<!-- 親のメモ -->");
   assert.equal(verticalNeighbour(find(doc, "a2"), true)?.text, "<!-- 親のメモ -->");
-  // 隠したノードは、検索に当たらない。残したノード、その子、文の途中のコメントは当たる
+  // Hidden nodes do not match the search. Kept nodes, their children and comments inside a line do
   assert.deepEqual(texts(doc, findMatches(doc.root, "メモ")), ["<!-- 親のメモ -->"]);
   assert.deepEqual(texts(doc, findMatches(doc.root, "子")), ["子"]);
   assert.deepEqual(texts(doc, findMatches(doc.root, "途中")), ["a1 <!-- 途中 -->"]);
@@ -114,18 +114,18 @@ test("プレゼン中に隠すノード: コメントと、文字がコメント
   assert.equal(findMatches(doc.root, "メモ").length, 6);
 });
 
-// ---------------------------------------------------------------- 移動先
+// ---------------------------------------------------------------- Navigation
 
-test("上下: 同じ階層の隣へ移る。親が違っていても移る", () => {
+test("Up and down: moves to the neighbor at the same depth, even across different parents", () => {
   const doc = load();
   assert.equal(verticalNeighbour(find(doc, "A1"), false)!.text, "A2");
   assert.equal(verticalNeighbour(find(doc, "A2"), false)!.text, "B1");
   assert.equal(verticalNeighbour(find(doc, "B1"), true)!.text, "A2");
-  // 上へは、隣の枝のいちばん下の並びをたどる
+  // Going up follows the bottom row of the neighboring branch
   assert.equal(verticalNeighbour(find(doc, "B1"), true)!.text, "A2");
 });
 
-test("上下: 端では移る先が無い", () => {
+test("Up and down: nowhere to go at the ends", () => {
   const doc = load();
   assert.equal(verticalNeighbour(find(doc, "A"), true), null);
   assert.equal(verticalNeighbour(find(doc, "A1"), true), null);
@@ -134,12 +134,12 @@ test("上下: 端では移る先が無い", () => {
   assert.equal(verticalNeighbour(doc.root, false), null);
 });
 
-test("上下: 隣の枝に同じ階層が見えていなければ、見えている中のいちばん深いノード", () => {
+test("Up and down: when the neighboring branch has no visible node at the same depth, the deepest visible node in it", () => {
   const doc = load();
-  // a12 の下: 隣の A2 には子が無いので、A2 で止まる
+  // Below a12: the neighbor A2 has no children, so it stops at A2
   assert.equal(verticalNeighbour(find(doc, "a12"), false)!.text, "A2");
   assert.equal(verticalNeighbour(find(doc, "b21"), true)!.text, "B1");
-  // たたんだ枝の中へは入らない
+  // It does not go into a folded branch
   find(doc, "B").collapsed = true;
   assert.equal(verticalNeighbour(find(doc, "A2"), false)!.text, "B");
   find(doc, "B").collapsed = false;
@@ -147,7 +147,7 @@ test("上下: 隣の枝に同じ階層が見えていなければ、見えてい
   assert.equal(verticalNeighbour(find(doc, "B1"), true)!.text, "A");
 });
 
-test("右: 見えている子のうち、縦の距離がいちばん近い子", () => {
+test("Right: among the visible children, the vertically closest one", () => {
   const doc = load();
   const a = find(doc, "A");
   const [a1, a2] = ids(doc, "A1", "A2");
@@ -159,15 +159,15 @@ test("右: 見えている子のうち、縦の距離がいちばん近い子", 
   assert.equal(nearestChild(a, pos)!.text, "A2");
   pos.set(a1, { y: 100, h: 20 });
   assert.equal(nearestChild(a, pos)!.text, "A1");
-  // 位置がまだ無いときは、最初の子
+  // With no positions yet, the first child
   assert.equal(nearestChild(a, new Map())!.text, "A1");
-  // 子が無い、たたんである
+  // No children, or folded
   assert.equal(nearestChild(find(doc, "A2"), pos), null);
   a.collapsed = true;
   assert.equal(nearestChild(a, pos), null);
 });
 
-test("見えている子、最後のノード、文書の順", () => {
+test("Visible children, the last node, document order", () => {
   const doc = load();
   assert.equal(lastVisible(doc.root).text, "b21");
   find(doc, "B2").collapsed = true;
@@ -175,13 +175,13 @@ test("見えている子、最後のノード、文書の順", () => {
   assert.equal(lastVisible(doc.root).text, "B2");
   find(doc, "B").collapsed = true;
   assert.equal(lastVisible(doc.root).text, "B");
-  // 文書の順は、たたんだ中も、ルートも含む
+  // Document order includes what is inside folds, and the root
   assert.deepEqual(names(docOrder(doc.root)), ["Memo", "A", "A1", "a11", "a12", "A2", "B", "B1", "B2", "b21"]);
-  // 見えている順は、ルートと、たたんだ中を含まない
+  // Visible order does not include the root or what is inside folds
   assert.deepEqual(names(visibleOrder(doc.root)), ["A", "A1", "a11", "a12", "A2", "B"]);
 });
 
-test("道筋: ルートからの子の番号の並びで、行き来できる", () => {
+test("Path: the list of child indexes from the root round-trips", () => {
   const doc = load();
   assert.deepEqual(pathOf(doc.root), []);
   assert.deepEqual(pathOf(find(doc, "a12")), [0, 0, 1]);
@@ -192,7 +192,7 @@ test("道筋: ルートからの子の番号の並びで、行き来できる", 
   for (const n of docOrder(doc.root)) assert.equal(nodeAt(doc.root, pathOf(n)), n);
 });
 
-test("動かしても場所が変わらない移動", () => {
+test("Moves that leave the node where it is", () => {
   const doc = load();
   const [a1, a2, a11, a12] = ["A1", "A2", "a11", "a12"].map((t) => find(doc, t));
   assert.equal(isSamePlace(a1, a2, "before"), true);
@@ -200,48 +200,48 @@ test("動かしても場所が変わらない移動", () => {
   assert.equal(isSamePlace(a1, a2, "after"), false);
   assert.equal(isSamePlace(a12, a1, "child"), true);
   assert.equal(isSamePlace(a11, a1, "child"), false);
-  // 親が違えば、隣でも場所は変わる
+  // With a different parent, even a neighbor is a change of place
   assert.equal(isSamePlace(a12, a2, "before"), false);
 });
 
-// ---------------------------------------------------------------- 選択
+// ---------------------------------------------------------------- Selection
 
-test("選択を広げる: 通ったノードを足す。来た方向へ戻ると外れる", () => {
+test("Extending the selection: nodes passed are added. Going back the way it came removes them", () => {
   assert.deepEqual(extendSelection([], 1, 2), [1, 2]);
   assert.deepEqual(extendSelection([1, 2], 2, 3), [1, 2, 3]);
   assert.deepEqual(extendSelection([1, 2, 3], 3, 2), [1, 2]);
   assert.deepEqual(extendSelection([1, 2], 2, 1), [1]);
-  // 前に選んだノードへ、別の道で戻ったときは、末尾へ移す
+  // Returning to an earlier selected node by another route moves it to the end
   assert.deepEqual(extendSelection([1, 2, 3], 3, 1), [2, 3, 1]);
 });
 
-test("Ctrl+クリック: 足す、外す。最後の 1 つは外さない。ルートは入れない", () => {
+test("Ctrl+click: adds and removes. The last one is not removed. The root is not included", () => {
   const root = 9;
   assert.deepEqual(toggleSelection([], 1, root, 2), [1, 2]);
   assert.deepEqual(toggleSelection([1, 2], 2, root, 3), [1, 2, 3]);
   assert.deepEqual(toggleSelection([1, 2, 3], 3, root, 2), [1, 3]);
   assert.deepEqual(toggleSelection([], 1, root, 1), [1]);
-  // ルートを選んでいるときに足すと、ルートは外れる
+  // Adding while the root is selected drops the root
   assert.deepEqual(toggleSelection([], root, root, 2), [2]);
 });
 
-test("Shift+クリック: 最初に選んだノードから、見えているノードを文書の順でまとめて選ぶ", () => {
+test("Shift+click: selects the visible nodes from the first selected node, in document order", () => {
   const doc = load();
   const [a1, a11, a12, a2, b] = ids(doc, "A1", "a11", "a12", "A2", "B");
   assert.deepEqual(rangeSelection(doc.root, [], a1, a2), [a1, a11, a12, a2]);
-  // 逆向きは、選んだ順（末尾が最後に選んだノード）
+  // Backwards, in the order selected (the last is the node selected last)
   assert.deepEqual(rangeSelection(doc.root, [], a2, a1), [a2, a12, a11, a1]);
-  // 複数選んでいるときは、最初に選んだノードから
+  // With several selected, from the first selected node
   assert.deepEqual(rangeSelection(doc.root, [a12, a2], a2, b), [a12, a2, b]);
-  // たたんだ中は選ばない
+  // Nothing inside a fold is selected
   find(doc, "A1").collapsed = true;
   assert.deepEqual(rangeSelection(doc.root, [], a1, a2), [a1, a2]);
-  // ルートは範囲にできない
+  // The root cannot be part of a range
   assert.equal(rangeSelection(doc.root, [], a1, doc.root.id), null);
   assert.equal(rangeSelection(doc.root, [], doc.root.id, a1), null);
 });
 
-test("操作の相手: 選んだノードの子孫は除き、文書の順に並べる", () => {
+test("Operation targets: descendants of selected nodes are dropped and the rest are in document order", () => {
   const doc = load();
   const b1 = find(doc, "B1");
   assert.deepEqual(names(selectedTops(doc.root, [], b1)), ["B1"]);
@@ -250,19 +250,19 @@ test("操作の相手: 選んだノードの子孫は除き、文書の順に並
   assert.deepEqual(names(selectedTops(doc.root, picked, find(doc, "A2"))), ["A1", "A2", "B1"]);
 });
 
-test("取り除いたあとに選ぶノード: 下の兄弟、無ければ上の兄弟、無ければ親", () => {
+test("The node selected after removal: the sibling below, else the sibling above, else the parent", () => {
   const doc = load();
   const n = (t: string) => find(doc, t);
   assert.equal(selectionAfterRemoval([n("A1")]).text, "A2");
   assert.equal(selectionAfterRemoval([n("A2")]).text, "A1");
   assert.equal(selectionAfterRemoval([n("b21")]).text, "B2");
-  // 取り除くノードは、選ぶ先にしない
+  // A node being removed is not chosen
   assert.equal(selectionAfterRemoval([n("A2"), n("A1")]).text, "A");
   assert.equal(selectionAfterRemoval([n("a11"), n("B1")]).text, "B2");
   assert.equal(selectionAfterRemoval([n("B2"), n("B1")]).text, "B");
 });
 
-test("複数の選択を残すのは、全部のノードが残り、末尾が今の選択のときだけ", () => {
+test("A multiple selection is kept only when all its nodes remain and the last is the current selection", () => {
   const all = () => true;
   assert.deepEqual(keptSelection([1, 2, 3], 3, all), [1, 2, 3]);
   assert.deepEqual(keptSelection([1, 2, 3], 2, all), []);
@@ -271,61 +271,61 @@ test("複数の選択を残すのは、全部のノードが残り、末尾が�
   assert.deepEqual(keptSelection([1, 2, 3], 3, (id) => id !== 3), []);
 });
 
-// ---------------------------------------------------------------- 検索
+// ---------------------------------------------------------------- Search
 
-test("検索: 大文字と小文字を区別しない。文書の順。たたんだ中も探す。空の文字は一致なし", () => {
+test("Search: case-insensitive, in document order, also inside folds. An empty text matches nothing", () => {
   const doc = load("# Apple\n\n## pineapple\n\n# Banana\n\n- APPLE pie\n");
   find(doc, "Banana").collapsed = true;
   assert.deepEqual(texts(doc, findMatches(doc.root, "apple")), ["Apple", "pineapple", "APPLE pie"]);
   assert.deepEqual(findMatches(doc.root, ""), []);
   assert.deepEqual(findMatches(doc.root, "zzz"), []);
-  // ルート（ファイルの名前）も探す
+  // The root (the file name) is searched too
   assert.deepEqual(texts(doc, findMatches(doc.root, "memo")), ["Memo"]);
 });
 
-test("検索: 打ったときは今のノード以降の最初の一致、次と前は循環する", () => {
+test("Search: typing goes to the first match from the current node on; next and previous wrap around", () => {
   const doc = load("# x1\n\n# y\n\n# x2\n\n# z\n\n# x3\n");
   const hits = findMatches(doc.root, "x");
   const [x1, y, x2, z, x3] = ids(doc, "x1", "y", "x2", "z", "x3");
   assert.deepEqual(hits, [x1, x2, x3]);
-  // 打ったとき（0）: 自分が一致なら自分、そうでなければ後ろの最初、無ければ先頭
+  // On typing (0): itself if it matches, otherwise the first after it, otherwise the first of all
   assert.equal(nextMatch(doc.root, hits, x2, 0), x2);
   assert.equal(nextMatch(doc.root, hits, y, 0), x2);
   assert.equal(nextMatch(doc.root, [x1, x2], z, 0), x1);
   assert.equal(nextMatch(doc.root, hits, doc.root.id, 0), x1);
-  // 次（1）と前（-1）
+  // Next (1) and previous (-1)
   assert.equal(nextMatch(doc.root, hits, x1, 1), x2);
   assert.equal(nextMatch(doc.root, hits, x3, 1), x1);
   assert.equal(nextMatch(doc.root, hits, x1, -1), x3);
   assert.equal(nextMatch(doc.root, hits, x2, -1), x1);
-  // 一致でないノードからは、その後ろ・前の一致へ
+  // From a node that is not a match, to the match after or before it
   assert.equal(nextMatch(doc.root, hits, y, 1), x2);
   assert.equal(nextMatch(doc.root, hits, z, -1), x2);
   assert.equal(nextMatch(doc.root, [x1, x2], z, 1), x1);
   assert.equal(nextMatch(doc.root, [x2, x3], doc.root.id, -1), x3);
 });
 
-// ---------------------------------------------------------------- 折りたたみ
+// ---------------------------------------------------------------- Folds
 
-test("折りたたみ: ルートからの文字の並びで覚える。子の無いノードは覚えない", () => {
+test("Folds: remembered by the texts from the root. Nodes without children are not remembered", () => {
   const doc = load();
   assert.equal(foldKey(find(doc, "a12")), "A\tA1\ta12");
   assert.equal(foldKey(doc.root), "\u0000");
   assert.deepEqual(foldedPaths(doc.root), []);
   find(doc, "A1").collapsed = true;
   find(doc, "B").collapsed = true;
-  // 子の無いノードの印は、覚えない
+  // The fold flag of a node without children is not remembered
   find(doc, "A2").collapsed = true;
   assert.deepEqual(foldedPaths(doc.root), ["A\tA1", "B"]);
 });
 
-test("折りたたみ: 覚えた名前のノードを、開き直したときにたたむ", () => {
+test("Folds: nodes with the remembered names are folded when reopened", () => {
   const doc = load();
   applyFolds(doc.root, ["A\tA1", "B", "A\tA2", "無い"]);
   const folded = docOrder(doc.root)
     .filter((n) => n.collapsed)
     .map((n) => n.text);
-  // A2 は子が無いので、たたまない
+  // A2 has no children, so it is not folded
   assert.deepEqual(folded, ["A1", "B"]);
   assert.deepEqual(foldedPaths(doc.root), ["A\tA1", "B"]);
   const again = load();
@@ -333,25 +333,25 @@ test("折りたたみ: 覚えた名前のノードを、開き直したときに
   assert.deepEqual(foldedPaths(again.root), []);
 });
 
-test("ファイルの名前: 使えない文字", () => {
+test("File names: characters that cannot be used", () => {
   for (const ch of ["\\", "/", ":", "*", "?", '"', "<", ">", "|", "#", "^", "[", "]"]) {
     assert.equal(hasBadNameChars(`a${ch}b`), true, ch);
     assert.equal(replaceBadNameChars(`a${ch}b${ch}`), "a_b_", ch);
   }
   assert.equal(hasBadNameChars("検討メモ 2026-12 (案).v2"), false);
-  // 続けて呼んでも、前の呼び出しの続きから探さない
+  // Calling it repeatedly does not continue searching from the previous call
   assert.equal(hasBadNameChars("a#"), true);
   assert.equal(hasBadNameChars("a#"), true);
   assert.equal(replaceBadNameChars("そのまま"), "そのまま");
 });
 
-test("ファイルの名前: フォルダとつなぐ", () => {
+test("File names: joining with a folder", () => {
   assert.equal(joinPath("", "図.png"), "図.png");
   assert.equal(joinPath("案件", "図.png"), "案件/図.png");
   assert.equal(joinPath("案件/2026", "図.png"), "案件/2026/図.png");
 });
 
-test("ファイルの名前: 拡張子と番号", () => {
+test("File names: extension and number", () => {
   assert.deepEqual(splitExtension("図.png"), { base: "図", ext: ".png" });
   assert.deepEqual(splitExtension("a.b.tar.gz"), { base: "a.b.tar", ext: ".gz" });
   assert.deepEqual(splitExtension("README"), { base: "README", ext: "" });
@@ -360,13 +360,13 @@ test("ファイルの名前: 拡張子と番号", () => {
   assert.equal(numberedName("README", "", 12), "README 12");
 });
 
-test("ファイルの名前: 持ち込んだファイル", () => {
+test("File names: imported files", () => {
   const now = new Date(2026, 11, 23, 12, 50, 0);
   assert.equal(timestamp(now), "20261223125000");
   assert.equal(timestamp(new Date(2027, 0, 2, 3, 4, 5)), "20270102030405");
   assert.deepEqual(importName("写真.jpg", false, now), { base: "写真", ext: ".jpg" });
   assert.deepEqual(importName("a#b[1].pdf", false, now), { base: "a_b_1_", ext: ".pdf" });
-  // 名前の無い物は image.png。貼り付けた画像（名前が image）だけ、Obsidian と同じ名前にする
+  // Something with no name becomes image.png. Only a pasted image (named image) gets the same name as in Obsidian
   assert.deepEqual(importName("", false, now), { base: "image", ext: ".png" });
   assert.deepEqual(importName("", true, now), { base: "Pasted image 20261223125000", ext: ".png" });
   assert.deepEqual(importName("IMAGE.PNG", true, now), { base: "Pasted image 20261223125000", ext: ".PNG" });

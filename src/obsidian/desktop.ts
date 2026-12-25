@@ -1,11 +1,11 @@
 import { Platform } from "obsidian";
 
 /**
- * デスクトップ（Electron）でだけ使える API を、使う分だけ型を付けて取り出す。
- * モバイルや、取り出せない環境では null を返す。呼ぶ側は、null なら別の道（保管庫の API など）を使う。
+ * Takes the APIs available only on desktop (Electron), typed for just the parts used.
+ * Returns null on mobile and wherever they cannot be obtained. On null the caller takes another route (the vault API, for example).
  */
 
-/** Electron のウィンドウのうち、使う分だけ。 */
+/** Just the parts of the Electron window that are used. */
 export interface DesktopWindow {
   isFullScreen?(): boolean;
   setFullScreen(on: boolean): void;
@@ -42,7 +42,7 @@ interface FsModule {
 
 type NodeRequire = (name: string) => unknown;
 
-/** そのウィンドウ（無ければ、もとのウィンドウ）の Node の require。無ければ null。 */
+/** Node's require for that window (or the main window if there is none). null if unavailable. */
 function nodeRequire(win: Window | null): NodeRequire | null {
   for (const owner of [win, window]) {
     const found = (owner as { require?: unknown } | null)?.require;
@@ -70,7 +70,7 @@ function electronRemote(win: Window | null): ElectronRemote | null {
   }
 }
 
-/** そのウィンドウ（ポップアウトでも）の Electron のウィンドウ。全画面の切り替えに使う。 */
+/** The Electron window of that window (popouts too). Used to toggle fullscreen. */
 export function desktopWindow(win: Window | null): DesktopWindow | null {
   if (!Platform.isDesktopApp) return null;
   const own = (win as { electronWindow?: DesktopWindow } | null)?.electronWindow;
@@ -79,8 +79,8 @@ export function desktopWindow(win: Window | null): DesktopWindow | null {
 }
 
 /**
- * 保存先を選ぶダイアログを出して、選んだ場所にファイルを書く関数。使えない環境では null。
- * 返した関数は、書いた場所を返す。取り消したときは null。
+ * A function that shows a save dialog and writes the file to the chosen place. null where it cannot be used.
+ * The returned function returns where it wrote. null when cancelled.
  */
 export function saveWithDialog(): ((options: SaveDialogOptions, bytes: ArrayBuffer) => Promise<string | null>) | null {
   if (!Platform.isDesktopApp) return null;
@@ -101,7 +101,7 @@ export function saveWithDialog(): ((options: SaveDialogOptions, bytes: ArrayBuff
   }
 }
 
-/** 落としたファイルの、PC の上の元の場所。分からなければ空の文字。 */
+/** The original location on the computer of a dropped file. An empty string if unknown. */
 export function droppedFilePath(file: File): string {
   const legacy = (file as { path?: string }).path;
   if (legacy) return legacy;
@@ -114,7 +114,7 @@ export function droppedFilePath(file: File): string {
 
 declare global {
   interface Window {
-    /** デスクトップの Obsidian では、Electron が Node の require を置く。 */
+    /** On desktop Obsidian, Electron provides Node's require. */
     require?: NodeRequire;
   }
 }

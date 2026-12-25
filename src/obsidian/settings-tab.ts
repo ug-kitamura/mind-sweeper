@@ -4,17 +4,17 @@ import { LANGUAGE_NAMES, LANGUAGE_SETTINGS } from "../ui/i18n";
 import type { Translate } from "../ui/ports";
 import type { PluginData } from "./stored-data";
 
-/** 設定の画面が、まわり（プラグイン）に頼む事。 */
+/** What the settings tab asks of its surroundings (the plugin). */
 export interface SettingsOwner {
   t: Translate;
-  /** 覚えておく物の中身。設定の値を、ここに書く。 */
+  /** The stored data. Setting values are written here. */
   readonly data: PluginData;
-  /** 設定を今すぐ書き、開いているマップに映す。 */
+  /** Writes the settings now and applies them to the open maps. */
   saveSettings(): Promise<void>;
 }
 
-// 宣言で書く設定の API（getSettingDefinitions）は Obsidian 1.13 から。それより前でも設定を出せるよう、今の書き方のままにする
-// （Lint の警告を、わざと残している）
+// The declarative settings API (getSettingDefinitions) exists since Obsidian 1.13. The current style is kept so settings show on earlier versions too
+// (the lint warning is left on purpose)
 export class MindSweeperSettingTab extends PluginSettingTab {
   constructor(
     app: App,
@@ -48,7 +48,7 @@ export class MindSweeperSettingTab extends PluginSettingTab {
           });
         });
 
-    // 言語は、読めない言語のときでも見つけられるよう、いちばん上に置く
+    // Language goes at the top so it can be found even when the current language cannot be read
     new Setting(containerEl)
       .setName(t("settingLanguage"))
       .setDesc(t("settingLanguageDesc"))
@@ -61,7 +61,7 @@ export class MindSweeperSettingTab extends PluginSettingTab {
           .onChange(async (value) => {
             plugin.data.language = LANGUAGE_SETTINGS.find((one) => one === value) ?? "auto";
             await plugin.saveSettings();
-            this.display(); // 選んだ言語で描き直す
+            this.display(); // Redraw in the chosen language
           }),
       );
 

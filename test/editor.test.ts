@@ -1,5 +1,5 @@
-// editor の層（状態の持ち主と命令の流れ）の単体テスト。画面も Obsidian も使わない。
-// 期待する結果は、openspec/specs/ の決まりと、canvas から移す前の動き。
+// Unit tests for the editor layer (the owner of the state and the flow of a command). Uses neither the screen nor Obsidian.
+// The expected results are the rules in openspec/specs/ and the behavior before the move out of canvas.
 import { strict as assert } from "node:assert";
 import { Editor, EditorChange, PendingInput } from "../src/editor/editor";
 import { ActionName, INPUT_RULES } from "../src/editor/input-rules";
@@ -35,7 +35,7 @@ code
 \`\`\`
 `;
 
-/** 知らせを、立っている印の名前の並びにする（例: "tree+content"）。 */
+/** Turns a notification into the list of names of the flags set (for example "tree+content"). */
 const flags = (c: EditorChange): string =>
   Object.entries(c)
     .filter(([, v]) => (Array.isArray(v) ? v.length : v))
@@ -64,11 +64,11 @@ function setup(text = SAMPLE) {
     if (!hit) throw new Error("コードが無い");
     return hit;
   };
-  /** 知らせを取り出して、空にする。 */
+  /** Takes the notifications and empties them. */
   const take = (): string[] => notes.splice(0);
   const sel = (): string => ed.selected.text;
   const picked = (): string[] => ed.picked.map((id) => ed.node(id)?.text ?? "?");
-  /** 子を足して、題を確定する（画面の側の、足す → 入力 → Enter にあたる）。 */
+  /** Adds a child and commits its title (the screen side's add → type → Enter). */
   const add = (parent: string, line: string): void => {
     const made = ed.addChild(find(parent));
     assert.notEqual(made.id, null);
@@ -77,9 +77,9 @@ function setup(text = SAMPLE) {
   return { ed, find, code, take, sel, picked, add };
 }
 
-// ------------------------------------------------------------------ 読み込み
+// ------------------------------------------------------------------ Loading
 
-test("読み込むと、ルートを選び、知らせは 1 回。書き出すと元の Markdown に戻る", () => {
+test("Loading selects the root and notifies once. Writing out gives back the original Markdown", () => {
   const notes: string[] = [];
   const ed = new Editor((c) => notes.push(flags(c)));
   ed.setDefaultIndent("space2");
@@ -90,7 +90,7 @@ test("読み込むと、ルートを選び、知らせは 1 回。書き出す�
   assert.equal(ed.text(), SAMPLE);
 });
 
-test("読み込みで、前回の折りたたみと選択を戻す。選んでいたノードが折りたたみの中なら、いちばん上の折りたたんだ先祖を選ぶ", () => {
+test("Loading restores the previous folds and selection. If the selected node was inside a fold, the topmost folded ancestor is selected", () => {
   const ed = new Editor(() => {});
   ed.setDefaultIndent("space2");
   ed.load(SAMPLE, "Memo", { reset: true, folded: ["A"], selectedPath: [0, 0, 1] });
@@ -98,7 +98,7 @@ test("読み込みで、前回の折りたたみと選択を戻す。選んで�
   assert.equal(ed.selected.text, "A");
 });
 
-test("外で書き換えられたファイルの読み直しは、ノードの番号・選択・折りたたみを保ち、元に戻す記録を空にする", () => {
+test("Reloading a file changed outside keeps node numbers, selection and folds, and empties the undo records", () => {
   const { ed, find, take, sel, add } = setup();
   add("A2", "- x");
   ed.toggleFold(find("A1"));
@@ -116,7 +116,7 @@ test("外で書き換えられたファイルの読み直しは、ノードの�
   assert.deepEqual(take(), []);
 });
 
-test("ルートの名前を合わせても、ファイルの中身は変わらない", () => {
+test("Syncing the root's name does not change the file content", () => {
   const { ed, take } = setup();
   ed.setRootTitle("Renamed");
   assert.equal(ed.root.text, "Renamed");
@@ -124,9 +124,9 @@ test("ルートの名前を合わせても、ファイルの中身は変わら�
   assert.deepEqual(take(), ["tree"]);
 });
 
-// ------------------------------------------------------------------ 足す（下書き）と 1 行の入力の確定
+// ------------------------------------------------------------------ Adding (drafts) and committing one line of input
 
-test("足したノードは下書き。確定するまで、ファイルには書き出さない", () => {
+test("An added node is a draft. It is not written to the file until committed", () => {
   const { ed, find, take, sel } = setup();
   const made = ed.addChild(find("A1"));
   assert.equal(made.failure, null);
@@ -144,7 +144,7 @@ test("足したノードは下書き。確定するまで、ファイルには�
   assert.deepEqual(take(), ["tree+content"]);
 });
 
-test("足して確定したノードは、1 回の「元に戻す」で消え、「やり直す」で戻る", () => {
+test("A node added and committed disappears with one undo and comes back with redo", () => {
   const { ed, find, take, sel, add } = setup();
   ed.select([find("A1").id]);
   add("A1", "- new");
@@ -162,7 +162,7 @@ test("足して確定したノードは、1 回の「元に戻す」で消え、
   assert.deepEqual(take(), []);
 });
 
-test("下書きを取り消すと、足す前の木と選択に戻り、元に戻す記録には残らない", () => {
+test("Cancelling a draft restores the tree and selection from before adding, and leaves nothing in the undo records", () => {
   const { ed, find, take, sel } = setup();
   ed.select([find("a11").id]);
   take();
@@ -177,7 +177,7 @@ test("下書きを取り消すと、足す前の木と選択に戻り、元に�
   assert.deepEqual(take(), []);
 });
 
-test("空のままの下書きは、Enter か Tab で確定したときだけ、記号だけの行として残る", () => {
+test("A draft left empty stays as a marker-only line only when committed with Enter or Tab", () => {
   const { ed, find } = setup();
   const kept = ed.addSibling(find("a11"), true);
   ed.finishLine(kept.id as number, { shown: "- ", text: "- ", commit: true, explicit: true });
@@ -189,7 +189,7 @@ test("空のままの下書きは、Enter か Tab で確定したときだけ、
   assert.equal(ed.text(), before);
 });
 
-test("兄弟を足す: 見出しの兄弟は見出し。入力した記号で種類が変わる。ルートでは子を足す", () => {
+test("Adding a sibling: a heading's sibling is a heading. The typed marker changes the kind. On the root, a child is added", () => {
   const { ed, find } = setup();
   const made = ed.addSibling(find("A1"));
   assert.equal(ed.node(made.id as number)?.kind, "heading");
@@ -199,14 +199,14 @@ test("兄弟を足す: 見出しの兄弟は見出し。入力した記号で種
   assert.equal(ed.node(top.id as number)?.parent, ed.root);
 });
 
-test("コード・引用・表には、子を足せない（何もしない）", () => {
+test("A child cannot be added to code, quotes or tables (nothing happens)", () => {
   const { ed, code, take } = setup();
   assert.deepEqual(ed.addChild(code()), { id: null, failure: null });
   assert.equal(ed.hasDraft, false);
   assert.deepEqual(take(), []);
 });
 
-test("今あるノードの入力: 変わっていれば書き換え、同じなら何もしない", () => {
+test("Input on an existing node: rewritten if changed, nothing if the same", () => {
   const { ed, find, take } = setup();
   ed.finishLine(find("a11").id, { shown: "- a11", text: "- a11", commit: true, explicit: true });
   assert.deepEqual(take(), []);
@@ -218,7 +218,7 @@ test("今あるノードの入力: 変わっていれば書き換え、同じな
   assert.deepEqual(take(), []);
 });
 
-test("今あるノードを空にする: Enter か Tab なら記号だけの行、フォーカスが外れただけなら元のまま", () => {
+test("Emptying an existing node: a marker-only line on Enter or Tab, unchanged if focus was merely lost", () => {
   const { ed, find } = setup();
   ed.finishLine(find("a11").id, { shown: "- a11", text: "- ", commit: true, explicit: false });
   assert.equal(ed.text(), SAMPLE);
@@ -226,7 +226,7 @@ test("今あるノードを空にする: Enter か Tab なら記号だけの行�
   assert.equal(ed.text(), SAMPLE.replace("- a11\n", "-\n"));
 });
 
-test("ルートの入力は、名前の変更を外側に頼むだけ。木は変えず、知らせも出さない", () => {
+test("Input on the root only asks the outside to rename. The tree does not change and nothing is notified", () => {
   const { ed, take } = setup();
   const same = ed.finishLine(ed.root.id, { shown: "Memo", text: "Memo", commit: true, explicit: true });
   assert.equal(same.rename, null);
@@ -238,7 +238,7 @@ test("ルートの入力は、名前の変更を外側に頼むだけ。木は�
   assert.deepEqual(take(), []);
 });
 
-test("コード・引用・表の入力: 前後の空行を除き、空でなく、変わっていれば書き換える", () => {
+test("Input on code, quotes and tables: surrounding blank lines are removed, and it is rewritten if non-empty and changed", () => {
   const { ed, code, take } = setup();
   const id = code().id;
   ed.finishBlock(id, { text: "\n" + code().text.replace("code", "new code") + "\n\n", commit: true });
@@ -252,23 +252,23 @@ test("コード・引用・表の入力: 前後の空行を除き、空でなく
   assert.deepEqual(take(), []);
 });
 
-// ------------------------------------------------------------------ 1 行の入力の判断
+// ------------------------------------------------------------------ Deciding one line of input
 
-test("planLine: 記号だけの行は、Enter か Tab で確定したときだけ、中身のある行として扱う", () => {
+test("planLine: a marker-only line counts as a line with content only when committed with Enter or Tab", () => {
   const explicit = planLine({ kind: "bullet", text: "a" }, "- a", "- ", true, false);
   assert.deepEqual([explicit.filled, explicit.changed, explicit.text], [true, true, ""]);
   const blur = planLine({ kind: "bullet", text: "a" }, "- a", "- ", false, false);
   assert.equal(blur.filled, false);
 });
 
-test("planLine: 空のまま確定した文は、仮の文字にする（文は空の行として残せない）", () => {
+test("planLine: text committed empty becomes the placeholder (text cannot stay as an empty line)", () => {
   const plan = planLine({ kind: "text", text: "a" }, "a", "", true, false);
   assert.equal(plan.filled, true);
   assert.notEqual(plan.text, "");
   assert.equal(planLine({ kind: "text", text: "a" }, "a", "", false, false).filled, false);
 });
 
-test("planLine: 記号が変わると、文字が同じでも、変わったと読む", () => {
+test("planLine: when the marker changes, it reads as changed even if the text is the same", () => {
   assert.equal(planLine({ kind: "bullet", text: "a" }, "- a", "- a", true, false).changed, false);
   for (const input of ["1. a", "## a", "- [ ] a", "a"]) {
     const plan = planLine({ kind: "bullet", text: "a" }, "- a", input, true, false);
@@ -278,17 +278,17 @@ test("planLine: 記号が変わると、文字が同じでも、変わったと�
   }
 });
 
-test("planLine: 文のノードの中身が別の記法に読めるときは、記号として扱わず、文字だけを直す", () => {
+test("planLine: when the content of a text node could be read as other syntax, it is not treated as a marker; only the text is fixed", () => {
   const plan = planLine({ kind: "text", text: "# x" }, "# x", "# y", true, false);
   assert.deepEqual([plan.literal, plan.text, plan.changed], [true, "# y", true]);
-  // 足したばかりのノードは、入力した記号で種類を決める
+  // A node just added takes its kind from the typed marker
   const draft = planLine({ kind: "bullet", text: "" }, "- ", "1. b", true, true);
   assert.deepEqual([draft.literal, draft.line.kind, draft.text], [false, "ordered", "b"]);
 });
 
-// ------------------------------------------------------------------ 消す・コピー・貼る
+// ------------------------------------------------------------------ Remove, copy, paste
 
-test("消したあとは、下の兄弟、無ければ上の兄弟、無ければ親を選ぶ。ルートは消せない", () => {
+test("After removal, the sibling below is selected, else the sibling above, else the parent. The root cannot be removed", () => {
   const { ed, find, take, sel } = setup();
   ed.select([find("a11").id]);
   take();
@@ -304,7 +304,7 @@ test("消したあとは、下の兄弟、無ければ上の兄弟、無けれ�
   assert.deepEqual(take(), []);
 });
 
-test("複数選んで消すと、1 回の「元に戻す」で、ノードも選択も戻る", () => {
+test("Removing several selected nodes: one undo restores both the nodes and the selection", () => {
   const { ed, find, picked } = setup();
   ed.select([find("a11").id, find("a12").id]);
   ed.remove();
@@ -314,7 +314,7 @@ test("複数選んで消すと、1 回の「元に戻す」で、ノードも選
   assert.deepEqual(picked(), ["a11", "a12"]);
 });
 
-test("コピーは子ごと Markdown にする。ルートだけなら、その子の全部。知らせは出さない", () => {
+test("Copy turns nodes with their children into Markdown. For the root alone, all of its children. Nothing is notified", () => {
   const { ed, find, take } = setup();
   assert.equal(ed.copy([find("A1")]), "## A1\n\n- a11\n- a12");
   assert.equal(ed.copy([ed.root]), SAMPLE.trimEnd());
@@ -324,7 +324,7 @@ test("コピーは子ごと Markdown にする。ルートだけなら、その�
   assert.deepEqual(take(), []);
 });
 
-test("切り取りは、コピーして取り除く。ルートは切り取れない", () => {
+test("Cut copies and removes. The root cannot be cut", () => {
   const { ed, find, take } = setup();
   assert.equal(ed.cut([find("a11")]), "- a11");
   assert.equal(ed.text(), SAMPLE.replace("- a11\n", ""));
@@ -333,7 +333,7 @@ test("切り取りは、コピーして取り除く。ルートは切り取れ�
   assert.deepEqual(take(), []);
 });
 
-test("貼り付けは、子の末尾に足し、貼った先を開いて選ぶ", () => {
+test("Paste adds as the last children, and unfolds and selects what was pasted", () => {
   const { ed, find, take, sel } = setup();
   ed.toggleFold(find("A2"));
   take();
@@ -346,16 +346,16 @@ test("貼り付けは、子の末尾に足し、貼った先を開いて選ぶ",
   assert.deepEqual(take(), []);
 });
 
-test("置けない物の貼り付けは、何も貼らずに元へ戻す", () => {
-  // 子に見出しを持つ見出しには、コードを貼れない
+test("Pasting something that cannot be placed pastes nothing and reverts", () => {
+  // Code cannot be pasted into a heading that has child headings
   const { ed, find, take } = setup();
   assert.equal(ed.paste("```\nx\n```\n", find("A")), true);
   assert.equal(ed.text(), SAMPLE);
   assert.deepEqual(take(), ["tree+restored"]);
 });
 
-test("このマップでコピーした物は、コピーした時の木のまま貼る", () => {
-  // 離れた 2 つのノード（見出しとバレット）は、文字にすると親子に読めるが、兄弟のまま貼る
+test("What was copied in this map is pasted as the tree was when copied", () => {
+  // Two separate nodes (a heading and a bullet) would read as parent and child as text, but are pasted as siblings
   const { ed, find } = setup();
   const text = ed.copy([find("A2"), find("b1")]);
   ed.paste(text, find("A1"));
@@ -363,9 +363,9 @@ test("このマップでコピーした物は、コピーした時の木のま�
   assert.deepEqual(kids.slice(-2).sort(), ["A2", "b1"]);
 });
 
-// ------------------------------------------------------------------ 書式・アイコン・チェック
+// ------------------------------------------------------------------ Marks, icons, checkbox
 
-test("書式: 全部に付いていれば外し、そうでなければ付いていないノードに付ける", () => {
+test("Marks: removed if all have it, otherwise added to those without", () => {
   const { ed, find, take } = setup(SAMPLE.replace("- a11", "- **a11**"));
   ed.select([find("**a11**").id, find("a12").id]);
   take();
@@ -376,7 +376,7 @@ test("書式: 全部に付いていれば外し、そうでなければ付いて
   assert.equal(ed.text(), SAMPLE);
 });
 
-test("書式とアイコンは、ルートと、コード・引用・表には付けない", () => {
+test("Marks and icons are not put on the root, code, quotes or tables", () => {
   const { ed, code, take } = setup();
   ed.toggleFormat("bold");
   ed.toggleIcon("star");
@@ -388,7 +388,7 @@ test("書式とアイコンは、ルートと、コード・引用・表には�
   assert.deepEqual(take(), []);
 });
 
-test("書式とアイコンは、コメントと、文字がコメントだけの項目・見出しには付けない", () => {
+test("Marks and icons are not put on comments, or on items and headings whose text is only a comment", () => {
   const NOTE = "# 章\n\n<!-- メモ -->\n\n- <!-- 項目のメモ -->\n- 項目\n\n## %% 見出しのメモ %%\n";
   const { ed, find, take } = setup(NOTE);
   for (const title of ["<!-- メモ -->", "<!-- 項目のメモ -->", "%% 見出しのメモ %%"]) {
@@ -399,16 +399,16 @@ test("書式とアイコンは、コメントと、文字がコメントだけ�
     assert.equal(ed.text(), NOTE, title);
     assert.deepEqual(take(), [], title);
   }
-  // まとめて選んだときは、ふつうの項目にだけ付く
+  // With several selected, only ordinary items get them
   ed.select([find("<!-- 項目のメモ -->").id, find("項目").id]);
   ed.toggleFormat("bold");
   assert.equal(ed.text(), NOTE.replace("- 項目\n", "- **項目**\n"));
-  // コメントに子は足せない。文字がコメントだけの項目には足せる（種類は項目のまま）
+  // A child cannot be added to a comment. It can be added to an item whose text is only a comment (the kind stays an item)
   assert.equal(ed.addChild(find("<!-- メモ -->")).id, null);
   assert.notEqual(ed.addChild(find("<!-- 項目のメモ -->")).id, null);
 });
 
-test("アイコン: 全部に同じアイコンが付いていれば外し、そうでなければ全部をそのアイコンにする", () => {
+test("Icons: removed if all have the same icon, otherwise all get that icon", () => {
   const { ed, find } = setup();
   ed.select([find("a11").id]);
   ed.toggleIcon("star");
@@ -425,7 +425,7 @@ test("アイコン: 全部に同じアイコンが付いていれば外し、そ
   assert.equal(ed.text(), SAMPLE);
 });
 
-test("チェック: チェックの無いバレットは未チェックに、未チェックはチェック済みにする。見出しには付けない", () => {
+test("Checkbox: a bullet without one becomes unchecked, and unchecked becomes checked. Headings do not get one", () => {
   const { ed, find, take } = setup();
   ed.toggleCheck(find("b1"));
   assert.equal(ed.text(), SAMPLE.replace("- b1", "- [ ] b1"));
@@ -436,9 +436,9 @@ test("チェック: チェックの無いバレットは未チェックに、未
   assert.deepEqual(take(), []);
 });
 
-// ------------------------------------------------------------------ 動かす
+// ------------------------------------------------------------------ Move
 
-test("動かす: 子の末尾へ移し、移した先を開く", () => {
+test("Move: moves to the end of the children and unfolds the destination", () => {
   const { ed, find, take } = setup();
   ed.toggleFold(find("A1"));
   take();
@@ -448,26 +448,26 @@ test("動かす: 子の末尾へ移し、移した先を開く", () => {
   assert.deepEqual(take(), ["tree+content"]);
 });
 
-test("動かす: 条件に合わない移動は、何もしない（知らせも出さない）", () => {
+test("Move: a move that does not meet the conditions does nothing (and notifies nothing)", () => {
   const { ed, find, code, take } = setup();
-  assert.equal(ed.move(find("A"), find("a11"), "child"), "refused"); // 自分の子孫の中へ
-  assert.equal(ed.move(ed.root, find("B"), "child"), "refused"); // ルートを動かす
-  assert.equal(ed.move(find("b1"), ed.root, "before"), "refused"); // ルートの前後へ
-  assert.equal(ed.move(find("b1"), code(), "child"), "refused"); // コードの子へ
-  assert.equal(ed.move(find("a11"), find("a12"), "before"), "refused"); // 今と同じ場所へ
+  assert.equal(ed.move(find("A"), find("a11"), "child"), "refused"); // Into its own descendants
+  assert.equal(ed.move(ed.root, find("B"), "child"), "refused"); // Moving the root
+  assert.equal(ed.move(find("b1"), ed.root, "before"), "refused"); // Before or after the root
+  assert.equal(ed.move(find("b1"), code(), "child"), "refused"); // As a child of code
+  assert.equal(ed.move(find("a11"), find("a12"), "before"), "refused"); // To the same place as now
   assert.equal(ed.text(), SAMPLE);
   assert.deepEqual(take(), []);
 });
 
-test("動かす: 置けない移動は、元に戻して failed を返す", () => {
-  // 子に見出しを持つ見出しの子には、コードを置けない
+test("Move: a move that cannot be placed is reverted and returns failed", () => {
+  // Code cannot be placed as a child of a heading that has child headings
   const { ed, find, code, take } = setup();
   assert.equal(ed.move(code(), find("A"), "child"), "failed");
   assert.equal(ed.text(), SAMPLE);
   assert.deepEqual(take(), ["tree+restored"]);
 });
 
-test("まとめて動かす: 文書の順のまま移り、1 回の「元に戻す」で戻る", () => {
+test("Moving several: they move in document order, and one undo reverts it", () => {
   const { ed, find, take } = setup();
   assert.equal(ed.moveAll([find("a11"), find("a12")], find("b1"), "before"), true);
   assert.equal(ed.text(), SAMPLE.replace("- a11\n- a12\n\n", "").replace("- b1\n", "- a11\n- a12\n- b1\n"));
@@ -476,7 +476,7 @@ test("まとめて動かす: 文書の順のまま移り、1 回の「元に戻�
   assert.equal(ed.text(), SAMPLE);
 });
 
-test("まとめて動かす: 1 つだけなら、動かしたノードを選ぶ。同じ並びになる移動は、変更として残さない", () => {
+test("Moving several: with only one, the moved node is selected. A move that leaves the same order is not kept as a change", () => {
   const { ed, find, take, sel } = setup();
   assert.equal(ed.moveAll([find("a11")], find("b1"), "before", find("a11").id), true);
   assert.equal(sel(), "a11");
@@ -490,7 +490,7 @@ test("まとめて動かす: 1 つだけなら、動かしたノードを選ぶ�
   assert.deepEqual(take(), []);
 });
 
-test("並べ替え: 兄弟の中で 1 つ上か下へ。端では元に戻して false", () => {
+test("Reorder: one up or down among siblings. At the ends it reverts and returns false", () => {
   const { ed, find, take } = setup();
   assert.equal(ed.reorder(find("a12"), -1), true);
   assert.equal(ed.text(), SAMPLE.replace("- a11\n- a12", "- a12\n- a11"));
@@ -499,9 +499,9 @@ test("並べ替え: 兄弟の中で 1 つ上か下へ。端では元に戻して
   assert.equal(ed.text(), SAMPLE.replace("- a11\n- a12", "- a12\n- a11"));
 });
 
-// ------------------------------------------------------------------ 元に戻す
+// ------------------------------------------------------------------ Undo
 
-test("元に戻す記録は 100 回ぶん", () => {
+test("The undo records hold 100 steps", () => {
   const { ed, find } = setup();
   for (let i = 0; i < 105; i++) ed.toggleCheck(find("b1"));
   const states = new Set<string>();
@@ -515,7 +515,7 @@ test("元に戻す記録は 100 回ぶん", () => {
   assert.equal(states.size, 100);
 });
 
-test("新しい命令のあとは、「やり直す」が消える", () => {
+test("After a new command, redo is gone", () => {
   const { ed, find, take } = setup();
   ed.toggleCheck(find("b1"));
   ed.undo();
@@ -526,9 +526,9 @@ test("新しい命令のあとは、「やり直す」が消える", () => {
   assert.equal(ed.text(), SAMPLE.replace("- a11", "- [ ] a11"));
 });
 
-// ------------------------------------------------------------------ 選択
+// ------------------------------------------------------------------ Selection
 
-test("選択の置き換えは、前に選んでいたノードを知らせる。木は変わらない", () => {
+test("Replacing the selection reports the node selected before. The tree does not change", () => {
   const { ed, find } = setup();
   const seen: EditorChange[] = [];
   const other = new Editor((c) => seen.push(c));
@@ -546,7 +546,7 @@ test("選択の置き換えは、前に選んでいたノードを知らせる�
   assert.deepEqual(ed.selection().map((n) => n.text), ["a11", "a12"]);
 });
 
-test("Shift+↑↓: 通ったノードを選択に足し、来た方向へ戻ると外れる", () => {
+test("Shift+↑↓: nodes passed are added to the selection, and going back the way it came removes them", () => {
   const { ed, find, picked, sel } = setup();
   ed.select([find("a11").id]);
   assert.equal(ed.extendSelection(false), find("a12").id);
@@ -558,7 +558,7 @@ test("Shift+↑↓: 通ったノードを選択に足し、来た方向へ戻る
   assert.equal(ed.extendSelection(false), null);
 });
 
-test("Ctrl+クリックと Shift+クリック: 足す・外す・範囲で選ぶ。ルートは複数の選択に入れない", () => {
+test("Ctrl+click and Shift+click: add, remove, select a range. The root is never part of a multiple selection", () => {
   const { ed, find, picked, sel } = setup();
   ed.select([find("a11").id]);
   ed.togglePick(find("b1"));
@@ -577,23 +577,23 @@ test("Ctrl+クリックと Shift+クリック: 足す・外す・範囲で選ぶ
   assert.equal(sel(), "a12");
 });
 
-test("操作の相手は、ほかの選んだノードの子孫を除いて、文書の順に並べる", () => {
+test("Operation targets drop descendants of other selected nodes and are in document order", () => {
   const { ed, find } = setup();
   ed.select([find("b1").id, find("a11").id, find("A1").id]);
   assert.deepEqual(ed.selection().map((n) => n.text), ["A1", "b1"]);
   assert.deepEqual(ed.markable().map((n) => n.text), ["b1", "a11", "A1"]);
 });
 
-test("選んでいたノードが無くなると、複数の選択をやめる", () => {
+test("When a selected node is gone, the multiple selection ends", () => {
   const { ed, find, picked } = setup();
   ed.select([find("a11").id, find("a12").id]);
   ed.remove([find("a11")]);
   assert.deepEqual(picked(), []);
 });
 
-// ------------------------------------------------------------------ 折りたたみ
+// ------------------------------------------------------------------ Folding
 
-test("折りたたむと、中にあった選択は、そのノードへ移る。ファイルの中身は変わらない", () => {
+test("Folding moves a selection inside to that node. The file content does not change", () => {
   const { ed, find, take, sel } = setup();
   ed.select([find("a11").id]);
   take();
@@ -606,7 +606,7 @@ test("折りたたむと、中にあった選択は、そのノードへ移る�
   assert.deepEqual(ed.foldedPaths(), ["A"]);
 });
 
-test("全部を折りたたむと、ルートは開いたまま、選択はいちばん上の先祖へ移る。全部を開くと選択は変えない", () => {
+test("Folding everything leaves the root open and moves the selection to the topmost ancestor. Unfolding everything leaves the selection", () => {
   const { ed, find, take, sel } = setup();
   ed.select([find("a11").id]);
   take();
@@ -620,7 +620,7 @@ test("全部を折りたたむと、ルートは開いたまま、選択はい�
   assert.equal(sel(), "A");
 });
 
-test("折りたたまれた中のノードを見せて選ぶ: 検索で飛ぶときは開いたことを覚え、編集に入るときは覚えない", () => {
+test("Revealing and selecting a node inside a fold: the unfolding is remembered when jumping from search, not when starting to edit", () => {
   const { ed, find, take, sel } = setup();
   ed.toggleFold(find("A"));
   take();
@@ -636,9 +636,9 @@ test("折りたたまれた中のノードを見せて選ぶ: 検索で飛ぶと
   assert.deepEqual(take(), ["tree+selectionBefore"]);
 });
 
-// ------------------------------------------------------------------ 見るだけのモード
+// ------------------------------------------------------------------ View-only mode
 
-test("見るだけのモードでは、木を変える命令をどれも断る。ファイルの中身は変わらず、知らせも出さない", () => {
+test("In view-only mode every command that changes the tree is refused. The file content does not change and nothing is notified", () => {
   const { ed, find, code, take, add } = setup();
   add("A2", "- x");
   ed.select([find("a11").id]);
@@ -668,7 +668,7 @@ test("見るだけのモードでは、木を変える命令をどれも断る�
   assert.equal(ed.text(), text);
   assert.deepEqual(take(), []);
 
-  // 選択と折りたたみは、見るだけのモードでも動く
+  // Selection and folding work in view-only mode too
   ed.select([find("b1").id]);
   ed.toggleFold(find("A"));
   assert.deepEqual(take(), ["selectionBefore", "tree+folds"]);
@@ -677,7 +677,7 @@ test("見るだけのモードでは、木を変える命令をどれも断る�
   assert.equal(ed.text(), SAMPLE);
 });
 
-test("見るだけのモードの間は、コメントのノードを隠す。選んでいたら、見えている先祖を選ぶ。出ると戻る", () => {
+test("During view-only mode comment nodes are hidden. If one was selected, a visible ancestor is selected. They come back on leaving", () => {
   const NOTE = "# 章\n\n<!-- メモ -->\n\n- <!-- 項目のメモ -->\n  - <!-- 子のメモ -->\n- <!-- 親のメモ -->\n  - 子\n- 項目 <!-- 途中 -->\n";
   const { ed, find } = setup(NOTE);
   const hidden = () => {
@@ -685,7 +685,7 @@ test("見るだけのモードの間は、コメントのノードを隠す。�
     walk(ed.root, (n) => void (n.hidden && out.push(n.text)));
     return out;
   };
-  // 文字がコメントだけでも、見せる子があれば残す（「親のメモ」と「子」）
+  // Even when the text is only a comment, a node with a visible child stays ("親のメモ" and "子")
   ed.select([find("子").id]);
   ed.setReadOnly(true);
   assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "<!-- 子のメモ -->"]);
@@ -694,7 +694,7 @@ test("見るだけのモードの間は、コメントのノードを隠す。�
   ed.select([find("<!-- 子のメモ -->").id]);
   ed.setReadOnly(true);
   assert.equal(ed.selectedId, find("章").id);
-  // 外でファイルが書き換わって読み直しても、隠したまま
+  // They stay hidden even after the file is changed outside and reloaded
   ed.load(NOTE + "\n%% 追記 %%\n", "Memo", { reset: false });
   assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "<!-- 子のメモ -->", "%% 追記 %%"]);
   ed.setReadOnly(false);
@@ -702,30 +702,30 @@ test("見るだけのモードの間は、コメントのノードを隠す。�
   assert.equal(ed.text(), NOTE + "\n%% 追記 %%\n");
 });
 
-// ------------------------------------------------------------------ 読み取り専用の木
+// ------------------------------------------------------------------ The read-only tree
 
-test("外へ見せる木は、書き換えられない型。書くと、型検査（ビルド）で止まる", () => {
+test("The tree shown to the outside has read-only types. Writing to it is stopped by the type checker (the build)", () => {
   const { ed, find } = setup();
   const writes = [
-    // @ts-expect-error 外からは、ノードの文字を書き換えられない
+    // @ts-expect-error A node's text cannot be rewritten from outside
     () => (ed.root.text = "x"),
-    // @ts-expect-error 外からは、折りたたみを書き換えられない
+    // @ts-expect-error Folds cannot be rewritten from outside
     () => (ed.selected.collapsed = true),
-    // @ts-expect-error 外からは、子を足せない
+    // @ts-expect-error Children cannot be added from outside
     () => ed.root.children.push(find("a11")),
-    // @ts-expect-error 外からは、親を付け替えられない
+    // @ts-expect-error The parent cannot be reassigned from outside
     () => (find("a11").parent = ed.root),
-    // @ts-expect-error 選んでいるノードの並びも、書き換えられない
+    // @ts-expect-error The list of selected nodes cannot be rewritten either
     () => ed.picked.push(1),
   ];
-  // 動かさない（型検査で止まることだけを見る）
+  // Not run (only checks that the type checker stops it)
   assert.equal(writes.length, 5);
   assert.equal(ed.text(), SAMPLE);
 });
 
-// ------------------------------------------------------------------ 知らせは 1 回
+// ------------------------------------------------------------------ One notification
 
-test("木を変える命令は、1 つにつき 1 回だけ知らせる", () => {
+test("A command that changes the tree notifies exactly once", () => {
   const commands: [string, (s: ReturnType<typeof setup>) => void][] = [
     ["remove", (s) => s.ed.remove([s.find("a11")])],
     ["cut", (s) => s.ed.cut([s.find("a11")])],
@@ -751,9 +751,9 @@ test("木を変える命令は、1 つにつき 1 回だけ知らせる", () => 
   }
 });
 
-// ------------------------------------------------------------------ 入力中の欄の片付け
+// ------------------------------------------------------------------ Settling the open input field
 
-test("入力中の欄は、表のとおりに片付ける（確定する・捨てる・そのまま）", () => {
+test("The open input field is settled as the table says (commit, discard, keep)", () => {
   const ed = new Editor(() => {});
   ed.setDefaultIndent("space2");
   for (const action of Object.keys(INPUT_RULES) as ActionName[]) {
@@ -765,7 +765,7 @@ test("入力中の欄は、表のとおりに片付ける（確定する・捨�
     assert.deepEqual(calls, rule === "keep" ? [] : [rule === "commit"], action);
     ed.endInput(input);
   }
-  // 入力を終えたあとは、片付ける物が無い
+  // After input ends there is nothing to settle
   const calls: boolean[] = [];
   const input: PendingInput = { id: ed.root.id, finish: (commit) => calls.push(commit) };
   ed.beginInput(input);
@@ -774,9 +774,9 @@ test("入力中の欄は、表のとおりに片付ける（確定する・捨�
   assert.deepEqual(calls, []);
 });
 
-test("命令は、最初に入力中の欄を片付けてから、木を変える", () => {
+test("A command settles the open input field first, then changes the tree", () => {
   const { ed, find, sel } = setup();
-  // 画面の側の入力欄のまね: a11 を「直した」に書き換えている途中
+  // Imitating the screen side's input field: in the middle of rewriting a11 to "直した"
   const begin = (id: number, shown: string, text: string): string[] => {
     const log: string[] = [];
     const input: PendingInput = {
@@ -794,24 +794,24 @@ test("命令は、最初に入力中の欄を片付けてから、木を変え�
   ed.toggleCheck(find("b1"));
   assert.deepEqual(log, ["commit"]);
   assert.equal(ed.text(), SAMPLE.replace("- a11", "- 直した").replace("- b1", "- [ ] b1"));
-  // 確定と命令は、別々に元へ戻せる
+  // The commit and the command can be undone separately
   ed.undo();
   assert.equal(ed.text(), SAMPLE.replace("- a11", "- 直した"));
   ed.undo();
   assert.equal(ed.text(), SAMPLE);
 
-  // 読み込みは、入力を捨てる
+  // Loading discards the input
   log = begin(find("a11").id, "- a11", "- 捨てる");
   ed.load(SAMPLE, "Memo", { reset: false });
   assert.deepEqual(log, ["discard"]);
   assert.equal(ed.text(), SAMPLE);
 
-  // 動かす命令は、入力に触らない
+  // A move command does not touch the input
   log = begin(find("a11").id, "- a11", "- そのまま");
   ed.reorder(find("a12"), -1);
   assert.deepEqual(log, []);
 
-  // 下書きを空のまま確定して消えたときは、アイコンの命令は何もしない
+  // When a draft was committed empty and disappeared, the icon command does nothing
   const s = setup();
   s.ed.select([s.find("a11").id]);
   const made = s.ed.addSibling(s.find("a11"));
@@ -829,9 +829,9 @@ test("命令は、最初に入力中の欄を片付けてから、木を変え�
   void sel;
 });
 
-// ------------------------------------------------------------------ 既定の字下げ（設定）
+// ------------------------------------------------------------------ Default indentation (setting)
 
-test("既定の字下げ: 入れ子の無いノートでは設定の値で書く。開いたまま設定を変えると、次に足す行から効く", () => {
+test("Default indentation: a note without nesting is written with the setting's value. Changing the setting while open takes effect from the next line added", () => {
   const ed = new Editor(() => {});
   const find = (t: string): ReadonlyNode => {
     let hit: ReadonlyNode | null = null;
@@ -845,21 +845,21 @@ test("既定の字下げ: 入れ子の無いノートでは設定の値で書く
     const made = ed.addChild(find(parent));
     ed.finishLine(made.id as number, { shown: "- ", text: line, commit: true, explicit: true });
   };
-  // 何も渡さなければタブ
+  // Tab when nothing is passed
   ed.load("- a\n- b\n", "Memo", { reset: true });
   add("a", "- 子");
   assert.equal(ed.text(), "- a\n\t- 子\n- b\n");
-  // 元に戻すと、入れ子が無くなる。設定を変えてから足すと、その値で書く
+  // Undo removes the nesting. Adding after changing the setting writes with that value
   ed.undo();
   assert.equal(ed.text(), "- a\n- b\n");
   ed.setDefaultIndent("space4");
   add("a", "- 子");
   assert.equal(ed.text(), "- a\n    - 子\n- b\n");
-  // 入れ子のあるノートでは、設定を変えても、ノートの字下げのまま
+  // In a note with nesting, the note's indent is kept even when the setting changes
   ed.setDefaultIndent("space2");
   add("b", "- 孫");
   assert.equal(ed.text(), "- a\n    - 子\n- b\n    - 孫\n");
-  // 設定は、外で書き換えられたファイルの読み直しと、別のノートの読み込みにも引き継ぐ
+  // The setting carries over to reloading a file changed outside and to loading another note
   ed.load("- x\n", "Memo", { reset: false });
   add("x", "- y");
   assert.equal(ed.text(), "- x\n  - y\n");
@@ -870,7 +870,7 @@ test("既定の字下げ: 入れ子の無いノートでは設定の値で書く
 
 console.log(`editor: ${passed} tests passed`);
 
-test("置いた場所に合わせて種類が変わると、変わり方ごとの数を知らせる。本人が書き直したノードは数えない", () => {
+test("When a kind changes to fit the place, the count per kind of change is reported. Nodes the user rewrote are not counted", () => {
   const seen: EditorChange[] = [];
   const ed = new Editor((c) => void seen.push(c));
   const find = (text: string): ReadonlyNode => {
@@ -881,14 +881,14 @@ test("置いた場所に合わせて種類が変わると、変わり方ごと�
   };
   const last = () => seen[seen.length - 1];
   ed.load("# A\n\n## A1\n\n## A2\n\n- x\n  - y\n\n# B\n\n文 1\n\n文 2\n", "t", { reset: true });
-  // 見出しを項目の子に動かすと、バレットになる
+  // Moving a heading to be a child of an item makes it a bullet
   assert.equal(ed.move(find("A1"), find("x"), "child"), "moved");
   assert.deepEqual(last().converted, [{ from: "heading", to: "bullet", count: 1 }]);
   assert.equal(last().rulesMoved, 0);
-  // 文を 2 つまとめて項目の子に動かすと、2 個と数える
+  // Moving two text nodes together to be children of an item counts as 2
   assert.ok(ed.moveAll([find("文 1"), find("文 2")], find("y"), "child"));
   assert.deepEqual(last().converted, [{ from: "text", to: "bullet", count: 2 }]);
-  // 種類が変わらない移動、元に戻す、やり直すは、知らせない
+  // Moves that do not change the kind, undo and redo report nothing
   assert.equal(ed.move(find("y"), find("x"), "before"), "moved");
   assert.deepEqual(last().converted, []);
   ed.undo();
@@ -896,18 +896,18 @@ test("置いた場所に合わせて種類が変わると、変わり方ごと�
   assert.deepEqual(last().converted, []);
   ed.redo();
   assert.deepEqual(last().converted, []);
-  // 本人が行を書き直して変えた種類は、数えない
+  // A kind the user changed by rewriting the line is not counted
   const x = find("x");
   ed.finishLine(x.id, { shown: "- x", text: "1. x", commit: true, explicit: true });
   assert.equal(find("x").kind, "ordered");
   assert.deepEqual(last().converted, []);
 
-  // 区切り線: 見出しの中に置いた線は、置いたとおりの場所に残り、知らせない
+  // Rules: a rule placed inside a heading stays where it was placed and nothing is reported
   ed.load("# A\n\na\n\n---\n\n# B\n\nb\n", "t", { reset: true });
   assert.equal(ed.move(find("---"), find("B"), "child"), "moved");
   assert.equal(last().rulesMoved, 0);
   assert.equal(find("---").parent, find("B"));
-  // 見出しの後ろ（見出しどうしの間）に置いた線は、すぐ前の見出しの中に入り、そう知らせる
+  // A rule placed after a heading (between headings) goes into the heading just before, and that is reported
   assert.equal(ed.move(find("---"), find("A"), "after"), "moved");
   assert.equal(last().rulesMoved, 1);
   assert.equal(find("---").parent, find("A"));
@@ -916,13 +916,13 @@ test("置いた場所に合わせて種類が変わると、変わり方ごと�
   assert.equal(ed.move(find("---"), find("B"), "after"), "moved");
   assert.deepEqual([last().rulesMoved, last().othersMoved], [1, 0]);
   assert.equal(find("---").parent, find("B"));
-  // たたんだ見出しの後ろに置いた線は、その見出しの中に入る。隠れないように、見出しを開く
+  // A rule placed after a folded heading goes into that heading. The heading is unfolded so it is not hidden
   assert.equal(ed.move(find("---"), find("a"), "before"), "moved");
   ed.toggleFold(find("B"));
   assert.equal(find("B").collapsed, true);
   assert.equal(ed.move(find("---"), find("B"), "after"), "moved");
   assert.deepEqual([find("---").parent, find("B").collapsed, last().folds], [find("B"), false, true]);
-  // 線を動かしても、ほかのノードはつられて動かない（離れた線と、その後ろの項目は、そのまま）
+  // Moving a rule does not drag other nodes along (a distant rule and the items after it stay)
   ed.load("# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n", "t", { reset: true });
   assert.equal(ed.move(find("---"), find("ドラッグ"), "before"), "moved");
   assert.deepEqual([last().rulesMoved, last().othersMoved, last().converted], [1, 0, []]);

@@ -1,7 +1,7 @@
 name: release
 
-# バージョンの番号だけのタグ（0.2.0 の形。v を付けない）を push すると、ビルドとテストをして、リリースを作る。
-# タグは manifest.json の version と同じにする（Obsidian のコミュニティプラグインの決まり）。
+# Pushing a tag that is just a version number (like 0.2.0, with no v) builds, tests and creates a release.
+# The tag must equal the version in manifest.json (a rule for Obsidian community plugins).
 on:
   push:
     tags:
@@ -24,23 +24,23 @@ jobs:
         run: |
           version="$(node -p "require('./manifest.json').version")"
           if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::タグ $GITHUB_REF_NAME が manifest.json の version ($version) と違います"
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version in manifest.json ($version)"
             exit 1
           fi
       - run: npm ci
-      # 配る物（main.js）に入る依存に、既知の脆弱性が無いこと（開発にだけ使う依存は見ない）
+      # The dependencies that go into the distributed file (main.js) have no known vulnerabilities (dev-only dependencies are not checked)
       - name: Check dependencies for known vulnerabilities
         run: npm run check:deps
-      # 配る物に入る依存が、許したライセンスで、THIRD-PARTY-NOTICES.md に名前と版の表示があること
+      # The dependencies that go into the distributed file have allowed licenses, and THIRD-PARTY-NOTICES.md names them with their versions
       - name: Check licenses of bundled dependencies
         run: npm run check:licenses
-      # Obsidian の公式のルール（コミュニティの自動審査と同じ目）で、書き方を確かめる
+      # Check the code style with Obsidian's official rules (the same eyes as the community's automated review)
       - name: Lint
         run: npm run lint
-      # ソースの構成の決まり（層の置き場所、依存の向き、外の物に触れる場所、1 ファイル 500 行）
+      # The source structure rules (where layers live, dependency direction, where outside things are touched, 500 lines per file)
       - name: Check source structure
         run: npm run check:structure
-      - name: Build（型チェックと main.js の出力）
+      - name: Build (type check and main.js output)
         run: npm run build
       - name: Unit tests
         run: npm run test:unit
@@ -56,7 +56,7 @@ jobs:
           cp main.js manifest.json styles.css dist/mind-sweeper/
           cd dist
           zip -r "mind-sweeper-$GITHUB_REF_NAME.zip" mind-sweeper
-      # 3 ファイルは zip とは別に、そのままでも付ける（Obsidian はリリースからこの 3 つを取る）
+      # The 3 files are also attached as they are, apart from the zip (Obsidian takes these 3 from the release)
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}

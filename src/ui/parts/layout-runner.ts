@@ -1,4 +1,4 @@
-// レイアウト。ノードの大きさを測り、位置を決め（決まりは domain/layout）、置き、動かす。
+// Layout: measures node sizes, decides positions (the rules are in domain/layout), places and animates them.
 import { DEFAULT_LAYOUT, layoutTree } from "../../domain/layout";
 import { visibleKids } from "../../domain/navigation";
 import type { EdgesPort, FinderPort, InputPort, LayoutPort, NodesPort, ViewportPort } from "../ports";
@@ -15,18 +15,18 @@ type Needs = {
   finder: Pick<FinderPort, "repaint">;
 };
 
-/** これを超える数のノードが見えているときは、位置のアニメーションを省く。 */
+/** When more nodes than this are visible, position animation is skipped. */
 const ANIMATION_NODE_LIMIT = 400;
-/** 区切り線の長さの最小と最大（px）。同じ並びのノードが無いときの既定の長さ（144px）は、styles.css にある。 */
+/** The minimum and maximum length of a rule (px). The default length when there is no node in the same column (144px) is in styles.css. */
 const RULE_MIN_WIDTH = 96;
 const RULE_MAX_WIDTH = 480;
 
 export class LayoutRunner implements LayoutPort {
   needsFit = true;
   private fitDeadline = 0;
-  /** 次のレイアウトで、見える位置に入れるノード。 */
+  /** The node to bring into view on the next layout. */
   private revealId: number | null = null;
-  /** 次のレイアウトで、画面の中央に置くノード。 */
+  /** The node to center on screen on the next layout. */
   private centerId: number | null = null;
   private layoutQueued = false;
   private tickQueued = false;
@@ -85,11 +85,11 @@ export class LayoutRunner implements LayoutPort {
     if (stage.destroyed) return;
     const width = stage.root.clientWidth;
     const height = stage.root.clientHeight;
-    if (!width || !height) return; // 非表示のタブ。表示されたときに ResizeObserver から再実行される
-    // 最初の表示は、Markdown の描画が終わってから位置を決める
+    if (!width || !height) return; // A hidden tab. It runs again from the ResizeObserver when shown
+    // On first display, positions are decided after the Markdown rendering finishes
     if (this.needsFit && this.to.nodes.pending > 0 && stage.now() < this.fitDeadline) return;
 
-    // offsetWidth / offsetHeight は整数に丸まり、下線と枝の端がずれる。端数のまま測る
+    // offsetWidth / offsetHeight round to integers, which misaligns the underline and the branch ends. Measure with fractions
     const scale = this.to.viewport.scale;
     for (const view of stage.views.values()) {
       const rect = view.el.getBoundingClientRect();
@@ -98,7 +98,7 @@ export class LayoutRunner implements LayoutPort {
       if (view.kind && view.kind !== "heading" && view.titleEl.classList.contains("mind-sweeper-block")) {
         const max = stage.options.bodyMaxHeight;
         const long = max > 0 && view.titleEl.scrollHeight > max + 1;
-        // is-long は、開閉の印を出すかどうか。大きさは変えないので、測ったあとに付けてよい
+        // is-long decides whether the expand mark is shown. It does not change the size, so it can be set after measuring
         view.el.classList.toggle("is-long", long);
         view.titleEl.classList.toggle("is-clamped", long && view.titleEl.scrollHeight > view.titleEl.clientHeight + 1);
       }
@@ -115,7 +115,7 @@ export class LayoutRunner implements LayoutPort {
       visibleKids,
       DEFAULT_LAYOUT,
     );
-    // 100% のときに下線が画面のピクセルの境目に乗るよう、左端と下端を整数にそろえる
+    // Align the left and bottom edges to integers so that at 100% the underline sits on a pixel boundary
     for (const p of stage.pos.values()) {
       p.x = Math.round(p.x);
       p.y = Math.round(p.y + p.h) - p.h;
@@ -128,7 +128,7 @@ export class LayoutRunner implements LayoutPort {
       stage.root.classList.remove("is-loading");
     } else this.to.viewport.resized(width, height);
 
-    // 入力中のノードが画面上で動かないように、表示位置のほうをずらす
+    // Shift the view so that the node being edited does not move on screen
     const after = anchorId !== null ? stage.pos.get(anchorId) : undefined;
     if (before && after && !first) this.to.viewport.follow(after.x - before.x, after.y - before.y);
 
@@ -143,13 +143,13 @@ export class LayoutRunner implements LayoutPort {
     this.centerId = null;
     this.to.finder.repaint();
     this.to.viewport.applyTransform();
-    // 開いた直後の表示は、基準にするだけで知らせない（開いただけのノートは保存しない）
+    // The view right after opening is only a baseline and is not reported (a note that was merely opened is not saved)
     this.to.viewport.markBaseline();
   }
 
   /**
-   * 区切り線の長さを、同じ親の下でいちばん幅の広いノードに合わせる。ほかにノードが無ければ、CSS の既定の長さ。
-   * 短すぎる線（線に見えない）と、長すぎる線（広い表や絵に合わせて伸びる）にならないよう、最小と最大のあいだに収める。
+   * Matches the length of a rule to the widest node under the same parent. If there is no other node, the default length from CSS.
+   * It is clamped between the minimum and maximum so the line is neither too short (not looking like a line) nor too long (stretched to a wide table or picture).
    */
   private sizeRules(): void {
     const { stage } = this;
@@ -175,7 +175,7 @@ export class LayoutRunner implements LayoutPort {
       const p = stage.pos.get(id);
       if (!p) continue;
       if (!view.placed) {
-        // 新しく現れたノードは親の位置から広がる
+        // Newly appearing nodes spread out from the parent's position
         const node = stage.editor.node(id);
         const parentView = node?.parent ? stage.views.get(node.parent.id) : undefined;
         if (animate && parentView?.placed) {
@@ -206,7 +206,7 @@ export class LayoutRunner implements LayoutPort {
     }
   }
 
-  /** 動きを 1 コマ進める。ノードの移動と、表示位置の送りを、同じコマで進める。 */
+  /** Advances the animation one frame. Node movement and view scrolling advance in the same frame. */
   animate = (): void => {
     const { stage } = this;
     if (stage.destroyed) return;

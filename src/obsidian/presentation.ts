@@ -2,31 +2,31 @@ import { setIcon } from "obsidian";
 import type { Translate } from "../ui/ports";
 import { desktopWindow } from "./desktop";
 
-/** プレゼン中に、ペーンから body の手前までの先祖に付ける目印。目印の無い兄弟は CSS で隠す。 */
+/** The marker put on the ancestors from the pane up to just below body while presenting. Siblings without it are hidden by CSS. */
 const PRESENT_PATH = "mind-sweeper-present-path";
-/** プレゼン中のペーン（ヘッダーとマップ）に付ける目印。 */
+/** The marker put on the presenting pane (header and map). */
 const PRESENT_TARGET = "mind-sweeper-present-target";
-/** プレゼン中の body に付ける目印。ウィンドウのボタンを隠すのに使う。 */
+/** The marker put on body while presenting. Used to hide the window buttons. */
 const PRESENT_BODY = "mind-sweeper-presenting";
-/** プレゼン中もヘッダーに残すボタンの目印。 */
+/** The marker of the buttons that stay in the header while presenting. */
 const PRESENT_KEEP = "mind-sweeper-present-keep";
 
 /**
- * プレゼンの画面。ペーンだけをウィンドウいっぱいに見せる（まわりを隠す、全画面にする、ヘッダーのボタンを変える）。
- * プレゼン中かどうかは、ここでは持たない（持ち主は `editor` の見るだけのモード。ビューがそれを読む）。
+ * The presentation screen. Shows just the pane across the whole window (hides the surroundings, goes fullscreen, changes the header buttons).
+ * Whether it is presenting is not held here (the owner is the `editor`'s view-only mode; the view reads it).
  */
 export class PresentationScreen {
   private button: HTMLElement | null = null;
-  /** プレゼンに入るときに、こちらでウィンドウを全画面にしたか（終えるときに戻すため）。 */
+  /** Whether this made the window fullscreen on entering the presentation (to restore it on leaving). */
   private madeFullScreen = false;
 
-  /** pane は、ビューのいちばん外の要素（ヘッダーとマップ）。 */
+  /** pane is the outermost element of the view (header and map). */
   constructor(
     private pane: HTMLElement,
     private t: Translate,
   ) {}
 
-  /** ヘッダーのボタンを覚える。keep はプレゼン中も残すボタン、toggle はその中の、プレゼンに入る・終えるボタン。 */
+  /** Remembers the header buttons. keep are those that stay while presenting; toggle is the one among them that starts and stops presenting. */
   setButtons(keep: HTMLElement[], toggle: HTMLElement): void {
     for (const button of keep) button.classList.add(PRESENT_KEEP);
     toggle.dataset.action = "present";
@@ -34,8 +34,8 @@ export class PresentationScreen {
   }
 
   /**
-   * ウィンドウの全画面を戻す役目を、同じウィンドウの次のプレゼンに渡す（全画面を一度やめてまた入ることをしないため）。
-   * 渡せたら true。渡したあとは、この画面を終えても、全画面は戻さない。
+   * Hands the duty of restoring the window's fullscreen to the next presentation in the same window (so fullscreen is not left and entered again).
+   * true if handed over. After that, ending this screen does not restore fullscreen.
    */
   handOver(to: Document): boolean {
     if (!this.madeFullScreen || this.pane.ownerDocument !== to) return false;
@@ -44,13 +44,13 @@ export class PresentationScreen {
   }
 
   /**
-   * まわりを隠して全画面にする・戻す。ペーンから body の手前までの先祖に目印を付け、
-   * 目印の無い兄弟（サイドバー、タブの見出し、ほかのペーンなど）を CSS で隠す。
-   * inherited は、全画面を戻す役目を、前のプレゼンから引き継いだか。
+   * Hides the surroundings and goes fullscreen, or restores them. Marks the ancestors from the pane up to just below body, and
+   * CSS hides the siblings without the marker (sidebars, tab headers, other panes and so on).
+   * inherited is whether the duty of restoring fullscreen was taken over from the previous presentation.
    */
   show(on: boolean, inherited: boolean): void {
     const body = this.pane.ownerDocument.body;
-    // ウィンドウのボタン（最小化、最大化、閉じる）は body の直下にあるので、body の目印で隠す
+    // The window buttons (minimize, maximize, close) are right under body, so they are hidden with the marker on body
     body.classList.toggle(PRESENT_BODY, on);
     this.setFullScreen(on);
     if (inherited) this.madeFullScreen = true;
@@ -60,7 +60,7 @@ export class PresentationScreen {
     }
   }
 
-  /** ヘッダーのボタンを、入る（▶）か、終える（⏸）に変える。 */
+  /** Changes the header button to start (▶) or stop (⏸). */
   showButton(on: boolean): void {
     const button = this.button;
     if (!button) return;
@@ -70,8 +70,8 @@ export class PresentationScreen {
   }
 
   /**
-   * プレゼンに入るときに、このペーンのいるウィンドウを全画面にし、終えるときに戻す。
-   * 入る前から全画面だったときは、終えても全画面のまま。ウィンドウを操作できない環境（モバイルなど）では何もしない。
+   * Makes the window this pane is in fullscreen when the presentation starts, and restores it when it ends.
+   * If it was already fullscreen before, it stays fullscreen after. Does nothing where the window cannot be controlled (mobile, for example).
    */
   private setFullScreen(on: boolean): void {
     try {

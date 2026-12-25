@@ -6,20 +6,20 @@ import { PluginData, StoredData } from "./stored-data";
 import { MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner } from "./view";
 
 /**
- * プラグインの本体。ビュー、設定の画面、コマンド、メニューの項目を Obsidian に登録し、
- * Markdown の表示とマップの表示を切り替える。覚えておく物の中身は `StoredData` が持つ。
+ * The plugin itself. Registers the view, the settings tab, commands and menu items with Obsidian, and
+ * switches between the Markdown view and the map view. The stored data is held by `StoredData`.
  */
 export default class MindSweeperPlugin extends Plugin implements ViewOwner, SettingsOwner {
   store = new StoredData(
     () => this.loadData(),
     (data) => this.saveData(data),
   );
-  /** 今の言語の文言の表。設定「言語」を変えると、選び直す。 */
+  /** The string table of the current language. Chosen again when the "Language" setting changes. */
   private strings = translator("en");
-  /** 文言を引く。渡した先を作り直さなくても言語が変わるよう、呼ばれるたびに今の表を見る。 */
+  /** Looks up a string. It reads the current table on every call, so the language changes without rebuilding whatever received it. */
   t = (key: StringKey): string => this.strings(key);
 
-  /** 覚えておく物の中身。設定の画面とテストが、ここから読み書きする。 */
+  /** The stored data. The settings tab and the tests read and write through here. */
   get data(): PluginData {
     return this.store.data;
   }
@@ -60,7 +60,7 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     viewCommand("search", "search", (view) => view.canvas?.openSearch());
     viewCommand("toggle-presentation", "presentToggle", (view) => view.setPresenting(!view.isPresenting));
 
-    // ファイルのメニューと、Markdown 表示の「その他のオプション」に項目を足す
+    // Add an item to the file menu and to "More options" of the Markdown view
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file, _source, leaf) => {
         if (!(file instanceof TFile) || file.extension !== "md") return;
@@ -74,29 +74,29 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
       }),
     );
 
-    // ノートの名前の変更と削除に、覚えている物を合わせる
+    // Keep the stored data in step with renames and deletions of notes
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.store.renamed(oldPath, file.path)));
     this.registerEvent(this.app.vault.on("delete", (file) => this.store.deleted(file.path)));
   }
 
-  /** 設定を今すぐ書き、開いているマップに映す。 */
+  /** Writes the settings now and applies them to the open maps. */
   async saveSettings(): Promise<void> {
     await this.store.save();
     this.applyLanguage();
     this.applyOptions();
   }
 
-  /** 設定「言語」と Obsidian の言語から、文言の表を選ぶ。 */
+  /** Chooses the string table from the "Language" setting and Obsidian's language. */
   private applyLanguage(): void {
     this.strings = translator(resolveLanguage(this.data.language, currentLanguage()));
   }
 
-  /** パネルの開閉は、すべてのノートで共通。開いているほかのマップにも映す。 */
+  /** Whether the panel is open is shared by all notes. Applied to the other open maps too. */
   setPaletteOpen(open: boolean): void {
     if (this.store.setPaletteOpen(open)) this.applyOptions();
   }
 
-  /** 開いているマップの全部に、今の設定を映す。 */
+  /** Applies the current settings to all open maps. */
   private applyOptions(): void {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
       if (leaf.view instanceof MindMapView) leaf.view.canvas?.setOptions(this.data);
@@ -114,9 +114,9 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
   }
 
   /**
-   * 切り替える相手。操作中のペーンがノートならそれ。
-   * サイドバー（ファイルの一覧など）を触ったあとは操作中のペーンがノートでなくなるので、
-   * そのときは、ノートを並べる領域で最後に使っていたペーンを相手にする。
+   * The target to switch. If the active pane is a note, that one.
+   * After touching the sidebar (the file explorer, for example) the active pane is no longer a note,
+   * so then the pane last used in the main area is the target.
    */
   private activeTarget(): { leaf: WorkspaceLeaf; file: TFile; mindmap: boolean } | null {
     const { workspace } = this.app;
@@ -140,7 +140,7 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
 }
 
 function currentLanguage(): string {
-  // getLanguage は Obsidian 1.8 以降。それより前は保存されている言語設定を読む
+  // getLanguage exists since Obsidian 1.8. Before that, read the saved language setting
   const getLanguage = (obsidian as { getLanguage?: () => string }).getLanguage;
   if (typeof getLanguage === "function") return getLanguage();
   return window.localStorage.getItem("language") ?? "en";

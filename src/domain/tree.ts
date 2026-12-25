@@ -1,54 +1,54 @@
-/** Markdown の見出しは 6 段階まで。 */
+/** Markdown headings have at most 6 levels. */
 export const MAX_LEVEL = 6;
 
 /**
- * ノードの種類。
- * heading / bullet / ordered / text は 1 行が 1 ノード。code / quote / table / comment はブロック全体で 1 ノード。
- * rule は区切り線（`---` など）の 1 行。子を持てず、前後を空行で区切って書く点はブロックと同じ。
+ * The kind of a node.
+ * heading / bullet / ordered / text are one node per line. code / quote / table / comment are one node per block.
+ * rule is one line of a rule (`---` and so on). Like a block, it cannot have children and is written with blank lines around it.
  */
 export type NodeKind = "heading" | "bullet" | "ordered" | "text" | "code" | "quote" | "table" | "comment" | "rule";
 
-/** ファイルから読み込んだ時点の元の行。変更のない部分をそのまま書き戻すために保持する。書き換えない。 */
+/** The original lines as read from the file. Kept to write unchanged parts back as they are. Never rewritten. */
 export interface RawInfo {
-  /** 同じ解析の中で一意な番号。id と違い、Undo や再読み込みで付け替えない。 */
+  /** A number unique within one parse. Unlike id, it is not reassigned by undo or reload. */
   key: number;
   kind: NodeKind;
   text: string;
-  /** このノード自身の行（見出し・項目・文は 1 行、ブロックは全体）。 */
+  /** The node's own lines (one line for headings, items and text; the whole thing for a block). */
   lines: string[];
-  /** 自身の行の後ろに続く空行（元のまま）。 */
+  /** The blank lines that follow its own lines (as in the original). */
   blanks: string[];
-  /** 見出しのレベル。見出し以外は 0。 */
+  /** Heading level. 0 for non-headings. */
   level: number;
-  /** 行頭の字下げ（元の文字のまま）。 */
+  /** The leading indent (the original characters). */
   indent: string;
-  /** 親の「子が始まる桁」。見出しやルートの下なら 0。 */
+  /** The parent's "column where children start". 0 under a heading or the root. */
   parentCols: number;
   marker: string;
   number: number;
   checked: boolean | null;
   parentKey: number;
-  /** 文書の順で次に来るノード。最後のノードは -1。 */
+  /** The node that comes next in document order. -1 for the last node. */
   nextKey: number;
   childKeys: number[];
 }
 
-/** ノードの中身（親と子のつながりを除いた物）。 */
+/** The content of a node (everything but the links to parent and children). */
 interface NodeFields {
   id: number;
   kind: NodeKind;
-  /** 記号を除いた 1 行の文字。ブロックは字下げを除いた全体の Markdown。ルートはファイル名。 */
+  /** One line of text without the marker. For a block, the whole Markdown without the indent. For the root, the file name. */
   text: string;
-  /** 見出しが親に対して飛ばしているレベル数。「# の直下の ###」なら 1。 */
+  /** The number of levels a heading skips relative to its parent. 1 for "### right under #". */
   skip: number;
-  /** バレットの記号（- * +）または番号の区切り（. )）。 */
+  /** The bullet marker (- * +) or the number delimiter (. )). */
   marker: string;
-  /** 番号つきの項目の番号。 */
+  /** The number of a numbered item. */
   number: number;
-  /** チェックつきの項目（- [ ] / - [x]）の状態。チェックの無いノードは null。 */
+  /** The state of a task item (- [ ] / - [x]). null for a node with no checkbox. */
   checked: boolean | null;
   collapsed: boolean;
-  /** 見るだけのモード（プレゼン）の間、見せないノード。editor が、モードの出入りで付け外しする。ファイルには関わらない。 */
+  /** A node not shown in view-only mode (presentation). The editor sets and clears it when entering and leaving the mode. It has nothing to do with the file. */
   hidden: boolean;
   raw: RawInfo | null;
 }
@@ -59,8 +59,8 @@ export interface MapNode extends NodeFields {
 }
 
 /**
- * 書き換えられないノード。editor の層の外（画面、Obsidian との接続）は、木をこの型で読む。
- * `node.text = …` や `node.children.push(…)` は、型検査で止まる。木を変えるのは、editor の命令だけ。
+ * A node that cannot be modified. Outside the editor layer (the screen, the Obsidian glue), the tree is read through this type.
+ * `node.text = …` and `node.children.push(…)` are stopped by the type checker. Only the editor's commands change the tree.
  */
 export interface ReadonlyNode extends Readonly<NodeFields> {
   readonly children: readonly ReadonlyNode[];
@@ -68,36 +68,36 @@ export interface ReadonlyNode extends Readonly<NodeFields> {
 }
 
 /**
- * 木を読むだけの関数が受け取る形。N は、親と子の型（`MapNode` か `ReadonlyNode`）。
- * 受け取った型のままノードを返せるように、読むだけの関数は `<N extends NodeOf<N>>` と書く。
+ * The shape taken by functions that only read the tree. N is the type of parent and children (`MapNode` or `ReadonlyNode`).
+ * Read-only functions are written as `<N extends NodeOf<N>>` so that they return nodes in the type they received.
  */
 export interface NodeOf<N> extends Readonly<NodeFields> {
   readonly children: readonly N[];
   readonly parent: N | null;
 }
 
-/** 入れ子の行の字下げの単位: タブ、空白 4 つ、空白 2 つ。 */
+/** The indent unit of nested lines: tab, 4 spaces, 2 spaces. */
 export type IndentUnit = "tab" | "space4" | "space2";
 
 export const INDENT_UNITS: readonly IndentUnit[] = ["tab", "space4", "space2"];
 
-/** 設定「既定の字下げ」の、最初の値。 */
+/** The initial value of the "Default indentation" setting. */
 export const DEFAULT_INDENT: IndentUnit = "tab";
 
 export interface MapDoc {
-  /** 仮想ルート。text はファイル名。 */
+  /** The virtual root. text is the file name. */
   root: MapNode;
   frontMatter: string[];
   eol: string;
-  /** 元のファイルが改行で終わっていたか（空のファイルは true として扱う）。 */
+  /** Whether the original file ended with a newline (an empty file counts as true). */
   endsWithNewline: boolean;
-  /** そのノートが使っている字下げ。入れ子の行がまだ無ければ null。 */
+  /** The indent the note uses. null when it has no nested lines yet. */
   indent: IndentUnit | null;
-  /** indent が null のときに、新しく書く入れ子の行に使う字下げ（設定の「既定の字下げ」）。 */
+  /** The indent used for newly written nested lines when indent is null (the "Default indentation" setting). */
   defaultIndent: IndentUnit;
 }
 
-/** 動かす先・足す先の、相手のノードに対する位置: 前、後ろ、子の末尾。 */
+/** The position, relative to a target node, to move or add to: before, after, last child. */
 export type Zone = "before" | "after" | "child";
 
 let idCounter = 1;
@@ -123,17 +123,17 @@ export function createNode(text: string, kind: NodeKind = "heading", parent: Map
   };
 }
 
-/** 子を持てず、前後を空行で区切って書くノード（コード・引用・表・コメントと、区切り線）。 */
+/** Nodes that cannot have children and are written with blank lines around them (code, quote, table, comment, and rule). */
 export function isBlock(node: Pick<ReadonlyNode, "kind">): boolean {
   return isMultiline(node) || node.kind === "rule";
 }
 
-/** 複数行になれるブロック（コード・引用・表・コメント）。複数行の入力欄で書く。区切り線は 1 行なので入らない。 */
+/** Blocks that can span several lines (code, quote, table, comment). Written in a multi-line input field. A rule is one line, so it is not included. */
 export function isMultiline(node: Pick<ReadonlyNode, "kind">): boolean {
   return node.kind === "code" || node.kind === "quote" || node.kind === "table" || node.kind === "comment";
 }
 
-/** 中の文字を Markdown として描かないブロック（コードとコメント）。埋め込みや書式を読まない。 */
+/** Blocks whose text is not rendered as Markdown (code and comment). Embeds and marks are not read in them. */
 export function isVerbatim(node: Pick<ReadonlyNode, "kind">): boolean {
   return node.kind === "code" || node.kind === "comment";
 }
@@ -142,7 +142,7 @@ export function isListItem(node: Pick<ReadonlyNode, "kind">): boolean {
   return node.kind === "bullet" || node.kind === "ordered";
 }
 
-/** 見出しのレベル。仮想ルートは 0。見出し以外では意味を持たない。 */
+/** Heading level. 0 for the virtual root. Meaningless for non-headings. */
 export function levelOf(node: ReadonlyNode): number {
   let level = 0;
   for (let n: ReadonlyNode = node; n.parent; n = n.parent) level += 1 + n.skip;
@@ -165,14 +165,14 @@ export function relink(node: MapNode, parent: MapNode | null = null): void {
   for (const child of node.children) relink(child, node);
 }
 
-/** id を保ったままツリーを複製する（Undo 用）。raw は書き換えないので共有する。 */
+/** Clones the tree keeping the ids (for undo). raw is never rewritten, so it is shared. */
 export function cloneTree(node: MapNode): MapNode {
   const copy: MapNode = { ...node, parent: null, children: node.children.map(cloneTree) };
   for (const child of copy.children) child.parent = copy;
   return copy;
 }
 
-/** 新しい id を付けた複製を作る（貼り付け用）。元の行（raw）は引き継がない。 */
+/** Makes a copy with new ids (for paste). The original lines (raw) are not carried over. */
 export function freshCopy(node: MapNode): MapNode {
   const copy: MapNode = { ...node, id: newId(), parent: null, raw: null, children: node.children.map(freshCopy) };
   for (const child of copy.children) child.parent = copy;
@@ -190,14 +190,14 @@ export function indexNodes(root: MapNode): Map<number, MapNode> {
   return map;
 }
 
-/** 折りたたみ状態の保存に使う、ルートからの文字の並び。 */
+/** The texts from the root, used to save fold state. */
 export function titlePath(node: ReadonlyNode): string {
   const parts: string[] = [];
   for (let n: ReadonlyNode = node; n.parent; n = n.parent) parts.unshift(n.text);
   return parts.join("\t");
 }
 
-/** 2 つのツリーが同じ構造・同じ種類・同じ内容かどうか。ルートの文字（ファイル名）は比べない。 */
+/** Whether two trees have the same structure, kinds and content. The root's text (the file name) is not compared. */
 export function sameTree(a: MapNode, b: MapNode, isRoot = true): boolean {
   if (!isRoot) {
     if (a.kind !== b.kind || a.text !== b.text) return false;
@@ -209,7 +209,7 @@ export function sameTree(a: MapNode, b: MapNode, isRoot = true): boolean {
   return a.children.every((child, i) => sameTree(child, b.children[i], false));
 }
 
-/** 同じ形の 2 つのツリーの間で、id と折りたたみ状態を位置で引き継ぐ。 */
+/** Carries ids and fold state over by position between two trees of the same shape. */
 export function adoptIds(oldNode: MapNode, newNode: MapNode): void {
   newNode.id = oldNode.id;
   newNode.collapsed = oldNode.collapsed && newNode.children.length > 0;
@@ -217,8 +217,8 @@ export function adoptIds(oldNode: MapNode, newNode: MapNode): void {
 }
 
 /**
- * 再読み込みした新しいツリーに、古いツリーの id と折りたたみ状態を引き継ぐ。
- * まず文字が一致する子を対応させ、残りは同じ位置の子を対応させる（文字を変えた場合）。
+ * Carries the ids and fold state of the old tree over to a newly re-parsed tree.
+ * Children with matching text are paired first; the rest are paired by position (for when the text changed).
  */
 export function reconcile(oldNode: MapNode, newNode: MapNode): void {
   newNode.id = oldNode.id;
@@ -247,7 +247,7 @@ export function reconcile(oldNode: MapNode, newNode: MapNode): void {
   for (const [child, old] of matches) reconcile(old, child);
 }
 
-/** 子に見出しを持てるノード（ルートと見出し）。この下の文は、項目にしなくても置ける。 */
+/** Nodes that can have headings as children (the root and headings). Text under them can stay text without becoming a list item. */
 export function isContainer(node: MapNode): boolean {
   return !node.parent || node.kind === "heading";
 }

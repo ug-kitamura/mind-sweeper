@@ -1,6 +1,6 @@
 /**
- * 木を変える命令（足す、消す、貼る、書式、アイコン、チェック、動かす、入力の確定）。
- * 状態と命令の流れは `state.ts`。
+ * Commands that change the tree (add, remove, paste, marks, icons, checkbox, move, commit input).
+ * State and the flow of a command are in `state.ts`.
  */
 import { hasIcon, toggleIcon } from "../domain/icons";
 import {
@@ -23,22 +23,22 @@ import { EditorState, Failure, MoveResult, NodeRef } from "./state";
 
 export type { EditorChange, Failure, MoveResult, NodeRef, PendingInput } from "./state";
 
-/** このマップでコピーした物。コピーした時の木のまま貼るために覚える（マップをまたいで使う）。 */
+/** What was copied in this map. Remembered so it can be pasted as the tree was when copied (used across maps). */
 let lastCopy: { text: string; nodes: MapNode[] } | null = null;
 
 const sameText = (a: string, b: string): boolean => a.replace(/\r\n?/g, "\n") === b.replace(/\r\n?/g, "\n");
 
 export class Editor extends EditorState {
-  // ------------------------------------------------------------------ 足す・消す・貼る
+  // ------------------------------------------------------------------ Add, remove, paste
 
-  /** 子を足して、題の入力を待つ下書きにする。コード・引用・表には足せない。 */
+  /** Adds a child and makes it a draft waiting for its title. Cannot be added to code, quotes or tables. */
   addChild(ref: NodeRef): { id: number | null; failure: Failure | null } {
     const parent = this.nodes.get(ref.id);
     if (!parent || isBlock(parent)) return { id: null, failure: null };
     return this.insertDraft("addChild", ref.id, (root, opened) => ops.insertChild(root, opened));
   }
 
-  /** 兄弟を足して、題の入力を待つ下書きにする。ルートでは子を足す。 */
+  /** Adds a sibling and makes it a draft waiting for its title. On the root, adds a child. */
   addSibling(ref: NodeRef, before = false): { id: number | null; failure: Failure | null } {
     const node = this.nodes.get(ref.id);
     if (!node) return { id: null, failure: null };
@@ -49,7 +49,7 @@ export class Editor extends EditorState {
     });
   }
 
-  /** 空のノードを足す。確定するまでは下書きとして扱い、ファイルには書き出さない。 */
+  /** Adds an empty node. Until committed it is a draft and is not written to the file. */
   private insertDraft(
     action: ActionName,
     openedId: number,
@@ -74,8 +74,8 @@ export class Editor extends EditorState {
   }
 
   /**
-   * ノードを子ごと取り除く。refs を渡さなければ、選んでいるノードを全部。
-   * あとは、下の兄弟、無ければ上の兄弟、無ければ親を選ぶ。取り除く相手があったかを返す。
+   * Removes nodes with their children. Without refs, all selected nodes.
+   * Afterward selects the sibling below, else the sibling above, else the parent. Returns whether there was anything to remove.
    */
   remove(refs?: readonly NodeRef[], action: "delete" | "cut" = "delete"): boolean {
     this.settleInput(action);
@@ -90,7 +90,7 @@ export class Editor extends EditorState {
     return true;
   }
 
-  /** クリップボードに入れる文字。ノードを子ごと Markdown にする。ルートだけのときは、その子の全部。 */
+  /** The text to put on the clipboard: the nodes with their children as Markdown. For the root alone, all of its children. */
   copy(refs?: readonly NodeRef[]): string {
     const nodes = refs ? refs.map((r) => this.nodes.get(r.id)).filter((n): n is MapNode => !!n) : this.targets();
     const list = nodes.length === 1 && !nodes[0].parent ? nodes[0].children : nodes;
@@ -99,7 +99,7 @@ export class Editor extends EditorState {
     return text;
   }
 
-  /** ノードをコピーして取り除き、クリップボードに入れる文字を返す。ルートは切り取れない（空の文字を返す）。 */
+  /** Copies and removes the nodes, and returns the text to put on the clipboard. The root cannot be cut (returns an empty string). */
   cut(refs?: readonly NodeRef[]): string {
     this.settleInput("cut");
     const list = (refs ?? this.targets()).map((r) => this.nodes.get(r.id)).filter((n): n is MapNode => !!n);
@@ -110,14 +110,14 @@ export class Editor extends EditorState {
   }
 
   /**
-   * クリップボードの文字を、ノードの子の末尾に貼り付ける。貼ろうとしたかを返す。
-   * 置けない物（子の見出しを持つ見出しに貼るコード・引用・表）があれば、何も貼らない。
+   * Pastes the clipboard text as the last children of the node. Returns whether a paste was attempted.
+   * If anything cannot be placed (code, quote or table pasted into a heading that has child headings), nothing is pasted.
    */
   paste(text: string, ref: NodeRef): boolean {
     this.settleInput("paste");
     const target = this.nodes.get(ref.id);
     if (!target || !text.trim() || isBlock(target)) return false;
-    // このマップでコピーした物は、コピーした時の木のまま貼る
+    // What was copied in this map is pasted as the tree was when copied
     const nodes = lastCopy && sameText(lastCopy.text, text) ? lastCopy.nodes : parseClipboard(text);
     if (!nodes.length) return false;
     this.mutate(() => {
@@ -129,11 +129,11 @@ export class Editor extends EditorState {
     return true;
   }
 
-  // ------------------------------------------------------------------ 書式・アイコン・チェック
+  // ------------------------------------------------------------------ Marks, icons, checkbox
 
   /**
-   * 選んでいるノード（複数なら全部）の文字全体の、太字・斜体・ハイライトを切り替える。
-   * 全部がその書式なら外し、そうでなければ付いていないノードに付ける。ルート、コード・引用・表、文字の無いノードは変えない。
+   * Toggles bold, italic or highlight on the whole text of the selected nodes (all of them when several).
+   * Removes the mark if all have it; otherwise adds it to those without. The root, code, quotes, tables and nodes with no text are not changed.
    */
   toggleFormat(mark: Mark): void {
     this.settleInput("toggleFormat");
@@ -146,13 +146,13 @@ export class Editor extends EditorState {
   }
 
   /**
-   * 選んでいるノード（複数なら全部）の行頭のアイコンを切り替える。
-   * 全部に同じアイコンが付いていれば外し、そうでなければ全部をそのアイコンにする。
+   * Toggles the leading icon of the selected nodes (all of them when several).
+   * Removes it if all have the same icon; otherwise sets that icon on all.
    */
   toggleIcon(icon: string): void {
     const editingId = this.pending?.id ?? null;
     this.settleInput("toggleIcon");
-    // 新しいノードを空のまま確定して消えたときは、何もしない
+    // Do nothing when a new node was committed empty and disappeared
     if (editingId !== null && !this.nodes.has(editingId)) return;
     const list = this.markTargets();
     if (!list.length) return;
@@ -162,7 +162,7 @@ export class Editor extends EditorState {
     });
   }
 
-  /** チェックを切り替える。チェックの無いバレット・番号は、未チェックのチェックつきにする。 */
+  /** Toggles the checkbox. A bullet or numbered item without a checkbox becomes an unchecked task item. */
   toggleCheck(ref: NodeRef): void {
     this.settleInput("toggleCheck");
     const current = this.nodes.get(ref.id);
@@ -170,9 +170,9 @@ export class Editor extends EditorState {
     this.mutate(() => ops.toggleCheck(current));
   }
 
-  // ------------------------------------------------------------------ 動かす
+  // ------------------------------------------------------------------ Move
 
-  /** ノードを別の位置へ移す。zone は target に対して「前」「後ろ」「子の末尾」。 */
+  /** Moves a node to another position. zone is "before", "after" or "last child" relative to target. */
   move(ref: NodeRef, targetRef: NodeRef, zone: Zone): MoveResult {
     this.settleInput("move");
     const node = this.nodes.get(ref.id);
@@ -195,9 +195,9 @@ export class Editor extends EditorState {
   }
 
   /**
-   * 複数のノードを、文書の順のまま同じ場所へ移す。1 回の「元に戻す」で戻る。
-   * zone は「前」か「子の末尾」（ドラッグで落とせる場所）。「後ろ」は 1 つずつ target の直後に入るので、逆の順になる。
-   * selectAfter を渡すと、1 つだけ動かしたときに、そのノードを選ぶ。
+   * Moves several nodes to the same place, keeping document order. One undo reverts it.
+   * zone is "before" or "last child" (where a drag can drop). With "after" each would go right after target, reversing the order.
+   * With selectAfter, when only one node moved, that node is selected.
    */
   moveAll(refs: readonly NodeRef[], targetRef: NodeRef, zone: Zone, selectAfter?: number): boolean {
     this.settleInput("move");
@@ -219,12 +219,12 @@ export class Editor extends EditorState {
         if (!ops.moveNode(this.doc.root, node, target, zone)) return false;
       }
       if (zone === "child") target.collapsed = false;
-      // 動かしても同じ並びになるときは、変更として残さない
+      // When the move leaves the same order, it is not kept as a change
       return serializeMarkdown(this.doc) !== before;
     });
   }
 
-  /** 兄弟の中で、1 つ上か下へ並べ替える。 */
+  /** Reorders one up or down among siblings. */
   reorder(ref: NodeRef, delta: -1 | 1): boolean {
     this.settleInput("reorder");
     const node = this.nodes.get(ref.id);
@@ -232,12 +232,12 @@ export class Editor extends EditorState {
     return this.mutate(() => ops.reorder(this.doc.root, node, delta));
   }
 
-  // ------------------------------------------------------------------ 入力の確定
+  // ------------------------------------------------------------------ Commit input
 
   /**
-   * 1 行の入力を終える。shown は入力を始めたときに見せた行（記号つき）、input は入力欄の文字。
-   * commit が false なら捨てる。explicit は Enter か Tab で確定したとき（記号だけの空のノードは、このときだけ作る・空にする）。
-   * rename は、ルートの新しい名前（ファイル名の変更を、外側に頼む）。failure は、置けずに元へ戻した理由。
+   * Ends the input of one line. shown is the line shown when input started (with marker); input is the text of the input field.
+   * Discards if commit is false. explicit means committed with Enter or Tab (only then is a marker-only empty node created or emptied).
+   * rename is the root's new name (the outside is asked to rename the file). failure is why it could not be placed and was reverted.
    */
   finishLine(
     id: number,
@@ -249,7 +249,7 @@ export class Editor extends EditorState {
     this.draft = null;
     if (!node) return { rename: null, failure: null };
     if (!node.parent) {
-      // ルートはファイル名。記号は付かない
+      // The root is the file name. It has no marker
       const text = normalizeTitle(input.text);
       return { rename: input.commit && text && text !== node.text ? text : null, failure: null };
     }
@@ -261,7 +261,7 @@ export class Editor extends EditorState {
     };
     let failure: Failure | null = null;
     if (draft) {
-      // 残せる中身が無ければ、新しいノードは無かったことにする
+      // With no content that can stay, the new node is dropped as if it never existed
       if (input.commit && plan.filled && apply() !== false) {
         relink(this.doc.root);
         this.commit(draft.snapshot, id);
@@ -276,7 +276,7 @@ export class Editor extends EditorState {
     return { rename: null, failure };
   }
 
-  /** コード・引用・表の入力を終える。前後の空行を除いた中身が、空でなく、変わっていれば書き換える。 */
+  /** Ends the input of code, a quote or a table. The content without surrounding blank lines is written if it is non-empty and changed. */
   finishBlock(id: number, input: { text: string; commit: boolean }): void {
     this.settleInput("finishBlock");
     const node = this.nodes.get(id);

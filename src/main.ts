@@ -1,2 +1,2 @@
-// ビルドの入り口。プラグインの本体は `src/obsidian/plugin.ts`。
+// The build entry point. The plugin itself is in `src/obsidian/plugin.ts`.
 export { default } from "./obsidian/plugin";

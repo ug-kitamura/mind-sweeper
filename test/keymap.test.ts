@@ -1,5 +1,5 @@
-// キーとモードの表（src/ui/keymap.ts）の単体テスト。
-// 期待する結果は、表にする前の動き（handleKey、presentKey、searchKey、formatKey の条件を、そのまま書き写した物）。
+// Unit tests for the table of keys and modes (src/ui/keymap.ts).
+// The expected results are the behavior before the table (the conditions of handleKey, presentKey, searchKey and formatKey, copied as they were).
 import { strict as assert } from "node:assert";
 import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/keymap";
 import { HELP_SECTIONS } from "../src/ui/help";
@@ -16,9 +16,9 @@ function test(name: string, fn: () => void) {
   }
 }
 
-// ------------------------------------------------------------------ Obsidian に登録するキー
+// ------------------------------------------------------------------ Keys registered with Obsidian
 
-/** 表にする前に、view.ts に手で書いてあった一覧（37 個）。 */
+/** The list written by hand in view.ts before the table (37 keys). */
 const OLD_KEYS: [string[], string][] = [
   [[], "Tab"],
   [[], "Insert"],
@@ -59,12 +59,12 @@ const OLD_KEYS: [string[], string][] = [
   [["Shift"], "F3"],
 ];
 
-test("登録するキーは、前の 37 個と同じ並び", () => {
+test("The registered keys are the same 37 in the same order as before", () => {
   assert.equal(OLD_KEYS.length, 37);
   assert.deepEqual(registeredKeys(), OLD_KEYS);
 });
 
-test("登録するキーは、どれも、プレゼン中でない場面のどこかで働く", () => {
+test("Every registered key works somewhere in a context other than presenting", () => {
   const whens: When[] = ["always", "search", "searchField", "field", "map"];
   for (const [mods, key] of registeredKeys()) {
     const press: KeyPress = { key, mod: mods.includes("Mod"), shift: mods.includes("Shift"), alt: mods.includes("Alt") };
@@ -72,9 +72,9 @@ test("登録するキーは、どれも、プレゼン中でない場面のど�
   }
 });
 
-// ------------------------------------------------------------------ 表を引いた結果
+// ------------------------------------------------------------------ Results of consulting the table
 
-/** 試すキー。表に出てくるキーの全部と、大文字、表に無いキー。 */
+/** The keys to try: every key in the table, uppercase ones, and keys not in the table. */
 const KEYS = [
   ...new Set(KEYMAP.map((row) => row[0])),
   "L", "Z", "Y", "B", "I", "F",
@@ -103,7 +103,7 @@ const SHIFT_DIRECTION: Record<string, Command> = {
   ArrowDown: "shiftDown",
 };
 
-/** 前の formatKey の条件。 */
+/** The earlier conditions of formatKey. */
 function oldFormat(p: KeyPress): Command | null {
   if (!p.mod || p.alt || p.shift) return null;
   const key = p.key.toLowerCase();
@@ -111,8 +111,8 @@ function oldFormat(p: KeyPress): Command | null {
 }
 
 /**
- * 前の handleKey の、ふつうの場面の条件（formatKey のあと）。
- * 表のあとの決まりも含む: imeStart（日本語入力の打ち始め）、type（1 文字のキーで編集に入る）。
+ * The earlier conditions of handleKey for the normal context (after formatKey).
+ * Includes the rules after the table: imeStart (start of Japanese IME input), type (start editing with a single-character key).
  */
 function oldMap(p: KeyPress, composing: boolean, line: boolean, hasParent: boolean): Command | "imeStart" | "type" | null {
   const format = oldFormat(p);
@@ -135,7 +135,7 @@ function oldMap(p: KeyPress, composing: boolean, line: boolean, hasParent: boole
   else if (key === "F2" && plain) return "edit";
   else if (key === " " && plain) return "toggleFold";
   else if (key === "Delete" && plain) return "delete";
-  // 前は、複数の選択があるとき、検索の欄が出ているとき、の 2 行。どちらでもなければ、下へ流れて、どれにも当たらない
+  // Before, there were 2 rows: with a multiple selection, and with the search bar showing. If neither, it fell through and matched nothing
   else if (key === "Escape" && plain) return "escape";
   else if (key === "Backspace" && plain) return "closeOrParent";
   else if (key.startsWith("Arrow") && plain) return DIRECTION[key] ?? null;
@@ -154,7 +154,7 @@ function oldMap(p: KeyPress, composing: boolean, line: boolean, hasParent: boole
   return null;
 }
 
-/** 前の presentKey の条件（日本語入力のキーは、その前に外している）。 */
+/** The earlier conditions of presentKey (IME keys were excluded before it). */
 function oldPresent(p: KeyPress): Command | null {
   const { mod } = p;
   const plain = !mod && !p.alt && !p.shift;
@@ -178,7 +178,7 @@ function oldPresent(p: KeyPress): Command | null {
   return null;
 }
 
-/** 前の searchKey の条件。open は欄が出ているか、inField は欄の中のキーか（日本語入力の変換中でない）。 */
+/** The earlier conditions of searchKey. open is whether the bar is showing; inField is whether the key is inside the bar (and not composing). */
 function oldSearch(p: KeyPress, open: boolean, inField: boolean): Command | null {
   const { mod } = p;
   if (p.key.toLowerCase() === "f" && mod && !p.alt && !p.shift) return "openSearch";
@@ -190,7 +190,7 @@ function oldSearch(p: KeyPress, open: boolean, inField: boolean): Command | null
   return null;
 }
 
-/** 新しい振り分け（parts/keyboard.ts の searchKey と同じ順で、表を引く）。 */
+/** The new dispatch (consults the table in the same order as searchKey in parts/keyboard.ts). */
 function newSearch(p: KeyPress, open: boolean, inField: boolean): Command | null {
   let run = findKey(p, "always");
   if (!run && open) {
@@ -200,7 +200,7 @@ function newSearch(p: KeyPress, open: boolean, inField: boolean): Command | null
   return run;
 }
 
-test("ふつうの場面: どのキーと修飾キーの組でも、前と同じ働き", () => {
+test("Normal context: for every combination of key and modifiers, the same action as before", () => {
   let checked = 0;
   for (const composing of [false, true]) {
     for (const line of [false, true]) {
@@ -216,11 +216,11 @@ test("ふつうの場面: どのキーと修飾キーの組でも、前と同じ
   assert.equal(checked, KEYS.length * 8 * 8);
 });
 
-test("プレゼン中: 働くキーと、止めるだけのキーが、前と同じ", () => {
+test("Presenting: the keys that work and the keys that are only swallowed are the same as before", () => {
   eachPress((press, label) => assert.equal(findKey(press, "present"), oldPresent(press), label));
 });
 
-test("プレゼン中に止めるだけのキー（修飾キーを問わない物を含む）", () => {
+test("Keys only swallowed while presenting (including those with any modifiers)", () => {
   const blocked = (key: string, mods: Partial<KeyPress> = {}) =>
     findKey({ key, mod: false, shift: false, alt: false, ...mods }, "present");
   for (const key of ["Tab", "Insert", "Enter", "F2", "Delete", "ContextMenu"]) {
@@ -237,20 +237,20 @@ test("プレゼン中に止めるだけのキー（修飾キーを問わない�
     assert.equal(blocked(key, { mod: true, alt: true }), null, key);
     assert.equal(blocked(key), null, key);
   }
-  // 働くキー
+  // Keys that work
   assert.equal(blocked("ArrowUp"), "up");
   assert.equal(blocked(" "), "toggleFold");
   assert.equal(blocked("Escape"), "exitPresent");
-  // 検索は、プレゼン中も働く（場面 always）
+  // Search works while presenting too (context always)
   assert.equal(blocked("f", { mod: true }), null);
   assert.equal(findKey({ key: "f", mod: true, shift: false, alt: false }, "always"), "openSearch");
 });
 
-test("編集中の入力欄: 太字と斜体だけ", () => {
+test("The input field being edited: bold and italic only", () => {
   eachPress((press, label) => assert.equal(findKey(press, "field"), oldFormat(press), label));
 });
 
-test("検索: 欄が出ているか、欄の中かで、前と同じ働き", () => {
+test("Search: the same action as before, depending on whether the bar is showing and whether the key is inside it", () => {
   for (const open of [false, true]) {
     for (const inField of [false, true]) {
       eachPress((press, label) => {
@@ -260,32 +260,32 @@ test("検索: 欄が出ているか、欄の中かで、前と同じ働き", () 
   }
 });
 
-test("1 文字のキーは、大文字と小文字を区別しない。名前のキーは区別する", () => {
+test("Single-character keys are case-insensitive. Named keys are case-sensitive", () => {
   const mod = { mod: true, shift: false, alt: false };
   assert.equal(findKey({ key: "L", ...mod }, "map"), "toggleCheck");
   assert.equal(findKey({ key: "F", ...mod }, "always"), "openSearch");
   assert.equal(findKey({ key: "enter", mod: false, shift: false, alt: false }, "map"), null);
 });
 
-test("表のあとの決まり: 日本語入力の打ち始めと、1 文字のキー", () => {
+test("Rules after the table: the start of Japanese IME input, and single-character keys", () => {
   const plain = { mod: false, shift: false, alt: false };
-  // 日本語入力の打ち始めは、表より先に見る（Enter でも、編集に入る）
+  // The start of IME input is checked before the table (even Enter starts editing)
   assert.equal(mapKey({ key: "Process", ...plain }, true, true), "imeStart");
   assert.equal(mapKey({ key: "Enter", ...plain }, true, true), "imeStart");
-  // ルートと、コード・引用・表では、打ち始めても編集に入らない
+  // On the root, code, quotes and tables, typing does not start editing
   assert.equal(mapKey({ key: "Process", ...plain }, true, false), null);
   assert.equal(mapKey({ key: "a", ...plain }, false, false), null);
-  // 太字・斜体・メニューのキーは、日本語入力の打ち始めより先に働く
+  // The bold, italic and menu keys act before the start of IME input
   assert.equal(mapKey({ key: "b", mod: true, shift: false, alt: false }, true, true), "bold");
   assert.equal(mapKey({ key: "ContextMenu", ...plain }, true, true), "menu");
-  // 表に無い 1 文字のキーは、編集に入る。Shift を押していてもよい
+  // A single-character key not in the table starts editing. Shift may be held
   assert.equal(mapKey({ key: "a", ...plain }, false, true), "type");
   assert.equal(mapKey({ key: "A", mod: false, shift: true, alt: false }, false, true), "type");
   assert.equal(mapKey({ key: " ", mod: false, shift: true, alt: false }, false, true), "type");
   assert.equal(mapKey({ key: "a", mod: true, shift: false, alt: false }, false, true), null);
 });
 
-test("同じ場面の中に、同じキーと修飾キーの行が 2 つ無い", () => {
+test("No two rows in the same context have the same key and modifiers", () => {
   const seen = new Set<string>();
   for (const [key, mods, when] of KEYMAP) {
     const id = `${when}|${mods}|${key}`;
@@ -294,9 +294,9 @@ test("同じ場面の中に、同じキーと修飾キーの行が 2 つ無い",
   }
 });
 
-// ------------------------------------------------------------------ ショートカットキーの表（ヘルプ）
+// ------------------------------------------------------------------ The keyboard shortcut table (help)
 
-test("ヘルプの表のキーは、どれもキーの表にあり、説明は日本語と英語の両方がある", () => {
+test("Every key in the help table is in the key table, and every description exists in both Japanese and English", () => {
   const NAMES: Record<string, string> = { "↑": "ArrowUp", "↓": "ArrowDown", "→": "ArrowRight", "←": "ArrowLeft", Space: " ", Esc: "Escape" };
   const press = (label: string): KeyPress => {
     const parts = label.split("+");
@@ -314,8 +314,8 @@ test("ヘルプの表のキーは、どれもキーの表にあり、説明は�
       if (labels === null || labels === "[[") continue;
       for (const one of labels.split(" / ")) {
         const when: When = section.title === "helpEditing" ? "field" : "map";
-        // 編集中の確定・取り消し・改行は入力欄が受けるので、キーの表には書式のキーしか無い。ここでは、マップのキーだけを見る
-        // コピー・切り取り・貼り付けは、キーではなく、ブラウザの copy / cut / paste の出来事で受ける
+        // Commit, cancel and line break while editing are taken by the input field, so the key table has only the mark keys there. Only map keys are checked here
+        // Copy, cut and paste are taken through the browser's copy / cut / paste events, not as keys
         if (when === "map" && !/^Ctrl\+[CXV]$/.test(one)) assert.ok(findKey(press(one), "map") ?? findKey(press(one), "always"), `${one} はキーの表に無い`);
         keys++;
       }

@@ -1,4 +1,4 @@
-// 命令のあとの知らせの文（種類が自動で変わった、置いた所と違う場所にノードが出た）。
+// The messages after a command (a kind changed automatically, a node came out somewhere other than where it was placed).
 import type { KindChange } from "../domain/kinds";
 import type { NodeKind } from "../domain/tree";
 import type { StringKey } from "./i18n";
@@ -19,7 +19,7 @@ const KIND_NAMES: Record<NodeKind, StringKey> = {
 const fill = (text: string, values: Record<string, string | number>): string =>
   text.replace(/\{(\w+)\}/g, (all, key: string) => (key in values ? String(values[key]) : all));
 
-/** 置いた場所に合わせて種類が変わった事の知らせ。変わっていなければ null。 */
+/** The message that kinds changed to fit the place. null if nothing changed. */
 export function kindNotice(t: Translate, converted: readonly KindChange[]): string | null {
   if (!converted.length) return null;
   const total = converted.reduce((sum, c) => sum + c.count, 0);
@@ -29,12 +29,12 @@ export function kindNotice(t: Translate, converted: readonly KindChange[]): stri
   return fill(t(count > 1 ? "kindChangedMany" : "kindChanged"), names);
 }
 
-/** 見出しの後ろに置いた区切り線が、すぐ前の見出しの中へ入った事の知らせ。無ければ null。 */
+/** The message that a rule placed after a heading went into the heading just before. null if none. */
 export function ruleNotice(t: Translate, count: number): string | null {
   return count > 0 ? t("ruleMovedInside") : null;
 }
 
-/** そのほかで、ノードの場所が変わった事の知らせ。無ければ null。 */
+/** The message that other nodes changed place. null if none. */
 export function othersNotice(t: Translate, count: number): string | null {
   return count > 0 ? fill(t("othersMoved"), { n: count }) : null;
 }

@@ -1,10 +1,10 @@
 import type { StringKey } from "./i18n";
 import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
 
-/** 表の 1 行: 左に出すキー（「 / 」で区切った並び。null は、キーではない言葉を text から出す）と、右に出す説明。 */
+/** One row of the table: the keys shown on the left (a list separated by " / "; null means a non-key word taken from text) and the description on the right. */
 type HelpRow = readonly [keys: string | null, text: StringKey, label?: StringKey];
 
-/** ショートカットキーの表の中身。まとまりごとに、上から並べる。キーの決まりそのものは keymap.ts。 */
+/** The contents of the keyboard shortcut table, section by section from the top. The key rules themselves are in keymap.ts. */
 export const HELP_SECTIONS: readonly { title: StringKey; rows: readonly HelpRow[] }[] = [
   {
     title: "helpMove",
@@ -69,7 +69,7 @@ export interface HelpHost {
   onClose(): void;
 }
 
-/** ショートカットキーの表。ウィンドウの中央に、ごく薄い幕の上に出す。 */
+/** The keyboard shortcut table. Shown in the middle of the window over a very faint backdrop. */
 export class HelpDialog {
   private el: HTMLElement | null = null;
 
@@ -82,7 +82,7 @@ export class HelpDialog {
     return this.el !== null;
   }
 
-  /** mac は、Ctrl の代わりに ⌘ と書くかどうか。 */
+  /** mac is whether to write ⌘ instead of Ctrl. */
   open(mac = false): void {
     if (this.el) return;
     const { doc } = this;
@@ -131,7 +131,7 @@ export class HelpDialog {
     }
     panel.append(head, body);
     el.append(panel);
-    // 表の外側（幕）のクリックと Esc で閉じる。開いている間は、裏のマップにキーもホイールも届けない
+    // Closes on a click outside the table (on the backdrop) and on Esc. While open, neither keys nor the wheel reach the map behind
     el.addEventListener("click", (e) => {
       if (e.target === el) this.close();
     });
@@ -146,7 +146,7 @@ export class HelpDialog {
     el.focus({ preventScroll: true });
   }
 
-  /** 開いている間のキー。Esc で閉じる。ほかのキーは、何もしない（裏のマップにも渡さない）。 */
+  /** Keys while open. Esc closes. Other keys do nothing (and are not passed to the map behind). */
   handleKey(e: KeyboardEvent): boolean {
     if (!this.el || e.defaultPrevented || e.key !== "Escape") return false;
     e.preventDefault();
@@ -154,7 +154,7 @@ export class HelpDialog {
     return true;
   }
 
-  /** 閉じる。notify が false のときは、外側に知らせない（フォーカスを動かさない）。 */
+  /** Closes. When notify is false, the outside is not told (focus is not moved). */
   close(notify = true): void {
     if (!this.el) return;
     this.el.remove();

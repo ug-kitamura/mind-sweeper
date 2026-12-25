@@ -1,13 +1,13 @@
-// ブラウザ上のテスト用に、プラグインが使う範囲だけを真似た Obsidian API の代用品。
-// 本物の Obsidian の挙動を保証するものではない。
+// A stand-in for the Obsidian API for the browser tests, imitating only what the plugin uses.
+// It does not guarantee the behavior of the real Obsidian.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export const log = {
   created: [] as string[],
-  /** 保管庫に作ったファイルの中身（パス → バイト）。 */
+  /** The contents of files created in the vault (path → bytes). */
   files: {} as Record<string, ArrayBuffer>,
   notices: [] as string[],
-  /** マップの右下に出たメッセージ（消えたあとも残す）。 */
+  /** The messages shown at the bottom right of the map (kept after they disappear). */
   toasts: [] as string[],
   saves: 0,
   menus: [] as Menu[],
@@ -168,7 +168,7 @@ function inline(s: string): string {
     .replace(/\[\[([^\]]+)\]\]/g, '<a class="internal-link" data-href="$1">$1</a>');
 }
 
-/** 見出し・箇条書き・コードブロック・段落だけを扱う簡易的な描画。 */
+/** A simplified renderer that handles only headings, lists, code blocks and paragraphs. */
 function miniMarkdown(md: string): string {
   const out: string[] = [];
   const lines = md.split("\n");
@@ -239,7 +239,7 @@ function miniMarkdown(md: string): string {
 }
 
 export const MarkdownRenderer = {
-  // 本物と同じく非同期に描画する
+  // Render asynchronously, like the real one
   async render(_app: any, markdown: string, el: HTMLElement): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 5));
     el.innerHTML = miniMarkdown(markdown);
@@ -248,12 +248,12 @@ export const MarkdownRenderer = {
 
 export const Keymap = { isModEvent: () => false };
 export class TFile {}
-/** リンクの文字から、見出しやブロックの指定（# より後ろ）を除いた、ファイルの部分。 */
+/** The file part of a link text, without the heading or block part (from # on). */
 export function getLinkpath(linktext: string): string {
   return linktext.replace(/#.*$/, "");
 }
 export class FileSystemAdapter {}
-/** テストのブラウザは、デスクトップの Obsidian の代わり（Electron の API は、テストが window に置く）。 */
+/** The test browser stands in for desktop Obsidian (the tests put the Electron API on window). */
 export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isMacOS: false };
 export class MarkdownView {
   file: any = null;
@@ -270,7 +270,7 @@ export class Setting {}
 export function debounce<T extends (...args: any[]) => any>(fn: T): T {
   return fn;
 }
-/** 打った文字を含む名前だけを残す、簡単な検索。前のほうで合うほど点が高い。 */
+/** A simple search that keeps only names containing the typed text. An earlier match scores higher. */
 export function prepareFuzzySearch(query: string): (text: string) => { score: number } | null {
   const q = query.toLowerCase();
   return (text) => {
@@ -286,7 +286,7 @@ export function getLanguage(): string {
 }
 
 
-/** テストの中の Obsidian が持っているアイコン（新しい名前は、まだ無い版のつもり）。 */
+/** The icons the test Obsidian has (it pretends to be a version without the newer names). */
 export function getIcon(icon: string): SVGSVGElement | null {
   return icon === "circle-question-mark" ? null : document.createElementNS("http://www.w3.org/2000/svg", "svg");
 }

@@ -1,5 +1,5 @@
-// 入力欄。1 行の入力欄（見出し、箇条書き、文、ルート）と、複数行の入力欄（コード、引用、表）。
-// 何を書き戻すかの決まりは editor（finishLine、finishBlock）。ここは、欄を出す・キーを受ける・片付ける。
+// Input fields: the one-line field (headings, list items, text, the root) and the multi-line field (code, quotes, tables).
+// What gets written back is decided by the editor (finishLine, finishBlock). This part shows the field, takes keys and cleans up.
 import { commentInner, linePrefix } from "../../domain/markdown";
 import { pathOf } from "../../domain/navigation";
 import { ReadonlyNode, isVerbatim } from "../../domain/tree";
@@ -37,7 +37,7 @@ export class InlineEditor implements InputPort {
     if (!this.editing) this.stage.root.focus({ preventScroll: true });
   }
 
-  /** 入力中の内容。同じファイルが外で書き換えられたときに、読み直したあと同じノードで続けるために退避する。 */
+  /** The input in progress. Set aside when the same file is changed outside, to continue on the same node after the reload. */
   capture(): { path: number[]; kind: "title" | "block"; text: string } | null {
     const ed = this.editing;
     const node = ed && this.stage.editor.node(ed.id);
@@ -47,11 +47,11 @@ export class InlineEditor implements InputPort {
   }
 
   /**
-   * initial は入力欄の最初の中身。1 行のノードでは、記号の後ろに置く文字（whole が true なら記号も含めた全体）。
+   * initial is the field's initial content. For a one-line node, the text placed after the marker (the whole line including the marker if whole is true).
    */
   start(target: ReadonlyNode, kind: "title" | "block", initial?: string, whole = false): void {
     if (this.editing?.id === target.id && this.editing.kind === kind) return;
-    // ほかのノードの入力を確定し、折りたたまれた中にあれば見せて、選ぶ
+    // Commit the input of another node, reveal the node if it is inside a fold, and select it
     if (!this.stage.editor.prepareEdit(target)) return;
     const node = this.stage.editor.node(target.id);
     const view = this.stage.views.get(target.id);
@@ -67,7 +67,7 @@ export class InlineEditor implements InputPort {
     view.dispose?.();
     view.dispose = null;
     view.text = null;
-    // 記号（「## 」「- 」「3. 」「- [ ] 」）を付けた 1 行を見せる。打ち始めと Backspace でも記号は残す
+    // Show one line with its marker ("## ", "- ", "3. ", "- [ ] "). The marker stays on type-over and on Backspace too
     const shown = linePrefix(node) + node.text;
     field.textContent = whole ? (initial ?? shown) : linePrefix(node) + (initial ?? node.text);
     field.contentEditable = "plaintext-only";
@@ -77,7 +77,7 @@ export class InlineEditor implements InputPort {
 
     let done = false;
     const keepRange = keepRangeOnRightPress;
-    // explicit は、Enter か Tab で確定したとき。記号だけの空のノードは、このときだけ作る・空にする
+    // explicit means committed with Enter or Tab. Only then is a marker-only empty node created or emptied
     const finish = (commit: boolean, explicit = false) => {
       if (done) return;
       done = true;
@@ -102,10 +102,10 @@ export class InlineEditor implements InputPort {
     };
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation();
-      if (isImeKey(e)) return; // 日本語入力の変換確定は無視する
+      if (isImeKey(e)) return; // Ignore the Enter that confirms an IME conversion
       if (this.to.keys.fieldKey(e)) return;
       if (this.to.suggest.isOpen) {
-        // 候補が出ている間は、上下で選び、Enter か Tab で入れ、Esc で候補だけを閉じる
+        // While suggestions are showing, up and down choose, Enter or Tab inserts, and Esc closes just the suggestions
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
           this.to.suggest.move(e.key === "ArrowDown" ? 1 : -1);
@@ -136,18 +136,18 @@ export class InlineEditor implements InputPort {
         if (current) this.to.commands.addChild(current);
       }
     };
-    // メニューを開いている間は、フォーカスが外れても確定しない
+    // While the menu is open, losing focus does not commit
     const onBlur = () => {
       if (!this.to.range.holding) finish(true);
     };
-    // 「[[」を打ったら、リンク先の候補を出す。ルート（ファイル名）では出さない
+    // Typing "[[" shows link target suggestions. Not on the root (the file name)
     const onInput = () => {
       if (node.parent) this.to.suggest.update(field);
     };
     const onPaste = (e: ClipboardEvent) => {
-      // ファイルは、マップの側（クリップボードの部品）が取り込んで、埋め込みやリンクの文字を入れる
+      // Files are imported by the map side (the clipboard part), which inserts the embed or link text
       if (carriedFiles(e.clipboardData).length) return;
-      // 書式なしの 1 行として貼り付ける
+      // Paste as one line of plain text
       e.preventDefault();
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\s*[\r\n]+\s*/g, " ");
       execInsert(field.ownerDocument, text);
@@ -158,12 +158,12 @@ export class InlineEditor implements InputPort {
     field.addEventListener("input", onInput);
     field.addEventListener("mousedown", keepRange);
     const input: PendingInput = { id: node.id, finish: (commit) => finish(commit) };
-    // ルートと、文字がコメントだけのノードには、範囲の書式を出さない
+    // Range marks are not offered on the root or on nodes whose text is only a comment
     this.editing = { id: node.id, kind: "title", field, formats: !!node.parent && node.kind !== "rule" && !commentInner(node.text) };
     this.stage.editor.beginInput(input);
 
     field.focus({ preventScroll: true });
-    // カーソルは末尾に置く。文字がコメントだけのときは、中身の末尾（閉じる記号の手前）
+    // The caret goes at the end. When the text is only a comment, at the end of the content (before the closing marker)
     const range = field.ownerDocument.createRange();
     const inner = initial === undefined && node.parent ? commentInner(node.text) : null;
     if (inner && field.firstChild) {
@@ -178,7 +178,7 @@ export class InlineEditor implements InputPort {
     selection?.addRange(range);
   }
 
-  /** コード・引用・表を、Markdown のまま複数行の入力欄で編集する。 */
+  /** Edits code, a quote or a table as Markdown in a multi-line input field. */
   private startBlockEdit(node: ReadonlyNode, view: NodeView, initial?: string): void {
     const area = this.stage.root.ownerDocument.createElement("textarea");
     area.className = "mind-sweeper-field mind-sweeper-block-field";
@@ -187,7 +187,7 @@ export class InlineEditor implements InputPort {
     area.rows = 1;
     view.el.insertBefore(area, view.foldEl);
     view.el.classList.add("is-editing", "is-editing-block");
-    // 幅は、いちばん長い行に合わせる。同じ書体の見えない写しで測る（上限と下限は CSS）
+    // The width follows the longest line, measured with an invisible copy in the same font (upper and lower limits are in CSS)
     const mirror = this.stage.root.ownerDocument.createElement("div");
     mirror.className = "mind-sweeper-block-mirror";
     view.el.insertBefore(mirror, area);
@@ -195,9 +195,9 @@ export class InlineEditor implements InputPort {
       mirror.textContent = area.value || " ";
       const style = this.stage.win.getComputedStyle(area);
       const extra = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
-      // カーソルの分として、1 文字ほどの余裕を足す
+      // Add about one character of room for the caret
       area.style.width = Math.ceil(mirror.getBoundingClientRect().width / this.to.viewport.scale + extra + parseFloat(style.fontSize)) + "px";
-      // いったん指定を外して、中身の高さを測り直す
+      // Clear the height first and measure the content's height again
       area.style.removeProperty("height");
       area.style.height = area.scrollHeight + 2 + "px";
     };
@@ -232,7 +232,7 @@ export class InlineEditor implements InputPort {
         e.preventDefault();
         finish(false);
       } else if (e.key === "Enter" && (e.altKey || e.shiftKey) && !e.ctrlKey && !e.metaKey) {
-        // Alt+Enter（と Shift+Enter）はノードの中での改行
+        // Alt+Enter (and Shift+Enter) is a line break inside the node
         e.preventDefault();
         insertText(area, area.selectionStart, area.selectionEnd, "\n");
         resize();
@@ -250,7 +250,7 @@ export class InlineEditor implements InputPort {
     this.stage.editor.beginInput(input);
 
     area.focus({ preventScroll: true });
-    // カーソルは末尾に置く。コメントは、中身の末尾（閉じる記号の手前）
+    // The caret goes at the end. For a comment, at the end of the content (before the closing marker)
     const caret = (initial === undefined ? commentInner(area.value)?.end : undefined) ?? area.value.length;
     area.setSelectionRange(caret, caret);
     resize();

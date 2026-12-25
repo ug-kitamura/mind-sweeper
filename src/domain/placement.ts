@@ -1,18 +1,18 @@
-// 命令が置いた場所と、Markdown として読み直した場所の食い違いを調べる。
-// 木は、書き出した Markdown を読み直した形が正しい（settle）。命令が置いたとおりの場所に出なかったノードは、画面で知らせる。
+// Finds differences between where a command placed nodes and where they are after re-parsing as Markdown.
+// The correct tree is the one re-parsed from the written Markdown (settle). A node that did not come out where the command placed it is reported on screen.
 import type { ReadonlyNode } from "./tree";
 
-/** 読み直しで、命令が置いた所と違う親の下に出たノードの数。 */
+/** The number of nodes that came out under a different parent than the command placed them, after re-parsing. */
 export interface Displaced {
-  /** すぐ前の見出しの中へ入った区切り線の数。 */
+  /** The number of rules that went into the heading just before them. */
   rules: number;
-  /** そのほかの、場所が変わったノードの数。決まりの上では 0。 */
+  /** The number of other nodes whose place changed. By the rules it is 0. */
   others: number;
-  /** 場所が変わったノードの id。 */
+  /** The ids of the nodes whose place changed. */
   ids: number[];
 }
 
-/** ノードごとの、親の id。 */
+/** The parent id of each node. */
 export function parentIds(root: ReadonlyNode): Map<number, number> {
   const out = new Map<number, number>();
   const visit = (n: ReadonlyNode): void => {
@@ -24,9 +24,9 @@ export function parentIds(root: ReadonlyNode): Map<number, number> {
 }
 
 /**
- * 読み直した木（root）で、親が placed（読み直す前の木の `parentIds`）と違うノードを数える。
- * 読み直しで場所が変わってよいのは、見出しの後ろに置かれた区切り線だけ（Markdown では、すぐ前の見出しの中身として読まれる。
- * 区切り線は見出しになれないので、種類ではなく場所が変わる）。それ以外が 1 つでもあれば、others に数える（知らせるため）。
+ * Counts the nodes of the re-parsed tree (root) whose parent differs from placed (the `parentIds` of the tree before re-parsing).
+ * The only nodes allowed to change place on re-parsing are rules placed after a heading (Markdown reads them as content of the heading just before.
+ * A rule cannot become a heading, so its place changes instead of its kind). Anything else is counted in others (to be reported).
  */
 export function displaced(placed: ReadonlyMap<number, number>, root: ReadonlyNode): Displaced {
   const out: Displaced = { rules: 0, others: 0, ids: [] };

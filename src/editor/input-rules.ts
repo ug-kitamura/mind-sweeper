@@ -1,12 +1,12 @@
 /**
- * 命令や画面の動きの前に、入力中の欄をどう片付けるかの表。
- * commit は確定してから進む、discard は捨ててから進む、keep は触らない。
- * 片付けは `Editor.settleInput` の 1 か所で行い、命令はここに書いた名前で頼む。
+ * A table of how to settle the open input field before a command or a screen action.
+ * commit commits and proceeds, discard throws it away and proceeds, keep leaves it alone.
+ * Settling happens in one place, `Editor.settleInput`, and commands ask for it by the names written here.
  */
 export type InputRule = "commit" | "discard" | "keep";
 
 export const INPUT_RULES = {
-  // 木を変える命令
+  // Commands that change the tree
   addChild: "commit",
   addSibling: "commit",
   delete: "commit",
@@ -17,23 +17,23 @@ export const INPUT_RULES = {
   toggleCheck: "commit",
   undo: "commit",
   redo: "commit",
-  // 入力中には届かない命令（キーは入力欄が受け、ドラッグは押した時点で確定している）
+  // Commands that do not arrive during input (keys go to the input field, and a drag has already committed on press)
   move: "keep",
   reorder: "keep",
-  // 入力の確定そのもの（片付けたあとに呼ばれる）
+  // Committing the input itself (called after settling)
   finishLine: "keep",
   finishBlock: "keep",
-  // 選択と折りたたみ
+  // Selection and folding
   select: "keep",
   toggleFold: "commit",
   foldAll: "commit",
-  // ほかのノードの入力を確定してから、編集に入る
+  // Commit the input of another node, then start editing
   edit: "commit",
-  // 読み込みとモード
+  // Loading and modes
   load: "discard",
   present: "commit",
   close: "commit",
-  // 画面だけの動き
+  // Screen-only actions
   showWholeBlock: "commit",
   openViewer: "commit",
   exportImage: "commit",

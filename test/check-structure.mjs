@@ -1,7 +1,7 @@
-// ソースの構成の決まりを確かめる（openspec/specs/architecture）。
-// 実行: node test/check-structure.mjs
-// 合わない所があれば、ファイル・行・決まりを出して、失敗で終わる。
-// 道具は足さない。import の読み取りには、開発用に入っている TypeScript を使う（文字や注釈の中の import を拾わないため）。
+// Checks the source structure rules (openspec/specs/architecture).
+// Run: node test/check-structure.mjs
+// On a violation it prints the file, line and rule, and exits with failure.
+// No tool is added. Imports are read with the TypeScript already installed for development (so imports inside strings and comments are not picked up).
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,20 +10,20 @@ import ts from "typescript";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = "src";
 
-/** 層。下から順。import は、上の層から下の層へだけ向ける。 */
+/** The layers, from the bottom. Imports go only from an upper layer to a lower one. */
 const LAYERS = ["domain", "editor", "ui", "obsidian"];
-/** ビルドの入り口。層の外に置ける、ただ 1 つのファイル。いちばん上の層として扱う。 */
+/** The build entry point. The only file allowed outside the layers. Treated as the top layer. */
 const ENTRY = "src/main.ts";
-/** 1 ファイルの行数の上限。 */
+/** The maximum number of lines per file. */
 const MAX_LINES = 500;
-/** その層でだけ import できる、外の物。 */
+/** The outside modules that only that layer may import. */
 const PACKAGES = { obsidian: "obsidian", electron: "obsidian", "html-to-image": "ui" };
-/** 木を変える関数のファイル。editor の層（と、同じ domain の層）だけが読める。 */
+/** The files with functions that change the tree. Only the editor layer (and the domain layer itself) may read them. */
 const TREE_WRITER = "src/domain/operations.ts";
-/** 画面の部品のフォルダと、部品をつなぐまとめ役。部品は、ほかの部品とまとめ役を読めない（型だけでも）。 */
+/** The folder of screen parts, and the coordinator that connects them. A part may not read other parts or the coordinator (not even types). */
 const UI_PARTS = "src/ui/parts/";
 const UI_COORDINATOR = "src/ui/mind-map.ts";
-/** CSS のクラスと変数の、前の接頭辞。今は `mind-sweeper-`。ソースとスタイルに残さない。 */
+/** Earlier prefixes of CSS classes and variables. It is `mind-sweeper-` now. They must not remain in source or styles. */
 const OLD_PREFIX = /(^|[^a-z])hmm-/;
 const STYLES = "styles.css";
 
@@ -40,18 +40,18 @@ function listSources(dir) {
   return out;
 }
 
-/** そのファイルの層。層の外は null。 */
+/** The layer of that file. null outside the layers. */
 function layerOf(file) {
   const [top, layer, ...rest] = file.split("/");
   return top === SRC && rest.length > 0 && LAYERS.includes(layer) ? layer : null;
 }
 
-/** 向きを比べるための段。入り口は、いちばん上の層と同じ。 */
+/** The rank used to compare direction. The entry point ranks with the top layer. */
 function rankOf(file) {
   return file === ENTRY ? LAYERS.length - 1 : LAYERS.indexOf(layerOf(file));
 }
 
-/** そのファイルの import を読む。型だけの import には typeOnly を付ける。 */
+/** Reads the imports of that file. Type-only imports are marked typeOnly. */
 function importsOf(file, text) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.ES2020, true);
   const found = [];
@@ -88,7 +88,7 @@ function importsOf(file, text) {
   return found;
 }
 
-/** 相対の import の先のファイル。src の外や、見つからない物は null。 */
+/** The file a relative import points to. null for anything outside src or not found. */
 function resolveImport(from, spec) {
   const base = posix.join(posix.dirname(from), spec);
   for (const candidate of [base + ".ts", base + "/index.ts", base]) {
@@ -97,15 +97,15 @@ function resolveImport(from, spec) {
   return null;
 }
 
-/** 前の接頭辞が残っている行を出す。 */
+/** Reports lines where an earlier prefix remains. */
 function reportOldPrefix(file, text) {
   text.split("\n").forEach((line, i) => {
-    if (OLD_PREFIX.test(line)) report(file, i + 1, "名前", "CSS のクラスと変数は mind-sweeper- で始める（前の hmm- は使わない）");
+    if (OLD_PREFIX.test(line)) report(file, i + 1, "name", "CSS classes and variables start with mind-sweeper- (the earlier hmm- is not used)");
   });
 }
 
 const files = listSources(join(root, SRC));
-/** 値の import の向き（輪を探すため）。 */
+/** The direction of value imports (to find cycles). */
 const valueEdges = new Map(files.map((f) => [f, []]));
 
 for (const file of files) {
@@ -113,11 +113,11 @@ for (const file of files) {
   const layer = layerOf(file);
 
   if (!layer && file !== ENTRY) {
-    report(file, 1, "置き場所", `src/ のソースは ${LAYERS.map((l) => `src/${l}/`).join(" ")} のどれかに置く`);
+    report(file, 1, "location", `sources under src/ go in one of ${LAYERS.map((l) => `src/${l}/`).join(" ")}`);
   }
   reportOldPrefix(file, text);
   const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
-  if (lines > MAX_LINES) report(file, lines, "大きさ", `${lines} 行ある。1 ファイルは ${MAX_LINES} 行まで`);
+  if (lines > MAX_LINES) report(file, lines, "size", `${lines} lines. A file may have at most ${MAX_LINES} lines`);
 
   for (const { spec, line, typeOnly } of importsOf(file, text)) {
     if (!spec.startsWith(".")) {
@@ -125,33 +125,33 @@ for (const file of files) {
       const home = PACKAGES[name];
       const here = file === ENTRY ? LAYERS[LAYERS.length - 1] : layer;
       if (home ? home !== here : here === "domain" || here === "editor") {
-        report(file, line, "外の物", home ? `${name} を読めるのは ${home} の層だけ` : `${here} の層は、外の物（${name}）を読めない`);
+        report(file, line, "external", home ? `only the ${home} layer may import ${name}` : `the ${here} layer may not import the external module ${name}`);
       }
       continue;
     }
     const target = resolveImport(file, spec);
     if (!target) {
-      report(file, line, "import", `import の先が見つからない: ${spec}`);
+      report(file, line, "import", `import target not found: ${spec}`);
       continue;
     }
     if (!typeOnly) valueEdges.get(file).push({ target, line });
     if (target === TREE_WRITER && layer !== "domain" && layer !== "editor") {
-      report(file, line, "木を変える道", `木を変える関数（${TREE_WRITER}）を読めるのは editor の層だけ`);
+      report(file, line, "tree writer", `only the editor layer may import the functions that change the tree (${TREE_WRITER})`);
     }
     if (rankOf(target) > rankOf(file)) {
-      report(file, line, "向き", `${layer} の層から、上の ${layerOf(target)} の層（${target}）は読めない`);
+      report(file, line, "direction", `the ${layer} layer may not import the upper ${layerOf(target)} layer (${target})`);
     }
-    if (target === ENTRY) report(file, line, "向き", `入り口（${ENTRY}）は、ほかのファイルから読まない`);
+    if (target === ENTRY) report(file, line, "direction", `the entry point (${ENTRY}) is not imported from other files`);
     if (file.startsWith(UI_PARTS) && (target.startsWith(UI_PARTS) || target === UI_COORDINATOR)) {
-      const what = target === UI_COORDINATOR ? "まとめ役" : "ほかの部品";
-      report(file, line, "部品", `画面の部品は、${what}（${target}）を読めない。相手の口は、窓口の型（src/ui/ports.ts）で受け取る`);
+      const what = target === UI_COORDINATOR ? "the coordinator" : "another part";
+      report(file, line, "part", `a screen part may not import ${what} (${target}). Use the port types (src/ui/ports.ts) instead`);
     }
   }
 }
 
 if (existsSync(join(root, STYLES))) reportOldPrefix(STYLES, readFileSync(join(root, STYLES), "utf8"));
 
-// 値の import の輪（型だけの import は数えない）
+// Cycles of value imports (type-only imports are not counted)
 const state = new Map();
 const stack = [];
 const seenCycles = new Set();
@@ -164,7 +164,7 @@ function walk(file) {
       const key = [...cycle].sort().join(" ");
       if (!seenCycles.has(key)) {
         seenCycles.add(key);
-        report(file, line, "輪", `import が輪になっている: ${[...cycle, target].join(" → ")}`);
+        report(file, line, "cycle", `import cycle: ${[...cycle, target].join(" → ")}`);
       }
     } else if (!state.has(target)) walk(target);
   }
@@ -175,7 +175,7 @@ for (const file of files) if (!state.has(file)) walk(file);
 
 if (problems.length) {
   for (const p of problems) console.error(`${p.file}:${p.line} [${p.rule}] ${p.message}`);
-  console.error(`\ncheck:structure: ${problems.length} 件、構成の決まりに合わない`);
+  console.error(`\ncheck:structure: ${problems.length} violation(s) of the structure rules`);
   process.exit(1);
 }
-console.log(`check:structure: ${files.length} ファイル、決まりに合っている`);
+console.log(`check:structure: ${files.length} files follow the rules`);

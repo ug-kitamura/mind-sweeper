@@ -1,4 +1,4 @@
-// サムネイル。ノードの文字の中の画像と動画を見つけ、サムネイルを描き、モーダルで開く。
+// Thumbnails: finds the images and videos in a node's text, draws thumbnails and opens them in the viewer.
 import { splitIcon } from "../../domain/icons";
 import { mapProseLines } from "../../domain/links";
 import { findMedia, mediaName, stripMedia } from "../../domain/media";
@@ -15,7 +15,7 @@ type Needs = {
   t: Translate;
 };
 
-/** 表と引用の中の、サムネイルを置く場所の目印（私用領域の文字で番号を挟む）。 */
+/** The placeholder for where a thumbnail goes inside tables and quotes (a number between private-use characters). */
 const THUMB_MARK = /\uE000(\d+)\uE001/g;
 
 export class NodeMedia implements ThumbsPort {
@@ -43,17 +43,17 @@ export class NodeMedia implements ThumbsPort {
     return this.viewer.handleKey(e);
   }
 
-  /** モーダルを閉じる（別のファイルを読み込むとき、片付けるとき）。フォーカスは動かさない。 */
+  /** Closes the viewer (when another file is loaded, on teardown). Focus is not moved. */
   closeViewer(): void {
     this.viewer.close(false);
   }
 
-  /** ノードの文字の中の、表示できる画像と動画。ルートと、コード・コメントは対象にしない。 */
+  /** The displayable images and videos in a node's text. The root, code and comments are not covered. */
   mediaOf(node: ReadonlyNode): { rest: string; items: MediaItem[] } {
     if (!node.parent || isVerbatim(node)) return { rest: node.text, items: [] };
     const items: MediaItem[] = [];
     if (isMultiline(node)) {
-      // 表と引用は、埋め込みを書いた場所に目印を置き、外側が描いたあとでサムネイルに差し替える
+      // In tables and quotes, a placeholder is put where the embed was written and swapped for a thumbnail after the outside renders
       const rest = mapProseLines(node.text, (line) => {
         let out = "";
         let at = 0;
@@ -69,7 +69,7 @@ export class NodeMedia implements ThumbsPort {
       return { rest, items };
     }
     const rest = splitIcon(node.text).rest;
-    // 見つからないファイルは、埋め込みとして扱わず、文字のまま描く
+    // A file that is not found is not treated as an embed; it is rendered as text
     const refs = findMedia(rest).filter((ref) => {
       const url = this.to.resources.resolveMedia(ref.link);
       if (url) items.push({ url, kind: ref.kind, name: mediaName(ref.link) });
@@ -78,13 +78,13 @@ export class NodeMedia implements ThumbsPort {
     return { rest: stripMedia(rest, refs), items };
   }
 
-  /** サムネイルを描く。動画と gif は動かさず、▶ を重ねる。 */
+  /** Draws a thumbnail. Videos and gifs do not play; a ▶ is laid over them. */
   draw(el: HTMLElement, items: MediaItem[]): void {
     el.textContent = "";
     items.forEach((item, i) => el.appendChild(this.makeThumb(item, i)));
   }
 
-  /** 表と引用の中の目印を、サムネイルに差し替える。 */
+  /** Swaps the placeholders inside tables and quotes for thumbnails. */
   placeIn(el: HTMLElement, items: MediaItem[]): void {
     const doc = this.stage.root.ownerDocument;
     const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -119,7 +119,7 @@ export class NodeMedia implements ThumbsPort {
       video.muted = true;
       video.preload = "metadata";
       video.playsInline = true;
-      // 最初のコマを見せる
+      // Show the first frame
       video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
       thumb.appendChild(video);
     } else {
@@ -127,7 +127,7 @@ export class NodeMedia implements ThumbsPort {
       img.alt = item.name;
       img.draggable = false;
       if (item.kind === "motion") {
-        // gif は、読み込んだら 1 コマ目をキャンバスに写して、動かないサムネイルにする
+        // Once a gif loads, its first frame is copied to a canvas to make a still thumbnail
         img.addEventListener("load", () => {
           const canvas = doc.createElement("canvas");
           canvas.width = img.naturalWidth;
@@ -154,7 +154,7 @@ export class NodeMedia implements ThumbsPort {
     return thumb;
   }
 
-  /** マップ全体の画像と動画。文書の順（折りたたみの中も含む）。 */
+  /** The images and videos of the whole map, in document order (including inside folds). */
   private allMedia(): ViewerItem[] {
     const all: ViewerItem[] = [];
     walk(this.stage.editor.root, (n) => {
@@ -163,7 +163,7 @@ export class NodeMedia implements ThumbsPort {
     return all;
   }
 
-  /** ノードの index 番目の画像や動画を、モーダルで開く。 */
+  /** Opens the index-th image or video of a node in the viewer. */
   openViewer(node: ReadonlyNode, index = 0): void {
     this.stage.editor.settleInput("openViewer");
     const all = this.allMedia();

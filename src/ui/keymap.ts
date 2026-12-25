@@ -1,8 +1,8 @@
-// キーとモードの表。マップが受け取るキーと、場面ごとの働きは、ここに書く（openspec/specs/architecture）。
-// 画面を使わない（単体テスト test/keymap.test.ts で、表だけを確かめられる）。
-// Obsidian のホットキーより優先させるための登録（registeredKeys）も、この表から作る。
+// The table of keys and modes. The keys the map handles, and what they do in each context, are written here (openspec/specs/architecture).
+// It does not use the screen (the unit test test/keymap.test.ts can check the table alone).
+// The registration that gives them priority over Obsidian hotkeys (registeredKeys) is built from this table too.
 
-/** キーの働き。中の場合分け（Esc は、複数の選択を外す → 検索の欄を閉じる、など）は、働きの側（parts/keyboard.ts）に書く。 */
+/** What a key does. Branching inside an action (Esc clears a multiple selection → closes the search bar, and so on) is written on the action side (parts/keyboard.ts). */
 export type Command =
   | "addChild"
   | "addSibling"
@@ -10,9 +10,9 @@ export type Command =
   | "edit"
   | "toggleFold"
   | "delete"
-  /** 複数の選択を外す。無ければ、検索の欄を閉じる。どちらでもなければ、キーを受け取らない。 */
+  /** Clears a multiple selection. If there is none, closes the search bar. If neither, the key is not handled. */
   | "escape"
-  /** 開いていれば閉じる。閉じていれば（子がいなければ）親へ移る。 */
+  /** Folds if unfolded. If folded (or it has no children), moves to the parent. */
   | "closeOrParent"
   | "left"
   | "right"
@@ -20,7 +20,7 @@ export type Command =
   | "down"
   | "extendUp"
   | "extendDown"
-  /** Ctrl/Cmd + 矢印: 上下は兄弟内の並べ替え、右はチャンクダウン、左はチャンクアップ。 */
+  /** Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up. */
   | "shiftLeft"
   | "shiftRight"
   | "shiftUp"
@@ -30,43 +30,43 @@ export type Command =
   | "firstSibling"
   | "lastSibling"
   | "toggleCheck"
-  /** ノードのメニュー。開くのは、キーを離したとき（parts/keyboard.ts の見張り）。 */
+  /** The node menu. It opens when the key is released (watched in parts/keyboard.ts). */
   | "menu"
   | "undo"
   | "redo"
-  /** 太字と斜体。編集中は選んでいる範囲、そうでなければ文字全体。 */
+  /** Bold and italic. While editing, on the selected range; otherwise on the whole text. */
   | "bold"
   | "italic"
   | "openSearch"
   | "searchNext"
   | "searchPrev"
   | "closeSearch"
-  /** プレゼン中の Esc。検索の欄が出ていれば閉じる。出ていなければ、プレゼンを終える。 */
+  /** Esc while presenting. Closes the search bar if it is showing. Otherwise ends the presentation. */
   | "exitPresent"
-  /** 止めるだけ。何もしないが、キーは受け取る（Obsidian の同じキーのホットキーにも渡さない）。 */
+  /** Just swallow it. Does nothing, but the key is handled (and not passed to an Obsidian hotkey on the same key). */
   | "block";
 
 /**
- * 場面。キーを見る順は、モーダル（表を引かずにモーダルへ渡す）→ always・search・searchField → field → present → map。
- * - always: いつでも
- * - search: 検索の欄が出ているとき（フォーカスがどこにあっても）
- * - searchField: 検索の欄の中
- * - field: 編集中の入力欄の中（入力欄の中だけのキーは、入力欄の部品が持つ）
- * - present: プレゼン中
- * - map: ふつう
+ * Contexts. Keys are checked in this order: modal (passed to the modal without consulting the table) → always, search, searchField → field → present → map.
+ * - always: at any time
+ * - search: while the search bar is showing (wherever the focus is)
+ * - searchField: inside the search bar
+ * - field: inside the input field being edited (keys that belong only to the input field are held by its part)
+ * - present: while presenting
+ * - map: normal
  */
 export type When = "always" | "search" | "searchField" | "field" | "present" | "map";
 
 /**
- * 修飾キーの条件。Mod は Ctrl か Cmd。
- * - "" は何も押さない。"Shift" "Alt" "Mod" "Mod+Shift" は、それだけを押す
- * - "*" は問わない。"Shift+*" は Shift と、ほかは問わない。"Mod+Shift?" は Mod、Alt なし、Shift は問わない
+ * Modifier conditions. Mod is Ctrl or Cmd.
+ * - "" means none pressed. "Shift" "Alt" "Mod" "Mod+Shift" mean exactly those
+ * - "*" means any. "Shift+*" means Shift and anything else. "Mod+Shift?" means Mod, no Alt, Shift optional
  */
 export type Mods = "" | "Shift" | "Alt" | "Mod" | "Mod+Shift" | "*" | "Shift+*" | "Mod+Shift?";
 
 export type KeyRow = readonly [key: string, mods: Mods, when: When, run: Command];
 
-/** 押されたキー。key は KeyboardEvent.key のまま。mod は Ctrl か Cmd。 */
+/** The key pressed. key is KeyboardEvent.key as it is. mod is Ctrl or Cmd. */
 export interface KeyPress {
   key: string;
   mod: boolean;
@@ -75,11 +75,11 @@ export interface KeyPress {
 }
 
 /**
- * キーの表。同じ場面の中では、上の行が先に当たる。
- * 1 文字のキー（"l" など）は、大文字と小文字を区別しない。
+ * The key table. Within a context, an earlier row matches first.
+ * Single-character keys ("l" and so on) are case-insensitive.
  */
 export const KEYMAP: readonly KeyRow[] = [
-  // ---- ふつう
+  // ---- Normal
   ["Tab", "", "map", "addChild"],
   ["Insert", "", "map", "addChild"],
   ["Enter", "", "map", "addSibling"],
@@ -93,7 +93,7 @@ export const KEYMAP: readonly KeyRow[] = [
   ["ArrowRight", "", "map", "right"],
   ["ArrowUp", "", "map", "up"],
   ["ArrowDown", "", "map", "down"],
-  // Shift+↑↓ は選択を広げる。Shift+←→ は何もしない（複数の選択は、そのまま）
+  // Shift+↑↓ extends the selection. Shift+←→ does nothing (a multiple selection stays as it is)
   ["ArrowLeft", "Shift", "map", "block"],
   ["ArrowRight", "Shift", "map", "block"],
   ["ArrowUp", "Shift", "map", "extendUp"],
@@ -116,11 +116,11 @@ export const KEYMAP: readonly KeyRow[] = [
   ["b", "Mod", "map", "bold"],
   ["i", "Mod", "map", "italic"],
 
-  // ---- 編集中の入力欄
+  // ---- The input field being edited
   ["b", "Mod", "field", "bold"],
   ["i", "Mod", "field", "italic"],
 
-  // ---- 検索
+  // ---- Search
   ["f", "Mod", "always", "openSearch"],
   ["F3", "", "search", "searchNext"],
   ["F3", "Shift", "search", "searchPrev"],
@@ -128,7 +128,7 @@ export const KEYMAP: readonly KeyRow[] = [
   ["Enter", "Shift", "searchField", "searchPrev"],
   ["Escape", "", "searchField", "closeSearch"],
 
-  // ---- プレゼン中。働くのは、選択の移動と開閉だけ
+  // ---- While presenting. Only moving the selection and folding work
   [" ", "", "present", "toggleFold"],
   ["Escape", "", "present", "exitPresent"],
   ["Backspace", "", "present", "closeOrParent"],
@@ -140,7 +140,7 @@ export const KEYMAP: readonly KeyRow[] = [
   ["End", "Mod", "present", "selectLast"],
   ["Home", "", "present", "firstSibling"],
   ["End", "", "present", "lastSibling"],
-  // 編集のキー（足す、消す、動かす、書式、元に戻す、メニュー）は、止めるだけ
+  // Editing keys (add, remove, move, marks, undo, menu) are just swallowed
   ["Tab", "*", "present", "block"],
   ["Insert", "*", "present", "block"],
   ["Enter", "*", "present", "block"],
@@ -180,7 +180,7 @@ function modsMatch(mods: Mods, p: KeyPress): boolean {
   }
 }
 
-/** その場面で、押されたキーに当たる働き。無ければ null。 */
+/** The action matching the pressed key in that context. null if none. */
 export function findKey(press: KeyPress, when: When): Command | null {
   for (const [key, mods, rowWhen, run] of KEYMAP) {
     if (rowWhen !== when) continue;
@@ -190,15 +190,15 @@ export function findKey(press: KeyPress, when: When): Command | null {
   return null;
 }
 
-/** 日本語入力の打ち始めより先に働く物（今までの順のまま）。 */
+/** Things that act before the start of Japanese IME input (the order is as it has been). */
 const BEFORE_IME: ReadonlySet<Command> = new Set<Command>(["bold", "italic", "menu"]);
 
 /**
- * ふつうの場面でのキー。表のあとの決まり（どのキーかではなく、条件で決まる物）は、ここだけに書く。
- * - imeStart: 日本語入力で打ち始めた。入力欄を空にして編集に入り、変換中の文字は欄に受け取らせる
- * - type: 表に無い 1 文字のキー。記号は残し、中身を打った文字に置き換えて編集に入る
+ * Keys in the normal context. The rules after the table (decided by conditions rather than by which key) are written only here.
+ * - imeStart: typing started with the Japanese IME. Start editing with an empty field and let the field receive the composing text
+ * - type: a single-character key not in the table. Keep the marker, replace the content with the typed character and start editing
  *
- * composing は、日本語入力の変換中のキーか。typable は、選んでいるノードが 1 行の入力欄で書けるか（ルートと、コード・引用・表を除く）。
+ * composing is whether the key belongs to an IME composition. typable is whether the selected node can be written in a one-line input field (not the root, code, quotes or tables).
  */
 export function mapKey(press: KeyPress, composing: boolean, typable: boolean): Command | "imeStart" | "type" | null {
   const run = findKey(press, "map");
@@ -208,7 +208,7 @@ export function mapKey(press: KeyPress, composing: boolean, typable: boolean): C
   return press.key.length === 1 && !press.mod && !press.alt && typable ? "type" : null;
 }
 
-/** Obsidian に登録するときの修飾キーの書き方。 */
+/** How modifiers are written when registering with Obsidian. */
 export type RegisteredMod = "Mod" | "Shift" | "Alt";
 
 const REGISTERED_MODS: Partial<Record<Mods, RegisteredMod[]>> = {
@@ -220,8 +220,8 @@ const REGISTERED_MODS: Partial<Record<Mods, RegisteredMod[]>> = {
 };
 
 /**
- * Obsidian に登録するキー（Obsidian 側の同じキーのホットキーより、マップを優先させる）。
- * 修飾キーを「それだけ」と書いた行から、重なりを除いて、表の順に作る。
+ * The keys registered with Obsidian (to give the map priority over Obsidian hotkeys on the same keys).
+ * Built in table order, without duplicates, from the rows whose modifiers are written as "exactly those".
  */
 export function registeredKeys(): [RegisteredMod[], string][] {
   const seen = new Set<string>();

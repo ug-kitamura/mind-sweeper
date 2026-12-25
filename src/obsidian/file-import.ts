@@ -6,36 +6,36 @@ import { droppedFilePath } from "./desktop";
 import { folderOfFile, freePath, vaultBasePath } from "./vault-paths";
 
 /**
- * ファイルの持ち込み。保管庫の外のファイルは、ノートと同じフォルダにコピーする。保管庫の中のファイルは、コピーせずに指す。
- * どちらも、ノードに書く文字（埋め込みかリンク）にして返す。
+ * Importing files. A file outside the vault is copied to the note's folder. A file inside the vault is referenced without copying.
+ * Either way the result is the text to write in a node (an embed or a link).
  */
 
-/** コピーを始めてから「コピーしています…」を出すまでの待ち時間。これより早く終われば出さない。 */
+/** How long after a copy starts before "Copying…" is shown. If it finishes sooner, nothing is shown. */
 const COPYING_WAIT_MS = 500;
 
-/** 持ち込みに要る物。 */
+/** What importing needs. */
 export interface ImportContext {
   app: App;
-  /** 開いているノート。コピー先のフォルダと、リンクの書き方を決める。 */
+  /** The open note. It decides the folder to copy to and how links are written. */
   source: TFile;
   t: Translate;
-  /** マップの右下に知らせを出す（Obsidian の通知は使わない）。ms が 0 なら、出したままにする。 */
+  /** Shows a message at the bottom right of the map (Obsidian's notices are not used). With ms 0 it stays. */
   show(text: string, ms?: number): MapMessage | null;
 }
 
-/** 持ち込まれたファイルを、ノードに書く文字にして、ファイルごとに返す。取り込めなかった物は、飛ばして知らせる。 */
+/** Turns imported files into the text to write in a node, one per file. Those that could not be imported are skipped and reported. */
 export async function importFiles(ctx: ImportContext, files: File[], pasted: boolean): Promise<string[]> {
   const { app, source, t } = ctx;
   const links: string[] = [];
-  /** コピーしてできたファイルの名前と、取り込めなかったファイルの名前。 */
+  /** The names of the files created by copying, and of the files that could not be imported. */
   const copied: string[] = [];
   const failed: string[] = [];
-  // コピーに時間がかかるときだけ、経過を出す（すぐ終わるときに出すと、ちらつくだけ）
+  // Show progress only when the copy takes time (showing it for a quick copy would only flicker)
   let progress: MapMessage | null = null;
   let waiting = 0;
   for (const file of files) {
     try {
-      // 保管庫の中のファイルは、コピーせずにそのまま指す
+      // A file inside the vault is referenced as it is, without copying
       let target = vaultFileOf(app, file);
       if (!target) {
         if (!waiting && !progress) {
@@ -51,10 +51,10 @@ export async function importFiles(ctx: ImportContext, files: File[], pasted: boo
     }
   }
   window.clearTimeout(waiting);
-  // 知らせに書く名前の並び。最初の名前と、残りの数（写真.png、ほか 2 個）
+  // The names for the message: the first name and the count of the rest (photo.png and 2 more)
   const namesOf = (names: string[]) =>
     names[0] + (names.length > 1 ? t("andMore").replace("{n}", String(names.length - 1)) : "");
-  // 知らせは、1 回の持ち込みにつき 1 つ（コピーした物が無ければ、出さない）
+  // One message per import (none if nothing was copied)
   const shown = progress as MapMessage | null;
   if (copied.length) {
     const text = t("copied") + namesOf(copied);
@@ -65,52 +65,52 @@ export async function importFiles(ctx: ImportContext, files: File[], pasted: boo
   return links;
 }
 
-/** Obsidian の中から運んでいる保管庫のファイル（ファイルの一覧からのドラッグなど）の、ノードに書く文字。コピーはしない。 */
+/** The text to write in a node for vault files dragged from inside Obsidian (from the file explorer, for example). Nothing is copied. */
 export function draggedLinks(app: App, event: DragEvent, source: TFile): string[] | null {
   const files = draggedVaultFiles(app, event, source.path);
   return files ? files.map((file) => linkTo(app, file, source)) : null;
 }
 
-/** ファイルを指す文字。画像と動画は埋め込み（![[名前]]）、ほかはリンク（[[名前]]）。書き方は Obsidian の設定に従う。 */
+/** The text that refers to a file. Images and videos are embeds (![[name]]), others are links ([[name]]). The form follows Obsidian's settings. */
 function linkTo(app: App, file: TFile, source: TFile): string {
-  // generateMarkdownLink は、ノート以外には「!」を付けて返すので、いったん除いて、画像と動画にだけ付ける
+  // generateMarkdownLink returns a "!" for anything that is not a note, so remove it first and add it only for images and videos
   const link = app.fileManager.generateMarkdownLink(file, source.path).replace(/^!/, "");
   return mediaKind(file.name) !== null ? "!" + link : link;
 }
 
-/** ノートと同じフォルダにコピーする。同じ名前があれば、後ろに番号を付ける。 */
+/** Copies to the note's folder. If the name exists, a number is appended. */
 async function copyIntoVault(app: App, file: File, source: TFile, pasted: boolean): Promise<TFile> {
   const { base, ext } = importName(file.name, pasted, new Date());
   return app.vault.createBinary(freePath(app, folderOfFile(source), base, ext), await file.arrayBuffer());
 }
 
-/** 落としたファイルが保管庫の中にあれば、そのファイル。分からなければ null。 */
+/** The vault file, if the dropped file is inside the vault. null if unknown. */
 function vaultFileOf(app: App, file: File): TFile | null {
   const root = vaultBasePath(app);
   if (root === null) return null;
-  // 元の場所が分からなければ、コピーする
+  // If the original location is unknown, copy
   const full = droppedFilePath(file);
   if (!full) return null;
   const slash = (path: string) => path.replace(/\\/g, "/");
   const base = slash(root).replace(/\/$/, "") + "/";
   const path = slash(full);
-  // Windows は大文字と小文字を区別しない
+  // Windows is case-insensitive
   if (!path.toLowerCase().startsWith(base.toLowerCase())) return null;
   const found = app.vault.getAbstractFileByPath(normalizePath(path.slice(base.length)));
   return found instanceof TFile ? found : null;
 }
 
 /**
- * Obsidian の中のドラッグ（ファイルの一覧からファイルを運ぶなど）で、運んでいる保管庫のファイルを読む。
- * 運んでいる物は app.dragManager が持っている。公開されている API ではないので、使う分だけ型を付け、
- * 形を 1 つずつ確かめて読む。読めなければ null を返す（呼ぶ側は、何もしない）。
+ * Reads the vault files being dragged inside Obsidian (a file from the file explorer, for example).
+ * What is being dragged is held by app.dragManager. It is not a public API, so only the parts used are typed,
+ * and each shape is checked before reading. Returns null if it cannot be read (the caller then does nothing).
  */
 
-/** app.dragManager のうち、使う分だけ。 */
+/** Just the parts of app.dragManager that are used. */
 interface DragManagerLike {
-  /** 今運んでいる物。 */
+  /** What is being dragged now. */
   draggable?: unknown;
-  /** Obsidian 1.16.1 から。そのイベントのドラッグで運んでいる物（終わったばかりのドラッグも返す）。 */
+  /** Since Obsidian 1.16.1. What that event's drag carries (a drag that has just ended is returned too). */
   getDraggable?(event: DragEvent): unknown;
 }
 
@@ -119,9 +119,9 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 /**
- * 運んでいる保管庫のファイル。ファイルを 1 つ（type が file）、複数（files。フォルダは除く）、
- * リンク（link。リンク先のファイルが見つかるときだけ）を読む。フォルダだけ、ほかの物、何も運んでいないときは null。
- * sourcePath は、リンク先を探すときの、もとのノートの場所（運んでいる物が教えないとき）。
+ * The vault files being dragged. Reads one file (type is file), several (files; folders are skipped),
+ * or a link (link; only when the target file is found). null for folders only, other things, or nothing being dragged.
+ * sourcePath is the source note's location for resolving a link target (when the dragged item does not say).
  */
 function draggedVaultFiles(app: App, event: DragEvent, sourcePath: string): TFile[] | null {
   const manager = (app as unknown as { dragManager?: DragManagerLike | null }).dragManager;

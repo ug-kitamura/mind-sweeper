@@ -1,24 +1,24 @@
-// 「[[」の候補。入力欄で「[[」を打つと、リンク先の候補を出す。
+// Suggestions for "[[". Typing "[[" in the input field shows link target suggestions.
 import type { LinkPort, LinkSuggestion, SuggestPort } from "../ports";
 import type { Stage } from "../stage";
 import { caretOffset, execInsert, rangeAt } from "../text-field";
 
 type Needs = { links: LinkPort };
 
-/** 「[[」の候補を一度に見せる数。 */
+/** The number of "[[" suggestions shown at once. */
 const SUGGEST_LIMIT = 8;
 
 interface Suggest {
   el: HTMLElement;
   items: LinkSuggestion[];
   index: number;
-  /** 「[[」の位置と、カーソルの位置（入力欄の文字の先頭から数えた文字数）。 */
+  /** The position of "[[" and of the caret (in characters from the start of the field's text). */
   start: number;
   end: number;
 }
 
 export class LinkSuggest implements SuggestPort {
-  /** 「[[」の候補の一覧。出ていなければ null。 */
+  /** The list of "[[" suggestions. null when not showing. */
   private suggest: Suggest | null = null;
 
   constructor(
@@ -34,13 +34,13 @@ export class LinkSuggest implements SuggestPort {
     if (this.suggest) this.accept(field, this.suggest.index);
   }
 
-  /** カーソルの手前に閉じていない「[[」があれば、その後ろの文字に合う候補を出す。無ければ閉じる。 */
+  /** If there is an unclosed "[[" before the caret, shows suggestions matching the text after it. Otherwise closes. */
   update(field: HTMLElement): void {
     const caret = caretOffset(this.stage.win, field);
     const text = field.textContent ?? "";
     const start = caret < 2 ? -1 : text.lastIndexOf("[[", caret - 2);
     const query = start < 0 ? "" : text.slice(start + 2, caret);
-    // 見出し（#）、ブロック（^）、別名（|）の指定には候補を出さない
+    // No suggestions for heading (#), block (^) or alias (|) parts
     if (start < 0 || /[[\]|#^]/.test(query)) return this.close();
     const items = this.to.links.suggestLinks(query).slice(0, SUGGEST_LIMIT);
     if (!items.length) return this.close();
@@ -49,7 +49,7 @@ export class LinkSuggest implements SuggestPort {
     if (!suggest) {
       const el = this.stage.root.ownerDocument.createElement("div");
       el.className = "mind-sweeper-suggest";
-      // 押しても入力欄からフォーカスを外さない
+      // Pressing does not take focus away from the input field
       el.addEventListener("mousedown", (e) => {
         e.preventDefault();
         const item = (e.target as HTMLElement).closest<HTMLElement>(".mind-sweeper-suggest-item");
@@ -64,7 +64,7 @@ export class LinkSuggest implements SuggestPort {
     suggest.end = caret;
     this.draw();
 
-    // 「[[」のすぐ下に置く。下に入りきらなければ上に、右に入りきらなければ左へ寄せる
+    // Placed right below the "[[". Above if it does not fit below; shifted left if it does not fit on the right
     const { el } = suggest;
     const at = rangeAt(field, start, start + 2).getBoundingClientRect();
     const frame = this.stage.root.getBoundingClientRect();
@@ -105,7 +105,7 @@ export class LinkSuggest implements SuggestPort {
     this.draw();
   }
 
-  /** 候補を選んだ。「[[」からカーソルまで（すぐ後ろに「]]」があればそれも）を、リンクに置き換える。 */
+  /** A suggestion was chosen. Replaces from "[[" to the caret (and a "]]" right after it, if any) with the link. */
   private accept(field: HTMLElement, index: number): void {
     const suggest = this.suggest;
     const item = suggest?.items[index];
@@ -117,7 +117,7 @@ export class LinkSuggest implements SuggestPort {
     const selection = this.stage.win.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-    // execCommand は入力欄の Undo 履歴に残る。使えない環境では直接書き換える
+    // execCommand stays in the field's undo history. Where it is unavailable, rewrite directly
     if (!execInsert(field.ownerDocument, item.insert)) {
       range.deleteContents();
       range.insertNode(field.ownerDocument.createTextNode(item.insert));

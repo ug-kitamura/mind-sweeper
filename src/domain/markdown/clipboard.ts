@@ -1,12 +1,12 @@
-/** コピー・カットで書き出す文字と、貼り付ける文字の読み取り。 */
+/** The text written out by copy and cut, and reading the text to paste. */
 import { MapDoc, MapNode, cloneTree, createNode, levelOf } from "../tree";
 import { TABLE_DELIMITER, colsOf, indentOf, isFenceOpen, matchHeading, parseItem } from "./line";
 import { parseMarkdown } from "./parse";
 import { serializeMarkdown } from "./serialize";
 
 /**
- * ノードの並び（子孫ごと）だけを Markdown に書き出す。コピー・カットでクリップボードに入れる文字。
- * 見出しは元の # の数のまま、見出し以外は先頭の字下げを無くして、子孫はそこからの相対の字下げにする。
+ * Writes just a list of nodes (with their descendants) as Markdown. This is the text put on the clipboard by copy and cut.
+ * Headings keep their number of #; non-headings lose their leading indent, and descendants are indented relative to them.
  */
 export function serializeNodes(doc: MapDoc, nodes: MapNode[]): string {
   const root = createNode("", "heading");
@@ -21,8 +21,8 @@ export function serializeNodes(doc: MapDoc, nodes: MapNode[]): string {
 }
 
 /**
- * 記号の無い、字下げだけで階層を表した文字（FreeMind からのコピーなど）を、バレットの入れ子の Markdown にする。
- * 2 行以上あり、字下げのある行を含み、どの行にも Markdown の記号が無いときだけ変換する。それ以外は null。
+ * Turns text whose hierarchy is expressed by indentation alone, without markers (copied from FreeMind, for example), into nested Markdown bullets.
+ * Converts only when there are two or more lines, some line is indented, and no line has a Markdown marker. Otherwise null.
  */
 export function outlineToMarkdown(text: string): string | null {
   const lines = text.split(/\r\n?|\n/).filter((l) => l.trim() !== "");
@@ -37,7 +37,7 @@ export function outlineToMarkdown(text: string): string | null {
   }
   if (!indented) return null;
   const out: string[] = [];
-  /** 今の行までに開いている階層の、字下げの桁。 */
+  /** The indent columns of the levels open up to the current line. */
   const open: number[] = [];
   for (const line of lines) {
     const indent = indentOf(line);
@@ -49,7 +49,7 @@ export function outlineToMarkdown(text: string): string | null {
   return out.join("\n");
 }
 
-/** 貼り付ける文字を読んで、いちばん上の階層のノードの並びにする。 */
+/** Reads the text to paste into a list of top-level nodes. */
 export function parseClipboard(text: string): MapNode[] {
   return parseMarkdown(outlineToMarkdown(text) ?? text, "").root.children;
 }

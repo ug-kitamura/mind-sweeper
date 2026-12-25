@@ -1,17 +1,17 @@
-/** 木の上の移動先の計算。見えているノード（折りたたまれた中を除く）だけを相手にする。 */
+/** Computes where to move on the tree. Only visible nodes (not those inside a fold) are considered. */
 import { NodeOf, ReadonlyNode, Zone, depthOf, walk } from "./tree";
 
 export type Direction = "Left" | "Right" | "Up" | "Down";
 
-/** 見えている子。折りたたんだノードの子と、プレゼン中に隠しているノードは、見えていない。 */
+/** The visible children. Children of a folded node, and nodes hidden while presenting, are not visible. */
 export function visibleKids<N extends NodeOf<N>>(node: N): readonly N[] {
   if (node.collapsed) return [];
   return node.children.some((c) => c.hidden) ? node.children.filter((c) => !c.hidden) : node.children;
 }
 
 /**
- * 真上・真下の並びにある同じ階層のノード。親が違っていても移る。
- * その枝に同じ階層のノードが見えていなければ、見えている中のいちばん深いノード。
+ * The node at the same depth in the row directly above or below. It moves even across different parents.
+ * When that branch has no visible node at the same depth, the deepest visible node in it.
  */
 export function verticalNeighbour<N extends NodeOf<N>>(node: N, up: boolean): N | null {
   const depth = depthOf(node);
@@ -31,8 +31,8 @@ export function verticalNeighbour<N extends NodeOf<N>>(node: N, up: boolean): N 
 }
 
 /**
- * 見えている子のうち、画面の上で縦の距離がいちばん近い子（右矢印の移動先）。
- * pos は、置いてある位置（上の端 y と高さ h）。位置がまだ無い子は、いちばん遠いものとして扱う。
+ * Among the visible children, the one vertically closest on screen (where the right arrow goes).
+ * pos is the placed position (top y and height h). A child with no position yet is treated as the farthest.
  */
 export function nearestChild<N extends NodeOf<N>>(
   node: N,
@@ -53,7 +53,7 @@ export function nearestChild<N extends NodeOf<N>>(
   return next;
 }
 
-/** 見えているノードのうち、いちばん下の並びのいちばん深いノード。 */
+/** Among the visible nodes, the deepest node in the bottom row. */
 export function lastVisible<N extends NodeOf<N>>(root: N): N {
   let node: N = root;
   for (;;) {
@@ -63,14 +63,14 @@ export function lastVisible<N extends NodeOf<N>>(root: N): N {
   }
 }
 
-/** 文書の順に並べた、全部のノード（折りたたまれた中も含む）。 */
+/** All nodes in document order (including those inside folds). */
 export function docOrder<N extends NodeOf<N>>(root: N): N[] {
   const order: N[] = [];
   walk(root, (n) => void order.push(n));
   return order;
 }
 
-/** 見えているノードを文書の順に並べたもの。ルートは入れない。 */
+/** The visible nodes in document order. The root is not included. */
 export function visibleOrder<N extends NodeOf<N>>(root: N): N[] {
   const order: N[] = [];
   const visit = (n: N) => {
@@ -81,21 +81,21 @@ export function visibleOrder<N extends NodeOf<N>>(root: N): N[] {
   return order;
 }
 
-/** ルートからの道筋（子の番号の並び）。表示の状態を覚えるのに使う。 */
+/** The path from the root (a list of child indexes). Used to remember the view state. */
 export function pathOf(node: ReadonlyNode): number[] {
   const path: number[] = [];
   for (let n: ReadonlyNode = node; n.parent; n = n.parent) path.unshift(n.parent.children.indexOf(n));
   return path;
 }
 
-/** 道筋の先のノード。無ければ null。 */
+/** The node at the end of the path. null if there is none. */
 export function nodeAt<N extends NodeOf<N>>(root: N, path: readonly number[]): N | null {
   let node: N | undefined = root;
   for (const i of path) node = node?.children[i];
   return node ?? null;
 }
 
-/** 動かしても場所が変わらない移動かどうか。 */
+/** Whether the move would leave the node where it is. */
 export function isSamePlace(node: ReadonlyNode, target: ReadonlyNode, zone: Zone): boolean {
   if (zone === "child") return target.children[target.children.length - 1] === node;
   if (node.parent !== target.parent) return false;

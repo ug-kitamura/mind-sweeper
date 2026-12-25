@@ -5,29 +5,29 @@ import type { ExportFormat } from "../ui/export-image";
 import type { MindMap } from "../ui/mind-map";
 import type { EditMenu, Translate } from "../ui/ports";
 
-/** メニューに要る物。 */
+/** What the menus need. */
 export interface MenuContext {
   map: MindMap;
   t: Translate;
-  /** マップのあるウィンドウ（クリップボードは、ウィンドウごと）。 */
+  /** The window the map is in (the clipboard is per window). */
   win: Window;
-  /** ノードから下を、PNG か PDF にして保存する。 */
+  /** Saves the node and everything below it as PNG or PDF. */
   exportNode(node: ReadonlyNode, format: ExportFormat): void;
 }
 
 type Point = { x: number; y: number };
 
-/** ノードのメニュー（右クリック、メニューのキー）。相手は、選んでいるノード（複数なら全部）。 */
+/** The node menu (right-click, menu key). It acts on the selected nodes (all of them when several). */
 export function showNodeMenu(ctx: MenuContext, node: ReadonlyNode, at: Point): void {
   const { map, t } = ctx;
   const menu = new Menu();
   const add = (title: string, icon: string, run: () => void) =>
     menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(run));
-  // 複数選んでいるときは、まとめてできること（切り取り・コピー・削除）だけを出す
+  // With several selected, only what can be done to all of them is shown (cut, copy, delete)
   const many = map.selection().length > 1;
   const clipboard = ctx.win.navigator.clipboard;
   const failed = () => void map.showMessage(t("clipboardFailed"));
-  // メニューの相手は、選んでいるノード（複数なら全部）。キーの Ctrl+C / Ctrl+X / Ctrl+V と同じ結果にする
+  // The menu acts on the selected nodes (all of them when several). The result is the same as the keys Ctrl+C / Ctrl+X / Ctrl+V
   const copy = async (cut: boolean) => {
     const text = map.copyText();
     if (!text) return;
@@ -49,7 +49,7 @@ export function showNodeMenu(ctx: MenuContext, node: ReadonlyNode, at: Point): v
   };
 
   if (!many) {
-    // コード・引用・表は子を持てないので、足す項目も出さない
+    // Code, quotes and tables cannot have children, so the add item is not shown
     if (!isBlock(node)) add(t("addChild"), "plus", () => map.addChild(node));
     if (node.parent) add(t("addSibling"), "list-plus", () => map.addSibling(node));
     menu.addSeparator();
@@ -64,7 +64,7 @@ export function showNodeMenu(ctx: MenuContext, node: ReadonlyNode, at: Point): v
   if (node.parent) add(t("cut"), "scissors", () => void copy(true));
   add(t("copy"), "copy", () => void copy(false));
   if (!many && !isBlock(node)) add(t("paste"), "clipboard-paste", () => void paste());
-  // 文字全体の書式。見出し・バレット・番号・文だけ（ルートはファイル名、コード・引用・表は中身が Markdown）
+  // Marks on the whole text. Only headings, bullets, numbered items and text (the root is the file name; code, quotes and tables hold Markdown)
   if (many || (node.parent && !isBlock(node))) {
     menu.addSeparator();
     add(t("bold"), "bold", () => map.toggleFormat("bold"));
@@ -72,7 +72,7 @@ export function showNodeMenu(ctx: MenuContext, node: ReadonlyNode, at: Point): v
     add(t("highlight"), "highlighter", () => map.toggleFormat("highlight"));
   }
   if (!many) {
-    // ルートは全体、ほかはそのノードから下。PNG と PDF は項目を分ける（1 回で選べるように）
+    // The whole map for the root, otherwise that node and below. PNG and PDF are separate items (so one click chooses)
     menu.addSeparator();
     add(t(node.parent ? "exportBranchPng" : "exportAllPng"), "image-down", () => ctx.exportNode(node, "png"));
     add(t(node.parent ? "exportBranchPdf" : "exportAllPdf"), "file-down", () => ctx.exportNode(node, "pdf"));
@@ -84,7 +84,7 @@ export function showNodeMenu(ctx: MenuContext, node: ReadonlyNode, at: Point): v
   menu.showAtPosition(at);
 }
 
-/** 編集中の入力欄のメニュー。貼り付けは、範囲を選んでいないときだけ押せる。 */
+/** The menu of the input field while editing. Paste is enabled only when no range is selected. */
 export function showEditMenu(ctx: MenuContext, edit: EditMenu, at: Point): void {
   const { map, t } = ctx;
   const menu = new Menu();
@@ -103,7 +103,7 @@ export function showEditMenu(ctx: MenuContext, edit: EditMenu, at: Point): void 
   const picked = edit.hasSelection;
   add(t("cut"), "scissors", picked, () => void copy(true));
   add(t("copy"), "copy", picked, () => void copy(false));
-  // 貼り付けは、範囲を選んでいないときだけ（本人の指定）
+  // Paste only when no range is selected (specified by the owner)
   const paste = async () => {
     try {
       edit.insert(await clipboard.readText());
@@ -122,7 +122,7 @@ export function showEditMenu(ctx: MenuContext, edit: EditMenu, at: Point): void 
   menu.addSeparator();
   add(t("remove"), "trash-2", picked, () => edit.run("delete"));
   add(t("selectAll"), "text-select", true, () => edit.run("selectAll"));
-  // 選ばずに閉じたときも、入力欄にフォーカスと範囲を戻す。項目の実行より先に呼ばれても後に呼ばれてもよい
+  // Even when closed without choosing, focus and the range go back to the input field. It may be called before or after an item runs
   menu.onHide(() => window.setTimeout(() => edit.close(), 0));
   menu.showAtPosition(at);
 }

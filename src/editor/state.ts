@@ -27,7 +27,7 @@ import {
   relink,
   walk,
 } from "../domain/tree";
-import { History, Snapshot } from "./history";
+import { History, KeptHistory, Snapshot } from "./history";
 import { ActionName, INPUT_RULES } from "./input-rules";
 
 /** The name of the reason a command was refused. The screen side turns it into a message. */
@@ -188,11 +188,13 @@ export abstract class EditorState {
   /**
    * Loads Markdown. When reset is false it is a reload of a file changed outside, and node numbers, selection and folds are kept.
    * selectedPath is the node selected last time (used only on reset).
+   * history is the undo records kept when the map last left this note. They are used only on reset and only when the text is
+   * exactly what the note had then; otherwise undo starts empty.
    */
   load(
     text: string,
     rootTitle: string,
-    opts: { reset: boolean; folded?: readonly string[]; selectedPath?: number[] | null },
+    opts: { reset: boolean; folded?: readonly string[]; selectedPath?: number[] | null; history?: KeptHistory | null },
   ): void {
     this.settleInput("load");
     const next = parseMarkdown(text, rootTitle, this.doc.defaultIndent);
@@ -201,6 +203,7 @@ export abstract class EditorState {
     this.doc = next;
     this.nodes = indexNodes(next.root);
     this.history.clear();
+    if (opts.reset && opts.history && opts.history.text === text) this.history.adopt(opts.history);
     this.draft = null;
     if (opts.reset) this.pickedIds = [];
     if (opts.reset || !this.nodes.has(this.selId)) this.selId = next.root.id;
@@ -333,6 +336,14 @@ export abstract class EditorState {
   }
 
   // ------------------------------------------------------------------ Undo
+
+  /**
+   * The undo and redo records, to be kept by the outside while the map shows another note and handed back to `load`.
+   * null when there is nothing to undo or redo. An input in progress is not part of it (like `text()`).
+   */
+  keepHistory(): KeptHistory | null {
+    return this.history.keep(this.text());
+  }
 
   undo(): void {
     if (this.viewOnly) return;

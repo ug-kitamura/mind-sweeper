@@ -9,6 +9,17 @@ export interface Snapshot {
   picked: number[];
 }
 
+/**
+ * The undo and redo records of a note, taken out to be kept while the map shows something else.
+ * The outside holds it without looking inside, and hands it back when the same note is loaded again.
+ */
+export interface KeptHistory {
+  /** The Markdown of the note when the records were taken out. They fit only a note with exactly this text. */
+  readonly text: string;
+  readonly undo: readonly Snapshot[];
+  readonly redo: readonly Snapshot[];
+}
+
 export const UNDO_LIMIT = 100;
 
 /** The undo and redo records. */
@@ -42,5 +53,17 @@ export class History {
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];
+  }
+
+  /** The records to keep, for a note whose Markdown is text. null when there is nothing to undo or redo. */
+  keep(text: string): KeptHistory | null {
+    if (!this.undoStack.length && !this.redoStack.length) return null;
+    return { text, undo: [...this.undoStack], redo: [...this.redoStack] };
+  }
+
+  /** Replaces the records with kept ones. */
+  adopt(kept: KeptHistory): void {
+    this.undoStack = [...kept.undo];
+    this.redoStack = [...kept.redo];
   }
 }

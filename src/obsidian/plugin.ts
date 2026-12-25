@@ -1,6 +1,7 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import * as obsidian from "obsidian";
 import { StringKey, resolveLanguage, translator } from "../ui/i18n";
+import { KeptHistories } from "./kept-histories";
 import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";
 import { PluginData, StoredData } from "./stored-data";
 import { MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner } from "./view";
@@ -14,6 +15,7 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     () => this.loadData(),
     (data) => this.saveData(data),
   );
+  histories = new KeptHistories();
   /** The string table of the current language. Chosen again when the "Language" setting changes. */
   private strings = translator("en");
   /** Looks up a string. It reads the current table on every call, so the language changes without rebuilding whatever received it. */
@@ -75,8 +77,18 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     );
 
     // Keep the stored data in step with renames and deletions of notes
-    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.store.renamed(oldPath, file.path)));
-    this.registerEvent(this.app.vault.on("delete", (file) => this.store.deleted(file.path)));
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        this.store.renamed(oldPath, file.path);
+        this.histories.renamed(oldPath, file.path);
+      }),
+    );
+    this.registerEvent(
+      this.app.vault.on("delete", (file) => {
+        this.store.deleted(file.path);
+        this.histories.deleted(file.path);
+      }),
+    );
   }
 
   /** Writes the settings now and applies them to the open maps. */

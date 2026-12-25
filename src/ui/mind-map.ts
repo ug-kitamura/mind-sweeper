@@ -4,6 +4,7 @@ import type { Mark } from "../domain/markdown";
 import { nodeAt } from "../domain/navigation";
 import { ReadonlyNode, isMultiline } from "../domain/tree";
 import { Editor, EditorChange } from "../editor/editor";
+import type { KeptHistory } from "../editor/history";
 import type { ExportImage } from "./export-image";
 import { HelpDialog } from "./help";
 import { Clipboard } from "./parts/clipboard";
@@ -152,7 +153,7 @@ export class MindMap implements MapPort {
   load(
     text: string,
     rootTitle: string,
-    opts: { reset?: boolean; folded?: string[]; view?: ViewState } = {},
+    opts: { reset?: boolean; folded?: string[]; view?: ViewState; history?: KeptHistory | null } = {},
   ): void {
     const p = this.parts;
     const reset = opts.reset ?? true;
@@ -169,7 +170,12 @@ export class MindMap implements MapPort {
       this.stage.win.setTimeout(() => p.layout.schedule(), 650);
       this.root.classList.add("is-loading");
     }
-    this.editor.load(text, rootTitle, { reset, folded: opts.folded, selectedPath: opts.view?.selected });
+    this.editor.load(text, rootTitle, {
+      reset,
+      folded: opts.folded,
+      selectedPath: opts.view?.selected,
+      history: opts.history,
+    });
 
     if (resume) {
       const node = nodeAt(this.editor.root, resume.path);
@@ -179,6 +185,11 @@ export class MindMap implements MapPort {
 
   getText(): string {
     return this.editor.text();
+  }
+
+  /** The undo and redo records, to hand back to `load` when this note is opened again. Works after `destroy()` too. null if there are none. */
+  keepHistory(): KeptHistory | null {
+    return this.editor.keepHistory();
   }
 
   setRootTitle(title: string): void {

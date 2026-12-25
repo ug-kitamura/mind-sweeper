@@ -32,7 +32,7 @@ The source is divided into four layers (`domain`, `editor`, `ui`, `obsidian`). I
   - `state.ts` The state (document, index, selection, undo history, draft, view-only mode) and the flow of a command (`EditorState`). Loading, selection, folding, undo and redo
   - `editor.ts` The commands that change the tree (add, delete, copy, cut and paste, formatting, icons, checkboxes, move) and committing an input (`finishLine`, `finishBlock`). This `Editor` is what the outside uses
   - `line-commit.ts` Deciding how one line of input is applied to a node (`planLine`)
-  - `history.ts` The undo and redo history (up to 100 steps)
+  - `history.ts` The undo and redo history (up to 100 steps), and the form in which it is kept while the map shows another note (`KeptHistory`)
   - `input-rules.ts` The table that says, before a command or a screen action, whether the field being typed in is committed, discarded or left as it is
 - `src/ui/` — Screen and interaction. `obsidian` is not imported here (so that it can be tested in a browser alone). It does not rewrite the tree, the selection or the folding itself; it calls the commands of `Editor`, receives the notification and brings the screen in line.
   - `mind-map.ts` The coordinator (`MindMap`). Creates and connects the parts, hands the events of the root element to the parts, passes the notifications of `editor` to the screen and the outside (`refresh`), and offers the outward entry points (`load`, `getText`, `handleKey`, `setPresenting`, `exportImage`, `showMessage` and so on)
@@ -63,6 +63,7 @@ The source is divided into four layers (`domain`, `editor`, `ui`, `obsidian`). I
 - `src/obsidian/` — The connection to Obsidian. Only this layer may import `obsidian` and `electron`.
   - `plugin.ts` The plugin itself. Registers the view, the settings screen, the commands and the file menu item. Switching between the Markdown view and the map view
   - `stored-data.ts` `StoredData`, the owner of what is remembered (`data.json`). The settings, the folding and view state per file (up to 300 files), following renames and deletions. Item names and shapes are kept the same as in earlier versions
+  - `kept-histories.ts` `KeptHistories`, the undo histories of the notes the map has left (in memory only, up to 20 notes, following renames and deletions)
   - `settings-tab.ts` The settings screen
   - `view.ts` The view that extends `TextFileView`. Open, close, read, write, rename, registering the key scope, and wiring the ports to the map (`MapHost`). It does not know the plugin itself and uses only a small port (`ViewOwner`)
   - `menus.ts` The node menu and the input menu
@@ -91,7 +92,7 @@ The files mainly responsible for each spec (`openspec/specs/`):
 | `messages` | `ui/parts/messages.ts` |
 | `presentation` | `obsidian/presentation.ts`, `obsidian/view.ts`, `editor/state.ts` (view-only mode), `ui/keymap.ts` (keys during a presentation) |
 | `export` | `ui/parts/exporter.ts`, `ui/export-image.ts`, `obsidian/export-save.ts`, `domain/names.ts` |
-| `obsidian-integration` | `obsidian/plugin.ts`, `obsidian/view.ts`, `obsidian/stored-data.ts`, `obsidian/settings-tab.ts`, `obsidian/link-suggestions.ts`, `domain/folds.ts`, `ui/i18n.ts` |
+| `obsidian-integration` | `obsidian/plugin.ts`, `obsidian/view.ts`, `obsidian/stored-data.ts`, `obsidian/kept-histories.ts`, `editor/history.ts`, `obsidian/settings-tab.ts`, `obsidian/link-suggestions.ts`, `domain/folds.ts`, `ui/i18n.ts` |
 | `distribution`, `documentation` | Outside the source (`.github/`, `package.json`, `README.md` and so on) |
 
 ## Markdown and the tree (`domain/markdown/`, `domain/tree.ts`, `domain/kinds.ts`, `domain/operations.ts`)
@@ -235,6 +236,7 @@ The files mainly responsible for each spec (`openspec/specs/`):
 
 - The target of the view switch is `getMostRecentLeaf()` when the active pane is not a note (so that it works after the sidebar was touched).
 - The folding is saved per file in `folds` of `data.json`, and the zoom, position and selection in `views`. The position is the point on the map visible at the center of the screen, and the selection is the sequence of child indexes from the root (the text of the note is not copied into the data). Changes are reported together after waiting 0.4 seconds (`MapHost.store.onViewChange`; the waiting is in `ui/parts/viewport.ts`).
+- The undo history survives leaving a note (`keep-undo-across-note-switch`, 2026-12-25; the author found that `Ctrl+Z` did nothing after opening another note and coming back). Every load used to empty it. Now the view hands the records to `KeptHistories` (owned by the plugin, per path, in memory only) in `onUnloadFile` and `onClose`, and `setViewData` hands them back to the load. The editor takes them only when the loaded text is exactly the text the records were taken with (`KeptHistory.text`), so a note edited elsewhere in between starts with an empty history. It is not written to `data.json`: the records hold the text of the note, which the plugin data never contains. The limit of 20 notes was chosen by the AI (each note holds up to 100 copies of its tree). A reload of an open map after an outside change still empties the history, because the tree is then rebuilt from text the map did not write. An input in progress when another note is opened in the same tab is discarded as before (`INPUT_RULES.load`).
 - Front matter is not shown. Obsidian's standard properties view works with the map too (confirmed by the author on 2026-12-22).
 
 - The language setting (`language`): `t` of the plugin is not replaced; every call looks up the current table of wording. The language changes from the next wording shown, without rebuilding whatever received `t`. Command names, the ribbon button and the buttons of open maps hold the wording from when they were created, so they stay in the previous language until Obsidian is reloaded (there is no public API to rename a command, and rebuilding open views would touch an input being edited. The description of the setting says so).

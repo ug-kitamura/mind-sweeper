@@ -19,6 +19,7 @@ import { MindMap } from "../ui/mind-map";
 import type { MapHost, Translate } from "../ui/ports";
 import { exportNode } from "./export-save";
 import { draggedLinks, importFiles } from "./file-import";
+import type { KeptHistories } from "./kept-histories";
 import { suggestLinks } from "./link-suggestions";
 import { MenuContext, showEditMenu, showNodeMenu } from "./menus";
 import { PresentationScreen } from "./presentation";
@@ -33,6 +34,8 @@ export interface ViewOwner {
   t: Translate;
   /** The stored data (settings, and per-file fold and view state). */
   store: StoredData;
+  /** The undo histories of the notes the map has left (in memory only). */
+  histories: KeptHistories;
   /** The panel was opened or closed. Apply it to the other open maps and remember it. */
   setPaletteOpen(open: boolean): void;
   /** Switches that pane to the Markdown view. */
@@ -124,13 +127,25 @@ export class MindMapView extends TextFileView {
     // canvas can return its text even after being destroyed, so nothing is lost if the save happens after this.
     this.setPresenting(false);
     this.canvas?.destroy();
+    this.keepHistory(this.file);
     await super.onClose();
   }
 
   async onUnloadFile(file: TFile): Promise<void> {
     // Before switching to another file, store the pending view state under the current file's name
     this.canvas?.flushView();
+    // Keep the undo history too, before the map is emptied, so that undo continues when this note is opened again
+    this.keepHistory(file);
     await super.onUnloadFile(file);
+  }
+
+  /**
+   * Hands the undo history of the note being left to the owner. Called from both `onUnloadFile` and `onClose`, in whichever order
+   * Obsidian runs them; once the map has been emptied there is no history, and what was handed over before stays.
+   */
+  private keepHistory(file: TFile | null): void {
+    const history = file ? this.canvas?.keepHistory() : null;
+    if (file && history) this.owner.histories.keep(file.path, history);
   }
 
   getViewData(): string {
@@ -145,6 +160,7 @@ export class MindMapView extends TextFileView {
       reset: clear,
       folded: clear && this.file ? this.owner.store.data.folds[this.file.path] : undefined,
       view: clear && this.file ? this.owner.store.data.views[this.file.path] : undefined,
+      history: clear && this.file ? this.owner.histories.take(this.file.path) : undefined,
     });
   }
 

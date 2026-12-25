@@ -515,6 +515,57 @@ test("The undo records hold 100 steps", () => {
   assert.equal(states.size, 100);
 });
 
+test("The kept undo records continue after the same text is loaded again, in a new editor too", () => {
+  const { ed, find, take } = setup();
+  assert.equal(ed.keepHistory(), null);
+  ed.toggleCheck(find("b1"));
+  ed.select([find("b1").id]);
+  ed.remove();
+  ed.undo();
+  const kept = ed.keepHistory();
+  const left = ed.text();
+  assert.equal(kept?.text, left);
+  // Another note is shown in between, then the first one again
+  ed.load("# Other\n", "Other", { reset: true });
+  ed.undo();
+  assert.equal(ed.text(), "# Other\n");
+  ed.load(left, "Memo", { reset: true, history: kept });
+  take();
+  ed.redo();
+  assert.deepEqual(take(), ["tree+content+restored"]);
+  assert.ok(!ed.text().includes("b1"));
+  ed.undo();
+  ed.undo();
+  assert.equal(ed.text(), SAMPLE);
+  // The selection comes back with the records, and commands go on working on the restored tree
+  ed.toggleCheck(find("b1"));
+  assert.ok(ed.text().includes("- [ ] b1"));
+  // A new editor (the view was closed and opened again) takes them too
+  const next = new Editor(() => {});
+  next.setDefaultIndent("space2");
+  next.load(left, "Memo", { reset: true, history: kept });
+  next.undo();
+  assert.equal(next.text(), SAMPLE);
+});
+
+test("The kept undo records are dropped when the text differs, and are not used on a reload after an outside change", () => {
+  const { ed, find, take } = setup();
+  ed.toggleCheck(find("b1"));
+  const kept = ed.keepHistory();
+  const left = ed.text();
+  const changed = left.replace("a12", "a12x");
+  ed.load(changed, "Memo", { reset: true, history: kept });
+  take();
+  ed.undo();
+  assert.deepEqual(take(), []);
+  assert.equal(ed.text(), changed);
+  ed.load(left, "Memo", { reset: false, history: kept });
+  take();
+  ed.undo();
+  assert.deepEqual(take(), []);
+  assert.equal(ed.text(), left);
+});
+
 test("After a new command, redo is gone", () => {
   const { ed, find, take } = setup();
   ed.toggleCheck(find("b1"));

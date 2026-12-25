@@ -2607,6 +2607,93 @@ const step = async (name, fn) => {
     await page.evaluate(() => window.h.view.canvas.focus());
   });
 
+  await step("Undo and redo continue after leaving the note and coming back, unless the note changed meanwhile", async () => {
+    const source = await text();
+    /** Opens another note in the same tab (the same view object), as Obsidian does. */
+    const leave = () =>
+      page.evaluate(async () => {
+        const { view } = window.h;
+        window.h.home = view.file;
+        window.h.homeText = view.getViewData();
+        await view.onUnloadFile(view.file);
+        view.file = { ...view.file, path: "別のノート.md", basename: "別のノート" };
+        view.setViewData("# ほかの話\n\n- あれこれ\n", true);
+      });
+    /** Comes back to the first note. extra is what another editor appended while away. */
+    const back = async (extra = "") => {
+      await page.evaluate(async (more) => {
+        const { view, home, homeText } = window.h;
+        if (view.file !== home) await view.onUnloadFile(view.file);
+        view.file = home;
+        view.setViewData(homeText + more, true);
+        view.canvas.focus();
+      }, extra);
+      await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+    };
+    /** Closes the view (switching to the Markdown view, closing the tab). The next load builds a new map. */
+    const close = () =>
+      page.evaluate(async () => {
+        const { view } = window.h;
+        window.h.home = view.file;
+        window.h.homeText = view.getViewData();
+        await view.onClose();
+      });
+
+    // Another note in the same tab and back: undo restores the deleted node, then redo deletes it again
+    await select("キーボード");
+    await key("Delete");
+    const deleted = await text();
+    assert.notEqual(deleted, source);
+    await leave();
+    assert.equal(await selected(), "別のノート");
+    // The history of the first note does not act on the other note
+    const otherText = await text();
+    await page.evaluate(() => window.h.view.canvas.focus());
+    await key("Control+z");
+    assert.equal(await text(), otherText);
+    await back();
+    assert.equal(await text(), deleted);
+    await key("Control+z");
+    assert.equal(await text(), source);
+    assert.ok(await box("キーボード"));
+    await leave();
+    await back();
+    await key("Control+Shift+z");
+    assert.equal(await text(), deleted);
+    // Closing the view and opening the note as a map again (the Markdown view and back, without editing)
+    await close();
+    await back();
+    await key("Control+z");
+    assert.equal(await text(), source);
+    // A rename while away: the history follows the new name
+    await key("Control+Shift+z");
+    await leave();
+    await page.evaluate(() => {
+      const { state, home } = window.h;
+      state.vaultHandlers.rename({ path: "新しい名前.md" }, home.path);
+      home.path = "新しい名前.md";
+    });
+    await back();
+    await key("Control+z");
+    assert.equal(await text(), source);
+    await page.evaluate(() => (window.h.home.path = "検討メモ.md"));
+    // The note was changed while away: the kept history is dropped and undo does nothing
+    await select("キーボード");
+    await key("Delete");
+    await close();
+    await back("\n別の場所で足した行\n");
+    const changed = await text();
+    assert.ok(changed.includes("別の場所で足した行") && !changed.includes("Tab: 子ノード"));
+    await key("Control+z");
+    assert.equal(await text(), changed);
+    // Put the note back as it was
+    await page.evaluate((original) => {
+      window.h.view.setViewData(original, true);
+      window.h.view.canvas.focus();
+    }, source);
+    assert.equal(await text(), source);
+  });
+
   // ---------- Large notes ----------
   await open("?big=1300");
   await step("Even in a note with more than 1000 nodes, keys respond at once", async () => {

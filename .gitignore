@@ -1,7 +1,8 @@
+# Dependencies, build output and test output
 node_modules/
 main.js
 test/.out/
 
-# OpenSpec
+# Files the OpenSpec tool generates for the AI assistant
 .claude/commands/opsx/
 .claude/skills/openspec-*/

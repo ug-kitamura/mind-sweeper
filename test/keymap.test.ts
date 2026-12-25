@@ -3,7 +3,7 @@
 import { strict as assert } from "node:assert";
 import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/keymap";
 import { HELP_SECTIONS } from "../src/ui/help";
-import { translator } from "../src/ui/i18n";
+import { resolveLanguage, translator } from "../src/ui/i18n";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -322,6 +322,16 @@ test("ヘルプの表のキーは、どれもキーの表にあり、説明は�
     }
   }
   assert.equal(keys, 36);
+});
+
+test("Language setting: auto follows Obsidian, en and ja override it", () => {
+  assert.equal(resolveLanguage("auto", "ja"), "ja");
+  assert.equal(resolveLanguage("auto", "de"), "de");
+  assert.equal(resolveLanguage("en", "ja"), "en");
+  assert.equal(resolveLanguage("ja", "en"), "ja");
+  // Anything but Japanese falls back to English
+  assert.equal(translator(resolveLanguage("auto", "de"))("fit"), translator("en")("fit"));
+  assert.equal(translator(resolveLanguage("ja", "en"))("fit"), translator("ja")("fit"));
 });
 
 console.log(`keymap: ${passed} tests passed`);

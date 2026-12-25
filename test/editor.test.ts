@@ -984,6 +984,28 @@ test("When a kind changes to fit the place, the count per kind of change is repo
   assert.equal(find("x").kind, "ordered");
   assert.deepEqual(last().converted, []);
 
+  // Paste: a node cut or copied in a map is compared with the kind it had then
+  ed.load("# A\n\n## A1\n\n### A11\n\n## A2\n\n- x\n- y\n", "t", { reset: true });
+  const cutText = ed.cut([find("A1")]);
+  ed.paste(cutText, find("x"));
+  assert.equal(find("A1").kind, "bullet");
+  assert.deepEqual(last().converted, [{ from: "heading", to: "bullet", count: 2 }]);
+  ed.undo();
+  assert.deepEqual(last().converted, []);
+  ed.redo();
+  assert.deepEqual(last().converted, []);
+  const copyText = ed.copy([find("A2")]);
+  ed.paste(copyText, find("y"));
+  assert.deepEqual(last().converted, [{ from: "heading", to: "bullet", count: 1 }]);
+  // A paste that keeps the kind reports nothing
+  ed.paste(ed.cut([find("y")]), find("x"));
+  assert.equal(find("y").kind, "bullet");
+  assert.deepEqual(last().converted, []);
+  // Text from another app is not reported, even when it becomes another kind
+  ed.paste("plain line", find("x"));
+  assert.equal(find("plain line").kind, "bullet");
+  assert.deepEqual(last().converted, []);
+
   // Rules: a rule placed inside a heading stays where it was placed and nothing is reported
   ed.load("# A\n\na\n\n---\n\n# B\n\nb\n", "t", { reset: true });
   assert.equal(ed.move(find("---"), find("B"), "child"), "moved");

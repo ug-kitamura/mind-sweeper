@@ -198,9 +198,15 @@ export interface KindChange {
 /**
  * Compares two trees by id and counts the nodes whose kind changed, per kind of change (most frequent first).
  * Used to tell the user on screen that a kind changed automatically to fit the place. except is the nodes the user rewrote (not counted).
+ * pasted is the kind each pasted node had when it was copied, by the id of the pasted copy (these nodes are not in the tree before).
  */
-export function kindChanges(before: ReadonlyNode, after: ReadonlyNode, except: number | null = null): KindChange[] {
-  const was = new Map<number, NodeKind>();
+export function kindChanges(
+  before: ReadonlyNode,
+  after: ReadonlyNode,
+  except: number | null = null,
+  pasted: ReadonlyMap<number, NodeKind> | null = null,
+): KindChange[] {
+  const was = new Map<number, NodeKind>(pasted ?? []);
   const collect = (n: ReadonlyNode): void => {
     if (n.parent) was.set(n.id, n.kind);
     n.children.forEach(collect);

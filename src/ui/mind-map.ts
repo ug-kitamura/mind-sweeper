@@ -1,5 +1,5 @@
-// マップ本体のまとめ役。部品（parts/）を作ってつなぎ、根の要素のイベントを部品に配り、
-// editor の知らせを画面と外側へ渡す。外向きの口（Obsidian のビューが呼ぶ物）も、ここ。
+// The coordinator of the map. It creates and connects the parts (parts/), hands the root element's events to them, and
+// passes the editor's notifications to the screen and the outside. The outward interface (what the Obsidian view calls) is here too.
 import type { Mark } from "../domain/markdown";
 import { nodeAt } from "../domain/navigation";
 import { ReadonlyNode, isMultiline } from "../domain/tree";
@@ -27,7 +27,7 @@ import type { MapHost, MapMessage, MapOptions, MapPort, ViewState } from "./port
 import { kindNotice, othersNotice, ruleNotice } from "./notices";
 import { Stage } from "./stage";
 
-/** 部品と、外への窓口を並べた表。どの部品にも、この表を渡す（部品は、自分の Needs に書いた分だけが見える）。 */
+/** The table of the parts and the ports to the outside. Every part gets this table (a part sees only what its own Needs lists). */
 type Wiring = MapHost & {
   map: MapPort;
   viewport: Viewport;
@@ -51,7 +51,7 @@ type Wiring = MapHost & {
 
 export class MindMap implements MapPort {
   readonly root: HTMLElement;
-  /** 開いているノートの状態と、それを変える命令。木・選択・折りたたみを変えるのは、ここだけ。 */
+  /** The state of the open note and the commands that change it. Only here are the tree, selection and folds changed. */
   private editor: Editor;
   private stage: Stage;
   private parts: Wiring;
@@ -63,8 +63,8 @@ export class MindMap implements MapPort {
     const stage = (this.stage = new Stage(container, this.editor, options));
     this.root = stage.root;
 
-    // 表は、部品を作りながら埋める。部品が相手を呼ぶのは、作り終わったあと（イベントや命令が来たとき）なので、
-    // 作る順で決まるのは、根の要素に足す順だけ（パネル → 検索の欄）。
+    // The table is filled while the parts are created. A part calls another only after everything is created (when an event or command arrives),
+    // so the creation order decides only the order they are appended to the root element (panel → search bar).
     const p = (this.parts = { ...host, map: this } as Partial<Wiring> as Wiring);
     p.nodes = new NodeRenderer(stage, p);
     p.layout = new LayoutRunner(stage, p);
@@ -86,7 +86,7 @@ export class MindMap implements MapPort {
 
     this.help = new HelpDialog(stage.root.ownerDocument, { t: host.t, onClose: () => this.focus() });
 
-    // 根の要素のイベントを、部品に配る
+    // Hand the root element's events to the parts
     stage.listen("keydown", (e) => {
       if (p.keys.handle(e)) e.stopPropagation();
     });
@@ -104,7 +104,7 @@ export class MindMap implements MapPort {
     });
     stage.listen("drop", (e) => p.drop.drop(e));
     stage.listen("wheel", (e) => p.viewport.onWheel(e), { passive: false });
-    // プレゼン中は、リンクを開かせない（CSS でもリンクを押せなくしている。これは念のため）
+    // While presenting, links cannot be opened (CSS also makes them unclickable; this is a safeguard)
     const blockLink = (e: MouseEvent) => {
       if (!this.editor.readOnly || !(e.target as HTMLElement).closest?.(".mind-sweeper-node a")) return;
       e.preventDefault();
@@ -114,13 +114,13 @@ export class MindMap implements MapPort {
     stage.listen("auxclick", blockLink, { capture: true });
   }
 
-  // ------------------------------------------------------------------ editor の知らせ
+  // ------------------------------------------------------------------ Notifications from the editor
 
-  /** editor の知らせを受けて、画面を合わせ、外側へ渡す。順は、画面、保存、折りたたみ。 */
+  /** Receives the editor's notification, syncs the screen and passes it outside. The order is screen, save, folds. */
   private onEditorChange(change: EditorChange): void {
     const p = this.parts;
     if (change.selectionBefore) {
-      // 選択が置き換わった。ノードの印、パネル、検索の件数を合わせ、表示の状態が変わったことを覚える
+      // The selection was replaced. Sync the node marks, the panel and the search count, and remember that the view state changed
       p.nodes.paintSelection(change.selectionBefore);
       p.panel.update();
       p.finder.updateCount();
@@ -143,11 +143,11 @@ export class MindMap implements MapPort {
     p.layout.schedule();
   }
 
-  // ------------------------------------------------------------------ ノートと設定
+  // ------------------------------------------------------------------ Note and settings
 
   /**
-   * Markdown を読み込む。reset が false のときは、同じファイルが外部で書き換えられた場合の再読み込みとして、
-   * 選択・折りたたみ・表示位置をできるだけ保つ。
+   * Loads Markdown. When reset is false it is a reload after the same file was changed outside, and
+   * the selection, folds and view position are kept as far as possible.
    */
   load(
     text: string,
@@ -156,7 +156,7 @@ export class MindMap implements MapPort {
   ): void {
     const p = this.parts;
     const reset = opts.reset ?? true;
-    // 入力中の内容は、再読み込み後に同じノードで続けられるよう退避する
+    // The input in progress is set aside so it can continue on the same node after the reload
     const resume = !reset && p.input.editing ? p.input.capture() : null;
     this.editor.settleInput("load");
     p.pointer.cancel();
@@ -197,19 +197,19 @@ export class MindMap implements MapPort {
     return this.editor.foldedPaths();
   }
 
-  /** 今の倍率・位置・選択。画面に出ていないときは null。 */
+  /** The current zoom, position and selection. null when not on screen. */
   getViewState(): ViewState | null {
     return this.parts.viewport.getViewState();
   }
 
-  /** 待っている表示の状態の知らせを、今すぐ行う（閉じる前、別のファイルに切り替わる前）。 */
+  /** Sends the pending view-state notification right now (before closing, before switching to another file). */
   flushView(): void {
     this.parts.viewport.flushView();
   }
 
   /**
-   * プレゼンモードに入る・終える。プレゼン中は、選択の移動・開閉・スクロール・ズーム・検索・画像と動画のモーダルだけが働く。
-   * 入るときは、編集を確定し、複数の選択を 1 つに戻す。選択・開閉は変えない。
+   * Enters or leaves presentation mode. While presenting, only moving the selection, folding, scrolling, zooming, search and the image and video viewer work.
+   * On entering, the edit is committed and a multiple selection goes back to one. Selection and folds are not changed.
    */
   setPresenting(on: boolean): void {
     if (this.editor.readOnly === on || this.stage.destroyed) return;
@@ -223,16 +223,16 @@ export class MindMap implements MapPort {
     }
     this.root.classList.toggle("is-presenting", on);
     this.editor.setReadOnly(on);
-    // 入るときも終えるときも、全体を表示する
+    // Fit the whole map both on entering and on leaving
     this.parts.viewport.fitAcrossPresentation();
     this.parts.layout.schedule();
   }
 
-  /** 画面を片付ける。片付けたあとも getText() は使える（閉じる途中の保存のため）。 */
+  /** Tears down the screen. getText() still works afterward (for the save while closing). */
   destroy(): void {
     const p = this.parts;
     if (this.stage.destroyed) return;
-    this.editor.settleInput("close"); // 入力中の内容は確定してから閉じる
+    this.editor.settleInput("close"); // Commit the input in progress before closing
     p.viewport.flushView();
     this.stage.destroyed = true;
     p.pointer.cancel();
@@ -248,7 +248,7 @@ export class MindMap implements MapPort {
     this.root.remove();
   }
 
-  // ------------------------------------------------------------------ 状態
+  // ------------------------------------------------------------------ State
 
   get selected(): ReadonlyNode {
     return this.editor.selected;
@@ -266,16 +266,16 @@ export class MindMap implements MapPort {
     return this.stage.destroyed;
   }
 
-  /** 選んでいるノード。複数選んでいるときは、ほかの選んだノードの子孫を除いて、文書の順に並べる。 */
+  /** The selected nodes. With several selected, descendants of other selected nodes are dropped and the rest are in document order. */
   selection(): ReadonlyNode[] {
     return this.parts.commands.selection();
   }
 
-  // ------------------------------------------------------------------ 操作（キー、メニュー、コマンドから）
+  // ------------------------------------------------------------------ Actions (from keys, menus and commands)
 
-  /** キー操作を処理する。処理した場合は true を返す。 */
+  /** Handles a key press. Returns true if it was handled. */
   handleKey(e: KeyboardEvent): boolean {
-    // ショートカットキーの表を開いている間は、マップのキー操作は働かせない
+    // While the keyboard shortcut table is open, the map's keys do not work
     if (this.help.isOpen) return this.help.handleKey(e);
     return this.parts.keys.handle(e);
   }
@@ -292,37 +292,37 @@ export class MindMap implements MapPort {
     this.parts.commands.addSibling(node, before);
   }
 
-  /** 編集に入る。コード・引用・表は複数行の入力欄、ほかは 1 行の入力欄。 */
+  /** Starts editing. A multi-line input field for code, quotes and tables; a one-line field for the rest. */
   edit(node?: ReadonlyNode, initial?: string): void {
     this.parts.commands.edit(node, initial);
   }
 
-  /** 選んでいるノードを全部、子ごと削除する。 */
+  /** Deletes all selected nodes with their children. */
   deleteSelection(): void {
     this.parts.commands.deleteSelection();
   }
 
-  /** 選んでいるノード（複数なら全部）の文字全体の、太字・斜体・ハイライトを切り替える。 */
+  /** Toggles bold, italic or highlight on the whole text of the selected nodes (all of them when several). */
   toggleFormat(mark: Mark): void {
     this.parts.commands.toggleFormat(mark);
   }
 
-  /** クリップボードに入れる文字。選んでいるノードを子ごと Markdown にする。ルートを選んでいるときは全部のノード。 */
+  /** The text to put on the clipboard: the selected nodes with their children as Markdown. All nodes when the root is selected. */
   copyText(nodes?: ReadonlyNode[]): string {
     return this.parts.commands.copyText(nodes);
   }
 
-  /** 選んでいるノードをコピーして取り除き、クリップボードに入れる文字を返す。ルートは切り取れない（空の文字を返す）。 */
+  /** Copies and removes the selected nodes, and returns the text to put on the clipboard. The root cannot be cut (returns an empty string). */
   cutText(nodes?: ReadonlyNode[]): string {
     return this.parts.commands.cutText(nodes);
   }
 
-  /** クリップボードの文字を、ノードの子の末尾に貼り付ける。結果は、右半分に落としたときと同じ。 */
+  /** Pastes the clipboard text as the last children of the node. The result is the same as dropping on the right half. */
   pasteText(text: string, node?: ReadonlyNode): void {
     this.parts.commands.pasteText(text, node);
   }
 
-  /** 開閉を切り替える。子のあるノードは折りたたみ、縦に長いコード・引用・表は、全体を見せるか最大の高さで切るか。 */
+  /** Toggles open and closed. A node with children folds; tall code, quotes and tables switch between showing everything and cutting at the maximum height. */
   toggleFold(node?: ReadonlyNode): void {
     this.parts.commands.toggleFold(node);
   }
@@ -335,17 +335,17 @@ export class MindMap implements MapPort {
     this.parts.commands.collapseAll();
   }
 
-  /** 全体を表示する。 */
+  /** Fits the whole map. */
   fit(): void {
     this.parts.viewport.fit();
   }
 
-  /** 検索の欄を出して、入力欄にフォーカスを置く。編集中なら、確定してから。 */
+  /** Shows the search bar and focuses its input. If editing, commits first. */
   openSearch(): void {
     this.parts.finder.open();
   }
 
-  /** ショートカットキーの表を出す。出ていれば閉じる。見るだけのモード（プレゼン）では出さない。 */
+  /** Shows the keyboard shortcut table, or closes it if showing. Not shown in view-only mode (presentation). */
   toggleHelp(mac = false): void {
     if (this.help.isOpen) this.help.close();
     else if (!this.editor.readOnly && !this.stage.destroyed) {
@@ -355,16 +355,16 @@ export class MindMap implements MapPort {
   }
 
   /**
-   * マップの右下に、短いメッセージを出す（経過、結果、失敗の知らせ）。
-   * ms が 0 より大きければ、その時間で消え始める。0 なら、hide を呼ぶまで出したままにする。
+   * Shows a short message at the bottom right of the map (progress, a result, a failure).
+   * If ms is greater than 0, it starts to disappear after that time. If 0, it stays until hide is called.
    */
   showMessage(message: string, ms?: number): MapMessage {
     return this.parts.messages.show(message, ms);
   }
 
   /**
-   * ノードと、見えている子孫を、100% の大きさの絵にする。枝の外のノードと線、親から入ってくる線、選択の色は写さない。
-   * ファイルも、選択・倍率・位置・開閉も変えない。
+   * Turns a node and its visible descendants into a picture at 100% size. Nodes and lines outside the branch, the line coming in from the parent, and the selection color are not drawn.
+   * Neither the file nor the selection, zoom, position or folds change.
    */
   exportImage(node?: ReadonlyNode): Promise<ExportImage | null> {
     return this.parts.exporter.run(node);

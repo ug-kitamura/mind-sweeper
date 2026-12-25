@@ -1,4 +1,4 @@
-// ポインター。押す（選ぶ、開閉、チェック、編集）、運ぶ（ノードの移動、表示位置の移動）、長押し、右クリック。
+// Pointer: press (select, fold, checkbox, edit), drag (move nodes, pan the view), long press, right-click.
 import { commentInner, linePrefix } from "../../domain/markdown";
 import { ReadonlyNode, isAncestorOrSelf, isBlock } from "../../domain/tree";
 import type {
@@ -20,7 +20,7 @@ type Needs = {
 };
 
 const DRAG_THRESHOLD = 6;
-/** ノードを押したまま、動かさずにこの時間たつと、編集に入る（長押し）。 */
+/** Holding a node without moving for this long starts editing (long press). */
 const LONG_PRESS_MS = 500;
 
 type Press =
@@ -32,18 +32,18 @@ type Press =
       x: number;
       y: number;
       dragging: boolean;
-      /** ドラッグで動かすノード。複数選んでいるときは、その全部（子孫を除く、文書の順）。 */
+      /** The nodes moved by the drag. With several selected, all of them (without descendants, in document order). */
       ids: number[];
-      /** 押した時点で、すでに選ばれていたか。選ばれているノードのクリックは開閉になる。 */
+      /** Whether it was already selected when pressed. A click on a selected node toggles the fold. */
       wasSelected: boolean;
-      /** 複数選んでいる中の 1 つを押した。クリックなら、そのノードだけを選んだ状態に戻す。 */
+      /** One of several selected nodes was pressed. On a click, go back to only that node being selected. */
       group: boolean;
-      /** 押した場所。fold は右端の丸、check はチェックの四角、media は画像や動画のサムネイル。 */
+      /** Where the press landed. fold is the dot at the right end, check is the checkbox, media is an image or video thumbnail. */
       zone: "node" | "fold" | "check" | "media";
-      /** 押したサムネイルの、ノードの中での番号。 */
+      /** The index, within the node, of the thumbnail pressed. */
       mediaIndex: number;
       onLink: boolean;
-      /** 長押しを待つタイマー。長押しで編集に入らない所（ルート、丸、四角、プレゼン中）では 0。 */
+      /** The timer waiting for a long press. 0 where a long press does not start editing (the root, the dot, the checkbox, while presenting). */
       timer: number;
       ghost: HTMLElement | null;
       target: DropTarget | null;
@@ -64,8 +64,8 @@ export class Pointer {
 
   down(e: PointerEvent): void {
     const target = e.target as HTMLElement;
-    // マウスの「戻る」「進む」は、何もせずに Obsidian へ通す（ふつうの動きを止めると、Obsidian の戻る・進むが動かない）。
-    // プレゼン中だけは止めて、ほかのノートへ移らないようにする
+    // The mouse "back" and "forward" buttons pass through to Obsidian untouched (blocking the default would break Obsidian's back and forward).
+    // Only while presenting are they blocked, so it does not move to another note
     if (e.button === 3 || e.button === 4) {
       if (this.stage.editor.readOnly) e.preventDefault();
       return;
@@ -78,15 +78,15 @@ export class Pointer {
       const current = this.stage.editor.node(node.id);
       if (!current) return;
       this.to.input.focus();
-      // プレゼン中は、リンクも四角もただのノードとして扱い、複数は選ばせない
+      // While presenting, links and checkboxes are treated as plain nodes, and multiple selection is not allowed
       const onLink = !this.stage.editor.readOnly && !!target.closest("a, input, button");
       if (!this.stage.editor.readOnly && !onLink && (e.shiftKey || e.ctrlKey || e.metaKey)) {
-        // Shift+クリックは間をまとめて選び、Ctrl+クリックは 1 つずつ足す・外す。開閉もドラッグもしない
+        // Shift+click selects everything in between; Ctrl+click adds or removes one at a time. Neither folds nor drags
         if (e.shiftKey) this.stage.editor.pickRange(current);
         else this.stage.editor.togglePick(current);
         return;
       }
-      // 複数選んでいる中の 1 つを押したときは、ドラッグで全部を動かせるように、選択をそのままにしておく
+      // When one of several selected nodes is pressed, leave the selection as it is so that a drag can move them all
       const group = this.stage.editor.picked.includes(current.id);
       const wasSelected = !group && current.id === this.stage.editor.selectedId;
       if (!group) this.to.commands.select(current);
@@ -104,11 +104,11 @@ export class Pointer {
         timer: 0, ghost: null, target: null,
       };
       this.press = press;
-      // 長押しで編集に入る。ルート（ファイル名）は F2 だけ。丸と四角はボタンなので、長押しでは何もしない
+      // A long press starts editing. The root (the file name) is F2 only. The dot and the checkbox are buttons, so a long press does nothing
       if (!this.stage.editor.readOnly && current.parent && zone !== "fold" && zone !== "check") {
         press.timer = this.stage.win.setTimeout(() => this.onLongPress(press), LONG_PRESS_MS);
       }
-      // サムネイルからのドラッグを、ブラウザの画像のドラッグにしない
+      // Keep a drag from a thumbnail from becoming the browser's image drag
       if (thumb) e.preventDefault();
       return;
     }
@@ -132,12 +132,12 @@ export class Pointer {
     }
     if (!press.dragging) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-      // 動かしたら、長押しにはしない
+      // Once it moves, it is not a long press
       this.stage.win.clearTimeout(press.timer);
       const node = this.stage.editor.node(press.id);
       if (!node || press.onLink) return this.cancel();
       if (!node.parent || this.stage.editor.readOnly) {
-        // ルートは動かせないので、表示位置の移動として扱う。プレゼン中は、どのノードも動かせない
+        // The root cannot be moved, so it is treated as panning the view. While presenting, no node can be moved
         this.press = { kind: "pan", pointerId: e.pointerId, x: press.x, y: press.y, tx: this.to.viewport.tx, ty: this.to.viewport.ty };
         this.stage.root.setPointerCapture(e.pointerId);
         this.stage.root.classList.add("is-panning");
@@ -161,9 +161,9 @@ export class Pointer {
   }
 
   /**
-   * ドロップ先。相手の右半分なら「子の末尾」、左半分なら「相手の 1 つ上」。
-   * 落とせない場所（動かすノード自身、その子孫、ルートの左半分、子を持てないノードの右半分）は null。
-   * 落としても場所が変わらない相手（すでに末尾の子である親の右半分など）は、色を変えるためにそのまま返す。
+   * The drop target. The right half of a node means "last child", the left half means "just above it".
+   * null for places that cannot take a drop (the moved node itself, its descendants, the left half of the root, the right half of a node that cannot have children).
+   * A target where a drop changes nothing (the right half of the parent of a node that is already its last child, for example) is returned as it is, to change its color.
    */
   private findDropTarget(dragIds: number[], x: number, y: number): DropTarget | null {
     const hit = this.stage.root.ownerDocument.elementFromPoint(x, y);
@@ -198,7 +198,7 @@ export class Pointer {
     if (drop && dragId !== null) {
       const nodes = dragIds.map((id) => this.stage.editor.node(id)).filter((n): n is ReadonlyNode => !!n);
       const target = this.stage.editor.node(drop.id);
-      // 1 つ動かしたときは、そのノードを選ぶ。複数動かしたときは、動かした全部を選んだままにする
+      // When one node moved, select it. When several moved, keep them all selected
       if (nodes.length === dragIds.length && target && this.stage.editor.moveAll(nodes, target, drop.zone, dragId)) {
         this.to.layout.show(this.stage.editor.selectedId);
         this.to.map.refresh();
@@ -207,8 +207,8 @@ export class Pointer {
       const node = this.stage.editor.node(clicked.id);
       if (!node) return;
       if (clicked.group) this.to.commands.select(node);
-      // 四角のクリックはチェック、右端の丸と下の印のクリックは開閉。
-      // 選んでいるノードのクリックは、子がいれば折りたたみの切り替え、いなければ編集（ルートは F2 だけ）
+      // A click on the checkbox toggles it; a click on the dot at the right end or the mark below toggles open and closed.
+      // A click on a selected node toggles the fold if it has children, and edits otherwise (the root is F2 only)
       if (clicked.zone === "media") this.to.thumbs.openViewer(node, clicked.mediaIndex);
       else if (clicked.zone === "check") this.to.commands.toggleCheck(node);
       else if (clicked.zone === "fold") this.to.commands.toggleFold(node);
@@ -220,8 +220,8 @@ export class Pointer {
   }
 
   /**
-   * ノードを押したまま、動かさずに待った（長押し）。編集に入り、記号を除いた文字の全体を選ぶ。
-   * コード・引用・表は、全体を選ぶ。コメントは、記号を除いた中身を選ぶ。ボタンを離しても、開閉などのクリックの動きは起こさない。
+   * A node was held without moving (long press). Start editing and select the whole text without the marker.
+   * For code, quotes and tables, select everything. For a comment, select the content without the markers. Releasing the button does not trigger click actions such as folding.
    */
   private onLongPress(press: Extract<Press, { kind: "node" }>): void {
     if (this.press !== press || press.dragging || this.stage.destroyed || this.stage.editor.readOnly) return;
@@ -240,8 +240,8 @@ export class Pointer {
       start += inner.start;
     }
     this.to.range.setFieldRange(start, length);
-    // 押した時点では入力欄ではなかったので、離すまでのマウスの動きで範囲が崩れることがある。
-    // 離したときに、同じ範囲を選び直す（その前に打ち始めていたら、何もしない）
+    // It was not an input field when pressed, so mouse movement before release can disturb the range.
+    // On release, select the same range again (nothing happens if typing started before that)
     let typed = false;
     const onInput = () => (typed = true);
     const release = () => {
@@ -255,7 +255,7 @@ export class Pointer {
     this.stage.win.addEventListener("pointercancel", release, true);
   }
 
-  /** 押している途中の物（運んでいるノードの影、長押しの待ち）を片付ける。 */
+  /** Cleans up what is in progress while pressed (the ghost of the dragged nodes, the long-press wait). */
   cancel(): void {
     const press = this.press;
     if (!press) return;
@@ -271,12 +271,12 @@ export class Pointer {
   }
 
   contextMenu(e: MouseEvent): void {
-    // プレゼン中は、メニューを出さない
+    // While presenting, no menu is shown
     if (this.stage.editor.readOnly) return void e.preventDefault();
     const target = e.target as HTMLElement;
     const field = target.closest<HTMLElement>(".mind-sweeper-field");
     if (field) {
-      // 編集中の入力欄。編集を続けたまま、文字のためのメニューを開く
+      // The input field being edited. Open the text menu while editing continues
       e.preventDefault();
       if (this.to.input.editing?.field !== field) return;
       const rect = field.getBoundingClientRect();
@@ -285,7 +285,7 @@ export class Pointer {
     }
     const node = this.stage.nodeFrom(target);
     if (e.button !== 2) {
-      // キーから出た contextmenu。選んでいるノードのメニューを、1 回のキーにつき 1 つだけ開く
+      // A contextmenu fired by a key. Open the menu of the selected node, just one per key press
       e.preventDefault();
       this.to.keys.openMenuOnce();
       return;
@@ -295,7 +295,7 @@ export class Pointer {
     this.stage.editor.settleInput("nodeMenu");
     const current = this.stage.editor.node(node.id);
     if (!current) return;
-    // 複数選んでいる中の 1 つを右クリックしたときは、選択をそのままにする（まとめてコピー・カット・削除できる）
+    // When one of several selected nodes is right-clicked, leave the selection as it is (so they can be copied, cut or deleted together)
     if (!this.stage.editor.picked.includes(current.id)) this.to.commands.select(current);
     this.to.input.focus();
     this.to.menus.showNodeMenu(current, { x: e.clientX, y: e.clientY });

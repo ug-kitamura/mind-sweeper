@@ -1,50 +1,50 @@
-/** ファイルの名前の決まり。 */
+/** Rules for file names. */
 import { splitIcon } from "./icons";
 import { findMedia, stripMedia } from "./media";
 
-/** ファイル名に使えない文字。Obsidian のリンクに書けない文字も避ける。 */
+/** Characters that cannot be used in a file name. Characters that cannot be written in an Obsidian link are avoided too. */
 const BAD_CHARS = /[\\/:*?"<>|#^[\]]/g;
 
-/** ファイル名に使えない文字が入っているか。 */
+/** Whether the name contains characters that cannot be used in a file name. */
 export function hasBadNameChars(name: string): boolean {
   return name.search(BAD_CHARS) >= 0;
 }
 
-/** ファイル名に使えない文字を `_` にする。 */
+/** Replaces characters that cannot be used in a file name with `_`. */
 export function replaceBadNameChars(name: string): string {
   return name.replace(BAD_CHARS, "_");
 }
 
-/** ファイル名に使えない文字と、制御文字（U+0000〜U+001F）を `_` にする。 */
+/** Replaces characters that cannot be used in a file name, and control characters (U+0000 to U+001F), with `_`. */
 function safeName(text: string): string {
   return Array.from(replaceBadNameChars(text), (ch) => (ch.charCodeAt(0) < 0x20 ? "_" : ch)).join("");
 }
 
-/** フォルダと名前をつないだパス。保管庫の直下（空の文字）なら、名前だけ。 */
+/** The path joining a folder and a name. At the top of the vault (empty string), just the name. */
 export function joinPath(folder: string, name: string): string {
   return folder ? `${folder}/${name}` : name;
 }
 
-/** 名前を、拡張子の前と、拡張子（点から後ろ）に分ける。点で始まる名前と、点の無い名前は、全部が前。 */
+/** Splits a name into the part before the extension and the extension (from the dot on). A name that starts with a dot, or has no dot, is all "before". */
 export function splitExtension(name: string): { base: string; ext: string } {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? { base: name.slice(0, dot), ext: name.slice(dot) } : { base: name, ext: "" };
 }
 
-/** 同じ名前があるときに試す、n 番目の名前（「名前 1.png」「名前 2.png」…）。 */
+/** The n-th name to try when the same name exists ("name 1.png", "name 2.png", …). */
 export function numberedName(base: string, ext: string, n: number): string {
   return `${base} ${n}${ext}`;
 }
 
-/** 年月日時分秒を続けて書いた文字（20261223125000）。 */
+/** Year, month, day, hour, minute and second written together (20261223125000). */
 export function timestamp(d: Date): string {
   const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
 }
 
 /**
- * 持ち込んだファイルを保管庫に置くときの名前。リンクに書けない文字は `_` にする。名前が無ければ image.png。
- * クリップボードの画像（名前が image の物。画面写しなど）は、Obsidian と同じ「Pasted image 年月日時分秒」にする。
+ * The name for an imported file placed in the vault. Characters that cannot be written in a link become `_`. image.png when there is no name.
+ * A clipboard image (one named image, such as a screenshot) gets "Pasted image YYYYMMDDHHmmss", the same as Obsidian.
  */
 export function importName(name: string, pasted: boolean, now: Date): { base: string; ext: string } {
   const split = splitExtension(replaceBadNameChars(name || "image.png"));
@@ -54,15 +54,15 @@ export function importName(name: string, pasted: boolean, now: Date): { base: st
 const NAME_LIMIT = 40;
 
 /**
- * エクスポートするファイルの名前（拡張子なし）。全体はノートの名前、枝は「ノートの名前 - ノードの文字」。
- * ノードの文字からは、アイコン、埋め込み、書式の記号を除く。
+ * The name of an exported file (without extension). The whole map uses the note's name; a branch uses "note name - node text".
+ * Icons, embeds and formatting markers are removed from the node's text.
  */
 export function exportName(note: string, nodeText: string | null): string {
   const base = safeName(note).trim() || "mindmap";
   if (nodeText === null) return base;
   const rest = splitIcon(nodeText.split("\n")[0]).rest;
   const plain = stripMedia(rest, findMedia(rest))
-    // 引用・表・コードの先頭の記号
+    // The leading markers of quotes, tables and code
     .replace(/^[>|`~\s]+/, "")
     .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")

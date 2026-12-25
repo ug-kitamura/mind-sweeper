@@ -1,4 +1,4 @@
-// ノードの要素。木に合わせて、要素を作る・直す・外す。選択の印を付ける。
+// Node elements: creates, updates and removes elements to match the tree, and marks the selection.
 import { splitIcon } from "../../domain/icons";
 import { autolink, mapProseLines } from "../../domain/links";
 import { COMMENT_MARK, markComments } from "../../domain/comments";
@@ -17,27 +17,27 @@ type Needs = {
   t: Translate;
 };
 
-/** これらを含まないタイトルは Markdown の描画を通さず、そのまま文字として表示する。 */
+/** A title containing none of these skips Markdown rendering and is shown as plain text. */
 const MARKDOWN_CHARS = /[*_`[\]<>~=$\\!|^#&%]|:\/\/|mailto:/i;
 
-/** チェックの四角（lucide の square と square-check の形）。色は CSS で付ける。 */
+/** The checkbox (the shapes of lucide's square and square-check). Colors are set in CSS. */
 const CHECK_SVG =
   '<svg class="mind-sweeper-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
   'stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/>' +
   '<path class="mind-sweeper-check-mark" d="m8 12 3 3 5-6"/></svg>';
 
-/** バレットの丸。CSS の角丸の四角は、大きさが画素の端数になると楕円になるので、SVG の円で描く。 */
+/** The bullet dot. A CSS rounded square turns into an ellipse at fractional pixel sizes, so it is drawn as an SVG circle. */
 const DOT_SVG = '<svg class="mind-sweeper-dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/></svg>';
 
-/** 縦に長いコード・引用・表の開閉の印（下向きの山形。開いているときは CSS で上向きにする）。 */
+/** The expand mark of tall code, quotes and tables (a downward chevron; CSS turns it upward when expanded). */
 const MORE_SVG =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
 export class NodeRenderer implements NodesPort {
-  /** 全体を見せている、縦に長いコード・引用・表。開いている間だけ覚える。 */
+  /** The tall code, quotes and tables shown in full. Remembered only while open. */
   private expanded = new Set<number>();
-  /** エクスポートの絵を作っている間。選択の見た目を外す。 */
+  /** While the export picture is being made. Removes the look of the selection. */
   private exporting = false;
   pending = 0;
   private nodeObserver: ResizeObserver;
@@ -54,9 +54,9 @@ export class NodeRenderer implements NodesPort {
     this.nodeObserver.disconnect();
   }
 
-  /** 設定（ノードの幅、コード・引用・表の最大の高さ）を、CSS の変数に写す。 */
+  /** Copies the settings (node width, maximum height of code, quotes and tables) to CSS variables. */
   applyOptions(): void {
-    // em はノードの文字の大きさが基準になる。全角 1 文字が 1em
+    // em is relative to the node's font size. One full-width character is 1em
     this.stage.root.style.setProperty("--mind-sweeper-node-max-width", this.stage.options.nodeMaxChars + "em");
     this.stage.root.style.setProperty(
       "--mind-sweeper-body-max-height",
@@ -76,18 +76,18 @@ export class NodeRenderer implements NodesPort {
     if (!this.expanded.delete(id)) this.expanded.add(id);
   }
 
-  /** 縦に長いコード・引用・表（最大の高さを超える物）かどうか。 */
+  /** Whether it is tall code, a tall quote or a tall table (exceeding the maximum height). */
   isLong(node: ReadonlyNode): boolean {
     return isMultiline(node) && this.stage.views.get(node.id)?.el.classList.contains("is-long") === true;
   }
 
-  /** 開いているか。子のあるノードは折りたたんでいないとき、縦に長いコード・引用・表は全体を見せているとき。 */
+  /** Whether it is open: for a node with children, not folded; for tall code, quotes and tables, shown in full. */
   isOpen(node: ReadonlyNode): boolean {
     if (node.children.length) return !node.collapsed;
     return this.isLong(node) && this.expanded.has(node.id);
   }
 
-  /** 表示すべきノードと要素をそろえる。見えなくなったノードの要素は外す。 */
+  /** Syncs the elements with the nodes to show. Elements of nodes no longer visible are removed. */
   syncAll(): void {
     const visible = new Set<number>();
     const visit = (node: ReadonlyNode, depth: number) => {
@@ -99,7 +99,7 @@ export class NodeRenderer implements NodesPort {
     for (const id of [...this.stage.views.keys()]) if (!visible.has(id)) this.remove(id);
   }
 
-  /** 選択が置き換わったあと、ノードの印を合わせる。before は、その前に選んでいたノード。 */
+  /** Syncs the node marks after the selection was replaced. before is the node selected before. */
   paintSelection(before: readonly number[]): void {
     const primary = this.stage.editor.selectedId;
     const ids = this.stage.editor.picked.length ? this.stage.editor.picked : [primary];
@@ -132,7 +132,7 @@ export class NodeRenderer implements NodesPort {
       mediaEl.className = "mind-sweeper-media";
       const foldEl = doc.createElement("div");
       foldEl.className = "mind-sweeper-fold";
-      // 縦に長いコード・引用・表の、下の中央に出す開閉の印
+      // The expand mark shown at the bottom center of tall code, quotes and tables
       const moreEl = doc.createElement("div");
       moreEl.className = "mind-sweeper-more";
       setSvg(moreEl, MORE_SVG);
@@ -165,12 +165,12 @@ export class NodeRenderer implements NodesPort {
       (el.classList.contains("mind-sweeper-drop-child") ? " mind-sweeper-drop-child" : "") +
       (el.classList.contains("mind-sweeper-drop-before") ? " mind-sweeper-drop-before" : "");
     el.dataset.kind = node.parent ? node.kind : "root";
-    // 見出しの # の数。見た目は変えないが、外から（テーマや CSS スニペット）見分けられるようにしておく
+    // The number of # of the heading. It does not change the look, but lets the outside (themes, CSS snippets) tell them apart
     if (node.parent && node.kind === "heading") el.dataset.level = String(levelOf(node));
     else delete el.dataset.level;
 
-    // 種類のラベルはバレットと番号だけ。番号は実際の数字を出す。バレットの丸は SVG の円。
-    // チェックつきのバレットは四角だけにする。見出しはラベルを付けず、枠で囲む
+    // Only bullets and numbered items get a kind label. Numbered items show the actual number. The bullet dot is an SVG circle.
+    // A task item shows only the checkbox. Headings get no label and are boxed
     const label = !node.parent
       ? ""
       : node.kind === "ordered"
@@ -193,7 +193,7 @@ export class NodeRenderer implements NodesPort {
       else if (!view.checkEl.firstChild) setSvg(view.checkEl, CHECK_SVG);
     }
 
-    // 行頭のアイコン（絵文字）は、線画で見せて、文字からは除く。編集中は CSS で隠す
+    // The leading icon (emoji) is shown as a line drawing and removed from the text. CSS hides it while editing
     const split = node.parent && !isBlock(node) ? splitIcon(node.text) : { icon: null, rest: node.text };
     const icon = split.icon?.id ?? null;
     if (view.icon !== icon) {
@@ -208,36 +208,36 @@ export class NodeRenderer implements NodesPort {
       view.text = node.text;
       view.kind = node.kind;
       view.titleEl.textContent = "";
-      // 画像と動画の埋め込みは、文字から除いて、後ろにサムネイルで見せる
+      // Image and video embeds are removed from the text and shown after it as thumbnails
       const media = this.to.thumbs.mediaOf(node);
       this.to.thumbs.draw(view.mediaEl, block ? [] : media.items);
-      // コメントは、描くと消えてしまうので、文字のまま薄く見せる
+      // A comment would disappear if rendered, so it is shown dimmed as plain text
       const comment = node.kind === "comment";
       view.titleEl.className =
         (block ? (comment ? "mind-sweeper-block" : "mind-sweeper-block markdown-rendered") : "mind-sweeper-title") +
         (comment ? " is-comment" : "") +
         (rule ? " mind-sweeper-rule" : "");
       const titleEl = view.titleEl;
-      // 文の途中のコメントは、目印に置き換えて描き、描いたあとで薄い色の文字に差し替える
+      // A comment inside a line is rendered as a placeholder and swapped for dimmed text after rendering
       const comments: string[] = [];
       const finish = () => {
         if (block && media.items.length) this.to.thumbs.placeIn(titleEl, media.items);
         if (comments.length) this.placeComments(titleEl, comments);
       };
       if (rule) {
-        // 区切り線は、文字を出さず、1 本の線として見せる（CSS）。書いた記号は、編集のときに見える
+        // A rule shows no text and appears as one line (CSS). The marker written is visible when editing
         titleEl.textContent = "";
       } else if (comment) {
         titleEl.textContent = media.rest;
       } else if (block) {
-        // 表と引用は、裸のアドレスをリンクにし、埋め込みの目印をサムネイルに差し替える。コードはそのまま
+        // In tables and quotes, bare addresses become links and embed placeholders are swapped for thumbnails. Code is left as it is
         const shown =
           node.kind === "code" ? node.text : mapProseLines(media.rest, (line) => autolink(markComments(line, comments)));
         view.dispose = this.render(shown, titleEl, media.items.length || comments.length ? finish : undefined);
       } else {
         const shown = markComments(media.rest, comments);
         if (MARKDOWN_CHARS.test(shown)) {
-          // 見出しとして描画することで、行内の書式だけが解釈される。裸のアドレスは、表示だけリンクにする
+          // Rendering it as a heading makes only inline formatting apply. Bare addresses become links for display only
           view.dispose = this.render("# " + autolink(shown), titleEl, comments.length ? finish : undefined);
         } else {
           titleEl.textContent = shown;
@@ -247,7 +247,7 @@ export class NodeRenderer implements NodesPort {
     }
   }
 
-  /** 描いた文字の中の、コメントの目印を、薄い色の文字（書いたとおりのコメント）に差し替える。 */
+  /** Swaps the comment placeholders in the rendered text for dimmed text (the comment as written). */
   private placeComments(el: HTMLElement, comments: readonly string[]): void {
     const doc = this.stage.root.ownerDocument;
     const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -271,7 +271,7 @@ export class NodeRenderer implements NodesPort {
     }
   }
 
-  /** Markdown を el に描く。after は、描き終わったあとの仕上げ（描き直しや後始末のあとには呼ばない）。 */
+  /** Renders Markdown into el. after is the finishing step once rendering is done (not called after a re-render or teardown). */
   private render(markdown: string, el: HTMLElement, after?: () => void): () => void {
     this.pending++;
     const { done, dispose } = this.to.markdown.renderMarkdown(markdown, el);

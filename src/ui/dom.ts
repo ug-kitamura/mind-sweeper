@@ -1,18 +1,18 @@
-// 画面の小さな道具。部品がそろって使う。
+// Small screen helpers shared by the parts.
 
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** 小数 2 桁に丸める（SVG と CSS に書く数）。 */
+/** Rounds to 2 decimal places (numbers written into SVG and CSS). */
 export const r = (n: number): number => Math.round(n * 100) / 100;
 
-/** クリップボードやドロップの中のファイル（種類を問わない）。フォルダは除く。 */
+/** The files (of any kind) in a clipboard or drop. Folders are skipped. */
 export function carriedFiles(data: DataTransfer | null): File[] {
   if (!data) return [];
   const items = Array.from(data.items).filter((item) => item.kind === "file");
   if (!items.length) return Array.from(data.files);
   const files: File[] = [];
   for (const item of items) {
-    // フォルダは中身を読めないので、受け取らない
+    // A folder's contents cannot be read, so it is not accepted
     if (item.webkitGetAsEntry()?.isDirectory) continue;
     const file = item.getAsFile();
     if (file) files.push(file);
@@ -21,8 +21,8 @@ export function carriedFiles(data: DataTransfer | null): File[] {
 }
 
 /**
- * マップの上に重ねる部品（パネル、検索の欄）の上での操作を、マップの移動や選択にしない。
- * keepFocus が true のときは、押してもフォーカスを動かさない（編集中の入力欄の範囲の選択を残す）。
+ * Keeps actions on parts laid over the map (the panel, the search bar) from moving the map or changing the selection.
+ * When keepFocus is true, pressing does not move focus (the range selected in the input field being edited is kept).
  */
 export function shield(el: HTMLElement, keepFocus: boolean): void {
   const stop = (e: Event) => e.stopPropagation();

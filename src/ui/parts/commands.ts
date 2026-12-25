@@ -1,5 +1,5 @@
-// 画面からの命令。editor の命令に、画面の後始末（見える位置に入れる、入力を始める、知らせる）を足した物。
-// キー、ポインター、メニュー、パネル、Obsidian のコマンドが、同じ命令を呼ぶ。
+// Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify).
+// Keys, the pointer, menus, the panel and Obsidian commands all call the same commands.
 import type { Mark } from "../../domain/markdown";
 import { Direction, nearestChild, verticalNeighbour } from "../../domain/navigation";
 import { ReadonlyNode, Zone, isMultiline } from "../../domain/tree";
@@ -17,7 +17,7 @@ type Needs = {
   t: Translate;
 };
 
-/** 矢印キーで端まで来たときに、表示を送る幅。 */
+/** How far the view scrolls when an arrow key reaches the edge. */
 const PAN_STEP = 24;
 
 export class Commands implements CommandsPort {
@@ -26,7 +26,7 @@ export class Commands implements CommandsPort {
     private to: Needs,
   ) {}
 
-  /** そのノードだけを選ぶ。 */
+  /** Selects just that node. */
   select(node: ReadonlyNode, reveal = false): void {
     this.stage.editor.select([node.id]);
     if (reveal) {
@@ -43,63 +43,63 @@ export class Commands implements CommandsPort {
     this.startDraft(this.stage.editor.addSibling(node, before));
   }
 
-  /** 足した空のノードで、題の入力を始める。置けなかったときは知らせる。 */
+  /** Starts typing the title in the empty node just added. Reports when it could not be placed. */
   private startDraft(added: { id: number | null; failure: Failure | null }): void {
     if (added.failure) this.to.messages.show(this.to.t(added.failure));
     const node = added.id === null ? undefined : this.stage.editor.node(added.id);
     if (node) this.to.input.start(node, "title");
   }
 
-  /** 編集に入る。コード・引用・表・コメントは複数行の入力欄、ほか（区切り線も）は 1 行の入力欄。 */
+  /** Starts editing. A multi-line input field for code, quotes, tables and comments; a one-line field for the rest (rules too). */
   edit(node: ReadonlyNode = this.stage.editor.selected, initial?: string): void {
     this.to.input.start(node, isMultiline(node) ? "block" : "title", initial);
   }
 
-  /** 選んでいるノードを全部、子ごと削除する。 */
+  /** Deletes all selected nodes with their children. */
   deleteSelection(): void {
     if (this.stage.editor.remove()) this.to.layout.show(this.stage.editor.selectedId);
   }
 
-  /** 選んでいるノード（複数なら全部）の文字全体の、太字・斜体・ハイライトを切り替える。決まりは `Editor.toggleFormat`。 */
+  /** Toggles bold, italic or highlight on the whole text of the selected nodes (all of them when several). The rule is in `Editor.toggleFormat`. */
   toggleFormat(mark: Mark): void {
     this.stage.editor.toggleFormat(mark);
   }
 
-  /** 選んでいるノード（複数なら全部）の行頭のアイコンを切り替える。編集中は、確定してから付ける。決まりは `Editor.toggleIcon`。 */
+  /** Toggles the leading icon of the selected nodes (all of them when several). If editing, commits first. The rule is in `Editor.toggleIcon`. */
   toggleNodeIcon(id: string): void {
     this.stage.editor.toggleIcon(id);
   }
 
-  /** 選んでいるノード。複数選んでいるときは、ほかの選んだノードの子孫を除いて、文書の順に並べる。 */
+  /** The selected nodes. With several selected, descendants of other selected nodes are dropped and the rest are in document order. */
   selection(): ReadonlyNode[] {
     return this.stage.editor.selection();
   }
 
-  /** クリップボードに入れる文字。選んでいるノードを子ごと Markdown にする。ルートを選んでいるときは全部のノード。 */
+  /** The text to put on the clipboard: the selected nodes with their children as Markdown. All nodes when the root is selected. */
   copyText(nodes?: ReadonlyNode[]): string {
     return this.stage.editor.copy(nodes);
   }
 
-  /** 選んでいるノードをコピーして取り除き、クリップボードに入れる文字を返す。ルートは切り取れない（空の文字を返す）。 */
+  /** Copies and removes the selected nodes, and returns the text to put on the clipboard. The root cannot be cut (returns an empty string). */
   cutText(nodes?: ReadonlyNode[]): string {
     const text = this.stage.editor.cut(nodes);
     if (text) this.to.layout.show(this.stage.editor.selectedId);
     return text;
   }
 
-  /** クリップボードの文字を、ノードの子の末尾に貼り付ける。結果は、右半分に落としたときと同じ。 */
+  /** Pastes the clipboard text as the last children of the node. The result is the same as dropping on the right half. */
   pasteText(text: string, node: ReadonlyNode = this.stage.editor.selected): void {
     if (this.stage.editor.paste(text, node)) this.to.layout.show(this.stage.editor.selectedId);
   }
 
-  /** チェックを切り替える。チェックの無いバレット・番号は、未チェックのチェックつきにする。 */
+  /** Toggles the checkbox. A bullet or numbered item without a checkbox becomes an unchecked task item. */
   toggleCheck(node: ReadonlyNode = this.stage.editor.selected): void {
     this.stage.editor.toggleCheck(node);
   }
 
   /**
-   * 開閉を切り替える。子のあるノードは折りたたみ、縦に長いコード・引用・表は、全体を見せるか最大の高さで切るか。
-   * コード・引用・表の開閉は、開いている間だけ覚える（ファイルにもプラグインのデータにも残さない）。
+   * Toggles open and closed. A node with children folds; tall code, quotes and tables switch between showing everything and cutting at the maximum height.
+   * Whether code, a quote or a table is expanded is remembered only while open (stored neither in the file nor in the plugin data).
    */
   toggleFold(node: ReadonlyNode = this.stage.editor.selected): void {
     if (!node.children.length) {
@@ -137,8 +137,8 @@ export class Commands implements CommandsPort {
   }
 
   /**
-   * ノードを別の位置へ移す。zone は target に対して「前」「後ろ」「子の末尾」。
-   * 置けないときは何もしない。notify は、そのときに知らせるかどうか（ドラッグでは知らせない。キーでの移動は知らせる）。
+   * Moves a node to another position. zone is "before", "after" or "last child" relative to target.
+   * Does nothing when it cannot be placed. notify is whether to report that (not for drags; yes for moves by key).
    */
   moveNode(node: ReadonlyNode, target: ReadonlyNode, zone: Zone, notify = false): boolean {
     const result = this.stage.editor.move(node, target, zone);
@@ -146,15 +146,15 @@ export class Commands implements CommandsPort {
     return result === "moved";
   }
 
-  /** ノードへ飛ぶ。折りたたまれた先祖を開き、選び、画面の中央に置く。倍率は変えない。 */
+  /** Jumps to a node: unfolds its folded ancestors, selects it and centers it on screen. The zoom does not change. */
   jumpTo(node: ReadonlyNode): void {
-    // 縦に長いコード・引用・表は、切られた先に目当てがあるかもしれないので、全体を見せる
+    // Tall code, quotes and tables are shown in full, since the target may be in the part cut off
     if (isMultiline(node)) this.to.nodes.expand(node.id);
     this.to.layout.centerOn(node.id);
     this.stage.editor.revealAndSelect(node, true);
   }
 
-  /** Shift+↑↓: ↑↓ と同じ決まりで隣へ移り、通ったノードを選択に足す。来た方向へ戻ると外れる。 */
+  /** Shift+↑↓: moves to the neighbor by the same rule as ↑↓ and adds the nodes passed to the selection. Going back the way it came removes them. */
   extend(up: boolean): void {
     const next = this.stage.editor.extendSelection(up);
     if (next === null) return;
@@ -168,11 +168,11 @@ export class Commands implements CommandsPort {
 
     if (dir === "Right") {
       if ((node.collapsed && node.children.length) || (this.to.nodes.isLong(node) && !this.to.nodes.isOpen(node))) {
-        // 折りたたまれていれば、開くだけで選択は動かさない。最大の高さで切っているコード・引用・表は、全体を見せる
+        // If folded, just unfold without moving the selection. Code, quotes and tables cut at the maximum height are shown in full
         this.toggleFold(node);
         return;
       }
-      // 画面の上で縦の距離がいちばん近い子へ
+      // To the child vertically closest on screen
       next = nearestChild(node, this.stage.pos);
       if (!next) return this.to.viewport.panBy(-PAN_STEP, 0);
     } else if (dir === "Left") {
@@ -185,7 +185,7 @@ export class Commands implements CommandsPort {
     this.select(next, true);
   }
 
-  /** Ctrl/Cmd + 矢印: 上下は兄弟内の並べ替え、右はチャンクダウン、左はチャンクアップ。 */
+  /** Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up. */
   shift(dir: Direction): void {
     const node = this.stage.editor.selected;
     const parent = node.parent;
@@ -198,12 +198,12 @@ export class Commands implements CommandsPort {
       if (!other) return;
       if (!this.stage.editor.reorder(node, dir === "Up" ? -1 : 1)) this.to.messages.show(this.to.t("cannotPlace"));
     } else if (dir === "Right") {
-      // 1 つ上の兄弟の子の末尾にする
+      // Make it the last child of the sibling above
       const prev = sibs[i - 1];
       if (!prev) return;
       this.moveNode(node, prev, "child", true);
     } else if (parent.parent) {
-      // 親のすぐ下の兄弟にする
+      // Make it the sibling right below the parent
       this.moveNode(node, parent, "after", true);
     }
     this.to.layout.show(this.stage.editor.selectedId);

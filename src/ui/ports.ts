@@ -1,153 +1,153 @@
-// 窓口の型。外への窓口（マップが、外側の Obsidian のビューに頼む物）と、部品どうしの窓口。
-// 部品（src/ui/parts/）は、ほかの部品を import しない。相手の口は、ここの型で受け取る。
-// 部品は、冒頭の Needs に「使う相手と、その中の使うメソッド」を Pick で書く。まとめ役（mind-map.ts）が、部品を作って渡す。
+// Port types: the ports to the outside (what the map asks of the Obsidian view around it) and the ports between parts.
+// Parts (src/ui/parts/) do not import other parts. They receive the other side through the types here.
+// Each part writes, in its Needs at the top, "who it uses and which of their methods" with Pick. The coordinator (mind-map.ts) creates the parts and passes them.
 import type { Mark, RangeMark } from "../domain/markdown";
 import type { MediaKind } from "../domain/media";
 import type { Direction } from "../domain/navigation";
 import type { IndentUnit, ReadonlyNode, Zone } from "../domain/tree";
 import type { StringKey } from "./i18n";
 
-// ------------------------------------------------------------------ 設定と、受け渡す値
+// ------------------------------------------------------------------ Settings and values passed around
 
 export interface MapOptions {
-  /** 1 行に収める文字数（全角）。これより長い文字はノードの中で折り返す。 */
+  /** The number of characters per line (full-width). Longer text wraps inside the node. */
   nodeMaxChars: number;
-  /** 0 で無制限。 */
+  /** 0 means no limit. */
   bodyMaxHeight: number;
   animate: boolean;
-  /** 道具とアイコンのパネルを開いているか。 */
+  /** Whether the tools and icons panel is open. */
   paletteOpen: boolean;
-  /** 入れ子の行が無いノートで、新しく書く入れ子の行に使う字下げ。 */
+  /** The indent used for newly written nested lines in a note that has none. */
   defaultIndent: IndentUnit;
 }
 
-/** ファイルごとに覚えておく、表示の状態。 */
+/** The view state remembered per file. */
 export interface ViewState {
   scale: number;
-  /** 画面の中央に見えている、マップ上の点。 */
+  /** The point on the map seen at the center of the screen. */
   x: number;
   y: number;
-  /** 選んでいるノード。ルートからの、子の番号の並び。 */
+  /** The selected node: the list of child indexes from the root. */
   selected: number[];
 }
 
-/** マップの右下に出したメッセージ。 */
+/** A message shown at the bottom right of the map. */
 export interface MapMessage {
-  /** その場で文を入れ替える。ms が 0 より大きければ、その時間で消え始める。 */
+  /** Replaces the text in place. If ms is greater than 0, it starts to disappear after that time. */
   set(message: string, ms?: number): void;
-  /** フェードアウトで消す。 */
+  /** Dismisses it with a fade-out. */
   hide(): void;
 }
 
 export type EditAction = "delete" | "selectAll" | RangeMark;
 
-/** 編集中の入力欄のメニューに渡す、今の状態と操作。 */
+/** The current state and operations passed to the menu of the input field being edited. */
 export interface EditMenu {
-  /** 範囲を選んでいるか。選んでいなければ、「すべて選択」以外は押せない。 */
+  /** Whether a range is selected. If not, only "Select all" is enabled. */
   hasSelection: boolean;
-  /** 太字・斜体・ハイライト・インラインコードを出すか（コードブロックとルートでは出さない）。 */
+  /** Whether bold, italic, highlight and inline code are offered (not in code blocks or on the root). */
   formats: boolean;
-  /** 選んでいる文字（切り取り・コピー用）。 */
+  /** The selected text (for cut and copy). */
   selectedText: string;
   run(action: EditAction): void;
-  /** カーソルの位置に文字を入れる（貼り付け）。 */
+  /** Inserts text at the caret (paste). */
   insert(text: string): void;
-  /** メニューが閉じた。入力欄にフォーカスと範囲を戻す。 */
+  /** The menu closed. Return focus and the range to the input field. */
   close(): void;
 }
 
-/** 「[[」で出すリンク先の候補。 */
+/** A link target suggested for "[[". */
 export interface LinkSuggestion {
-  /** 一覧に見せる名前。 */
+  /** The name shown in the list. */
   title: string;
-  /** 名前の横に薄く見せる補足（フォルダなど）。無ければ空。 */
+  /** The dimmed note shown next to the name (a folder, for example). Empty if none. */
   note: string;
-  /** 選んだときに「[[」から置き換える文字（[[名前]] など）。 */
+  /** The text that replaces from "[[" when chosen ([[name]] and so on). */
   insert: string;
 }
 
-/** ノードの中の、表示できる画像や動画 1 つ。 */
+/** One displayable image or video in a node. */
 export interface MediaItem {
   url: string;
   kind: MediaKind;
   name: string;
 }
 
-/** 編集中の入力欄。 */
+/** The input field being edited. */
 export interface Editing {
   readonly id: number;
   readonly kind: "title" | "block";
   readonly field: HTMLElement;
-  /** 範囲の書式を使えるか（コードブロックとルートでは使えない）。 */
+  /** Whether range marks can be used (not in code blocks or on the root). */
   readonly formats: boolean;
 }
 
 export type Translate = (key: StringKey) => string;
 
-// ------------------------------------------------------------------ 外への窓口（目的ごと）
+// ------------------------------------------------------------------ Ports to the outside (by purpose)
 
 export interface MarkdownPort {
-  /** Markdown を el の中に描画する。done は描画完了、dispose は後始末。 */
+  /** Renders Markdown into el. done resolves when rendering finishes; dispose cleans up. */
   renderMarkdown(markdown: string, el: HTMLElement): { done: Promise<unknown>; dispose: () => void };
 }
 
 export interface ResourcePort {
-  /** 画像や動画の埋め込みの先から、表示に使う URL を得る。見つからなければ null。 */
+  /** Gets the URL used to display the target of an image or video embed. null if not found. */
   resolveMedia(link: string): string | null;
 }
 
 export interface FilePort {
   /**
-   * 持ち込まれたファイルを、ノードに書く文字にして、ファイルごとに返す（画像と動画は ![[名前.png]]、ほかは [[名前.pdf]] など）。
-   * 保管庫の外のファイルは、保管庫にコピーする。pasted は、クリップボードから来たかどうか（名前の付け方が変わる）。
+   * Turns imported files into the text to write in a node, one per file (![[name.png]] for images and videos, [[name.pdf]] and the like for others).
+   * Files outside the vault are copied into the vault. pasted is whether they came from the clipboard (the naming differs).
    */
   importFiles(files: File[], pasted: boolean): Promise<string[]>;
   /**
-   * Obsidian の中から運んでいる保管庫のファイル（ファイルの一覧からのドラッグなど）の、ノードに書く文字。
-   * そういう物を運んでいなければ null。コピーはしない。
+   * The text to write in a node for vault files dragged from inside Obsidian (from the file explorer, for example).
+   * null if nothing like that is being dragged. Nothing is copied.
    */
   draggedLinks(event: DragEvent): string[] | null;
 }
 
 export interface MenuPort {
-  /** ノードのメニューを、画面上の位置 at に開く。 */
+  /** Opens the node menu at the screen position at. */
   showNodeMenu(node: ReadonlyNode, at: { x: number; y: number }): void;
-  /** 編集中の入力欄のメニューを、画面上の位置 at に開く。 */
+  /** Opens the menu of the input field being edited at the screen position at. */
   showEditMenu(menu: EditMenu, at: { x: number; y: number }): void;
 }
 
 export interface LinkPort {
-  /** 「[[」の後ろに打った文字 query に合うリンク先の候補。合う順に並べて返す。 */
+  /** Link targets matching query, the text typed after "[[". Returned best match first. */
   suggestLinks(query: string): LinkSuggestion[];
 }
 
-/** 外側が覚えておく物。 */
+/** What the outside remembers. */
 export interface StorePort {
-  /** 文書の内容が変わった（保存が必要）。 */
+  /** The document's content changed (a save is needed). */
   onChange(): void;
   onFoldChange(): void;
-  /** 倍率・位置・選択が変わった（少し待ってから、まとめて 1 回）。 */
+  /** The zoom, position or selection changed (once, batched after a short wait). */
   onViewChange(): void;
-  /** パネルを開いた・たたんだ。 */
+  /** The panel was opened or collapsed. */
   onPaletteToggle(open: boolean): void;
 }
 
 export interface NotePort {
-  /** ルート（ファイル名）のタイトルが編集された。 */
+  /** The title of the root (the file name) was edited. */
   renameRoot(title: string): void;
 }
 
 export interface DisplayPort {
-  /** 倍率が変わった（1 が 100%）。ヘッダーの倍率の表示に使う。 */
+  /** The zoom changed (1 is 100%). Used for the zoom display in the header. */
   onScaleChange(scale: number): void;
 }
 
 export interface PresentationPort {
-  /** プレゼン中に Esc が押された（終わらせてほしい）。 */
+  /** Esc was pressed while presenting (please end it). */
   exit(): void;
 }
 
-/** マップが外側（Obsidian のビュー）に頼む処理。 */
+/** What the map asks the outside (the Obsidian view) to do. */
 export interface MapHost {
   markdown: MarkdownPort;
   resources: ResourcePort;
@@ -161,188 +161,188 @@ export interface MapHost {
   t: Translate;
 }
 
-// ------------------------------------------------------------------ 部品どうしの窓口
+// ------------------------------------------------------------------ Ports between parts
 
-/** まとめ役。 */
+/** The coordinator. */
 export interface MapPort {
-  /** 木が変わった。ノードの要素を合わせ、検索の一致を数え直し、パネルに映し、レイアウトを予約する。 */
+  /** The tree changed. Sync the node elements, count search matches again, reflect on the panel and schedule a layout. */
   refresh(): void;
 }
 
-/** 表示位置（倍率、送る、合わせる）。 */
+/** Viewport (zoom, pan, fit). */
 export interface ViewportPort {
   readonly tx: number;
   readonly ty: number;
   readonly scale: number;
-  /** 今の倍率と位置を、画面に当てる。 */
+  /** Applies the current zoom and position to the screen. */
   applyTransform(): void;
-  /** 表示位置を (tx, ty) にして、画面に当てる。 */
+  /** Sets the position to (tx, ty) and applies it to the screen. */
   moveTo(tx: number, ty: number): void;
-  /** 表示位置を送る（マップが dx, dy だけ動く）。 */
+  /** Pans the view (the map moves by dx, dy). */
   panBy(dx: number, dy: number): void;
-  /** 動いている途中の送りを止める。 */
+  /** Stops a pan that is in motion. */
   stopPan(): void;
-  /** 中央に置いたノードを、中央に保つのをやめる。 */
+  /** Stops keeping the centered node centered. */
   releaseCenter(): void;
-  /** 開いた直後の最初のレイアウトで、前回の表示の状態に戻す。無ければ、全体が収まるようにする。 */
+  /** On the first layout after opening, restores the previous view state. If there is none, fits everything. */
   restoreOrFit(width: number, height: number): void;
-  /** レイアウトのたびに、ペーンの大きさを知らせる。大きさが変わっていたら、中央に見えていた点を、中央に保つ。 */
+  /** Reports the pane's size on every layout. If the size changed, the point seen at the center stays at the center. */
   resized(width: number, height: number): void;
-  /** マップの上で (dx, dy) だけ動いたノードが、画面の上では動かないように、表示位置をずらす。 */
+  /** Shifts the view so that a node that moved by (dx, dy) on the map does not move on screen. */
   follow(dx: number, dy: number): void;
-  /** ノードが画面の外にあるとき、見える位置まで表示をずらす。 */
+  /** When a node is off screen, shifts the view until it is visible. */
   reveal(id: number, animate: boolean): void;
-  /** id のノードを中央に置き、しばらく保つ。id が null のときは、保っているノードを中央に置き直す。 */
+  /** Centers the node id and keeps it there for a while. When id is null, re-centers the node being kept. */
   settleCenter(id: number | null, animate: boolean): void;
-  /** 開いた直後の表示を、知らせの基準にする（開いただけでは、外側に知らせない）。 */
+  /** Makes the view right after opening the baseline for notifications (merely opening does not notify the outside). */
   markBaseline(): void;
-  /** 送りの動きを 1 コマ進める。まだ続くなら true。 */
+  /** Advances the pan animation one frame. true if it continues. */
   stepPan(now: number): boolean;
-  /** 表示の状態が、前に知らせたものから変わっていれば、少し待ってから外側に知らせる。 */
+  /** If the view state differs from what was last reported, tells the outside after a short wait. */
   noteView(): void;
 }
 
-/** レイアウト（測る、置く、動かす）。 */
+/** Layout (measure, place, animate). */
 export interface LayoutPort {
-  /** 開いた直後で、まだ最初の位置を決めていない。 */
+  /** Right after opening, before the first positions are decided. */
   readonly needsFit: boolean;
-  /** 次の描画の前に、レイアウトをやり直す。 */
+  /** Runs the layout again before the next paint. */
   schedule(): void;
-  /** 次のレイアウトで、このノードを見える位置に入れる（予約はしない）。 */
+  /** Brings this node into view on the next layout (does not schedule one). */
   show(id: number): void;
-  /** 次のレイアウトで、このノードを画面の中央に置く。 */
+  /** Centers this node on screen on the next layout. */
   centerOn(id: number): void;
-  /** 次のレイアウトで、全体を合わせ直す。waitMs は、Markdown の描画を待つ上限（0 は待たない）。 */
+  /** Fits everything again on the next layout. waitMs is the longest to wait for Markdown rendering (0 does not wait). */
   requestFit(waitMs: number): void;
-  /** 動きのコマ送りを始める（ノードの移動と、表示位置の送り）。 */
+  /** Starts the animation frames (node movement and view panning). */
   animate(): void;
-  /** ノードを位置に置く。animate が false なら、その場で置く。 */
+  /** Places a node at its position. If animate is false, at once. */
   place(animate: boolean): void;
-  /** 描画の待ちと、次の配置が済むまで待つ。 */
+  /** Waits for pending rendering and for the next placement to finish. */
   idle(): Promise<void>;
 }
 
-/** 線。 */
+/** Lines. */
 export interface EdgesPort {
   draw(): void;
   remove(id: number): void;
-  /** エクスポートしている枝の先頭。その線は、親からの曲線を除いて下線だけにする。 */
+  /** The head of the branch being exported. Its line is the underline only, without the curve from the parent. */
   setExportTop(id: number | null): void;
 }
 
-/** ノードの要素。 */
+/** Node elements. */
 export interface NodesPort {
-  /** 描いている途中の Markdown の数。 */
+  /** The number of Markdown renderings in progress. */
   readonly pending: number;
-  /** ノード 1 つの要素を、木に合わせる。 */
+  /** Syncs one node's element with the tree. */
   sync(node: ReadonlyNode, depth: number): void;
-  /** 縦に長いコード・引用・表（最大の高さを超える物）かどうか。 */
+  /** Whether it is tall code, a tall quote or a tall table (exceeding the maximum height). */
   isLong(node: ReadonlyNode): boolean;
-  /** 開いているか。子のあるノードは折りたたんでいないとき、縦に長いコード・引用・表は全体を見せているとき。 */
+  /** Whether it is open: for a node with children, not folded; for tall code, quotes and tables, shown in full. */
   isOpen(node: ReadonlyNode): boolean;
-  /** 縦に長いコード・引用・表の、全体を見せる。 */
+  /** Shows tall code, a quote or a table in full. */
   expand(id: number): void;
-  /** 縦に長いコード・引用・表の、全体を見せるか最大の高さで切るかを切り替える。 */
+  /** Toggles tall code, a quote or a table between shown in full and cut at the maximum height. */
   toggleExpanded(id: number): void;
-  /** エクスポートの絵を作っている間。選択の見た目を外す。 */
+  /** While the export picture is being made. Removes the look of the selection. */
   setExporting(on: boolean): void;
 }
 
-/** サムネイルと、画像と動画のモーダル。 */
+/** Thumbnails, and the image and video viewer. */
 export interface ThumbsPort {
-  /** ノードの文字の中の、表示できる画像と動画。rest は、それを除いた文字。 */
+  /** The displayable images and videos in a node's text. rest is the text without them. */
   mediaOf(node: ReadonlyNode): { rest: string; items: MediaItem[] };
   draw(el: HTMLElement, items: MediaItem[]): void;
-  /** 表と引用の中の目印を、サムネイルに差し替える。 */
+  /** Swaps the placeholders inside tables and quotes for thumbnails. */
   placeIn(el: HTMLElement, items: MediaItem[]): void;
-  /** ノードの index 番目の画像や動画を、モーダルで開く。 */
+  /** Opens the index-th image or video of a node in the viewer. */
   openViewer(node: ReadonlyNode, index?: number): void;
   readonly viewerOpen: boolean;
-  /** モーダルを開いている間のキー。 */
+  /** Keys while the viewer is open. */
   viewerKey(e: KeyboardEvent): boolean;
 }
 
-/** 入力欄。 */
+/** Input fields. */
 export interface InputPort {
   readonly editing: Editing | null;
-  /** マップにフォーカスを置く（編集中は、入力欄のまま）。 */
+  /** Focuses the map (while editing, focus stays in the input field). */
   focus(): void;
-  /** 編集に入る。initial は入力欄の最初の中身。 */
+  /** Starts editing. initial is the field's initial content. */
   start(node: ReadonlyNode, kind: "title" | "block", initial?: string, whole?: boolean): void;
 }
 
-/** 「[[」の候補。 */
+/** Suggestions for "[[". */
 export interface SuggestPort {
   readonly isOpen: boolean;
-  /** カーソルの手前に閉じていない「[[」があれば、その後ろの文字に合う候補を出す。無ければ閉じる。 */
+  /** If there is an unclosed "[[" before the caret, shows suggestions matching the text after it. Otherwise closes. */
   update(field: HTMLElement): void;
   move(delta: number): void;
-  /** 選んでいる候補を入れる。 */
+  /** Inserts the chosen suggestion. */
   acceptCurrent(field: HTMLElement): void;
   close(): void;
 }
 
-/** 入力欄の範囲と書式。 */
+/** The range and marks of the input field. */
 export interface RangePort {
-  /** 入力欄のメニューを開いている間か。この間は、フォーカスが外れても確定しない。 */
+  /** Whether the input field's menu is open. During this, losing focus does not commit. */
   readonly holding: boolean;
-  /** 入力が終わった。メニューのための覚えを捨てる。 */
+  /** Input ended. Drop what was remembered for the menu. */
   release(): void;
   setFieldRange(start: number, end: number): void;
-  /** 編集中に、選んでいる範囲の書式を切り替える。 */
+  /** Toggles a mark on the selected range while editing. */
   formatRange(mark: RangeMark): void;
-  /** 編集中の入力欄の、カーソルの位置に文字を入れる。 */
+  /** Inserts text at the caret of the input field being edited. */
   insertText(text: string): void;
-  /** 編集中の入力欄のメニューを開く。 */
+  /** Opens the menu of the input field being edited. */
   openEditMenu(at: { x: number; y: number }): void;
 }
 
-/** キー。 */
+/** Keys. */
 export interface KeysPort {
-  /** 編集中の入力欄に届いたキーのうち、マップの側で受ける物（書式、検索）。受けたら true。 */
+  /** Among the keys that reach the input field being edited, those the map side takes (marks, search). true if taken. */
   fieldKey(e: KeyboardEvent): boolean;
-  /** 検索のキー。受けたら true。 */
+  /** Search keys. true if taken. */
   searchKey(e: KeyboardEvent): boolean;
-  /** キーから出た contextmenu。選んでいるノードのメニューを、1 回のキーにつき 1 つだけ開く。 */
+  /** A contextmenu fired by a key. Opens the menu of the selected node, just one per key press. */
   openMenuOnce(): void;
 }
 
-/** ファイルとリンクの持ち込み。 */
+/** Importing files and links. */
 export interface DropPort {
-  /** 持ち込まれたファイルを、ノードの子の末尾に、1 ファイル 1 ノードで足す。 */
+  /** Adds the imported files as the last children of the node, one node per file. */
   addFiles(files: File[], node?: ReadonlyNode, pasted?: boolean): Promise<void>;
-  /** 編集中の入力欄の、カーソルの位置に、持ち込まれたファイルの埋め込みやリンクの文字を入れる。 */
+  /** Inserts the embed or link text of the imported files at the caret of the input field being edited. */
   insertFiles(files: File[], pasted: boolean): Promise<void>;
 }
 
-/** 右下のメッセージ。 */
+/** The messages at the bottom right. */
 export interface MessagesPort {
   show(message: string, ms?: number): MapMessage;
 }
 
-/** 検索。 */
+/** Search. */
 export interface FinderPort {
   readonly isOpen: boolean;
-  /** キーの届いた先が、検索の欄の入力欄か。 */
+  /** Whether the key's target is the input of the search bar. */
   isField(target: EventTarget | null): boolean;
   open(): void;
   close(): void;
-  /** 探して飛ぶ。0 は今の位置から、1 は次、-1 は前。 */
+  /** Finds and jumps. 0 is from the current position, 1 is next, -1 is previous. */
   run(dir: 0 | 1 | -1): void;
-  /** 木が変わった。欄が出ていれば、一致を数え直す。 */
+  /** The tree changed. If the bar is showing, count the matches again. */
   recount(): void;
   updateCount(): void;
-  /** 欄が出ていれば、見えているノードの中の一致を塗り直す。 */
+  /** If the bar is showing, repaint the matches in the visible nodes. */
   repaint(): void;
 }
 
-/** パネル。 */
+/** Panel. */
 export interface PanelPort {
-  /** 選んでいるノードに付いているアイコンと書式を、パネルに映す。 */
+  /** Reflects the icons and marks of the selected nodes on the panel. */
   update(): void;
 }
 
-/** 画面からの命令。editor の命令に、画面の後始末（見える位置に入れる、入力を始める、知らせる）を足した物。 */
+/** Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify). */
 export interface CommandsPort {
   select(node: ReadonlyNode, reveal?: boolean): void;
   addChild(parent?: ReadonlyNode): void;
@@ -359,12 +359,12 @@ export interface CommandsPort {
   undo(): void;
   redo(): void;
   moveNode(node: ReadonlyNode, target: ReadonlyNode, zone: Zone, notify?: boolean): boolean;
-  /** 矢印キーでの移動。 */
+  /** Moving with the arrow keys. */
   navigate(dir: Direction): void;
-  /** Ctrl/Cmd + 矢印: 上下は兄弟内の並べ替え、右はチャンクダウン、左はチャンクアップ。 */
+  /** Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up. */
   shift(dir: Direction): void;
-  /** Shift+↑↓: 隣へ移り、通ったノードを選択に足す。 */
+  /** Shift+↑↓: moves to the neighbor and adds the nodes passed to the selection. */
   extend(up: boolean): void;
-  /** ノードへ飛ぶ。折りたたまれた先祖を開き、選び、画面の中央に置く。 */
+  /** Jumps to a node: unfolds its folded ancestors, selects it and centers it on screen. */
   jumpTo(node: ReadonlyNode): void;
 }

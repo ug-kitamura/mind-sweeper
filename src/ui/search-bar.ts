@@ -5,14 +5,14 @@ import { shield } from "./dom";
 export interface SearchHost {
   t(key: StringKey): string;
   onQuery(query: string): void;
-  /** 次（1）か前（-1）の一致へ。 */
+  /** To the next (1) or previous (-1) match. */
   onStep(dir: 1 | -1): void;
   onClose(): void;
-  /** 欄の中で押されたキー。処理したら true。 */
+  /** A key pressed inside the bar. true if handled. */
   onKey(e: KeyboardEvent): boolean;
 }
 
-/** マップの上部の中央に出す、検索の欄。 */
+/** The search bar, shown at the top center of the map. */
 export class SearchBar {
   readonly el: HTMLElement;
   readonly input: HTMLInputElement;
@@ -37,7 +37,7 @@ export class SearchBar {
     this.input.spellcheck = false;
     this.input.addEventListener("input", () => host.onQuery(this.input.value));
     this.input.addEventListener("keydown", (e) => {
-      // マップのキー操作にはしない
+      // Do not treat it as a map key
       e.stopPropagation();
       host.onKey(e);
     });
@@ -53,7 +53,7 @@ export class SearchBar {
       b.dataset.key = key;
       b.setAttribute("aria-label", host.t(label));
       setSvg(b, lineIcon(svg));
-      // 押しても、入力欄からフォーカスを動かさない
+      // Pressing does not move focus away from the input
       b.addEventListener("mousedown", (e) => e.preventDefault());
       b.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -80,7 +80,7 @@ export class SearchBar {
     return this.shown ? this.input.value : "";
   }
 
-  /** 欄を出して、入力欄にフォーカスを置く。前の文字が残っていれば、全部を選ぶ。 */
+  /** Shows the bar and focuses its input. If earlier text remains, selects all of it. */
   open(): void {
     this.shown = true;
     this.el.hidden = false;
@@ -93,7 +93,7 @@ export class SearchBar {
     this.el.hidden = true;
   }
 
-  /** 件数の表示。none は、文字を打ったのに一致が無いとき。 */
+  /** The count display. none is when text was typed but nothing matched. */
   setCount(text: string, none: boolean): void {
     this.countEl.textContent = text;
     this.el.classList.toggle("is-none", none);

@@ -8,22 +8,22 @@ import { saveWithDialog } from "./desktop";
 import type { ExportTarget } from "./stored-data";
 import { folderOfFile, freePath, vaultBasePath } from "./vault-paths";
 
-/** エクスポートに要る物。 */
+/** What exporting needs. */
 export interface ExportContext {
   app: App;
   map: MindMap;
-  /** 開いているノート。ファイルの名前と、保存先のフォルダを決める。 */
+  /** The open note. It decides the file name and the folder to save to. */
   source: TFile;
   t: Translate;
-  /** 保存先の設定。 */
+  /** The export location setting. */
   exportTo: ExportTarget;
 }
 
-/** ノードと見えている子孫を、PNG か PDF にして保存する。経過と結果は、マップの右下に出す。 */
+/** Saves a node and its visible descendants as PNG or PDF. Progress and result are shown at the bottom right of the map. */
 export async function exportNode(ctx: ExportContext, node: ReadonlyNode, format: ExportFormat): Promise<void> {
   const { map, source, t } = ctx;
-  // メッセージは、Obsidian の通知ではなく、マップの右下に出す
-  // 経過は、終わったら、その場で結果の文に変える
+  // Messages go to the bottom right of the map, not to Obsidian's notices
+  // When done, the progress message is replaced in place by the result
   const message = map.showMessage(t("exporting"), 0);
   try {
     const image = await map.exportImage(node);
@@ -40,9 +40,9 @@ export async function exportNode(ctx: ExportContext, node: ReadonlyNode, format:
 }
 
 /**
- * エクスポートしたファイルを保存する。保存した場所を返す。取り消したときは null。
- * 既定は、ノートと同じフォルダに保存する（同じ名前は番号を付ける）。
- * 設定が「毎回選ぶ」で、保存先を選ぶダイアログを出せる環境（デスクトップ）では、ダイアログで選んだ場所に保存する。
+ * Saves the exported file. Returns where it was saved. null when cancelled.
+ * By default it is saved in the same folder as the note (a number is added for a duplicate name).
+ * When the setting is "Ask every time" and a save dialog is available (desktop), it is saved where the dialog says.
  */
 async function save(ctx: ExportContext, name: string, format: ExportFormat, bytes: ArrayBuffer): Promise<string | null> {
   const { app, source } = ctx;
@@ -61,8 +61,8 @@ async function save(ctx: ExportContext, name: string, format: ExportFormat, byte
 }
 
 /**
- * 保存先を選ぶダイアログに最初に入れる場所。ノートのあるフォルダの中の、その名前（絶対パス）。
- * 保管庫の場所が分からない環境では、名前だけ（OS が、前に使ったフォルダを開く）。
+ * The initial location for the save dialog: that name inside the note's folder (absolute path).
+ * Where the vault's location is unknown, just the name (the OS opens the folder used last).
  */
 function dialogPath(app: App, name: string, source: TFile): string {
   const base = vaultBasePath(app);

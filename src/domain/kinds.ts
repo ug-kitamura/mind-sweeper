@@ -1,8 +1,8 @@
-/** 種類の決まり: 足すノードの種類、置き場所に合わせた変換、番号の振り直し。 */
+/** Rules for kinds: the kind of a new node, conversion to fit the place, and renumbering. */
 import { THEMATIC } from "./markdown/line";
 import { MAX_LEVEL, MapNode, NodeKind, ReadonlyNode, isBlock, isContainer, isListItem, levelOf } from "./tree";
 
-/** 隣の兄弟から、バレットの記号や番号の区切りを借りる。 */
+/** Borrows the bullet marker or the number delimiter from the neighboring sibling. */
 export function borrowMarker(node: MapNode, kind: "bullet" | "ordered"): string {
   const sibs = node.parent?.children ?? [];
   const i = sibs.indexOf(node);
@@ -13,9 +13,9 @@ export function borrowMarker(node: MapNode, kind: "bullet" | "ordered"): string 
 }
 
 /**
- * ノードの種類を変える。記号や飛び階層など、種類に付随する値も整える。
- * バレットにすると「- ---」のように区切り線として読まれる文字のノードは、区切り線にする
- * （バレットとして書くと、読み直したときに別の物になり、子がよその親の下に出てしまう）。
+ * Changes the kind of a node, and adjusts the values that go with the kind (marker, skipped levels and so on).
+ * A node whose text would be read as a rule when written as a bullet (like "- ---") becomes a rule
+ * (written as a bullet, it would be something else when re-parsed, and its children would show up under another parent).
  */
 export function setKind(node: MapNode, kind: NodeKind): void {
   if (node.kind === kind) return;
@@ -40,14 +40,14 @@ export function setKind(node: MapNode, kind: NodeKind): void {
 }
 
 /**
- * 合わせる相手がいないときの、新しいノードの種類。ルートと見出しの下では文、項目の下ではバレット。
- * （項目の下の字下げした文は、Markdown では親の文の続きとして読まれるので、子の既定にはしない）
+ * The kind of a new node when there is nothing to match: text under the root and headings, bullet under list items.
+ * (An indented text line under a list item is read as a continuation of the parent in Markdown, so it is not the default for a child.)
  */
 function defaultKind(parent: MapNode | null): NodeKind {
   return !parent || isContainer(parent) ? "text" : "bullet";
 }
 
-/** 新しく足すノードの種類: 兄弟として足すときは元のノードに、子として足すときは末尾の子に合わせる。 */
+/** The kind of a node to add: a sibling matches the node it is added after, a child matches the last child. */
 export function kindForSibling(node: MapNode): NodeKind {
   return isBlock(node) ? defaultKind(node.parent) : node.kind;
 }
@@ -62,20 +62,20 @@ export function kindForChild(parent: MapNode): NodeKind {
 }
 
 /**
- * 木を Markdown として書ける形に整える。木を変える操作のあとに必ず通す。
- * 動かしたノードや貼り付けたノードの種類は、書ける限り元のまま保つ（隣の兄弟には合わせない）。変えるのは次のときだけ。
- * - 見出しはルートか見出しの子にしかなれず、7 段目以降にもなれない。なれない見出しはバレットにする
- * - 見出しの子の並びは「見出し以外が先、見出しが後」。崩れた所は moved（今動かしたノード）の種類を変えて直す。
- *   区切り線は、見出しになれないので、ここでは直さない（書き出して読み直すと、すぐ前の見出しの中に入る）
- * - 文は子を持てない。子ができたらバレットにする
- * - 項目や文の子になるよう動かした文（moved）は、項目にする
- * 直せない形（ブロックが見出しの後ろにある、ブロックに子がある）が残ったら false を返す。
+ * Brings the tree into a shape that can be written as Markdown. Always run after an operation that changes the tree.
+ * A moved or pasted node keeps its kind wherever that can be written (it does not follow its neighbors). It changes only in these cases:
+ * - A heading can only be a child of the root or of a heading, and cannot be at level 7 or deeper. A heading that cannot stay one becomes a bullet
+ * - Children of a heading are ordered "non-headings first, headings after". Where this breaks, the kind of moved (the node just moved) is changed to fix it.
+ *   A rule cannot become a heading, so it is not fixed here (written out and re-parsed, it goes into the heading just before it)
+ * - A text node cannot have children. When it gets one, it becomes a bullet
+ * - A text node moved (moved) to become a child of a list item or of a text node becomes a list item
+ * Returns false when a shape that cannot be fixed remains (a block after a heading, a block with children).
  */
 export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boolean {
   let ok = true;
   if (moved && moved.kind === "text" && moved.parent && !isContainer(moved.parent)) {
-    // 動かした文が、項目や文の子になった。そこに文のまま置くと、Markdown では親の文の続きとして読まれるので、項目にする。
-    // すでに文が並んでいる所（項目の続きの行）に入れたときは、そのまま
+    // The moved text node became a child of a list item or of a text node. Left as text there, Markdown would read it as a continuation of the parent, so make it a list item.
+    // When it lands among existing text lines (continuation lines of a list item), leave it as it is
     const sibs = moved.parent.children;
     const i = sibs.indexOf(moved);
     const near = [sibs[i - 1], sibs[i + 1]].filter((s): s is MapNode => !!s);
@@ -87,7 +87,7 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
       if (isBlock(parent)) ok = false;
       else if (parent.kind === "text" && parent.parent) {
         setKind(parent, "bullet");
-        // バレットにできない文字（区切り線として読まれる）のノードは、子を持てない
+        // A node whose text cannot be a bullet (it would be read as a rule) cannot have children
         if (isBlock(parent)) ok = false;
       }
     }
@@ -95,13 +95,13 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
     for (const k of kids) {
       if (k.kind !== "heading") continue;
       if (!container || level + 1 + k.skip > MAX_LEVEL) {
-        // 飛び階層を詰めれば 6 段に収まるなら見出しのまま残す
+        // Keep it a heading if it fits within 6 levels once the skipped levels are closed up
         if (container && level + 1 <= MAX_LEVEL) k.skip = MAX_LEVEL - level - 1;
         else setKind(k, "bullet");
       }
     }
     if (container) {
-      // 見出しより後ろに見出し以外があれば直す
+      // Fix any non-heading that comes after a heading
       for (let guard = 0; guard < kids.length + 1; guard++) {
         const firstHeading = kids.findIndex((k) => k.kind === "heading");
         if (firstHeading < 0) break;
@@ -113,12 +113,12 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
           }
         }
         const movedIndex = moved ? kids.indexOf(moved) : -1;
-        // 区切り線も数に入れた、いちばん後ろの見出し以外
+        // The last non-heading, counting rules
         let lastAny = kids.length - 1;
         while (lastAny > firstHeading && kids[lastAny].kind === "heading") lastAny--;
         if (moved && movedIndex >= 0 && moved.kind === "heading" && movedIndex < lastAny) {
-          // 動かした見出しが、見出し以外より前に入った。隣の種類に合わせる
-          // （後ろが区切り線だけでも同じ。見出しのままにすると、後ろの線が、この見出しの中に入ってしまう）
+          // The moved heading landed before a non-heading. Match the kind of its neighbor
+          // (the same when only rules follow: left as a heading, the rules after it would go inside this heading)
           const neighbour = [kids[movedIndex - 1], kids[movedIndex + 1]].find(
             (s) => s && s.kind !== "heading" && !isBlock(s),
           );
@@ -127,13 +127,13 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
           continue;
         }
         if (lastContent < 0) break;
-        // 見出しの後ろにある見出し以外を、見出しにする
+        // Turn the non-headings after a heading into headings
         const k = kids[lastContent];
         if (isBlock(k) || level + 1 > MAX_LEVEL) {
           ok = false;
           break;
         }
-        // レベルは、すぐ前の見出しに合わせる（間の区切り線は飛ばす）
+        // The level follows the heading just before (skipping rules in between)
         let before = lastContent - 1;
         while (before > firstHeading && kids[before].kind === "rule") before--;
         const prev = kids[before];
@@ -143,8 +143,8 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
         k.skip = prev && prev.kind === "heading" ? prev.skip : 0;
         if (level + 1 + k.skip > MAX_LEVEL) k.skip = 0;
       }
-      // 兄弟の見出しレベルは「後ろほど深くならない」必要がある。
-      // そうでないと、読み直したときに後ろの兄弟が前の兄弟の子になってしまう。
+      // Heading levels of siblings must "not get deeper toward the end".
+      // Otherwise a later sibling would become a child of an earlier one when re-parsed.
       let prevSkip = Infinity;
       for (const k of kids) {
         if (k.kind !== "heading") continue;
@@ -159,9 +159,9 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
 }
 
 /**
- * index の位置（とその 1 つ前）を含む番号つきの並びを、連番に振り直す。
- * 先頭の番号は、並びの中のいちばん小さい番号。skip（今足した・動かしたノード）は数えない。
- * lead は、並びの先頭だったノードを index から取り除いたときの、そのノードの番号。
+ * Renumbers the run of numbered items that contains the position index (and the one before it).
+ * The first number is the smallest number in the run. skip (the node just added or moved) is not counted.
+ * lead is the number of the node that was first in the run, when that node has been removed from index.
  */
 export function renumberAround(
   parent: MapNode,
@@ -188,7 +188,7 @@ export function renumberAround(
   }
 }
 
-/** 命令の前後で、種類が変わったノードの数（変わり方ごと）。 */
+/** The number of nodes whose kind changed across a command (per kind of change). */
 export interface KindChange {
   from: NodeKind;
   to: NodeKind;
@@ -196,8 +196,8 @@ export interface KindChange {
 }
 
 /**
- * 2 つの木を id で比べて、種類が変わったノードを、変わり方ごとに数える（多い順）。
- * 置いた場所に合わせて、種類が自動で変わった事を、画面で知らせるため。except は、本人が書き直したノード（数えない）。
+ * Compares two trees by id and counts the nodes whose kind changed, per kind of change (most frequent first).
+ * Used to tell the user on screen that a kind changed automatically to fit the place. except is the nodes the user rewrote (not counted).
  */
 export function kindChanges(before: ReadonlyNode, after: ReadonlyNode, except: number | null = null): KindChange[] {
   const was = new Map<number, NodeKind>();

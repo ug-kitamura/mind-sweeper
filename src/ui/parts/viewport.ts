@@ -1,4 +1,4 @@
-// 表示位置。倍率、送る、合わせる、ホイール、外側に覚えてもらう表示の状態。
+// Viewport: zoom, pan, fit, the wheel, and the view state the outside remembers.
 import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
 import { r } from "../dom";
@@ -13,9 +13,9 @@ type Needs = {
 
 export const MIN_SCALE = 0.2;
 const MAX_SCALE = 2.5;
-/** 表示の状態が変わってから、外側に知らせるまでの待ち時間。 */
+/** How long after the view state changes before the outside is told. */
 const VIEW_NOTIFY_MS = 400;
-/** プレゼンに入った・終えたあと、ペーンの大きさが落ち着くまで待つ時間（全画面への切り替えは、少し遅れて大きさが変わる）。 */
+/** How long to wait for the pane's size to settle after entering or leaving the presentation (switching to fullscreen changes the size a little later). */
 const SETTLE_MS = 1500;
 
 export class Viewport implements ViewportPort {
@@ -23,18 +23,18 @@ export class Viewport implements ViewportPort {
   ty = 0;
   scale = 1;
   private panAnimation: { start: number; fromX: number; fromY: number; toX: number; toY: number } | null = null;
-  /** 中央に置いたノードを、しばらく中央に保つ（開いた先のサムネイルが読み込まれて、大きさが変わるため）。 */
+  /** Keep a centered node centered for a while (thumbnails loading at the destination change sizes). */
   private centerKeep: { id: number; until: number } | null = null;
-  /** 読み込んだあとの最初のレイアウトで当てる、前回の表示の状態。 */
+  /** The previous view state, applied on the first layout after loading. */
   private pendingView: ViewState | null = null;
-  /** 外側に知らせてある表示の状態。null は、開いた直後でまだ基準が無い。 */
+  /** The view state the outside has been told. null right after opening, when there is no baseline yet. */
   private viewKey: string | null = null;
   private viewTimer = 0;
-  /** 最後にレイアウトしたときの、ペーンの大きさ。大きさが変わったら、中央に見えていた点を中央に保つ。 */
+  /** The pane's size at the last layout. If the size changes, the point seen at the center stays at the center. */
   private size: { width: number; height: number } | null = null;
-  /** プレゼンに入った・終えた直後。この時刻までは、ペーンの大きさが変わるたびに、全体を合わせ直す。0 は、合わせ直さない。 */
+  /** Right after entering or leaving the presentation. Until this time, the whole map is fitted again whenever the pane's size changes. 0 means no refit. */
   private refitUntil = 0;
-  /** 外側に知らせてある倍率。 */
+  /** The zoom the outside has been told. */
   private shownScale = 0;
 
   constructor(
@@ -42,7 +42,7 @@ export class Viewport implements ViewportPort {
     private to: Needs,
   ) {}
 
-  /** 今の倍率・位置・選択。画面に出ていないときは null。 */
+  /** The current zoom, position and selection. null when not on screen. */
   getViewState(): ViewState | null {
     const width = this.stage.root.clientWidth;
     const height = this.stage.root.clientHeight;
@@ -57,7 +57,7 @@ export class Viewport implements ViewportPort {
     };
   }
 
-  /** 別のファイルを読み込む。前のファイルの状態を、新しいファイルのものとして知らせない。view は、最初のレイアウトで戻す表示の状態。 */
+  /** Another file is loaded. The previous file's state is not reported as the new file's. view is the view state to restore on the first layout. */
   reset(view: ViewState | null): void {
     this.stage.win.clearTimeout(this.viewTimer);
     this.viewTimer = 0;
@@ -65,7 +65,7 @@ export class Viewport implements ViewportPort {
     this.pendingView = view;
   }
 
-  /** 待っている表示の状態の知らせを、今すぐ行う（閉じる前、別のファイルに切り替わる前）。 */
+  /** Sends the pending view-state notification right now (before closing, before switching to another file). */
   flushView(): void {
     if (!this.viewTimer) return;
     this.stage.win.clearTimeout(this.viewTimer);
@@ -93,7 +93,7 @@ export class Viewport implements ViewportPort {
     return `${this.scale}|${this.tx}|${this.ty}|${this.stage.editor.selectedId}`;
   }
 
-  /** 全体を表示する。小さなマップは、ペーンに収まるまで拡大する（倍率の上限まで）。 */
+  /** Fits the whole map. A small map is enlarged until it fills the pane (up to the zoom limit). */
   fit(): void {
     this.refitUntil = 0;
     this.fitView(MIN_SCALE, MAX_SCALE);
@@ -101,13 +101,13 @@ export class Viewport implements ViewportPort {
   }
 
   /**
-   * レイアウトのたびに、ペーンの大きさを受け取る。大きさが変わっていたら、中央に見えていた点を、中央に保つ。
-   * プレゼンに入った・終えた直後は、代わりに全体を合わせ直す（ペーンが広がりきった・縮みきった大きさに合わせるため）。
+   * Receives the pane's size on every layout. If the size changed, the point seen at the center stays at the center.
+   * Right after entering or leaving the presentation, the whole map is fitted again instead (to match the pane once fully grown or shrunk).
    */
   resized(width: number, height: number): void {
     const last = this.size;
     this.size = { width, height };
-    // プレゼンに入った・終えた直後は、置き直しのたびに合わせ直す（ペーンの大きさが変わる、コメントのノードが隠れる・戻る）
+    // Right after entering or leaving the presentation, refit on every re-placement (the pane's size changes, comment nodes hide or come back)
     if (this.stage.now() < this.refitUntil) {
       this.fitView(MIN_SCALE, MAX_SCALE);
       return;
@@ -127,15 +127,15 @@ export class Viewport implements ViewportPort {
   }
 
   /**
-   * プレゼンに入る・終える。どちらも、全体を表示する。
-   * ペーンは、このあと広がる・縮む（まわりを隠す・戻す、全画面にする・やめる）ので、しばらくは、大きさが変わるたびに合わせ直す。
+   * Enters or leaves the presentation. Either way, fits the whole map.
+   * The pane is about to grow or shrink (hiding or restoring the surroundings, entering or leaving fullscreen), so for a while refit whenever the size changes.
    */
   fitAcrossPresentation(): void {
     this.fit();
     this.refitUntil = this.stage.now() + SETTLE_MS;
   }
 
-  /** 本人が表示を動かした・拡大した。プレゼンに入った直後の合わせ直しをやめる。 */
+  /** The user panned or zoomed. Stop refitting right after entering the presentation. */
   private touched(): void {
     this.refitUntil = 0;
   }
@@ -144,13 +144,13 @@ export class Viewport implements ViewportPort {
     const view = this.pendingView;
     this.pendingView = null;
     if (view) {
-      // 前回の倍率と位置に戻す。画面の中央に見えていた点を、今の画面の中央に置く
+      // Restore the previous zoom and position: put the point that was at the center of the screen at the center of the current screen
       this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));
       this.panAnimation = null;
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
     } else {
-      // 初めて開くノートは、100% より大きくしない（小さなマップを、開くたびに大きく拡大しない）
+      // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens)
       this.fitView(0.5, 1);
     }
     this.size = { width, height };
@@ -204,7 +204,7 @@ export class Viewport implements ViewportPort {
   }
 
   applyTransform(): void {
-    // 100% のときは、線がにじまないように整数の位置に置く
+    // At 100%, place at integer positions so lines do not blur
     const snap = this.scale === 1 ? Math.round : r;
     this.stage.world.style.transform = `translate(${snap(this.tx)}px, ${snap(this.ty)}px) scale(${this.scale})`;
     const grid = 24 * this.scale;
@@ -217,25 +217,25 @@ export class Viewport implements ViewportPort {
     this.noteView();
   }
 
-  /** 全体が収まるように表示位置と倍率を決める。収まらない場合はルートを中央に置く。 */
+  /** Decides the position and zoom so that everything fits. If it does not fit, the root is centered. */
   private fitView(minScale: number, maxScale: number): void {
     const width = this.stage.root.clientWidth;
     const height = this.stage.root.clientHeight;
     const b = boundsOf(this.stage.pos);
     if (!width || !height || !b.w || !b.h) return;
-    // ペーンの大きさをここで読んで位置を決めたので、次の resized は、この大きさと比べる
+    // The pane's size was read here to decide the position, so the next resized compares against this size
     this.size = { width, height };
     const pad = 32;
     const ideal = Math.min((width - pad * 2) / b.w, (height - pad * 2) / b.h, maxScale);
     this.scale = Math.max(minScale, ideal);
     this.panAnimation = null;
-    // 全体を合わせたあとは、選んだノードを中央に保つ動き（検索やリンクで飛んだ直後）を続けない
+    // After fitting everything, stop keeping the selected node centered (as right after a jump from search or a link)
     this.centerKeep = null;
     if (ideal >= minScale) {
       this.tx = width / 2 - (b.x + b.w / 2) * this.scale;
       this.ty = height / 2 - (b.y + b.h / 2) * this.scale;
     } else {
-      // 収まらないときは、ルートを左端の中央に置く
+      // When it does not fit, put the root at the middle of the left edge
       this.tx = pad;
       this.ty = height / 2;
     }
@@ -278,7 +278,7 @@ export class Viewport implements ViewportPort {
     }
   }
 
-  /** ノードを画面の中央に置く。倍率は変えない。 */
+  /** Centers a node on screen. The zoom does not change. */
   private center(id: number, animate: boolean): void {
     const p = this.stage.pos.get(id);
     if (!p) return;
@@ -306,9 +306,9 @@ export class Viewport implements ViewportPort {
     this.applyTransform();
   }
 
-  /** ホイール。そのままは送り、Ctrl/Cmd を押しながらは、ポインターの位置を中心にしたズーム。 */
+  /** The wheel. Plain scrolls; with Ctrl/Cmd it zooms around the pointer. */
   onWheel(e: WheelEvent): void {
-    // 入力欄の中はそのままスクロールさせる
+    // Inside an input field, let it scroll as usual
     const field = (e.target as HTMLElement).closest?.("textarea");
     if (field && field.scrollHeight > field.clientHeight) return;
     e.preventDefault();

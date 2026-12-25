@@ -1,11 +1,11 @@
-/** 太字・斜体・ハイライト・コードの書式。文字全体と、選んだ範囲。 */
+/** Bold, italic, highlight and code marks: on the whole text, and on a selected range. */
 import { splitIcon } from "../icons";
 
-// ---------------------------------------------------------------- 文字全体の書式
+// ---------------------------------------------------------------- Marks on the whole text
 
 export type Mark = "bold" | "italic" | "highlight";
 
-/** 文字全体を囲んでいる書式を外側から順にはがす。 */
+/** Strips the marks that wrap the whole text, from the outside in. */
 function peelMarks(input: string): { core: string; marks: Set<Mark> } {
   let core = input;
   const marks = new Set<Mark>();
@@ -27,17 +27,17 @@ function peelMarks(input: string): { core: string; marks: Set<Mark> } {
   return { core, marks };
 }
 
-/** 文字全体が、その書式で囲まれているか。 */
+/** Whether the whole text is wrapped in that mark. */
 export function hasMark(text: string, mark: Mark): boolean {
   return peelMarks(splitIcon(text.trim()).rest.trim()).marks.has(mark);
 }
 
 /**
- * 文字全体の太字・斜体・ハイライトを切り替える。全体がその書式で囲まれていれば外し、そうでなければ全体を囲む。
- * 囲むときは、中に同じ書式の記号があれば取り除く（二重にすると崩れるため）。文字が無ければ何もしない。
+ * Toggles bold, italic or highlight on the whole text: unwraps when the whole text is wrapped in the mark, otherwise wraps it.
+ * When wrapping, the same marker inside the text is removed (doubling it would break). Does nothing when there is no text.
  */
 export function toggleMark(text: string, mark: Mark): string {
-  // 行頭のアイコンはよけて、残りの文字を全体として扱う（記号はアイコンの後ろに入る）
+  // Skip the leading icon and treat the rest as the whole text (the marker goes after the icon)
   const iconLead = /^\s*/.exec(text)![0];
   const split = splitIcon(text.slice(iconLead.length));
   if (split.icon) {
@@ -57,23 +57,23 @@ export function toggleMark(text: string, mark: Mark): string {
   }
   if (!core.trim()) return text;
   let out = core;
-  // 斜体の記号は、中に * があれば _ を使う（太字の ** と混ざらないように）
+  // The italic marker is _ when the text contains * (so it does not mix with the ** of bold)
   if (marks.has("italic")) out = core.includes("*") && !core.includes("_") ? "_" + out + "_" : "*" + out + "*";
   if (marks.has("bold")) out = "**" + out + "**";
   if (marks.has("highlight")) out = "==" + out + "==";
   return lead + out;
 }
 
-// ---------------------------------------------------------------- 範囲の書式
+// ---------------------------------------------------------------- Marks on a range
 
 export type RangeMark = Mark | "code";
 
 const RANGE_TOKEN: Record<RangeMark, string> = { bold: "**", italic: "*", highlight: "==", code: "`" };
 
 /**
- * 文字の start から end までの範囲の書式を切り替える。新しい文字と、記号を除いた同じ文字の範囲を返す。
- * 範囲の端の空白は記号の外に出す。範囲がすでにその記号で囲まれていれば（記号が範囲のすぐ外側にある、
- * または範囲の内側の両端にある）、その記号を取り除く。空白だけの範囲では null を返す。
+ * Toggles a mark on the range from start to end of the text. Returns the new text and the range of the same characters without the markers.
+ * Whitespace at the ends of the range is moved outside the markers. If the range is already wrapped in the marker (the marker is just outside the range,
+ * or at both ends inside it), the marker is removed. Returns null for a whitespace-only range.
  */
 export function toggleMarkRange(
   text: string,
@@ -89,7 +89,7 @@ export function toggleMarkRange(
   const token = RANGE_TOKEN[mark];
   const n = token.length;
   const tokens = mark === "bold" ? ["**", "__"] : mark === "italic" ? ["*", "_"] : [token];
-  // 斜体の * が、太字の ** の一部でないこと（* の並びの長さが 1 か 3）
+  // The * of italic is not part of the ** of bold (the run of * has length 1 or 3)
   const runOk = (at: number, dir: 1 | -1, t: string): boolean => {
     if (mark !== "italic") return true;
     let count = 0;
@@ -99,11 +99,11 @@ export function toggleMarkRange(
   };
   for (const t of tokens) {
     const m = t.length;
-    // 記号が範囲のすぐ外側にある
+    // The marker is just outside the range
     if (a >= m && text.slice(a - m, a) === t && text.slice(b, b + m) === t && runOk(a - 1, -1, t[0]) && runOk(b, 1, t[0])) {
       return { text: text.slice(0, a - m) + text.slice(a, b) + text.slice(b + m), start: a - m, end: b - m };
     }
-    // 記号ごと選んでいる
+    // The selection includes the markers
     if (b - a > m * 2 && text.slice(a, a + m) === t && text.slice(b - m, b) === t && runOk(a, 1, t[0]) && runOk(b - 1, -1, t[0])) {
       return { text: text.slice(0, a) + text.slice(a + m, b - m) + text.slice(b), start: a, end: b - m * 2 };
     }

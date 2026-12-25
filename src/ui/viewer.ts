@@ -6,32 +6,32 @@ export interface ViewerItem {
   url: string;
   kind: MediaKind;
   name: string;
-  /** その画像や動画のあるノード。 */
+  /** The node that image or video is in. */
   nodeId: number;
 }
 
 export interface ViewerHost {
   t(key: StringKey): string;
-  /** 前後に切り替えた。 */
+  /** Switched to the previous or next one. */
   onSwitch(item: ViewerItem): void;
   onClose(): void;
 }
 
-/** Ctrl + ホイールで小さくできる下限。サムネイルの枠（幅 160px・高さ 72px）の 2 倍。 */
+/** The lower limit when shrinking with Ctrl + wheel: twice the thumbnail frame (160px wide, 72px high). */
 const MIN_WIDTH = 320;
 const MIN_HEIGHT = 144;
-/** 動画の中央の ▶ の丸の直径。動画の見えている短い辺に対する割合と、下限（px）。 */
+/** The diameter of the ▶ circle at the center of a video: a ratio of the video's shorter visible side, and a lower limit (px). */
 const PLAY_RATIO = 0.16;
 const PLAY_MIN = 24;
 
-/** 画像と動画を拡大して見るモーダル。ウィンドウ全体に重ねる。 */
+/** The viewer that shows images and videos enlarged. It covers the whole window. */
 export class MediaViewer {
   private el: HTMLElement | null = null;
   private stage: HTMLElement | null = null;
   private caption: HTMLElement | null = null;
   private items: ViewerItem[] = [];
   private index = 0;
-  /** 見せている動画の、再生と一時停止の切り替え。動画でなければ null。 */
+  /** Toggles play and pause of the video shown. null if it is not a video. */
   private toggleVideo: (() => void) | null = null;
   private playObserver: ResizeObserver | null = null;
 
@@ -78,7 +78,7 @@ export class MediaViewer {
         button("next", TOOL_SVG.right, "viewerNext", () => this.step(1)),
       );
     }
-    // 画像や動画の外側（暗い幕）のクリックで閉じる
+    // Closes on a click outside the image or video (on the dark backdrop)
     el.addEventListener("click", (e) => {
       if (e.target === el || e.target === stage) this.close();
     });
@@ -86,7 +86,7 @@ export class MediaViewer {
       e.stopPropagation();
       this.handleKey(e);
     });
-    // 裏のマップやページを動かさない。Ctrl + ホイールは、画像や動画の大きさを変える
+    // Do not move the map or page behind. Ctrl + wheel resizes the image or video
     el.addEventListener(
       "wheel",
       (e) => {
@@ -107,7 +107,7 @@ export class MediaViewer {
     el.focus({ preventScroll: true });
   }
 
-  /** 閉じる。notify が false のときは、外側に知らせない。 */
+  /** Closes. When notify is false, the outside is not told. */
   close(notify = true): void {
     const el = this.el;
     if (!el) return;
@@ -118,7 +118,7 @@ export class MediaViewer {
     if (notify) this.host.onClose();
   }
 
-  /** ← → で前後へ、Esc で閉じる、Space で動画の再生と一時停止。処理したら true。 */
+  /** ← → go to the previous and next, Esc closes, Space plays and pauses a video. true if handled. */
   handleKey(e: KeyboardEvent): boolean {
     if (!this.el || e.defaultPrevented) return false;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -131,7 +131,7 @@ export class MediaViewer {
     return true;
   }
 
-  /** 次（1）か前（-1）へ。端まで行ったら循環する。 */
+  /** To the next (1) or previous (-1). It wraps around at the ends. */
   private step(dir: 1 | -1): void {
     const count = this.items.length;
     if (count < 2) return;
@@ -141,9 +141,9 @@ export class MediaViewer {
   }
 
   /**
-   * 見せている画像や動画の大きさを、factor 倍にする。縦横の比は保つ。
-   * 最大は、画面に収まるいちばん大きな大きさ（CSS の max-width と max-height の枠）。
-   * 最小は、サムネイルの枠の 2 倍（幅 320px・高さ 144px）に収まる大きさ。
+   * Scales the image or video shown by factor. The aspect ratio is kept.
+   * The maximum is the largest size that fits the screen (the frame of CSS max-width and max-height).
+   * The minimum is the size that fits twice the thumbnail frame (320px wide, 144px high).
    */
   private resize(factor: number): void {
     const media = this.stage?.querySelector<HTMLElement>(".mind-sweeper-viewer-media");
@@ -163,8 +163,8 @@ export class MediaViewer {
   }
 
   /**
-   * 動画の中央の ▶ を、動画の見えている大きさに比例させる。丸の直径は短い辺の 16%、下限は 24px。
-   * 大きさの変わり方（Ctrl + ホイール、ウィンドウの大きさ、読み込み）によらず、動画の大きさを見て決める。
+   * Scales the ▶ at the center of a video with the video's visible size. The circle's diameter is 16% of the shorter side, at least 24px.
+   * It is decided from the video's size, however the size changed (Ctrl + wheel, window size, loading).
    */
   private watchPlaySize(frame: HTMLElement, video: HTMLVideoElement): void {
     const sync = () => {
@@ -201,7 +201,7 @@ export class MediaViewer {
     let media: HTMLImageElement | HTMLVideoElement;
     let shown: HTMLElement;
     if (item.kind === "video") {
-      // 開いただけでは再生しない。最初のコマの上に ▶ を出し、押したら再生する
+      // Opening alone does not play. A ▶ is shown over the first frame, and pressing it plays
       const frame = this.doc.createElement("div");
       frame.className = "mind-sweeper-viewer-frame";
       const video = this.doc.createElement("video");
@@ -227,7 +227,7 @@ export class MediaViewer {
         start();
         this.el?.focus({ preventScroll: true });
       });
-      // 再生を始めたあとのクリックは、標準の部品に任せる
+      // Clicks after playback has started are left to the native controls
       video.addEventListener("click", () => start());
       this.toggleVideo = () => {
         if (!started) start();

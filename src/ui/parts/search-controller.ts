@@ -1,4 +1,4 @@
-// 検索。欄を出す・閉じる、一致へ飛ぶ、件数、キーワードの色づけ。一致の決まりは domain/search。
+// Search: showing and closing the bar, jumping to matches, the count, highlighting the keyword. The matching rules are in domain/search.
 import { findMatches, nextMatch } from "../../domain/search";
 import type { CommandsPort, FinderPort, InputPort, KeysPort, Translate } from "../ports";
 import { SearchBar } from "../search-bar";
@@ -11,12 +11,12 @@ type Needs = {
   t: Translate;
 };
 
-/** 検索のキーワードの色づけ（CSS Custom Highlight API）の名前。 */
+/** The name of the keyword highlight (CSS Custom Highlight API). */
 const SEARCH_HIGHLIGHT = "mind-sweeper-search";
 
 export class SearchController implements FinderPort {
   private search: SearchBar;
-  /** 検索に一致したノード。文書の順。 */
+  /** The nodes matching the search, in document order. */
   private hits: number[] = [];
 
   constructor(
@@ -47,7 +47,7 @@ export class SearchController implements FinderPort {
   }
 
   recount(): void {
-    // 検索の欄を開いたまま木が変わったら、一致を数え直す
+    // If the tree changes while the search bar is open, count the matches again
     if (this.search.isOpen) {
       this.findHits();
       this.updateCount();
@@ -58,7 +58,7 @@ export class SearchController implements FinderPort {
     if (this.search.isOpen) this.paintHits();
   }
 
-  /** 検索の欄を出して、入力欄にフォーカスを置く。編集中なら、確定してから。 */
+  /** Shows the search bar and focuses its input. If editing, commits first. */
   open(): void {
     this.stage.editor.settleInput("openSearch");
     this.search.open();
@@ -66,7 +66,7 @@ export class SearchController implements FinderPort {
     else this.updateCount();
   }
 
-  /** 検索の欄を閉じる。キーワードの色を消し、フォーカスをマップに戻す。選択はそのまま。 */
+  /** Closes the search bar. Clears the keyword highlight and returns focus to the map. The selection stays. */
   close(): void {
     if (!this.search.isOpen) return;
     this.search.close();
@@ -75,14 +75,14 @@ export class SearchController implements FinderPort {
     this.to.input.focus();
   }
 
-  /** 検索の文字に一致するノードを数え直す。大文字と小文字は区別しない。 */
+  /** Counts the nodes matching the search text again. Case-insensitive. */
   private findHits(): void {
     this.hits = findMatches(this.stage.editor.root, this.search.query);
   }
 
   /**
-   * 探して飛ぶ。dir が 0 のとき（文字を打ったとき）は、選んでいるノード自身か、それより後ろの最初の一致へ。
-   * 1 は次、-1 は前の一致へ。端まで行ったら循環する。
+   * Finds and jumps. When dir is 0 (text was typed), to the selected node itself or the first match after it.
+   * 1 goes to the next match and -1 to the previous one. It wraps around at the ends.
    */
   run(dir: 0 | 1 | -1): void {
     if (!this.search.isOpen) return;
@@ -106,8 +106,8 @@ export class SearchController implements FinderPort {
   }
 
   /**
-   * 見えているノードの中の、検索の文字に当たる所を塗る。描いた DOM は書き換えず、CSS Custom Highlight API を使う。
-   * 入力中のノードは塗らない。使えない環境では何もしない。
+   * Paints the places in the visible nodes that match the search text. The rendered DOM is not rewritten; the CSS Custom Highlight API is used.
+   * The node being edited is not painted. Does nothing where the API is unavailable.
    */
   private paintHits(): void {
     const win = this.stage.win as unknown as {

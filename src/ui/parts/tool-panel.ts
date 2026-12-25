@@ -1,4 +1,4 @@
-// パネル。右上の道具とアイコンのパネルと、選んでいるノードの映し。
+// Panel: the tools and icons panel at the top right, and reflecting the selected nodes on it.
 import { hasIcon, splitIcon } from "../../domain/icons";
 import { hasMark } from "../../domain/markdown";
 import { Palette, PaletteTool } from "../palette";
@@ -36,13 +36,13 @@ export class ToolPanel implements PanelPort {
     this.palette.destroy();
   }
 
-  /** 設定が変わった。開閉を、設定に合わせる（外側には知らせない）。 */
+  /** The settings changed. Open or close it to match the setting (the outside is not told). */
   syncOpen(): void {
     const open = this.stage.options.paletteOpen;
     if (this.palette.isOpen !== open) this.palette.setOpen(open, false);
   }
 
-  /** パネルの道具。書式は、編集中なら選んでいる範囲、そうでなければ文字全体。 */
+  /** The panel's tools. Marks apply to the selected range while editing, otherwise to the whole text. */
   private useTool(tool: PaletteTool): void {
     if (this.to.input.editing) this.to.range.formatRange(tool);
     else this.to.commands.toggleFormat(tool);

@@ -282,14 +282,14 @@ const en: Record<StringKey, string> = {
   helpLink: "Suggest note names",
 };
 
-/** 設定「言語」の値。auto: Obsidian の言語に合わせる。 */
+/** The value of the "Language" setting. auto: follow Obsidian's language. */
 export const LANGUAGE_SETTINGS = ["auto", "en", "ja"] as const;
 export type LanguageSetting = (typeof LANGUAGE_SETTINGS)[number];
 
-/** 選択肢に出す言語の名前。どの言語のときも、その言語の名前のまま出す（読めない言語にしても戻せるように）。 */
+/** The language names shown as options. Always shown in the language itself (so the user can switch back from a language they cannot read). */
 export const LANGUAGE_NAMES: Record<Exclude<LanguageSetting, "auto">, string> = { en: "English", ja: "日本語" };
 
-/** 設定と Obsidian の言語から、文言の言語を決める。 */
+/** Decides the language of the strings from the setting and Obsidian's language. */
 export function resolveLanguage(setting: LanguageSetting, appLanguage: string): string {
   return setting === "auto" ? appLanguage : setting;
 }

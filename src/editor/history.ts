@@ -1,9 +1,9 @@
 import { IndentUnit, MapNode } from "../domain/tree";
 
-/** 元に戻すための記録。木と、そのときの選択。 */
+/** A record for undo: the tree and the selection at that time. */
 export interface Snapshot {
   root: MapNode;
-  /** ノートが使っている字下げ。入れ子の行が無くなると変わるので、木と一緒に戻す。 */
+  /** The indent the note uses. It changes when nested lines disappear, so it is restored together with the tree. */
   indent: IndentUnit | null;
   selectedId: number;
   picked: number[];
@@ -11,19 +11,19 @@ export interface Snapshot {
 
 export const UNDO_LIMIT = 100;
 
-/** 元に戻す・やり直すの記録。 */
+/** The undo and redo records. */
 export class History {
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
 
-  /** 変更の前の記録を積む。やり直しは空にする。 */
+  /** Pushes the record from before a change. Clears redo. */
   record(before: Snapshot): void {
     this.undoStack.push(before);
     if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
     this.redoStack = [];
   }
 
-  /** 1 つ前の記録を取り出す。今の状態は、やり直しに積む。無ければ null。 */
+  /** Takes the previous record. The current state is pushed to redo. null if there is none. */
   undo(current: () => Snapshot): Snapshot | null {
     const snap = this.undoStack.pop();
     if (!snap) return null;
@@ -31,7 +31,7 @@ export class History {
     return snap;
   }
 
-  /** やり直す記録を取り出す。今の状態は、元に戻す記録に積む。無ければ null。 */
+  /** Takes the record to redo. The current state is pushed to undo. null if there is none. */
   redo(current: () => Snapshot): Snapshot | null {
     const snap = this.redoStack.pop();
     if (!snap) return null;

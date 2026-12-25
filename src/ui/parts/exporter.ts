@@ -1,4 +1,4 @@
-// エクスポート。枝を絵にする段取り（落ち着くのを待つ、選択の色を外す、範囲を決める、元に戻す）。絵にする道具は export-image。
+// Export: the steps to turn a branch into a picture (wait for things to settle, remove the selection color, decide the range, restore). The drawing tool is export-image.
 import type { ReadonlyNode } from "../../domain/tree";
 import { ExportImage, renderWorld } from "../export-image";
 import type { EdgesPort, LayoutPort, MapPort, NodesPort } from "../ports";
@@ -18,14 +18,14 @@ export class Exporter {
   ) {}
 
   /**
-   * ノードと、見えている子孫を、100% の大きさの絵にする。枝の外のノードと線、親から入ってくる線、選択の色は写さない。
-   * ファイルも、選択・倍率・位置・開閉も変えない。
+   * Turns a node and its visible descendants into a picture at 100% size. Nodes and lines outside the branch, the line coming in from the parent, and the selection color are not drawn.
+   * Neither the file nor the selection, zoom, position or folds change.
    */
   async run(node: ReadonlyNode = this.stage.editor.root): Promise<ExportImage | null> {
     this.stage.editor.settleInput("exportImage");
     const top = this.stage.editor.node(node.id);
     if (!top || this.stage.destroyed) return null;
-    // 描画と配置が落ち着いてから（開いたばかりの子、読み込み中のサムネイル）
+    // After rendering and layout have settled (children just unfolded, thumbnails still loading)
     await this.to.layout.idle();
     if (this.stage.destroyed || !this.stage.editor.has(top.id)) return null;
     const ids = new Set<number>();
@@ -39,7 +39,7 @@ export class Exporter {
     this.to.nodes.setExporting(true);
     this.to.edges.setExportTop(top.id);
     try {
-      // 選択の見た目を外し、動いている途中のノードを置き場所に置く
+      // Remove the look of the selection and put nodes that are mid-animation at their places
       for (const id of ids) this.to.nodes.sync(this.stage.editor.node(id)!, this.stage.editor.node(id)!.parent ? 1 : 0);
       this.to.layout.place(false);
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;

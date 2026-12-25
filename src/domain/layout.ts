@@ -9,24 +9,24 @@ export interface Placed {
 }
 
 export interface LayoutOptions {
-  /** 親子の横の間隔。 */
+  /** Horizontal gap between parent and child. */
   hgap: number;
-  /** 兄弟の縦の間隔。 */
+  /** Vertical gap between siblings. */
   vgap: number;
-  /** 子を持つノードのまとまりの上下に足す余白。 */
+  /** Padding added above and below the group of a node that has children. */
   groupPad: number;
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
-  // 枝の角を丸く描けるだけの幅を取る
+  // Leave enough width to draw the branch with rounded corners
   hgap: 36,
   vgap: 2,
   groupPad: 3,
 };
 
 /**
- * FreeMind 風の横方向ツリーレイアウト。
- * ルートを左に置き、子を右へ並べる。子は親の高さの中央にそろえて縦に並べる。
+ * A horizontal tree layout in the style of FreeMind.
+ * The root is on the left and children go to the right. Children are stacked vertically, centered on the parent's height.
  */
 export function layoutTree<N extends NodeOf<N>>(
   root: N,

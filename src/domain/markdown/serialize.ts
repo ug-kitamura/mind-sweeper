@@ -1,8 +1,8 @@
-/** 木を Markdown に書き戻す。変わっていないノードは、元の行をそのまま使う。 */
+/** Writes the tree back to Markdown. Unchanged nodes use their original lines as they are. */
 import { IndentUnit, MapDoc, MapNode, isBlock, isContainer, isListItem } from "../tree";
 import { EMPTY_TEXT, colsOf, parseItem, stripCols } from "./line";
 
-/** 兄弟の項目どうしが空行で区切られているリストかどうか。 */
+/** Whether this is a list whose sibling items are separated by blank lines. */
 function isLoose(parent: MapNode): boolean {
   const kids = parent.children;
   for (let i = 0; i + 1 < kids.length; i++) {
@@ -17,28 +17,28 @@ function isLoose(parent: MapNode): boolean {
 }
 
 /**
- * ツリーを Markdown に書き出す。
- * 文字も種類も位置も変わっていないノードは元の行をそのまま出力するので、
- * 編集していない部分の書式は変わらない。
- * detached は、木の一部だけを仮のルートの下に並べて書き出すとき（コピー）。ルートの直下のノードは、元の親を問わない。
+ * Writes the tree out as Markdown.
+ * A node whose text, kind and position are all unchanged is output as its original lines,
+ * so the formatting of unedited parts does not change.
+ * detached is for writing out part of the tree lined up under a temporary root (copy). Nodes right under the root do not care about their original parent.
  */
 const STEP: Record<IndentUnit, string> = { tab: "\t", space4: "    ", space2: "  " };
 
 export function serializeMarkdown(doc: MapDoc, detached = false): string {
   const out: string[] = [...doc.frontMatter];
-  /** 新しく書く入れ子の行の字下げ。ノートが使っている物、無ければ設定の値。 */
+  /** The indent of newly written nested lines: what the note uses, or the setting's value when it has none. */
   const unit = doc.indent ?? doc.defaultIndent;
   let prev: MapNode = doc.root;
-  /** 直前に書いたノードの字下げが、元の行のままだったか。 */
+  /** Whether the indent of the node written just before was kept as in its original line. */
   let prevKept = true;
 
-  /** 文書の順で a の次に b を書くとき、間に空行が必要かどうか。 */
+  /** Whether a blank line is needed between a and b when b is written after a in document order. */
   const needBlank = (a: MapNode, b: MapNode): boolean => {
     if (!a.parent) return doc.frontMatter.length > 0;
     if (b.parent === a) {
       if (isBlock(b)) return true;
       if (a.kind !== "heading") return false;
-      // 見出しのすぐ下に空行なしで中身を書いているノートでは、それに合わせる
+      // In a note that writes content right below a heading with no blank line, follow that
       const raw = a.raw;
       if (raw && raw.kind === "heading" && !raw.blanks.length) {
         const first = a.children.find((c) => c.raw !== null && c.raw.key === raw.nextKey);
@@ -55,7 +55,7 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
     return b.parent ? isLoose(b.parent) : false;
   };
 
-  /** 種類も親も、読み込んだときのままかどうか。 */
+  /** Whether both kind and parent are as they were when read. */
   const inPlace = (n: MapNode): boolean => {
     if (!n.raw || n.kind !== n.raw.kind) return false;
     const p = n.parent;
@@ -71,7 +71,7 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
 
   const ownLines = (k: MapNode, indent: string): string[] => {
     const raw = k.raw;
-    // チェックの有無が変わったときは行を作り直す。状態だけ変わったときは、元の行の 1 文字だけを書き換える
+    // When a checkbox is added or removed, the line is rebuilt. When only the state changed, just one character of the original line is rewritten
     const same =
       raw !== null && raw.kind === k.kind && raw.text === k.text && (raw.checked === null) === (k.checked === null);
     if (same) {
@@ -93,7 +93,7 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
     const box = k.checked === null ? "" : k.checked ? " [x]" : " [ ]";
     if (k.kind === "bullet") return [indent + k.marker + box + (k.text ? " " + k.text : "")];
     if (k.kind === "ordered") return [indent + String(k.number) + k.marker + box + (k.text ? " " + k.text : "")];
-    // 文字の無い文は行として残せない（空白だけの行は空行として読む）ので、仮の文字にする
+    // A text node with no text cannot stay as a line (a whitespace-only line is read as a blank line), so use the placeholder text
     return [indent + (k.text || EMPTY_TEXT)];
   };
 
@@ -104,8 +104,8 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
     const valid = (k: MapNode): boolean =>
       praw !== null && k.raw !== null && k.raw.parentKey === praw.key && k.raw.parentCols === ctx.cols;
 
-    // 兄弟の字下げの基準。そろっていない兄弟を動かすと、読み直したときに親子が変わるので、
-    // 基準と違う字下げは「直前の行とのつながりが元のまま」のときだけ残す
+    // The reference indent of the siblings. Moving a sibling that is not aligned would change parents when re-parsed,
+    // so an indent that differs from the reference is kept only when "the link to the previous line is as in the original"
     let base = ctx.indent;
     if (!container) {
       const lead = kids.find((k) => valid(k) && colsOf(k.raw!.indent) >= ctx.cols);
@@ -129,7 +129,7 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
       let indent = base;
       if (valid(k) && k.raw!.indent !== base) {
         const a = prev;
-        // 直前の行の字下げを直したときは、この行だけ元の字下げを残すと親子が変わるので、基準にそろえる
+        // When the previous line's indent was fixed, keeping the original indent on this line alone would change parents, so align it to the reference
         if (a.raw !== null && a.raw.nextKey === k.raw!.key && inPlace(a) && inPlace(k) && prevKept) indent = k.raw!.indent;
       }
       const lines = ownLines(k, indent);
@@ -139,7 +139,7 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
       if (k.children.length) {
         const item = parseItem(lines[0].slice(indent.length), colsOf(indent));
         const cols = item ? item.contentCols : colsOf(indent) + 2;
-        // 親の字下げに単位を 1 つ足す。親の中身の桁に届かないとき（番号つきの下の空白 2 つ）は、届くまで足す
+        // Add one unit to the parent's indent. When that does not reach the parent's content column (2 spaces under a numbered item), add until it does
         let childIndent = indent + STEP[unit];
         while (colsOf(childIndent) < cols) childIndent += unit === "tab" ? "\t" : " ";
         emitKids(k, 0, { cols, indent: childIndent });
@@ -151,7 +151,7 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
 
   const tail = prev;
   if (tail.raw && tail.raw.nextKey === -1 && inPlace(tail)) out.push(...tail.raw.blanks);
-  // ノードの移動で末尾の改行がなくならないようにする
+  // Keep the trailing newline from being lost when nodes are moved
   if (doc.endsWithNewline && out.length && out[out.length - 1] !== "") out.push("");
 
   return out.join(doc.eol);

@@ -1,4 +1,4 @@
-// 入力欄の範囲と書式。選んでいる範囲を読む・選び直す・書き換える。入力欄のメニュー。
+// The range and marks of the input field: reading, reselecting and rewriting the selected range. The input field's menu.
 import { RangeMark, parseLine, toggleMarkRange } from "../../domain/markdown";
 import type { EditAction, InputPort, MenuPort, RangePort } from "../ports";
 import type { Stage } from "../stage";
@@ -10,7 +10,7 @@ type Needs = {
 };
 
 export class FieldRange implements RangePort {
-  /** 編集中の入力欄のメニューを開いている間の、入力欄の範囲。この間は、フォーカスが外れても確定しない。 */
+  /** The input field's range while the menu of the input field being edited is open. During this, losing focus does not commit. */
   private editHold: { start: number; end: number } | null = null;
 
   constructor(
@@ -26,7 +26,7 @@ export class FieldRange implements RangePort {
     this.editHold = null;
   }
 
-  /** 入力欄の文字と、選んでいる範囲（文字の先頭から数えた文字数）。 */
+  /** The input field's text and the selected range (in characters from the start of the text). */
   private fieldRange(): { text: string; start: number; end: number } | null {
     const ed = this.to.input.editing;
     if (!ed) return null;
@@ -59,7 +59,7 @@ export class FieldRange implements RangePort {
     selection?.addRange(rangeAt(ed.field, start, end));
   }
 
-  /** 入力欄の文字を next にして、start から end までを選ぶ。変わった所だけを打ち直すので、入力欄の「元に戻す」に残る。 */
+  /** Sets the input field's text to next and selects from start to end. Only the changed part is retyped, so it stays in the field's undo history. */
   private replaceField(next: string, start: number, end: number): void {
     const ed = this.to.input.editing;
     const cur = this.fieldRange();
@@ -82,7 +82,7 @@ export class FieldRange implements RangePort {
     this.setFieldRange(start, end);
   }
 
-  /** 1 行の入力欄で、行頭の記号（「- 」「## 」など）の後ろの位置。書式の記号は、これより前には入れない。 */
+  /** In a one-line input field, the position after the leading marker ("- ", "## " and so on). Mark markers never go before it. */
   private fieldTextStart(text: string): number {
     const ed = this.to.input.editing;
     const node = ed && this.stage.editor.node(ed.id);
@@ -91,7 +91,7 @@ export class FieldRange implements RangePort {
     return text.endsWith(line.text) ? text.length - line.text.length : 0;
   }
 
-  /** 編集中の入力欄への操作。メニューを開いている間は、開く前の範囲を相手にする。 */
+  /** An operation on the input field being edited. While the menu is open, it acts on the range from before it opened. */
   private editAction(action: EditAction): void {
     const ed = this.to.input.editing;
     if (!ed) return;
@@ -113,12 +113,12 @@ export class FieldRange implements RangePort {
     if (this.editHold && now) this.editHold = { start: now.start, end: now.end };
   }
 
-  /** 編集中に、選んでいる範囲の書式を切り替える。範囲が無いとき、コードブロックとルートでは何もしない。 */
+  /** Toggles a mark on the selected range while editing. Does nothing with no range, in code blocks and on the root. */
   formatRange(mark: RangeMark): void {
     if (this.to.input.editing?.formats) this.editAction(mark);
   }
 
-  /** 編集中の入力欄の、カーソルの位置に文字を入れる。1 行の入力欄では、改行を空白にする。 */
+  /** Inserts text at the caret of the input field being edited. In a one-line field, newlines become spaces. */
   insertText(text: string): void {
     const ed = this.to.input.editing;
     if (!ed || !text) return;
@@ -130,7 +130,7 @@ export class FieldRange implements RangePort {
     if (this.editHold && now) this.editHold = { start: now.start, end: now.end };
   }
 
-  /** 編集中の入力欄のメニューを開く。開いている間は、フォーカスが外れても確定しない。 */
+  /** Opens the menu of the input field being edited. While it is open, losing focus does not commit. */
   openEditMenu(at: { x: number; y: number }): void {
     const ed = this.to.input.editing;
     const cur = this.fieldRange();

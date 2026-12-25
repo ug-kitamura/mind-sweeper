@@ -1,4 +1,4 @@
-// クリップボード。コピー、カット、貼り付け。
+// Clipboard: copy, cut, paste.
 import { carriedFiles } from "../dom";
 import type { CommandsPort, DropPort, InputPort, LayoutPort } from "../ports";
 import type { Stage } from "../stage";
@@ -17,12 +17,12 @@ export class Clipboard {
   ) {}
 
   copy(e: ClipboardEvent, cut: boolean): void {
-    // 編集中は入力欄の文字の操作のままにする
+    // While editing, leave it as an operation on the input field's text
     if (this.to.input.editing || this.stage.destroyed || !e.clipboardData) return;
     if (this.stage.editor.readOnly) return void e.preventDefault();
     const nodes = this.to.commands.selection();
     e.preventDefault();
-    if (cut && nodes.some((n) => !n.parent)) return; // ルートはカットできない
+    if (cut && nodes.some((n) => !n.parent)) return; // The root cannot be cut
     const text = this.to.commands.copyText(nodes);
     if (!text) return;
     e.clipboardData.setData("text/plain", text);
@@ -32,10 +32,10 @@ export class Clipboard {
   paste(e: ClipboardEvent): void {
     if (this.stage.destroyed || !e.clipboardData) return;
     if (this.stage.editor.readOnly) return void e.preventDefault();
-    // ファイルがあれば、文字より先に使う
+    // If there are files, use them before text
     const files = carriedFiles(e.clipboardData);
     if (this.to.input.editing) {
-      // 編集中は、カーソルの位置に埋め込みやリンクの文字を入れる
+      // While editing, insert the embed or link text at the caret
       if (!files.length || e.target !== this.to.input.editing.field) return;
       e.preventDefault();
       void this.to.drop.insertFiles(files, true);

@@ -14,15 +14,15 @@ export interface PaletteHost {
   onToggle(open: boolean): void;
 }
 
-/** パネルに映す、選んでいるノードの状態。 */
+/** The state of the selected nodes, reflected on the panel. */
 export interface PaletteState {
-  /** 選んでいるノードの全部に付いているアイコン。無ければ null。 */
+  /** The icon that all selected nodes have. null if none. */
   icon: string | null;
-  /** 選んでいるノードの全部の、文字全体に付いている書式。 */
+  /** The marks that the whole text of all selected nodes has. */
   marks: PaletteTool[];
 }
 
-/** マップの右上の、道具とアイコンのパネル。 */
+/** The panel of tools and icons at the top right of the map. */
 export class Palette {
   readonly el: HTMLElement;
   private toggleEl: HTMLButtonElement;
@@ -94,7 +94,7 @@ export class Palette {
     if (notify) this.host.onToggle(open);
   }
 
-  /** 選んでいるノードに付いているアイコンと書式を、ボタンの見た目に映す。 */
+  /** Reflects the icons and marks of the selected nodes in the look of the buttons. */
   update(state: PaletteState): void {
     for (const [key, b] of this.buttons) {
       b.classList.toggle("is-active", key === state.icon || state.marks.includes(key as PaletteTool));

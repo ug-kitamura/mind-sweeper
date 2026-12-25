@@ -1,13 +1,13 @@
-/** ノードの文字の中の、裸のアドレス（http、https、mailto）を、表示のときだけリンクにする。 */
+/** Turns bare addresses (http, https, mailto) in a node's text into links, for display only. */
 
-/** そのまま残す所: 行内のコード、<…>、[[…]]、[文字](先)。 */
+/** Left as they are: inline code, <…>, [[…]], [text](target). */
 const SKIP = /(`+)[^`]*?\1|<[^<>\n]*>|!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)/g;
-/** アドレス。空白・< > " \ ` | 以外の ASCII の文字が続く所まで（日本語の文字の手前で終わる）。 */
+/** An address. It runs as long as ASCII characters other than whitespace, < > " \ ` | continue (so it ends before a Japanese character). */
 const ADDRESS = /(^|[^A-Za-z0-9])((https?:\/\/|mailto:)[!#-;=?-[\]-_a-{}~]+)/gi;
-/** 末尾にあっても、アドレスに含めない文字。 */
+/** Characters that are not part of the address even at its end. */
 const TAIL = ".,;:!?'*_~=";
 
-/** アドレスの末尾から、句読点と、対になっていない閉じ括弧を除いた長さ。 */
+/** The length of the address without trailing punctuation and unmatched closing brackets. */
 function trimmed(url: string): number {
   let end = url.length;
   const count = (ch: string) => url.slice(0, end).split(ch).length - 1;
@@ -21,8 +21,8 @@ function trimmed(url: string): number {
 }
 
 function wrap(text: string): string {
-  // 直前が英数字のアドレスは、ほかの語の一部なので、そのままにする。
-  // 後読み（(?<!…)）は、iOS 16.4 より前で動かないので、直前の 1 文字を一緒に取って戻す
+  // An address right after an alphanumeric character is part of another word, so it is left alone.
+  // Lookbehind ((?<!…)) does not work before iOS 16.4, so the preceding character is captured and put back
   return text.replace(ADDRESS, (_match: string, before: string, url: string, scheme: string) => {
     const end = trimmed(url);
     return before + (end > scheme.length ? "<" + url.slice(0, end) + ">" + url.slice(end) : url);
@@ -30,8 +30,8 @@ function wrap(text: string): string {
 }
 
 /**
- * 1 行の文字の中の、裸の http://… https://… mailto:… を、Markdown の自動リンク（<…>）にする。
- * 描くときにだけ使う。ファイルの文字は変えない。
+ * Turns bare http://… https://… mailto:… in a line of text into Markdown autolinks (<…>).
+ * Used only for rendering. The text in the file is not changed.
  */
 export function autolink(text: string): string {
   if (!/https?:\/\/|mailto:/i.test(text)) return text;
@@ -45,8 +45,8 @@ export function autolink(text: string): string {
 }
 
 /**
- * 複数行の文字（表・引用）の、コードの囲み（``` や ~~~）の外の行に、fn をかける。
- * 引用の中の囲み（> ```）も見分ける。
+ * Applies fn to the lines of a multi-line text (table, quote) that are outside code fences (``` or ~~~).
+ * Fences inside a quote (> ```) are recognized too.
  */
 export function mapProseLines(text: string, fn: (line: string) => string): string {
   let fence: string | null = null;

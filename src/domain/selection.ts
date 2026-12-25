@@ -1,18 +1,18 @@
 /**
- * 複数の選択の並びの計算。
- * 並びは選んだ順の id で、末尾が最後に選んだノード。1 つだけ選んでいるときの並びは空（picked が空）。
+ * Computes the order of a multiple selection.
+ * The order is ids in the order selected, the last being the node selected last. With only one node selected the order is empty (picked is empty).
  */
 import { MapNode } from "./tree";
 import { visibleOrder } from "./navigation";
 
-/** 今の選択を、選んだ順の並びにする。 */
+/** Turns the current selection into the order selected. */
 function listOf(picked: readonly number[], selectedId: number): number[] {
   return picked.length ? [...picked] : [selectedId];
 }
 
 /**
- * Shift+↑↓ で隣（nextId）へ移ったあとの並び。通ったノードを選択に足す。
- * 1 つ前に選んだノードへ戻ったときは、今のノードを選択から外す。
+ * The order after moving to the neighbor (nextId) with Shift+↑↓. Nodes passed are added to the selection.
+ * Going back to the node selected just before removes the current node from the selection.
  */
 export function extendSelection(picked: readonly number[], selectedId: number, nextId: number): number[] {
   const list = listOf(picked, selectedId);
@@ -26,8 +26,8 @@ export function extendSelection(picked: readonly number[], selectedId: number, n
 }
 
 /**
- * Ctrl+クリックのあとの並び。選択に足す。選んであれば外す（最後の 1 つは外さない）。
- * ルートは複数の選択に入れない。
+ * The order after Ctrl+click. Adds to the selection; removes if already selected (the last one is not removed).
+ * The root is never part of a multiple selection.
  */
 export function toggleSelection(picked: readonly number[], selectedId: number, rootId: number, id: number): number[] {
   const list = listOf(picked, selectedId).filter((x) => x !== rootId);
@@ -38,8 +38,8 @@ export function toggleSelection(picked: readonly number[], selectedId: number, r
 }
 
 /**
- * Shift+クリックのあとの並び。最初に選んだノードからそのノードまで、見えているノードを文書の順でまとめて選ぶ。
- * どちらかが見えているノードの中に無いとき（ルートなど）は null。
+ * The order after Shift+click. Selects the visible nodes from the first selected node to that node, in document order.
+ * null when either is not among the visible nodes (the root, for example).
  */
 export function rangeSelection(
   root: MapNode,
@@ -55,8 +55,8 @@ export function rangeSelection(
 }
 
 /**
- * 操作の相手にするノード。複数選んでいるときは、ほかの選んだノードの子孫を除いて、文書の順に並べる。
- * 1 つだけのときは、そのノード。
+ * The nodes an operation acts on. With several selected, descendants of other selected nodes are dropped and the rest are in document order.
+ * With only one, that node.
  */
 export function selectedTops(root: MapNode, picked: readonly number[], selected: MapNode): MapNode[] {
   if (picked.length < 2) return [selected];
@@ -71,8 +71,8 @@ export function selectedTops(root: MapNode, picked: readonly number[], selected:
 }
 
 /**
- * ノードを取り除いたあとに選ぶノード。
- * 最後のノードの下の兄弟、無ければ上の兄弟（取り除く物を除く）、無ければ親。nodes は、親のあるノードだけ。
+ * The node to select after nodes are removed.
+ * The sibling below the last node, else the sibling above (not counting those removed), else the parent. nodes holds only nodes with a parent.
  */
 export function selectionAfterRemoval(nodes: readonly MapNode[]): MapNode {
   const gone = new Set(nodes.map((n) => n.id));
@@ -84,8 +84,8 @@ export function selectionAfterRemoval(nodes: readonly MapNode[]): MapNode {
 }
 
 /**
- * 木や選択が変わったあとに残す、複数の選択の並び。
- * 選んでいたノードが無くなった、選択が別のノードへ移った、というときは、複数の選択をやめる（空を返す）。
+ * The multiple-selection order to keep after the tree or the selection changed.
+ * When a selected node is gone, or the selection moved to another node, the multiple selection ends (returns empty).
  */
 export function keptSelection(picked: readonly number[], selectedId: number, has: (id: number) => boolean): number[] {
   const kept = picked.filter(has);

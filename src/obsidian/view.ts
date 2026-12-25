@@ -28,33 +28,33 @@ import { folderOfFile } from "./vault-paths";
 export const VIEW_TYPE = "mind-sweeper";
 export const VIEW_ICON = "network";
 
-/** ビューが、まわり（プラグイン）に頼む事。ビューは、プラグインの本体を知らない。 */
+/** What the view asks of its surroundings (the plugin). The view does not know the plugin itself. */
 export interface ViewOwner {
   t: Translate;
-  /** 覚えておく物（設定、ファイルごとの折りたたみと表示の状態）。 */
+  /** The stored data (settings, and per-file fold and view state). */
   store: StoredData;
-  /** パネルの開閉が変わった。開いているほかのマップにも映して、覚える。 */
+  /** The panel was opened or closed. Apply it to the other open maps and remember it. */
   setPaletteOpen(open: boolean): void;
-  /** そのペーンを、Markdown の表示に切り替える。 */
+  /** Switches that pane to the Markdown view. */
   showMarkdown(leaf: WorkspaceLeaf): Promise<void>;
 }
 
 /**
- * ヘルプのボタンの絵。丸の中の「?」。Obsidian に入っているアイコンの名前は版で変わってきたので、ある物を使う。
+ * The picture of the help button: a "?" in a circle. The names of Obsidian's built-in icons have changed across versions, so use one that exists.
  */
 function helpIcon(): string {
   return ["circle-question-mark", "circle-help", "help-circle"].find((id) => getIcon(id) !== null) ?? "help";
 }
 
 /**
- * マップのビュー。Obsidian のビューの決まり事（開く、閉じる、読む、書く、名前の変更）と、
- * マップ（`ui` の `MindMap`）への窓口をつなぐ所だけを持つ。メニュー、取り込み、保存などの中身は、同じ層の別のファイル。
+ * The map view. It holds only the Obsidian view conventions (open, close, read, write, rename) and
+ * the wiring to the map (`MindMap` in `ui`). Menus, import, saving and so on live in other files of the same layer.
  */
 export class MindMapView extends TextFileView {
-  /** マップの本体。名前は、操作テストが読むので、前のまま。 */
+  /** The map itself. The name is kept as before because the e2e tests read it. */
   canvas: MindMap | null = null;
   private screen: PresentationScreen;
-  /** ヘッダーの倍率の表示と、今の倍率（1 が 100%）。 */
+  /** The zoom display in the header, and the current zoom (1 is 100%). */
   private zoomEl: HTMLElement | null = null;
   private scale = 1;
 
@@ -65,7 +65,7 @@ export class MindMapView extends TextFileView {
     super(leaf);
     this.screen = new PresentationScreen(this.containerEl, owner.t);
     this.scope = new Scope(this.app.scope);
-    // マップが使うキーを、Obsidian 側の同じキーのホットキー（F2 = 名前の変更など）より優先させる。キーの一覧は、キーの表から作る
+    // Give the keys the map uses priority over Obsidian hotkeys on the same keys (F2 = rename, for example). The list is built from the key table
     for (const [modifiers, key] of registeredKeys()) {
       this.scope.register(modifiers, key, (evt) => (this.canvas?.handleKey(evt) ? false : undefined));
     }
@@ -87,7 +87,7 @@ export class MindMapView extends TextFileView {
     await super.onOpen();
     const t = this.owner.t;
     this.ensureMap();
-    // あとに足したボタンほど左に並ぶ。左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown、ヘルプ
+    // Buttons added later sit further left. From the left: search, present, expand all, collapse all, fit, Markdown, help
     this.addAction(helpIcon(), t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
@@ -95,16 +95,16 @@ export class MindMapView extends TextFileView {
     const expand = this.addAction("chevrons-up-down", t("expandAll"), () => this.canvas?.expandAll());
     const present = this.addAction("play", t("presentStart"), () => this.setPresenting(!this.isPresenting));
     const search = this.addAction("search", t("search"), () => this.canvas?.openSearch());
-    // ボタンの列の左に、今の倍率を出す（押せない。マップの上には重ねない）
+    // Show the current zoom to the left of the buttons (not clickable; it does not overlap the map)
     const zoom = (this.zoomEl = search.ownerDocument.createElement("span"));
     zoom.className = "mind-sweeper-zoom";
     zoom.setAttribute("aria-label", t("zoom"));
     search.parentElement?.prepend(zoom);
     this.showScale(this.scale);
-    // プレゼン中は、これだけをヘッダーに残す
+    // While presenting, only these stay in the header
     this.screen.setButtons([fit, collapse, expand, present, search, zoom], present);
 
-    // 本文中の内部リンクをクリックで開けるようにする
+    // Make internal links in the text open on click
     this.registerDomEvent(this.contentEl, "click", (evt) => {
       const link = (evt.target as HTMLElement).closest?.("a.internal-link");
       if (!link || !this.file) return;
@@ -120,15 +120,15 @@ export class MindMapView extends TextFileView {
   }
 
   protected async onClose(): Promise<void> {
-    // 入力中の内容を確定し、閉じるときの保存に含める。
-    // canvas は破棄後もテキストを返せるので、保存がこの後に行われても内容は失われない。
+    // Commit the input in progress and include it in the save on close.
+    // canvas can return its text even after being destroyed, so nothing is lost if the save happens after this.
     this.setPresenting(false);
     this.canvas?.destroy();
     await super.onClose();
   }
 
   async onUnloadFile(file: TFile): Promise<void> {
-    // 別のファイルに切り替わる前に、待っている表示の状態を、今のファイルの名前で残す
+    // Before switching to another file, store the pending view state under the current file's name
     this.canvas?.flushView();
     await super.onUnloadFile(file);
   }
@@ -139,7 +139,7 @@ export class MindMapView extends TextFileView {
 
   setViewData(data: string, clear: boolean): void {
     const canvas = this.ensureMap();
-    // 自分が保存した内容がそのまま戻ってきた場合は何もしない
+    // Do nothing when what comes back is exactly what we saved
     if (!clear && data === canvas.getText()) return;
     canvas.load(data, this.file?.basename ?? "", {
       reset: clear,
@@ -157,21 +157,21 @@ export class MindMapView extends TextFileView {
     this.canvas?.setRootTitle(file.basename);
   }
 
-  /** プレゼン中か。持ち主は、マップ（`editor` の見るだけのモード）。ここでは、別に持たない。 */
+  /** Whether it is presenting. The owner is the map (the `editor`'s view-only mode). It is not held separately here. */
   get isPresenting(): boolean {
     return this.canvas?.isPresenting ?? false;
   }
 
-  /** プレゼンモードに入る・終える。このペーンだけをウィンドウいっぱいに見せ、マップを見るだけにする。 */
+  /** Enters or leaves presentation mode. Shows just this pane across the whole window and makes the map view-only. */
   setPresenting(on: boolean): void {
     if (this.isPresenting === on) return;
     let inherited = false;
     if (on) {
-      // 同じウィンドウでプレゼン中のマップがあれば、先に終える
+      // If another map is presenting in the same window, end it first
       for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
         const other = leaf.view;
         if (!(other instanceof MindMapView) || other === this || !other.isPresenting) continue;
-        // 同じウィンドウなら、全画面を一度やめてまた入ることはせず、戻す役目だけを引き継ぐ
+        // In the same window, do not leave fullscreen and enter again; just take over the duty of restoring it
         if (other.screen.handOver(this.containerEl.ownerDocument)) inherited = true;
         other.setPresenting(false);
       }
@@ -200,10 +200,10 @@ export class MindMapView extends TextFileView {
     return this.canvas;
   }
 
-  /** マップが外に頼む事（`MapHost`）を、Obsidian と、同じ層のファイルにつなぐ。 */
+  /** Connects what the map asks of the outside (`MapHost`) to Obsidian and to the files of the same layer. */
   private createHost(): MapHost {
     const { store, t } = this.owner;
-    // 折りたたみ状態はタイトルの並びで覚えるので、タイトルや構造が変わったときにも更新する
+    // Folds are remembered by the list of titles, so update them when a title or the structure changes too
     const syncFolds = () => {
       if (this.file && this.canvas) store.setFolds(this.file.path, this.canvas.getFoldedPaths());
     };
@@ -260,13 +260,13 @@ export class MindMapView extends TextFileView {
     };
   }
 
-  /** ヘッダーの倍率の表示を合わせる。 */
+  /** Syncs the zoom display in the header. */
   private showScale(scale: number): void {
     this.scale = scale;
     if (this.zoomEl) this.zoomEl.textContent = `${Math.round(scale * 100)}%`;
   }
 
-  /** ノードと見えている子孫を、PNG か PDF にして保存する。 */
+  /** Saves a node and its visible descendants as PNG or PDF. */
   async exportNode(node: ReadonlyNode, format: ExportFormat): Promise<void> {
     const map = this.canvas;
     const source = this.file;
@@ -274,20 +274,20 @@ export class MindMapView extends TextFileView {
     await exportNode({ app: this.app, map, source, t: this.owner.t, exportTo: this.owner.store.data.exportTo }, node, format);
   }
 
-  /** 画像や動画の埋め込みの先から、表示に使う URL を得る。保管庫に無ければ null。 */
+  /** Gets the URL used to display the target of an image or video embed. null if it is not in the vault. */
   private resolveMedia(link: string): string | null {
     if (/^https?:\/\//i.test(link)) return link;
     let path = link;
     try {
       path = decodeURIComponent(link);
     } catch {
-      // そのまま探す
+      // Look it up as it is
     }
     const file = this.app.metadataCache.getFirstLinkpathDest(path, this.file?.path ?? "");
     return file ? this.app.vault.getResourcePath(file) : null;
   }
 
-  /** ルートのタイトルはファイル名なので、編集されたらファイル名を変更する。 */
+  /** The root's title is the file name, so when it is edited the file is renamed. */
   private async renameFile(title: string): Promise<void> {
     const file = this.file;
     if (!file) return;

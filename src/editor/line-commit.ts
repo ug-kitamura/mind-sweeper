@@ -1,23 +1,23 @@
 import { EMPTY_TEXT, LineInfo, normalizeTitle, parseLine } from "../domain/markdown";
 import { MapNode } from "../domain/tree";
 
-/** 1 行の入力を、ノードにどう反映するかの判断。 */
+/** Decides how one line of input is applied to a node. */
 export interface LinePlan {
-  /** 記号として読まず、文字だけを直す（文のノードの中身が別の記法に読めるとき）。 */
+  /** Do not read it as a marker; only fix the text (when the content of a text node could be read as other syntax). */
   literal: boolean;
-  /** 入力した行を読んだ結果。 */
+  /** The result of reading the line that was typed. */
   line: LineInfo;
-  /** ノードに入れる文字。 */
+  /** The text to put in the node. */
   text: string;
-  /** ファイルに残せる中身があるか。 */
+  /** Whether there is content that can stay in the file. */
   filled: boolean;
-  /** 文字か記号が、入力の前から変わったか。 */
+  /** Whether the text or the marker changed from before the input. */
   changed: boolean;
 }
 
 /**
- * 入力した 1 行を読み、ノードへの反映を決める。
- * shown は入力を始めたときに見せた行（記号つき）、explicit は Enter か Tab で確定したか、isDraft は足したばかりのノードか。
+ * Reads one typed line and decides how to apply it to the node.
+ * shown is the line shown when input started (with marker), explicit is whether it was committed with Enter or Tab, isDraft is whether the node was just added.
  */
 export function planLine(
   node: Pick<MapNode, "kind" | "text">,
@@ -28,12 +28,12 @@ export function planLine(
 ): LinePlan {
   const before = parseLine(shown);
   const line = parseLine(input);
-  // 文のノードの中身が別の記法に読める（リストの中の「# 」など）ときは、記号として扱わず文字だけを直す
+  // When the content of a text node could be read as other syntax ("# " inside a list, for example), it is not treated as a marker; only the text is fixed
   const literal = !isDraft && before.kind !== node.kind;
-  // 文は空の行として残せないので、空のまま Enter か Tab で確定した文は、仮の文字「...」にする
+  // Text cannot stay as an empty line, so text committed empty with Enter or Tab becomes the placeholder "..."
   if (explicit && !literal && line.kind === "text" && line.text === "") line.text = EMPTY_TEXT;
   const text = literal ? normalizeTitle(input, "text") || (explicit ? EMPTY_TEXT : "") : line.text;
-  // 記号だけの行（「- 」「# 」）は、文字が空でもファイルに残せる。空のノードは、Enter か Tab で確定したときだけ作る
+  // A marker-only line ("- ", "# ") can stay in the file with empty text. An empty node is created only when committed with Enter or Tab
   const filled = text !== "" || (explicit && !literal);
   const changed =
     text !== node.text ||

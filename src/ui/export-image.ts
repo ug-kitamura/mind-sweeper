@@ -1,33 +1,33 @@
 import { toCanvas } from "html-to-image";
 
-/** 絵のまわりの余白（px）。 */
+/** Padding around the picture (px). */
 export const EXPORT_PADDING = 24;
-/** 解像度。画面の 2 倍。 */
+/** Resolution: twice the screen. */
 const PIXEL_RATIO = 2;
-/** ブラウザの絵の上限に収める。1 辺の画素と、全体の画素。 */
+/** Stay within the browser's canvas limits: pixels per side, and total pixels. */
 const MAX_SIDE = 16000;
 const MAX_AREA = 50_000_000;
-/** PDF のページの 1 辺の上限（pt）。 */
+/** The maximum length of a PDF page side (pt). */
 const PDF_MAX_SIDE = 14400;
 
 export type ExportFormat = "png" | "pdf";
 
 export interface ExportImage {
   canvas: HTMLCanvasElement;
-  /** 100% の大きさ（CSS の px。余白を含む）。 */
+  /** The size at 100% (CSS px, including padding). */
   width: number;
   height: number;
 }
 
-/** 大きな絵は、上限に収まるように解像度を下げる。 */
+/** For a large picture the resolution is lowered to fit the limits. */
 export function pixelRatioFor(width: number, height: number): number {
   return Math.min(PIXEL_RATIO, MAX_SIDE / width, MAX_SIDE / height, Math.sqrt(MAX_AREA / (width * height)));
 }
 
-/** 絵に写せない物（ほかの出どころの動画やキャンバスは、読み出すとエラーになる）を見分ける。 */
+/** Recognizes what cannot be drawn into the picture (cross-origin videos and canvases throw when read). */
 function readable(el: HTMLElement): boolean {
   try {
-    // 要素の名前で見分ける（instanceof は、ポップアウトのウィンドウの要素では合わない）
+    // Recognized by element name (instanceof does not match for elements in a popout window)
     if (el.localName === "canvas") (el as HTMLCanvasElement).toDataURL();
     else if (el.localName === "video") {
       const probe = el.ownerDocument.createElement("canvas");
@@ -44,8 +44,8 @@ function readable(el: HTMLElement): boolean {
 }
 
 /**
- * world（マップのノードと線を入れた要素）のうち、box の範囲を、100% の大きさで絵にする。
- * keep が false を返した要素は写さない。
+ * Turns the range box of world (the element holding the map's nodes and lines) into a picture at 100% size.
+ * Elements for which keep returns false are not drawn.
  */
 export async function renderWorld(
   world: HTMLElement,
@@ -76,7 +76,7 @@ export async function renderWorld(
   try {
     canvas = await toCanvas(world, options(true));
   } catch (error) {
-    // 画像や動画を写せなかったときは、それを除いてもう一度
+    // If an image or video could not be drawn, try again without it
     console.warn("Mind Sweeper: retrying the export without media", error);
     canvas = await toCanvas(world, options(false));
   }
@@ -92,7 +92,7 @@ export function pngBytes(image: ExportImage): Promise<ArrayBuffer> {
   });
 }
 
-/** 絵を 1 ページに置いた PDF。ページの大きさは絵に合わせる（96px = 72pt）。 */
+/** A PDF with the picture on one page. The page size matches the picture (96px = 72pt). */
 export async function pdfBytes(image: ExportImage): Promise<ArrayBuffer> {
   const { canvas } = image;
   const context = canvas.getContext("2d");
@@ -102,8 +102,8 @@ export async function pdfBytes(image: ExportImage): Promise<ArrayBuffer> {
 }
 
 /**
- * RGBA の画素から、絵 1 枚だけの PDF を作る。透けている所は無い前提（背景を塗ってある）。
- * cssWidth と cssHeight は、100% の大きさ（px）。
+ * Builds a PDF of a single picture from RGBA pixels. It assumes nothing is transparent (the background is filled).
+ * cssWidth and cssHeight are the size at 100% (px).
  */
 export async function buildPdf(
   rgba: Uint8ClampedArray | Uint8Array,
@@ -146,7 +146,7 @@ export async function buildPdf(
     }
     push("endobj\n");
   };
-  // 2 行目は、中身がバイナリだと知らせる決まりのコメント
+  // The second line is the conventional comment that says the content is binary
   push("%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n");
   object("<< /Type /Catalog /Pages 2 0 R >>");
   object("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");

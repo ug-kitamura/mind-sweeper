@@ -1,16 +1,16 @@
-/** コメント（<!-- --> と %% %%）の見せ方の決まり: 文の途中のコメントの見分けと、プレゼン中に隠すノード。 */
+/** How comments (<!-- --> and %% %%) are shown: finding comments inside a line, and the nodes hidden while presenting. */
 import { isCommentOnly } from "./markdown/line";
 import { ReadonlyNode } from "./tree";
 
-/** 行内のコード（中のコメントは、コメントにしない）か、閉じているコメント。 */
+/** Inline code (a comment inside it is not a comment), or a closed comment. */
 const CODE_OR_COMMENT = /(`+)[^`]*?\1|<!--[\s\S]*?-->|%%[\s\S]*?%%/g;
 
-/** 文字の中のコメントを置き換えた目印（番号は、見つけた順）。描いたあとで、薄い色の文字に差し替える。 */
+/** Placeholder that replaces a comment inside the text (numbered in the order found). After rendering, it is swapped for dimmed text. */
 export const COMMENT_MARK = /\uE002(\d+)\uE003/g;
 
 /**
- * 文字の中の、閉じているコメントを目印に置き換える。見つけたコメントは found に足す。
- * 描くときにだけ使う（Markdown として描くと、コメントは消えてしまうため）。ファイルの文字は変えない。
+ * Replaces the closed comments inside the text with placeholders. Each comment found is pushed to found.
+ * Used only for rendering (rendered as Markdown, the comments would disappear). The text in the file is not changed.
  */
 export function markComments(text: string, found: string[]): string {
   if (!text.includes("<!--") && !text.includes("%%")) return text;
@@ -22,10 +22,10 @@ export function markComments(text: string, found: string[]): string {
 }
 
 /**
- * プレゼン中に見せないノード: コメントのノードと、文字がコメントだけで、見せる子の無い項目・見出し。
- * 文字がコメントだけでも、見せる子があれば、ノードは残す（文字の無いノードの下に、子が見える。
- * コメントでない子が、知らないうちに見えなくなるのを避ける）。
- * 文の途中のコメントは、ノードは見せて、コメントの所だけを隠す（CSS）。
+ * Nodes hidden while presenting: comment nodes, and list items and headings whose text is only a comment and that have no visible child.
+ * Even when the text is only a comment, the node stays if it has a visible child (the child shows under a node with no text;
+ * this keeps non-comment children from disappearing unnoticed).
+ * For a comment inside a line, the node is shown and only the comment part is hidden (CSS).
  */
 export function hidesWhenPresenting(node: ReadonlyNode): boolean {
   if (!node.parent) return false;

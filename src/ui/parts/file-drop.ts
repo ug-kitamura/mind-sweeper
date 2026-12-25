@@ -1,4 +1,4 @@
-// ファイルとリンクの持ち込み。ドラッグとドロップ、ノードに足す、入力欄に入れる。
+// Importing files and links: drag and drop, adding to a node, inserting into the input field.
 import { ReadonlyNode, isBlock } from "../../domain/tree";
 import { carriedFiles } from "../dom";
 import type { CommandsPort, DropPort, FilePort, InputPort, RangePort } from "../ports";
@@ -12,7 +12,7 @@ type Needs = {
 };
 
 export class FileDrop implements DropPort {
-  /** 外のファイルを運んでいる間の、落とす先のノード。 */
+  /** The node to drop on, while outside files are being dragged. */
   private fileDropId: number | null = null;
 
   constructor(
@@ -21,8 +21,8 @@ export class FileDrop implements DropPort {
   ) {}
 
   /**
-   * 運んでいる物のうち、Obsidian の中から運んでいる保管庫のファイルの、ノードに書く文字。無ければ空。
-   * 外側が読めないとき（公開されていない所を読んでいる）も、空にする。
+   * The text to write in a node for the vault files being dragged from inside Obsidian. Empty if there are none.
+   * Also empty when the outside cannot be read (it reads something that is not public).
    */
   private draggedLinks(e: DragEvent): string[] {
     try {
@@ -32,15 +32,15 @@ export class FileDrop implements DropPort {
     }
   }
 
-  /** ファイルを運んでいる間、落とす先のノードの色を変える。 */
+  /** Changes the color of the node to drop on while files are being dragged. */
   dragOver(e: DragEvent): void {
     if (this.stage.destroyed || !e.dataTransfer) return;
-    // Obsidian の中から運んでいるファイルを先に見る。どちらでもなければ、受け取らない
+    // Check files dragged from inside Obsidian first. If neither, do not accept
     const inside = this.draggedLinks(e).length > 0;
     if (!inside && !Array.from(e.dataTransfer.types).includes("Files")) return;
     e.preventDefault();
     if (this.stage.editor.readOnly) return void (e.dataTransfer.dropEffect = "none");
-    // Obsidian の中のドラッグでは、運ぶ側の決めた効果に任せる（合わないと落とせなくなる）
+    // For a drag inside Obsidian, leave the effect to what the source decided (a mismatch would prevent the drop)
     if (!inside) e.dataTransfer.dropEffect = "copy";
     const node = this.to.input.editing ? null : this.stage.nodeFrom(e.target);
     this.setFileDrop(node && !isBlock(node) ? node.id : null);
@@ -53,13 +53,13 @@ export class FileDrop implements DropPort {
     if (id !== null) this.stage.views.get(id)?.el.classList.add("mind-sweeper-drop-child");
   }
 
-  /** ファイルを落とした。ノードの上ならその子に、ノードの無い所なら選んでいるノードの子に足す。編集中は、カーソルの位置に入れる。 */
+  /** Files were dropped. On a node they become its children; on empty space, children of the selected node. While editing, they go in at the caret. */
   drop(e: DragEvent): void {
     if (this.stage.destroyed || !e.dataTransfer) return;
-    // Obsidian の中から運んだ保管庫のファイルは、コピーせずに、そのまま指す
+    // Vault files dragged from inside Obsidian are referenced as they are, without copying
     const links = this.draggedLinks(e);
     if (!links.length && !Array.from(e.dataTransfer.types).includes("Files")) return;
-    // ブラウザや Obsidian に開かせない
+    // Do not let the browser or Obsidian open it
     e.preventDefault();
     e.stopPropagation();
     this.setFileDrop(null);
@@ -78,9 +78,9 @@ export class FileDrop implements DropPort {
   }
 
   /**
-   * 持ち込まれたファイルを、ノードの子の末尾に、そのファイルを指す 1 行だけのノードとして足す（1 ファイル 1 ノード）。
-   * 画像と動画は埋め込み、ほかはリンクになる（文字を作るのは外側）。
-   * 相手がコード・引用・表のときは、何もしない（ファイルもコピーしない）。
+   * Adds the imported files as the last children of the node, each as a one-line node that refers to the file (one node per file).
+   * Images and videos become embeds, others links (the outside builds the text).
+   * When the target is code, a quote or a table, nothing happens (no file is copied either).
    */
   async addFiles(files: File[], node: ReadonlyNode = this.stage.editor.selected, pasted = false): Promise<void> {
     const target = this.stage.editor.node(node.id);
@@ -88,7 +88,7 @@ export class FileDrop implements DropPort {
     this.addLinks(await this.to.files.importFiles(files, pasted), target);
   }
 
-  /** ファイルを指す文字（埋め込みやリンク）を、ノードの子の末尾に、1 つずつのノードとして足す。相手がコード・引用・表のときは、何もしない。 */
+  /** Adds the texts that refer to files (embeds or links) as the last children of the node, one node each. Nothing happens when the target is code, a quote or a table. */
   addLinks(texts: string[], node: ReadonlyNode = this.stage.editor.selected): void {
     const target = this.stage.editor.node(node.id);
     if (this.stage.destroyed || !texts.length || !target || isBlock(target)) return;
@@ -96,7 +96,7 @@ export class FileDrop implements DropPort {
     this.to.commands.pasteText(texts.join("\n"), target);
   }
 
-  /** 編集中の入力欄の、カーソルの位置に、持ち込まれたファイルの埋め込みやリンクの文字を入れる。ルート（ファイル名）には入れない。 */
+  /** Inserts the embed or link text of the imported files at the caret of the input field being edited. Not into the root (the file name). */
   async insertFiles(files: File[], pasted: boolean): Promise<void> {
     const ed = this.to.input.editing;
     if (!ed || !files.length || !this.stage.editor.node(ed.id)?.parent) return;
@@ -104,7 +104,7 @@ export class FileDrop implements DropPort {
     if (this.to.input.editing === ed) this.insertLinks(texts);
   }
 
-  /** 編集中の入力欄の、カーソルの位置に、ファイルを指す文字を、空白で区切って入れる。ルート（ファイル名）には入れない。 */
+  /** Inserts the texts that refer to files, separated by spaces, at the caret of the input field being edited. Not into the root (the file name). */
   private insertLinks(texts: string[]): void {
     const ed = this.to.input.editing;
     if (ed && texts.length && this.stage.editor.node(ed.id)?.parent) this.to.range.insertText(texts.join(" "));

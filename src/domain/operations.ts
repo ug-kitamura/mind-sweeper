@@ -20,11 +20,11 @@ import {
   walk,
 } from "./tree";
 
-/** 木を変える操作。どれも呼んだあとに settle を通して、書き出した Markdown と木をそろえる。 */
+/** Operations that change the tree. After any of them, call settle so that the written Markdown and the tree agree. */
 
 export type { Zone };
 
-/** そのノードが番号つきの並びの先頭なら、その番号。取り除いたあとの振り直しで先頭の番号として使う。 */
+/** The number of the node if it is the first of a numbered run. Used as the first number when renumbering after it is removed. */
 function leadNumber(node: MapNode): number | undefined {
   if (node.kind !== "ordered" || !node.parent) return undefined;
   const sibs = node.parent.children;
@@ -41,8 +41,8 @@ function detach(node: MapNode): { parent: MapNode; index: number; lead: number |
 }
 
 /**
- * 空のノードを足す。子を持てない親（コード・引用・表）には足せず、null を返す。
- * like は種類を合わせた相手。チェックつきなら、新しいノードも未チェックのチェックつきにする。
+ * Adds an empty node. It cannot be added to a parent that cannot have children (code, quote, table); returns null then.
+ * like is the node whose kind was matched. If it is a task item, the new node becomes an unchecked task item too.
  */
 export function insertNew(
   root: MapNode,
@@ -84,9 +84,9 @@ export function removeNode(node: MapNode): void {
 }
 
 /**
- * ノードを別の位置へ移す。zone は target に対して「前」「後ろ」「子の末尾」。
- * Markdown として書けない形になるとき（ブロックが見出しの後ろに来る、など）は false を返す。
- * false のときは木が途中まで変わっているので、呼び出し側でスナップショットから戻すこと。
+ * Moves a node to another position. zone is "before", "after" or "last child" relative to target.
+ * Returns false when the result cannot be written as Markdown (a block coming after a heading, for example).
+ * On false the tree is partly changed, so the caller must restore it from a snapshot.
  */
 export function moveNode(root: MapNode, node: MapNode, target: MapNode, zone: Zone): boolean {
   if (!node.parent || isAncestorOrSelf(node, target)) return false;
@@ -98,12 +98,12 @@ export function moveNode(root: MapNode, node: MapNode, target: MapNode, zone: Zo
 }
 
 /**
- * 木から外してあるノードを、target に対して「前」「後ろ」「子の末尾」に入れる。種類は、その場所に書ける限り元のまま保つ。
- * 移動と貼り付けで同じ決まりを使う。
+ * Inserts a node detached from the tree "before", "after" or as the "last child" of target. Its kind is kept wherever it can be written at that place.
+ * Move and paste use the same rule.
  */
 function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): boolean {
   const parent = zone === "child" ? target : target.parent!;
-  // 子として足すときは、必ず末尾。置く場所は、種類を保つことより優先する（見出しの後ろに来たバレット・番号・文は、見出しになる）
+  // A node added as a child always goes last. The place wins over keeping the kind (a bullet, numbered item or text that lands after a heading becomes a heading)
   const index = zone === "child" ? parent.children.length : parent.children.indexOf(target) + (zone === "after" ? 1 : 0);
   parent.children.splice(index, 0, node);
   node.parent = parent;
@@ -118,8 +118,8 @@ function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): bool
 }
 
 /**
- * ノードの並びの複製を、target の子の末尾に順に足す（貼り付け）。結果は、1 つずつ右半分に落としたときと同じ。
- * 足したノードを返す。置けないノードがあるときは null（木は途中まで変わっているので、呼び出し側で戻すこと）。
+ * Adds copies of a list of nodes, in order, as the last children of target (paste). The result is the same as dropping them one by one on the right half.
+ * Returns the added nodes. null when some node cannot be placed (the tree is partly changed, so the caller must restore it).
  */
 export function pasteNodes(root: MapNode, target: MapNode, nodes: MapNode[]): MapNode[] | null {
   if (isBlock(target)) return null;
@@ -132,7 +132,7 @@ export function pasteNodes(root: MapNode, target: MapNode, nodes: MapNode[]): Ma
   return added;
 }
 
-/** 兄弟の中で 1 つ上（delta = -1）・下（delta = 1）へ動かす。 */
+/** Moves a node one up (delta = -1) or down (delta = 1) among its siblings. */
 export function reorder(root: MapNode, node: MapNode, delta: -1 | 1): boolean {
   const parent = node.parent;
   if (!parent) return false;
@@ -143,14 +143,14 @@ export function reorder(root: MapNode, node: MapNode, delta: -1 | 1): boolean {
   return moveNode(root, node, other, delta < 0 ? "before" : "after");
 }
 
-/** チェックを切り替える。チェックの無いバレット・番号は、未チェックのチェックつきにする。 */
+/** Toggles the checkbox. A bullet or numbered item without a checkbox becomes an unchecked task item. */
 export function toggleCheck(node: MapNode): boolean {
   if (!node.parent || !isListItem(node)) return false;
   node.checked = node.checked === null ? false : !node.checked;
   return true;
 }
 
-/** すぐ上の兄弟が見出しのとき、その見出しと、末尾の見出しをたどった連なり（浅い順）。 */
+/** When the sibling just above is a heading, the chain of that heading and its last-child headings (shallowest first). */
 function headingChainAbove(node: MapNode): MapNode[] {
   const sibs = node.parent?.children ?? [];
   const chain: MapNode[] = [];
@@ -163,8 +163,8 @@ function headingChainAbove(node: MapNode): MapNode[] {
 }
 
 /**
- * ノードを level の見出しにして、その位置で開いている見出しのうち level より浅いいちばん深い見出しの子にする。
- * 動くのはこのノードと子孫だけ。
+ * Makes the node a heading of level, as a child of the deepest heading open at that position that is shallower than level.
+ * Only this node and its descendants move.
  */
 function placeHeading(node: MapNode, level: number): void {
   const path: MapNode[] = [];
@@ -172,7 +172,7 @@ function placeHeading(node: MapNode, level: number): void {
   let cut = path.findIndex((p) => !isContainer(p));
   if (cut < 0) cut = path.length;
   const containers = path.slice(0, cut);
-  // containers の末尾の子のうち、このノードへ続く枝（このノード自身のこともある）
+  // Among the last children of containers, the branch that leads to this node (it can be this node itself)
   const branch = cut < path.length ? path[cut] : node;
   const chain = branch === node ? headingChainAbove(node) : [];
 
@@ -191,7 +191,7 @@ function placeHeading(node: MapNode, level: number): void {
   if (at >= containers.length) index = kids.length;
   else if (below === node) index = Math.max(from.index, contents);
   else index = Math.max(kids.indexOf(below) + 1, contents);
-  // 後ろに、より深い飛び階層の見出しが続くときは、その後ろに置く（前に置くと、それらのレベルが変わってしまう）
+  // When headings with deeper skipped levels follow, put it after them (putting it before would change their levels)
   const skip = level - levelOf(target) - 1;
   while (index < kids.length && kids[index].kind === "heading" && kids[index].skip > skip) index++;
   kids.splice(index, 0, node);
@@ -200,9 +200,9 @@ function placeHeading(node: MapNode, level: number): void {
 }
 
 /**
- * 編集で書き換えた 1 行を、ノードに反映する。記号が変わっていれば種類が変わり、置き場所もそれに合わせる。
- * 動くのはこのノードと子孫だけで、ほかのノードの親は変えない。
- * Markdown として書けない形になるときは false を返す（木は途中まで変わっているので、呼び出し側で戻すこと）。
+ * Applies one line rewritten by editing to the node. If the marker changed, the kind changes and the place follows.
+ * Only this node and its descendants move; the parents of other nodes do not change.
+ * Returns false when the result cannot be written as Markdown (the tree is partly changed, so the caller must restore it).
  */
 export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean {
   if (!node.parent || isMultiline(node)) return false;
@@ -216,7 +216,7 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
 
   const wasOrdered = node.kind === "ordered";
   if (node.kind === "heading" || (node.kind === "rule" && line.kind !== "rule")) {
-    // Markdown でこの行が属する見出し（すぐ上の兄弟の枝のいちばん深い見出し）の子の末尾へ
+    // To the end of the children of the heading this line belongs to in Markdown (the deepest heading in the branch of the sibling just above)
     const chain = headingChainAbove(node);
     if (chain.length) {
       const from = detach(node);
@@ -231,7 +231,7 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
   node.skip = 0;
   node.marker = line.marker;
   node.checked = line.checked;
-  // 同じ番号つきのまま番号を書き換えても、並びの順のままにする
+  // Rewriting the number of an item that stays numbered keeps the order of the run
   if (line.kind === "ordered" && !wasOrdered) node.number = line.number;
   relink(root);
   if (!normalizeKinds(root, node)) return false;
@@ -241,7 +241,7 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
   if (node.kind === "ordered" && !wasOrdered) {
     const sibs = parent.children;
     const joins = sibs[index - 1]?.kind === "ordered" || sibs[index + 1]?.kind === "ordered";
-    // 隣に番号つきが無ければ、打った番号から始める
+    // When no neighbor is numbered, start from the number typed
     renumberAround(parent, index, node, joins ? undefined : node.number);
   } else if (node.kind !== "ordered" && wasOrdered) {
     renumberAround(parent, index);
@@ -251,8 +251,8 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
 }
 
 /**
- * 読み直したら親が変わったノード（区切り線）に、前の id と折りたたみを引き継ぐ。
- * 親ごとの照らし合わせ（reconcile）で相手が見つからなかったノードどうしを、種類と文字が同じ物の、文書の順で対応させる。
+ * Hands the previous id and fold state to a node (a rule) whose parent changed on re-parsing.
+ * Nodes for which the per-parent matching (reconcile) found no partner are paired, in document order, with ones of the same kind and text.
  */
 function adoptMoved(oldRoot: MapNode, newRoot: MapNode): void {
   const kept = new Set<number>();
@@ -275,10 +275,10 @@ function adoptMoved(oldRoot: MapNode, newRoot: MapNode): void {
 }
 
 /**
- * 書き出した Markdown を読み直した木に置き換える。
- * 以後の「元の行をそのまま出す」判定は、今のテキストが基準になる。
- * 書き出した結果が木と食い違うとき（文のノードに「- 」で始まる文字を入れた、など）は、
- * Markdown として読んだ形が正しいものとして採用する。
+ * Replaces the tree with the one re-parsed from the written Markdown.
+ * From here on, "output the original lines as they are" is judged against the current text.
+ * When the written result disagrees with the tree (a text node given text starting with "- ", for example),
+ * the shape read as Markdown is taken as the correct one.
  */
 export function settle(doc: MapDoc): MapDoc {
   const next = parseMarkdown(serializeMarkdown(doc), doc.root.text, doc.defaultIndent);

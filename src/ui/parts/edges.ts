@@ -1,12 +1,12 @@
-// 線。親の下線の右端から、子の下線の左端までの曲線と、子の下線。
+// Lines: the curve from the right end of the parent's underline to the left end of the child's underline, and the child's underline.
 import { SVG_NS, r } from "../dom";
 import type { EdgesPort } from "../ports";
 import { Stage, isBoxed } from "../stage";
 
 /**
- * 親の右端 (x1, y1) から子の左端 (x2, y2) までの枝。両端で水平になる 3 次ベジェ曲線 1 本で、下線となめらかにつながる。
- * 制御点を端から離すほど、端での曲がりがゆるくなる。上下に離れた相手ほど遠くに置いて、角を丸くする
- * （近い相手まで遠くに置くと、途中で折れたように見えるので、離れ方に合わせて変える）。
+ * The branch from the parent's right end (x1, y1) to the child's left end (x2, y2). One cubic Bézier curve, horizontal at both ends, joins the underlines smoothly.
+ * The farther the control points are from the ends, the gentler the bend there. They are placed farther for nodes farther apart vertically, to round the corner
+ * (placing them far for near nodes too would look like a kink midway, so it varies with the distance).
  */
 function curve(x1: number, y1: number, x2: number, y2: number): string {
   const w = x2 - x1;
@@ -18,7 +18,7 @@ function curve(x1: number, y1: number, x2: number, y2: number): string {
 
 export class Edges implements EdgesPort {
   private edges = new Map<number, SVGPathElement>();
-  /** エクスポートしている枝の先頭。その線は、親からの曲線を除いて下線だけにする。 */
+  /** The head of the branch being exported. Its line is the underline only, without the curve from the parent. */
   private exportTop: number | null = null;
 
   constructor(private stage: Stage) {}
@@ -48,17 +48,17 @@ export class Edges implements EdgesPort {
         stage.svg.appendChild(path);
         this.edges.set(id, path);
       }
-      // 親の下線の右端から自分の下線の左端までの曲線と、自分の下線を 1 本の線として描く。
-      // 別々に描くと、つなぎ目で位置や濃さがずれる。
-      // 枠で囲むノード（ルートと見出し）は下線が無く、枠の左右の中央につなぐ
+      // Draws the curve from the right end of the parent's underline to the left end of its own underline, and its own underline, as one line.
+      // Drawn separately, position and darkness would be off at the joint.
+      // Boxed nodes (the root and headings) have no underline and connect at the middle of the box's left and right sides
       const x1 = parentView.x + parentView.w;
       const y1 = isBoxed(node.parent!) ? parentView.y + parentView.h / 2 : parentView.y + parentView.h - 0.5;
       const x2 = view.x;
       const boxed = isBoxed(node);
       const y2 = boxed ? view.y + view.h / 2 : view.y + view.h - 0.5;
-      // エクスポートしている枝の先頭は、親からの曲線を除いて、下線だけにする
+      // The head of the branch being exported gets the underline only, without the curve from the parent
       const lead = this.exportTop === id ? `M${r(x2)} ${r(y2)}` : curve(x1, y1, x2, y2);
-      // 区切り線は、枝の先に、そのまま線を引く（枝と線を、同じ太さの 1 本の点線にする）
+      // A rule is drawn as a line continuing from the branch (the branch and the rule are one dotted line of the same thickness)
       const rule = node.kind === "rule";
       path.setAttribute("d", lead + (boxed && !rule ? "" : ` H${r(x2 + view.w)}`));
       path.setAttribute("class", rule ? "mind-sweeper-edge is-rule" : "mind-sweeper-edge");

@@ -1,4 +1,4 @@
-/** Markdown を木に読む。元の行は、変わらない所をそのまま書き戻せるように控える。 */
+/** Reads Markdown into a tree. The original lines are kept so that unchanged parts can be written back as they are. */
 import { DEFAULT_INDENT, IndentUnit, MapDoc, MapNode, NodeKind, RawInfo, createNode } from "../tree";
 import {
   FENCE_CLOSE,
@@ -15,8 +15,8 @@ import {
 } from "./line";
 
 /**
- * 入れ子の 1 行が、どの字下げの単位で書かれているか。どちらとも言えない行は null。
- * 番号つきの下では、空白 2 つの決まりでも「番号と空白の幅」まで字下げするので、その幅とちょうど同じ 4 桁以上は数えない。
+ * Which indent unit a nested line is written with. null for a line that could be either.
+ * Under a numbered item, even the 2-space convention indents to "the width of the number and the space", so exactly that width, when it is 4 columns or more, is not counted.
  */
 function unitOfLine(node: MapNode, parent: MapNode): IndentUnit | null {
   const raw = node.raw!;
@@ -27,7 +27,7 @@ function unitOfLine(node: MapNode, parent: MapNode): IndentUnit | null {
   return "space4";
 }
 
-/** defaultIndent は、入れ子の行が無いノートで、新しく書く入れ子の行に使う字下げ（設定の値）。 */
+/** defaultIndent is the indent used for newly written nested lines in a note that has none (the setting's value). */
 export function parseMarkdown(text: string, rootTitle: string, defaultIndent: IndentUnit = DEFAULT_INDENT): MapDoc {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text === "" ? [] : text.split(/\r?\n/);
@@ -70,11 +70,11 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
   let last = root;
   let prevLine: "blank" | "item" | "para" | "other" = "other";
   /**
-   * すぐ下の行の「---」が、区切り線ではなく、直前の文の下線（Markdown では見出しになる書き方）として読まれる相手。
-   * 直前の行が文ならその親、中身のある項目ならその項目。空行をはさむと無くなる。
+   * The node for which a "---" on the next line is read not as a rule but as an underline of the preceding text (which makes a heading in Markdown).
+   * It is the parent when the previous line is text, or the item when it is a list item with content. A blank line in between clears it.
    */
   let paraHost: MapNode | null = null;
-  /** 入れ子の行が使っている字下げの票。数えた順は、同じ数のときに先に出たほうを選ぶため。 */
+  /** Votes for the indent used by nested lines. The order of counting is kept so that on a tie the one seen first wins. */
   const votes: Record<IndentUnit, number> = { tab: 0, space4: 0, space2: 0 };
   const seen: IndentUnit[] = [];
 
@@ -108,7 +108,7 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
     const cols = colsOf(indent);
     const rest = line.slice(indent.length);
 
-    // コメント。ほかの読み方より先に見る（中の「# ...」や ``` を、見出しやコードの始まりにしない）
+    // Comments. Checked before every other reading (a "# ..." or ``` inside must not start a heading or a code block)
     const comment = commentEnd(lines, i, indent.length);
 
     const top = () => lists[lists.length - 1];
@@ -152,7 +152,7 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
       continue;
     }
 
-    // コードブロック。中の「# ...」や「- ...」は見出しや項目にしない
+    // Code blocks. A "# ..." or "- ..." inside is not a heading or a list item
     const fence = isFenceOpen(rest);
     if (fence) {
       let end = i + 1;
@@ -188,7 +188,7 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
       continue;
     }
 
-    // 区切り線。文のすぐ下の「---」は、Markdown では文を見出しにする下線なので、区切り線にしない（今までどおり文として読む）
+    // Rules. A "---" right below text is an underline that makes the text a heading in Markdown, so it is not a rule (it is read as text, as before)
     if (THEMATIC.test(rest) && !(host === parent && /^-+[ \t]*$/.test(rest))) {
       block("rule", i + 1);
       continue;

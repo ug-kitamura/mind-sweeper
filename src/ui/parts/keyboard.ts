@@ -1,4 +1,4 @@
-// キー。押されたキーを、今の場面に合わせて、表（keymap.ts）から働きに振り分ける。メニューのキーの見張り。
+// Keys: dispatches a pressed key to an action from the table (keymap.ts) according to the current context. Also watches the menu key.
 import { Direction, lastVisible } from "../../domain/navigation";
 import { isMultiline } from "../../domain/tree";
 import { Command, KeyPress, findKey, mapKey } from "../keymap";
@@ -23,12 +23,12 @@ type Needs = {
   presentation: PresentationPort;
 };
 
-/** メニューのキーを離してから、contextmenu が来るのを待つ時間。来なければこちらで開く。 */
+/** How long to wait for a contextmenu event after the menu key is released. If none comes, the menu is opened here. */
 const MENU_KEY_WAIT_MS = 150;
-/** メニューのキーを離したあと、遅れて来る contextmenu を見張っておく時間。 */
+/** How long to keep watching for a late contextmenu event after the menu key is released. */
 const MENU_KEY_WATCH_MS = 600;
 
-/** 複数選んでいるときに、選択をそのままにする働き。ほかの働きのあとは、最後に選んだ 1 つに戻す。 */
+/** Actions that leave a multiple selection as it is. After any other action it goes back to the last selected node. */
 const KEEP_PICKED: ReadonlySet<Command> = new Set<Command>([
   "delete", "extendUp", "extendDown", "block", "undo", "redo", "bold", "italic",
 ]);
@@ -38,7 +38,7 @@ function pressOf(e: KeyboardEvent): KeyPress {
 }
 
 export class Keyboard implements KeysPort {
-  /** メニューのキー（アプリケーションキー、Shift+F10）を押してから、メニューを 1 回開くまでの見張り。 */
+  /** The watch from the press of the menu key (application key, Shift+F10) until the menu has been opened once. */
   private menuKey: { opened: boolean; stop: () => void } | null = null;
 
   constructor(
@@ -47,18 +47,18 @@ export class Keyboard implements KeysPort {
   ) {}
 
   /**
-   * キー操作を処理する。処理した場合は true を返す。
-   * Obsidian のスコープと DOM のリスナーの両方から呼ばれても二重に処理しない。
-   * 場面を見る順: モーダル → 検索 → 編集中 → プレゼン中 → ふつう。
+   * Handles a key press. Returns true if it was handled.
+   * It does not handle a key twice even when called from both the Obsidian scope and the DOM listener.
+   * The order contexts are checked: modal → search → editing → presenting → normal.
    */
   handle(e: KeyboardEvent): boolean {
     const { root, editor } = this.stage;
     if (e.defaultPrevented || this.stage.destroyed) return false;
     const target = e.target as HTMLElement | null;
-    // 画像や動画のモーダルを開いている間は、マップのキー操作は働かせない
+    // While the image or video viewer is open, the map's keys do not work
     if (this.to.thumbs.viewerOpen) return this.to.thumbs.viewerKey(e);
     if (this.searchKey(e)) return true;
-    // 編集中に効くのは、範囲の書式のキーだけ
+    // While editing, only the keys for range marks work
     const editing = this.to.input.editing;
     if (editing) return target === editing.field && this.formatKey(e);
     if (target && target !== root && target !== target.ownerDocument.body) {
@@ -74,8 +74,8 @@ export class Keyboard implements KeysPort {
   }
 
   /**
-   * 検索のキー。Ctrl+F は欄を出す。欄が出ているときは、F3 と（欄の中の）Enter で次へ、Shift を足すと前へ、
-   * 欄の中の Esc で閉じる。
+   * Search keys. Ctrl+F shows the bar. While it shows, F3 and Enter (inside the bar) go to the next match, with Shift to the previous one,
+   * and Esc inside the bar closes it.
    */
   searchKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || this.stage.destroyed) return false;
@@ -85,7 +85,7 @@ export class Keyboard implements KeysPort {
     let run = findKey(press, "always");
     if (!run && this.to.finder.isOpen) {
       run = findKey(press, "search");
-      // 欄の中のキー。日本語入力の変換確定では飛ばない
+      // Keys inside the bar. The Enter that confirms an IME conversion does not jump
       if (!run && this.to.finder.isField(target) && !isImeKey(e)) run = findKey(press, "searchField");
     }
     if (!run) return false;
@@ -94,7 +94,7 @@ export class Keyboard implements KeysPort {
     return true;
   }
 
-  /** 編集中の入力欄のキー（太字と斜体）。 */
+  /** Keys of the input field being edited (bold and italic). */
   private formatKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented) return false;
     const run = findKey(pressOf(e), "field");
@@ -105,8 +105,8 @@ export class Keyboard implements KeysPort {
   }
 
   /**
-   * プレゼン中のキー。選択の移動と開閉だけが働く。
-   * 編集のキー（足す、消す、動かす、書式、元に戻す、メニュー）は、何もせずに止める（Obsidian の同じキーにも渡さない）。
+   * Keys while presenting. Only moving the selection and folding work.
+   * Editing keys (add, remove, move, marks, undo, menu) are swallowed without doing anything (and not passed to the same Obsidian key).
    */
   private presentKey(e: KeyboardEvent): boolean {
     if (isImeKey(e) || e.key === "Process") return false;
@@ -117,7 +117,7 @@ export class Keyboard implements KeysPort {
     return true;
   }
 
-  /** ふつうの場面のキー。 */
+  /** Keys in the normal context. */
   private mapKey(e: KeyboardEvent): boolean {
     const { editor } = this.stage;
     const node = editor.selected;
@@ -125,19 +125,19 @@ export class Keyboard implements KeysPort {
     const run = mapKey(pressOf(e), isImeKey(e) || e.key === "Process", typable);
     if (run === null) return false;
     if (run === "imeStart") {
-      // 日本語入力で打ち始めた。欄を空にしてフォーカスだけ移し、変換中の文字は欄に受け取らせる
+      // Typing started with the Japanese IME. Empty the field and only move focus, letting the field receive the composing text
       editor.clearPicked();
       this.to.commands.edit(node, "");
       return true;
     }
     if (run === "menu") {
-      // 押しっぱなしの繰り返しでは何もしない。メニューは、キーを離したときに 1 回だけ開く
+      // Do nothing on auto-repeat. The menu opens once, when the key is released
       if (!e.repeat) this.watchMenuKey();
       e.preventDefault();
       return true;
     }
     if (run === "type") {
-      // 選んだまま打ち始めたら、記号は残し、中身を打った文字に置き換えて編集に入る
+      // Typing with a node selected keeps the marker, replaces the content with the typed character and starts editing
       this.to.commands.edit(node, e.key);
     } else if (!this.run(run)) return false;
     e.preventDefault();
@@ -145,7 +145,7 @@ export class Keyboard implements KeysPort {
     return true;
   }
 
-  /** 働きを行う。キーを受け取らなかったとき（Esc で、外す物も閉じる物も無い）は false。 */
+  /** Performs the action. false when the key was not handled (Esc with nothing to clear or close). */
   private run(command: Command): boolean {
     const { editor } = this.stage;
     const { commands, finder } = this.to;
@@ -155,7 +155,7 @@ export class Keyboard implements KeysPort {
       else commands.toggleFormat(name);
     };
     const sibling = (last: boolean) => {
-      // 同じ親の兄弟の中で、いちばん上・いちばん下へ
+      // To the top or bottom among the siblings of the same parent
       const sibs = node.parent?.children;
       if (sibs) commands.select(sibs[last ? sibs.length - 1 : 0], true);
     };
@@ -205,14 +205,14 @@ export class Keyboard implements KeysPort {
         if (finder.isOpen) finder.close();
         else this.to.presentation.exit();
         break;
-      case "menu": // ふつうの場面でだけ働く（mapKey が、キーの見張りを始める）
+      case "menu": // Works only in the normal context (mapKey starts the key watch)
       case "block":
         break;
     }
     return true;
   }
 
-  /** メニューのキーの見張りをやめる。 */
+  /** Stops watching the menu key. */
   stopMenuKey(): void {
     this.menuKey?.stop();
   }
@@ -224,7 +224,7 @@ export class Keyboard implements KeysPort {
     this.openMenu();
   }
 
-  /** 選んでいるノードのメニューを、ノードのそばに開く（アプリケーションキー、Shift+F10）。 */
+  /** Opens the menu of the selected node next to the node (application key, Shift+F10). */
   private openMenu(): void {
     if (this.stage.destroyed || this.to.input.editing) return;
     const node = this.stage.editor.selected;
@@ -235,10 +235,10 @@ export class Keyboard implements KeysPort {
   }
 
   /**
-   * メニューのキーが押された。キーを押している間は何も開かず、離したときに 1 回だけ開く。
-   * Windows では、キーを離したときにブラウザが contextmenu を出す。それを右クリックと同じ経路で受けて開く
-   * （キーを押した時点で開くと、あとから来る contextmenu でメニューが閉じてしまう）。
-   * contextmenu を出さない環境では、キーを離して少し待ってから開く。
+   * The menu key was pressed. Nothing opens while the key is down; it opens once on release.
+   * On Windows the browser fires contextmenu when the key is released. It is taken through the same path as a right-click
+   * (opening on key press would let the later contextmenu close the menu).
+   * Where no contextmenu is fired, it opens a little after the key is released.
    */
   private watchMenuKey(): void {
     this.menuKey?.stop();
@@ -264,11 +264,11 @@ export class Keyboard implements KeysPort {
       doc.removeEventListener("keyup", onKeyUp, true);
       timer = win.setTimeout(() => {
         open();
-        // 遅れて来る contextmenu で、もう 1 つ開かないように、しばらく見張っておく
+        // Keep watching for a while so that a late contextmenu does not open a second one
         timer = win.setTimeout(state.stop, MENU_KEY_WATCH_MS);
       }, MENU_KEY_WAIT_MS);
     };
-    // マップの外（フォーカスが body にあるとき）に届いた contextmenu も受ける。マップの中に届いた分は、ポインターの部品（右クリックと同じ所）が先に受ける
+    // A contextmenu that arrives outside the map (when focus is on body) is taken too. One that arrives inside the map is taken first by the pointer part (the same place as a right-click)
     const onMenu = (e: MouseEvent) => {
       if (e.button === 2 || e.defaultPrevented) return;
       e.preventDefault();

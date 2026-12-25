@@ -1,14 +1,14 @@
 /**
- * ノードの行頭のアイコン（絵文字）。一覧と、文字の中の絵文字の読み書き。
- * 線画の形は lucide（https://lucide.dev、ISC ライセンス）のもの。画面に入れる所は ui/icon-svg.ts。
+ * The icon (emoji) at the start of a node's line: the list, and reading and writing the emoji in the text.
+ * The line shapes come from lucide (https://lucide.dev, ISC license). ui/icon-svg.ts puts them on screen.
  */
 
 export interface NodeIcon {
-  /** 文言の名前（i18n）と、DOM の data-icon に使う。 */
+  /** Used as the string name (i18n) and as the DOM's data-icon. */
   id: IconId;
-  /** Markdown に書く絵文字（異体字セレクタつきの形）。 */
+  /** The emoji written to Markdown (the form with a variation selector). */
   emoji: string;
-  /** SVG の中身。 */
+  /** The inside of the SVG. */
   svg: string;
 }
 
@@ -34,7 +34,7 @@ export type IconId =
 
 const FACE = '<circle cx="12" cy="12" r="10"/><path d="M9 10V9"/><path d="M15 10V9"/>';
 
-/** パネルに並べる順。 */
+/** The order on the panel. */
 export const NODE_ICONS: NodeIcon[] = [
   {
     id: "idea",
@@ -61,7 +61,7 @@ export const NODE_ICONS: NodeIcon[] = [
     emoji: "⚠️",
     svg: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   },
-  // チェックつきの項目（- [x]）の四角と紛れないよう、囲みの無いチェックにする
+  // A check without a box, so that it is not mistaken for the box of a task item (- [x])
   { id: "check", emoji: "\u2714\uFE0F", svg: '<path d="M20 6 9 17l-5-5"/>' },
   { id: "no", emoji: "❌", svg: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>' },
   {
@@ -119,8 +119,8 @@ export function iconById(id: string): NodeIcon | null {
 }
 
 /**
- * 文字の行頭のアイコンと、残りの文字に分ける。
- * 行頭のアイコンは、文字の先頭が決まった絵文字で、その直後が空白か行末のもの。異体字セレクタの有無は問わない。
+ * Splits the text into the leading icon and the rest.
+ * A leading icon is one of the known emoji at the start of the text, followed by a space or the end of the line. The variation selector is optional.
  */
 export function splitIcon(text: string): { icon: NodeIcon | null; rest: string } {
   const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
@@ -133,7 +133,7 @@ export function splitIcon(text: string): { icon: NodeIcon | null; rest: string }
   return { icon, rest: text.slice(at).replace(/^\s+/, "") };
 }
 
-/** 行頭のアイコンを切り替える。同じアイコンがあれば外し、別のアイコンがあれば入れ替え、無ければ付ける。 */
+/** Toggles the leading icon: removes it when it is the same, replaces a different one, adds it when there is none. */
 export function toggleIcon(text: string, id: string): string {
   const icon = iconById(id);
   if (!icon) return text;
@@ -142,7 +142,7 @@ export function toggleIcon(text: string, id: string): string {
   return now.rest ? icon.emoji + " " + now.rest : icon.emoji;
 }
 
-/** 行頭にそのアイコンが付いているか。 */
+/** Whether the line starts with that icon. */
 export function hasIcon(text: string, id: string): boolean {
   return splitIcon(text).icon?.id === id;
 }

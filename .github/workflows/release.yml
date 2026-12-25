@@ -43,6 +43,9 @@ jobs:
       # No shapes of personal information or secrets in the tracked files (openspec/specs/privacy-checks)
       - name: Check for personal information and secrets
         run: npm run check:privacy
+      # The version is the same in manifest.json and package.json, and versions.json has its entry
+      - name: Check version numbers
+        run: npm run check:versions
       - name: Build (type check and main.js output)
         run: npm run build
       - name: Unit tests

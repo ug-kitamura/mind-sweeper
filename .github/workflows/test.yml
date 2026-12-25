@@ -23,28 +23,28 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # 配る物（main.js）に入る依存に、既知の脆弱性が無いこと（開発にだけ使う依存は見ない）
+      # The dependencies that go into the distributed file (main.js) have no known vulnerabilities (dev-only dependencies are not checked)
       - name: Check dependencies for known vulnerabilities
         run: npm run check:deps
-      # 配る物に入る依存が、許したライセンスで、THIRD-PARTY-NOTICES.md に名前と版の表示があること
+      # The dependencies that go into the distributed file have allowed licenses, and THIRD-PARTY-NOTICES.md names them with their versions
       - name: Check licenses of bundled dependencies
         run: npm run check:licenses
-      # Obsidian の公式のルール（コミュニティの自動審査と同じ目）で、書き方を確かめる
+      # Check the code style with Obsidian's official rules (the same eyes as the community's automated review)
       - name: Lint
         run: npm run lint
-      # ソースの構成の決まり（層の置き場所、依存の向き、外の物に触れる場所、1 ファイル 500 行）
+      # The source structure rules (where layers live, dependency direction, where outside things are touched, 500 lines per file)
       - name: Check source structure
         run: npm run check:structure
-      - name: Build（型チェックと main.js の出力）
+      - name: Build (type check and main.js output)
         run: npm run build
-      # 配る物に、このプラグインと、同梱している物（html-to-image、Lucide）の著作権の表示が入っていること
+      # The distributed file carries the copyright notices of this plugin and of what is bundled (html-to-image, Lucide)
       - name: Check license notices in main.js
         run: |
           grep -q "Copyright (c) 2026 ug-kitamura" main.js
           grep -q "Copyright (c) 2017-2026 W.Y." main.js
           grep -q "Lucide Icons and Contributors" main.js
           grep -q "Copyright (c) 2013-present Cole Bemis" main.js
-      # 落とした zip を開くと mind-sweeper/ のフォルダが出て、そのまま保管庫の .obsidian/plugins/ に置ける
+      # Unzipping the download gives a mind-sweeper/ folder that can go straight into the vault's .obsidian/plugins/
       - name: Collect plugin files
         run: |
           mkdir -p dist/mind-sweeper

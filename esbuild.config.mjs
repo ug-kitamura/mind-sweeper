@@ -1,8 +1,8 @@
 import esbuild from "esbuild";
 import { readFileSync } from "node:fs";
 
-// 配る物（main.js）に、このプラグインと、同梱している物の、著作権の表示とライセンスの文を入れる
-// （MIT と ISC の条件。使う人に届くのは main.js だけで、リポジトリの LICENSE は届かない）
+// Put the copyright notices and license texts of this plugin and of what is bundled into the distributed file (main.js)
+// (a condition of MIT and ISC. Users receive only main.js; the repository's LICENSE does not reach them)
 const notice = ["LICENSE", "THIRD-PARTY-NOTICES.md"].map((file) => readFileSync(file, "utf8").trim()).join("\n\n----\n\n");
 if (notice.includes("*/")) throw new Error("the license notice must not contain a comment terminator");
 

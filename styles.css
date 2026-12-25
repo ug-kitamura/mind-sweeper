@@ -1,4 +1,4 @@
-/* Mind Sweeper — 色や文字サイズは Obsidian のテーマ変数に合わせる */
+/* Mind Sweeper — colors and font sizes follow Obsidian's theme variables */
 
 .workspace-leaf-content[data-type="mind-sweeper"] .view-content,
 .mind-sweeper-view {
@@ -7,11 +7,11 @@
 }
 
 .mind-sweeper-root {
-  /* 1 行に収める幅。em はノードの文字の大きさが基準（全角 1 文字が 1em）。設定から上書きする */
+  /* The width of one line. em is relative to the node's font size (one full-width character is 1em). Overridden from the settings */
   --mind-sweeper-node-max-width: 50em;
   --mind-sweeper-body-max-height: 220px;
   --mind-sweeper-line: var(--text-faint);
-  /* 選んでいるノードの色。テーマの文字の選択の色（薄いアクセント色）を、さらに 6 割に薄める（表の線が埋もれないように） */
+  /* The color of selected nodes: the theme's text selection color (a pale accent), thinned further to 60% (so table lines do not get buried) */
   --mind-sweeper-selected: color-mix(
     in srgb,
     var(--text-selection, color-mix(in srgb, var(--interactive-accent) 20%, transparent)) 60%,
@@ -46,7 +46,7 @@
   visibility: hidden;
 }
 
-/* ---- 枝。色分けはせず、テーマの 1 色で引く ---- */
+/* ---- Branches. Not color-coded; drawn in one theme color ---- */
 
 .mind-sweeper-edges {
   position: absolute;
@@ -64,13 +64,13 @@
   stroke-width: 1px;
 }
 
-/* 区切り線と、そこへつながる枝。枝と同じ色と太さの点線 */
+/* Rules and the branches leading to them: a dotted line in the same color and thickness as branches */
 .mind-sweeper-edge.is-rule {
   stroke-dasharray: 2 3;
 }
 
-/* ---- ノード。箱で囲まず、文字の下に細い線を引く。
-   下線は枝と同じ SVG の線として描く（つなぎ目をずらさないため）。ここでは線の分の高さだけを空けておく ---- */
+/* ---- Nodes. Not boxed; a thin line is drawn under the text.
+   The underline is drawn as the same SVG line as the branch (so the joint does not shift). Here only the height for the line is reserved ---- */
 
 .mind-sweeper-node {
   position: absolute;
@@ -90,9 +90,9 @@
   cursor: default;
 }
 
-/* 文字の大きさは、ルートも見出しも文も同じにする */
+/* The font size is the same for the root, headings and text */
 
-/* 見出し: ラベルを付けず、角の丸い枠で囲む。枠はアクセント色、中は背景の色。# の数によらず同じ見た目 */
+/* Headings: no label, boxed with rounded corners. The border is the accent color and the inside is the background color. Same look for any number of # */
 .mind-sweeper-node[data-kind="heading"] {
   padding: 1px 8px;
   border: 1px solid var(--interactive-accent);
@@ -101,9 +101,9 @@
   background-clip: border-box;
 }
 
-/* 区切り線（--- など）: 文字を出さない。線そのものは、枝と一緒に SVG の点線で描く（edges.ts）ので、
-   ここは、幅（同じ並びのいちばん広いノードに合わせる）と、選択の色と、クリックを受ける場所だけを持つ。
-   編集中は、ふつうの入力欄にして、書いた記号を見せる */
+/* Rules (--- and so on): no text is shown. The line itself is drawn as an SVG dotted line together with the branch (edges.ts), so
+   this holds only the width (matching the widest node in the same column), the selection color and the click target.
+   While editing it becomes an ordinary input field showing the marker written */
 .mind-sweeper-node[data-kind="rule"] {
   align-items: center;
   padding: 7px 0;
@@ -120,7 +120,7 @@
   padding: 1px 6px 1px 3px;
 }
 
-/* ルート（ファイル名）: アクセント色の楕円に白抜きの太字。枠線も下線も付けない */
+/* The root (the file name): bold white text on an accent-colored pill. No border and no underline */
 .mind-sweeper-root-node {
   padding: 4px 16px;
   border: none;
@@ -130,7 +130,7 @@
   font-weight: var(--font-bold, 700);
 }
 
-/* 複数選んでいるとき（is-picked）も、同じ色にする */
+/* The same color when several are selected (is-picked) */
 .mind-sweeper-node.is-selected,
 .mind-sweeper-node.is-picked {
   background: var(--mind-sweeper-selected);
@@ -155,7 +155,7 @@
   opacity: 0.4;
 }
 
-/* ドロップ先: 右半分は「子の末尾」、上半分は「1 つ上の兄弟」。境目はぼかす */
+/* Drop targets: the right half means "last child", the top half means "sibling just above". The boundary is blurred */
 .mind-sweeper-node.mind-sweeper-drop-child {
   background-image: linear-gradient(to right, transparent 35%, var(--mind-sweeper-drop) 65%);
 }
@@ -164,7 +164,7 @@
   background-image: linear-gradient(to bottom, var(--mind-sweeper-drop) 35%, transparent 65%);
 }
 
-/* 枠のあるノードは、枠が編集中の目印を兼ねる */
+/* For boxed nodes the box doubles as the editing indicator */
 .mind-sweeper-root .mind-sweeper-node[data-kind="heading"].is-editing {
   box-shadow: none;
 }
@@ -173,7 +173,7 @@
   background-image: linear-gradient(to right, transparent 35%, rgba(255, 255, 255, 0.45) 65%);
 }
 
-/* ---- 種類のラベル。バレットの丸と、番号 ---- */
+/* ---- Kind labels: the bullet dot and the number ---- */
 
 .mind-sweeper-label {
   flex: none;
@@ -181,14 +181,14 @@
   align-items: center;
   align-self: flex-start;
   min-height: 1.35em;
-  /* 文字より控えめに。--text-muted と --text-faint の間で、--text-muted 寄り */
+  /* More subdued than the text: between --text-muted and --text-faint, nearer --text-muted */
   color: color-mix(in srgb, var(--text-muted) 65%, var(--text-faint));
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   pointer-events: none;
 }
 
-/* 番号は文字より少し小さく。行の高さは元の文字の大きさで測り、文字の 1 行目と中央をそろえる */
+/* Numbers are slightly smaller than the text. Line height is measured with the original font size so it centers on the first line of text */
 .mind-sweeper-kind-ordered > .mind-sweeper-label {
   font-size: 0.92em;
   min-height: calc(1.35em / 0.92);
@@ -199,8 +199,8 @@
   display: none;
 }
 
-/* バレットの丸。行の箱の中央ではなく、文字の並ぶ線（ベースライン）から測って置く（書体によって、文字は箱の中で下に寄る）。
-   丸の中心は、ベースラインから 0.38em 上（英字の大文字や日本語の文字の、高さの中央あたり） */
+/* The bullet dot. Placed relative to the text baseline rather than the middle of the line box (depending on the font, text sits low in the box).
+   The dot's center is 0.38em above the baseline (around mid-height of Latin capitals and Japanese characters) */
 .mind-sweeper-label[data-label="bullet"] {
   display: block;
 }
@@ -215,7 +215,7 @@
   fill: currentColor;
 }
 
-/* ---- チェックつきの項目。未チェックは薄い四角、チェック済みはアクセント色で塗った四角に白抜きのチェック ---- */
+/* ---- Task items. Unchecked is a pale box; checked is an accent-filled box with a white check ---- */
 
 .mind-sweeper-check {
   flex: none;
@@ -256,19 +256,19 @@
   stroke-width: 2.5px;
 }
 
-/* チェック済みは、文字をやや薄くして取り消し線を引く。編集中は、どちらも付けない */
+/* Checked items get slightly dimmed text with a strikethrough. Neither applies while editing */
 .mind-sweeper-node.is-checked:not(.is-editing) > .mind-sweeper-title {
   color: var(--text-muted);
   text-decoration: line-through;
 }
 
-/* 編集中は入力欄に記号（- や [ ]）が出るので、ラベルと四角は隠す */
+/* While editing, the marker (- or [ ]) shows in the input field, so the label and the checkbox are hidden */
 .mind-sweeper-node.is-editing > .mind-sweeper-label,
 .mind-sweeper-node.is-editing > .mind-sweeper-check {
   display: none;
 }
 
-/* ---- 文字 ---- */
+/* ---- Text ---- */
 
 .mind-sweeper-title {
   min-width: 1em;
@@ -277,7 +277,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 文字は見出しとして描画されるので、見出しの装飾を打ち消す */
+/* Text is rendered as a heading, so heading decoration is cancelled */
 .mind-sweeper-title :is(h1, h2, h3, h4, h5, h6, p) {
   all: unset;
 }
@@ -287,14 +287,14 @@
   display: none;
 }
 
-/* 見出しとして描画すると、リンクが見出しの太さを引き継いで太字になる。周りの文字と同じ太さにする */
+/* Rendered as a heading, links inherit the heading weight and turn bold. Give them the same weight as the surrounding text */
 .mind-sweeper-node a {
   font-weight: inherit;
   cursor: pointer;
 }
 
-/* 文字の中のコード（`xxx`）は、どのノードでも同じ薄い四角で囲む。色は半透明にして下の色を透かす。
-   白い所では薄いグレー、選んでいるノードの中ではやや濃い紫、ハイライトの中ではやや濃い黄色に見える（Obsidian の編集画面と同じ） */
+/* Inline code (`xxx`) gets the same pale box in every node. The color is translucent so what is underneath shows through:
+   pale gray on white, slightly darker purple in a selected node, slightly darker yellow in a highlight (the same as Obsidian's editor) */
 .mind-sweeper-root .mind-sweeper-node :is(.mind-sweeper-title, .mind-sweeper-block) :not(pre) > code {
   padding: 0.05em 0.3em;
   border-radius: 4px;
@@ -304,13 +304,13 @@
   font-size: 0.9em;
 }
 
-/* ハイライト（==文字==）は、Obsidian と同じ控えめな黄色（ブラウザの既定の濃い黄色にしない） */
+/* Highlight (==text==) is the same subdued yellow as Obsidian (not the browser's strong default yellow) */
 .mind-sweeper-root .mind-sweeper-node mark {
   background-color: var(--text-highlight-bg, rgba(255, 208, 0, 0.4));
   color: inherit;
 }
 
-/* ---- コード・引用・表 ---- */
+/* ---- Code, quotes, tables ---- */
 
 .mind-sweeper-block {
   min-width: 2em;
@@ -320,8 +320,8 @@
   overflow-wrap: anywhere;
 }
 
-/* 文字の大きさ・書体・行の高さは周りのノードと同じにする。
-   Obsidian やテーマが、描いた Markdown（.markdown-rendered）や表・段落・引用に付ける指定は使わない */
+/* Font size, family and line height are the same as the surrounding nodes.
+   The styles Obsidian and themes put on rendered Markdown (.markdown-rendered), tables, paragraphs and quotes are not used */
 .mind-sweeper-root .mind-sweeper-block,
 .mind-sweeper-root .mind-sweeper-block :is(p, li, blockquote, table, thead, tbody, tr, th, td, pre) {
   font-family: inherit;
@@ -330,7 +330,7 @@
   line-height: inherit;
 }
 
-/* 等幅の文字は同じ大きさでも大きく見えるので、コードだけ少し小さくする */
+/* Monospace looks larger at the same size, so only code is made slightly smaller */
 .mind-sweeper-root .mind-sweeper-block code {
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
@@ -378,7 +378,7 @@
   max-width: 100%;
 }
 
-/* Obsidian がコードに付けるコピーのボタンは、マップでは使わない */
+/* The copy button Obsidian adds to code is not used on the map */
 .mind-sweeper-block .copy-code-button {
   display: none;
 }
@@ -387,15 +387,15 @@
   pointer-events: none;
 }
 
-/* 縦に長いコード・引用・表は最大の高さで切り、下の中央に開閉の印を出す。開いたら全体を見せる */
+/* Tall code, quotes and tables are cut at the maximum height with an expand mark at the bottom center. Expanded, they show in full */
 .mind-sweeper-node.is-expanded > .mind-sweeper-block {
   max-height: none;
 }
 
-/* コメント（<!-- --> と %% %%）は、描かずに文字のまま、薄い色で見せる */
+/* Comments (<!-- --> and %% %%) are not rendered; they are shown as plain text in a dim color */
 .mind-sweeper-root .mind-sweeper-node > .is-comment {
   color: var(--text-faint);
-  /* 「-->」を矢印の合字にしない（書いた文字のまま見せる） */
+  /* Do not turn "-->" into an arrow ligature (show the characters as written) */
   font-variant-ligatures: none;
 }
 
@@ -403,7 +403,7 @@
   white-space: pre-wrap;
 }
 
-/* 文の途中のコメント。プレゼン中は見せない（コメントのノードは、ノードごと外す） */
+/* A comment inside a line. Not shown while presenting (comment nodes are removed as whole nodes) */
 .mind-sweeper-root .mind-sweeper-comment {
   color: var(--text-faint);
   font-variant-ligatures: none;
@@ -455,7 +455,7 @@
   display: none;
 }
 
-/* ---- 入力欄 ---- */
+/* ---- Input fields ---- */
 
 .mind-sweeper-field {
   cursor: text;
@@ -475,8 +475,8 @@
   box-shadow: 0 0 0 1px var(--interactive-accent);
 }
 
-/* コード・引用・表の入力欄の幅は、いちばん長い行に合わせる（写しで測って、入力欄に px で付ける）。上限を超える行は折り返す */
-/* コード・引用・表の編集中は、描いた中身を隠して、入力欄だけを見せる */
+/* The input field for code, quotes and tables is as wide as the longest line (measured with a copy and set on the field in px). Lines over the limit wrap */
+/* While editing code, a quote or a table, the rendered content is hidden and only the input field shows */
 .mind-sweeper-node.is-editing-block > :is(.mind-sweeper-title, .mind-sweeper-block) {
   display: none;
 }
@@ -507,7 +507,7 @@
   font-size: 0.9em;
 }
 
-/* 入力欄の文字も、周りのノードと同じ書体と大きさにする（表と引用）。コードだけは、表示と同じ等幅の少し小さい文字 */
+/* Input field text uses the same font and size as the surrounding nodes (tables and quotes). Only code uses the same slightly smaller monospace as its display */
 .mind-sweeper-root textarea.mind-sweeper-block-field {
   font-family: inherit;
   font-size: inherit;
@@ -527,7 +527,7 @@ textarea.mind-sweeper-block-field {
   max-height: 60vh;
   padding: 4px 6px;
   resize: none;
-  /* 枠はノードの側に 1 本だけ出す */
+  /* Only one border is shown, on the node */
   border: none;
   border-radius: 0;
   background: var(--background-primary);
@@ -542,9 +542,9 @@ textarea.mind-sweeper-block-field:focus {
   outline: none;
 }
 
-/* ---- 折りたたみの丸。
-   .mind-sweeper-fold は枝がつながる所（下線の右端）を囲む透明な当たり範囲で、丸は ::before で描く。
-   折りたたんでいれば小さな丸、ポインタを乗せると大きな丸。外すと 0.5 秒かけて元へ戻る ---- */
+/* ---- The fold dot.
+   .mind-sweeper-fold is a transparent hit area around where the branch connects (the right end of the underline); the dot is drawn with ::before.
+   A small dot when folded, a large dot on hover. It returns over 0.5 seconds when the pointer leaves ---- */
 
 .mind-sweeper-fold {
   position: absolute;
@@ -568,7 +568,7 @@ textarea.mind-sweeper-block-field:focus {
 .mind-sweeper-fold::before {
   content: "";
   position: absolute;
-  /* 丸の中心は、下線の右端から 4px 右（下線の高さ） */
+  /* The dot's center is 4px right of the underline's right end (at the underline's height) */
   left: 7px;
   bottom: 2.5px;
   box-sizing: border-box;
@@ -585,7 +585,7 @@ textarea.mind-sweeper-block-field:focus {
     opacity 0.5s ease-out;
 }
 
-/* 枠のあるノード（ルートと見出し）は、枝が枠の右の中央から出るので、丸もそこに置く */
+/* For boxed nodes (the root and headings) the branch leaves from the middle of the box's right side, so the dot goes there too */
 .mind-sweeper-node:is(.mind-sweeper-root-node, [data-kind="heading"]) .mind-sweeper-fold {
   top: calc(50% - 7.5px);
   bottom: auto;
@@ -595,9 +595,9 @@ textarea.mind-sweeper-block-field:focus {
   bottom: 7.5px;
 }
 
-/* 見出しは、丸が枠の右の線（1px）をまたぐように、丸の中心を線の外側の端から 3px 外に置く。
-   丸は線より手前で、重なった所の線は丸に隠れる
-   （枠の線の内側の端から、当たり範囲の右端まで 13px。丸の中心は、当たり範囲の左端から 7px） */
+/* For headings the dot straddles the box's right border (1px): its center is 3px outside the border's outer edge.
+   The dot is in front of the border, and the border is hidden where they overlap
+   (13px from the border's inner edge to the right edge of the hit area. The dot's center is 7px from the hit area's left edge) */
 .mind-sweeper-node[data-kind="heading"] .mind-sweeper-fold {
   right: -13px;
 }
@@ -615,7 +615,7 @@ textarea.mind-sweeper-block-field:focus {
   transition-duration: 0.1s;
 }
 
-/* ---- ドラッグ中の表示 ---- */
+/* ---- While dragging ---- */
 
 .mind-sweeper-ghost {
   position: absolute;
@@ -636,7 +636,7 @@ textarea.mind-sweeper-block-field:focus {
   box-shadow: var(--shadow-s);
 }
 
-/* ---- 「[[」で出すリンク先の候補 ---- */
+/* ---- Link target suggestions for "[[" ---- */
 
 .mind-sweeper-suggest {
   position: absolute;
@@ -674,7 +674,7 @@ textarea.mind-sweeper-block-field:focus {
   font-size: 0.9em;
 }
 
-/* ---- 行頭のアイコン。絵文字の色は使わず、線画をアクセント色の 1 色で見せる ---- */
+/* ---- Leading icons. The emoji colors are not used; a line drawing is shown in the single accent color ---- */
 
 .mind-sweeper-icon {
   flex: none;
@@ -700,7 +700,7 @@ textarea.mind-sweeper-block-field:focus {
   color: inherit;
 }
 
-/* ---- マップの上に重ねる部品（パネル、検索の欄）---- */
+/* ---- Parts laid over the map (the panel, the search bar) ---- */
 
 .mind-sweeper-ui {
   position: absolute;
@@ -714,7 +714,7 @@ textarea.mind-sweeper-block-field:focus {
   box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.12));
 }
 
-/* ---- 右上の、道具とアイコンのパネル。3 列。線画はグレーの 1 色で、載せた時と付いている物だけアクセント色 ---- */
+/* ---- The tools and icons panel at the top right. 3 columns. Drawings are a single gray; only hovered and active ones use the accent color ---- */
 
 .mind-sweeper-palette {
   top: 10px;
@@ -738,7 +738,7 @@ textarea.mind-sweeper-block-field:focus {
   gap: 2px;
 }
 
-/* 道具の段（太字、斜体、ハイライト）。アイコンとは細い線で分ける */
+/* The tools row (bold, italic, highlight). A thin line separates it from the icons */
 .mind-sweeper-palette-tools {
   padding-bottom: 4px;
   border-bottom: 1px solid var(--background-modifier-border);
@@ -773,7 +773,7 @@ textarea.mind-sweeper-block-field:focus {
   background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
 }
 
-/* たたむボタンは、パネルの外の左上の角に小さく付ける。たたんだら、開くボタン 1 つだけが残る */
+/* The collapse button sits small at the top-left corner outside the panel. Collapsed, only the single open button remains */
 .mind-sweeper-root .mind-sweeper-palette-toggle {
   position: absolute;
   top: 6px;
@@ -808,8 +808,8 @@ textarea.mind-sweeper-block-field:focus {
   height: 17px;
 }
 
-/* ---- 右下のメッセージ（エクスポートの経過と結果）。下から上へ積む。見た目は Obsidian の通知に寄せる。
-   Obsidian のステータスバー（ウィンドウの右下に重なる。高さ 25px ほど）と重ならないよう、下を空ける ---- */
+/* ---- Bottom-right messages (export progress and results). They stack upward. The look follows Obsidian's notices.
+   Space is left below so they do not overlap Obsidian's status bar (at the bottom right of the window, about 25px high) ---- */
 
 .mind-sweeper-toasts {
   position: absolute;
@@ -837,8 +837,8 @@ textarea.mind-sweeper-block-field:focus {
   opacity: 0;
 }
 
-/* 設定「アニメーション」がオンのときだけ、フェードインで出て、フェードアウトで消える
-   （canvas.ts が is-fading を付ける。時間は MESSAGE_FADE_MS と合わせる。OS の「動きを減らす」設定は見ない） */
+/* Only when the "Animation" setting is on do they fade in and fade out
+   (parts/messages.ts adds is-fading. The time matches MESSAGE_FADE_MS. The OS "reduce motion" setting is not consulted) */
 .mind-sweeper-toast.is-fading {
   transition: opacity 0.2s ease-out;
 }
@@ -853,7 +853,7 @@ textarea.mind-sweeper-block-field:focus {
   pointer-events: none;
 }
 
-/* ---- 検索の欄。上部の中央に、使う時だけ出す ---- */
+/* ---- The search bar. Shown at the top center only when in use ---- */
 
 .mind-sweeper-search {
   top: 10px;
@@ -928,12 +928,12 @@ textarea.mind-sweeper-block-field:focus {
   background: var(--background-modifier-hover);
 }
 
-/* 検索のキーワード。ハイライト（==文字==）の黄色と見分けられるよう、オレンジにする */
+/* The search keyword. Orange, to tell it apart from the yellow of highlights (==text==) */
 ::highlight(mind-sweeper-search) {
   background-color: rgba(255, 138, 0, 0.5);
 }
 
-/* ---- 画像と動画のサムネイル。文字の後ろに、同じ行に並べる ---- */
+/* ---- Image and video thumbnails. Lined up on the same line after the text ---- */
 
 .mind-sweeper-media {
   flex: none;
@@ -972,14 +972,14 @@ textarea.mind-sweeper-block-field:focus {
   pointer-events: none;
 }
 
-/* 表と引用の中のサムネイルは、書いた場所に並べる */
+/* Thumbnails inside tables and quotes go where they were written */
 .mind-sweeper-block .mind-sweeper-thumb {
   display: inline-flex;
   vertical-align: middle;
   margin: 2px 4px 2px 0;
 }
 
-/* 動画と gif の印。小さな丸に ▶ */
+/* The mark for videos and gifs: a ▶ in a small circle */
 .mind-sweeper-thumb-play {
   position: absolute;
   left: 50%;
@@ -1003,7 +1003,7 @@ textarea.mind-sweeper-block-field:focus {
   fill: currentColor;
 }
 
-/* ---- 画像と動画を拡大して見るモーダル。ウィンドウ全体に重ねる ---- */
+/* ---- The viewer that shows images and videos enlarged. It covers the whole window ---- */
 
 .mind-sweeper-viewer {
   position: fixed;
@@ -1012,7 +1012,7 @@ textarea.mind-sweeper-block-field:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 幕はごく薄く。裏のマップが見えるように */
+  /* The backdrop is very faint, so the map behind stays visible */
   background: rgba(0, 0, 0, 0.1);
   outline: none;
 }
@@ -1027,7 +1027,7 @@ textarea.mind-sweeper-block-field:focus {
   box-sizing: border-box;
 }
 
-/* 透明な所のある画像の後ろにマップが透けないよう、下地を敷く。影で、マップから浮かせる */
+/* A backing keeps the map from showing through images with transparent areas. A shadow lifts it off the map */
 .mind-sweeper-viewer-media {
   display: block;
   max-width: calc(100vw - 144px);
@@ -1054,7 +1054,7 @@ textarea.mind-sweeper-block-field:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 大きさは、動画の見えている短い辺の 16%（viewer.ts が --mind-sweeper-play-size を付ける） */
+  /* The size is 16% of the video's shorter visible side (viewer.ts sets --mind-sweeper-play-size) */
   width: var(--mind-sweeper-play-size, 76px);
   height: var(--mind-sweeper-play-size, 76px);
   transform: translate(-50%, -50%);
@@ -1096,7 +1096,7 @@ textarea.mind-sweeper-block-field:focus {
   font-variant-numeric: tabular-nums;
 }
 
-/* 明るい背景の上でも読めるよう、濃い丸に白で描く */
+/* Drawn in white on a dark circle so it reads on bright backgrounds too */
 .mind-sweeper-viewer .mind-sweeper-viewer-button {
   all: unset;
   position: absolute;
@@ -1138,7 +1138,7 @@ textarea.mind-sweeper-block-field:focus {
   margin-top: -20px;
 }
 
-/* ---- ショートカットキーの表。ウィンドウの中央に、画像のモーダルと同じ、ごく薄い幕の上に出す ---- */
+/* ---- The keyboard shortcut table. In the middle of the window, over the same very faint backdrop as the image viewer ---- */
 
 .mind-sweeper-help {
   position: fixed;
@@ -1202,7 +1202,7 @@ textarea.mind-sweeper-block-field:focus {
   height: 18px;
 }
 
-/* 幅があれば 2 列、狭ければ 1 列。まとまりは、列をまたがない */
+/* 2 columns when there is room, 1 when narrow. A section does not break across columns */
 .mind-sweeper-help-body {
   padding: 2px 18px 14px;
   overflow-y: auto;
@@ -1237,7 +1237,7 @@ textarea.mind-sweeper-block-field:focus {
   vertical-align: top;
 }
 
-/* 左がキー、右が説明 */
+/* Keys on the left, descriptions on the right */
 .mind-sweeper-help-section th {
   width: 152px;
   padding-right: 12px;
@@ -1256,15 +1256,15 @@ textarea.mind-sweeper-block-field:focus {
   font-size: 12px;
 }
 
-/* ---- プレゼンモード。そのペーンだけをウィンドウいっぱいに見せる ----
-   ペーンから body の手前までの先祖に .mind-sweeper-present-path が付く。その子のうち、目印の無い物（サイドバー、リボン、
-   タブの見出し、ステータスバー、ほかのペーン）を隠すと、残ったペーンが flex の並びのまま広がる */
+/* ---- Presentation mode. Only that pane is shown across the whole window ----
+   .mind-sweeper-present-path is put on the ancestors from the pane up to just below body. Hiding their children without the marker (sidebars, the ribbon,
+   tab headers, the status bar, other panes) lets the remaining pane grow within the flex layout */
 
 .mind-sweeper-present-path > :not(.mind-sweeper-present-path):not(.mind-sweeper-present-target) {
   display: none !important;
 }
 
-/* ヘッダーのボタンの列の左に出す、今の倍率。押せない。数字の幅をそろえて、変わっても隣のボタンが動かないようにする */
+/* The current zoom, shown to the left of the header buttons. Not clickable. Digits have equal width so neighboring buttons do not move when it changes */
 .mind-sweeper-zoom {
   align-self: center;
   min-width: 3.2em;
@@ -1276,12 +1276,12 @@ textarea.mind-sweeper-block-field:focus {
   user-select: none;
 }
 
-/* 分割したペーンは、割合（flex-grow）を持っている。残った 1 つが全部を使うようにする */
+/* Split panes carry a ratio (flex-grow). Make the remaining one use everything */
 .mind-sweeper-present-path {
   flex-grow: 1 !important;
 }
 
-/* ヘッダーに残すのは、検索・終了・すべて展開・すべて折りたたむ・全体を表示だけ。戻る・進むも隠し、名前は押せなくする */
+/* Only search, stop, expand all, collapse all and fit stay in the header. Back and forward are hidden too, and the name is not clickable */
 .mind-sweeper-present-target .view-actions > :not(.mind-sweeper-present-keep),
 .mind-sweeper-present-target .view-header-nav-buttons,
 .mind-sweeper-present-target .view-header-left {
@@ -1292,8 +1292,8 @@ textarea.mind-sweeper-block-field:focus {
   pointer-events: none;
 }
 
-/* プレゼン中は、ヘッダーの左の文字（ノートの名前と道筋）と右のボタンを大きくする（離れた席からも読めるように）。
-   大きさは、ここの 3 つの値だけで決める。Obsidian の既定は、文字 13px、ボタンの絵 18px、高さ 40px */
+/* While presenting, the header's text on the left (note name and path) and the buttons on the right are enlarged (to be readable from a distance).
+   The sizes are set by just these 3 values. Obsidian's defaults are 13px text, 18px button icons and 40px height */
 .mind-sweeper-present-target {
   --mind-sweeper-present-header-height: 56px;
   --mind-sweeper-present-title-size: 20px;
@@ -1327,8 +1327,8 @@ textarea.mind-sweeper-block-field:focus {
   height: var(--mind-sweeper-present-icon-size);
 }
 
-/* プレゼン中のマップ。パネルは出さず、リンクは押せない（ノードのクリックとして扱う） */
-/* プレゼン中は、Obsidian が描くウィンドウのボタン（最小化、最大化、閉じる）を隠す。目印は body に付く */
+/* The map while presenting. The panel is hidden and links are not clickable (a click counts as a click on the node) */
+/* While presenting, the window buttons Obsidian draws (minimize, maximize, close) are hidden. The marker is on body */
 body.mind-sweeper-presenting .titlebar-button-container {
   display: none !important;
 }

@@ -1,5 +1,5 @@
-// 実際のノート群を読んで書き戻し、全ファイルが完全一致することを確かめる。
-// 実行: npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <フォルダ>...
+// Reads real notes and writes them back, checking that every file matches exactly.
+// Run: npx esbuild test/roundtrip-files.ts --bundle --platform=node --outfile=test/.out/roundtrip-files.cjs && node test/.out/roundtrip-files.cjs <folder>...
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parseMarkdown, serializeMarkdown } from "../src/domain/markdown";

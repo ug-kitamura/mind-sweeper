@@ -1,5 +1,5 @@
-// 単体テスト（test/*.test.ts）を、まとめて流す。ブラウザも Obsidian も使わない。
-// 実行: node test/run-unit.mjs
+// Runs the unit tests (test/*.test.ts) together. Uses neither a browser nor Obsidian.
+// Run: node test/run-unit.mjs
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,7 +23,7 @@ for (const name of tests) {
   if (spawnSync(process.execPath, [outfile], { stdio: "inherit" }).status !== 0) failed++;
 }
 if (failed) {
-  console.error(`test:unit: ${failed} / ${tests.length} ファイルが失敗`);
+  console.error(`test:unit: ${failed} of ${tests.length} files failed`);
   process.exit(1);
 }
-console.log(`test:unit: ${tests.length} ファイルが通った`);
+console.log(`test:unit: ${tests.length} files passed`);

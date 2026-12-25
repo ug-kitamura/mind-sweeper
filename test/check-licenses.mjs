@@ -1,15 +1,15 @@
-// 配る物（main.js）に入る依存のライセンスと、THIRD-PARTY-NOTICES.md の表示を確かめる。
-// 実行: npm run check:licenses（決まりは openspec/specs/distribution の「同梱する依存のライセンスを確かめる」）
+// Checks the licenses of the dependencies that go into the distributed file (main.js) and the notices in THIRD-PARTY-NOTICES.md.
+// Run: npm run check:licenses (the rule is "同梱する依存のライセンスを確かめる" in openspec/specs/distribution)
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** MIT のプラグインに入れて配ってよい物。足すときは、本人に確かめる。 */
+/** What may be bundled into and distributed with an MIT plugin. Ask the owner before adding one. */
 const ALLOWED = new Set(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "Apache-2.0"]);
 
-/** `MIT`、`(MIT OR Apache-2.0)`、`MIT AND ISC` の形を読む。OR はどれか 1 つ、AND は全部が、許した物なら通す。 */
+/** Reads the forms `MIT`, `(MIT OR Apache-2.0)` and `MIT AND ISC`. OR passes if any one is allowed, AND if all are. */
 function allowed(license) {
   if (typeof license !== "string" || !license.trim()) return false;
   const text = license.trim().replace(/^\((.*)\)$/, "$1");
@@ -23,17 +23,17 @@ const headings = new Set(notices.split("\n").filter((line) => line.startsWith("#
 const problems = [];
 let count = 0;
 for (const [location, entry] of Object.entries(lock.packages)) {
-  // "" はこのプラグイン自身。dev の印のある物は、開発にだけ使う物で、配る物には入らない
+  // "" is this plugin itself. Entries marked dev are dev-only and do not go into the distributed file
   if (!location || entry.dev) continue;
   count++;
   const pkg = JSON.parse(readFileSync(path.join(root, location, "package.json"), "utf8"));
   const label = `${pkg.name} ${pkg.version}`;
-  if (!allowed(pkg.license)) problems.push(`${label}: ライセンス「${JSON.stringify(pkg.license ?? null)}」は、許した物（${[...ALLOWED].join("、")}）ではありません`);
-  if (!headings.has(label)) problems.push(`${label}: THIRD-PARTY-NOTICES.md に見出し「## ${label}」がありません（版、著作権の表示、ライセンスの全文を直してください）`);
+  if (!allowed(pkg.license)) problems.push(`${label}: license ${JSON.stringify(pkg.license ?? null)} is not one of the allowed ones (${[...ALLOWED].join(", ")})`);
+  if (!headings.has(label)) problems.push(`${label}: THIRD-PARTY-NOTICES.md has no heading "## ${label}" (update the version, copyright notice and full license text)`);
 }
 
 if (problems.length) {
-  console.error("check:licenses: 配る物に入る依存に、合わない物があります\n- " + problems.join("\n- "));
+  console.error("check:licenses: some bundled dependencies do not pass\n- " + problems.join("\n- "));
   process.exit(1);
 }
-console.log(`check:licenses: 配る物に入る依存 ${count} 個は、すべて許したライセンスで、THIRD-PARTY-NOTICES.md に表示があります`);
+console.log(`check:licenses: all ${count} bundled dependencies have allowed licenses and are listed in THIRD-PARTY-NOTICES.md`);

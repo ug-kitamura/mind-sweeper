@@ -1,4 +1,4 @@
-// プラグインをブラウザ上で動かすためのテスト用の土台。Obsidian の代わりに obsidian-mock.ts を使う。
+// The test harness that runs the plugin in a browser. obsidian-mock.ts stands in for Obsidian.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/obsidian/view";
@@ -60,7 +60,7 @@ npm run build
 ## [[関連ノート]] へのリンク
 `;
 
-/** 反応の速さを測るための大きなノート。 */
+/** A large note for measuring responsiveness. */
 function bigSample(count: number): string {
   const lines: string[] = [];
   for (let i = 0; lines.length < count; i++) {
@@ -77,7 +77,7 @@ function bigSample(count: number): string {
   return lines.join("\n") + "\n";
 }
 
-/** 保管庫にあるノート（「[[」の候補になる）。 */
+/** The notes in the vault (they become "[[" suggestions). */
 const NOTES = ["関連ノート.md", "検討メモ.md", "議事録/2026-12-01 定例.md", "議事録/2026-12-08 定例.md", "設計/関連する調査.md", "README.md"].map(
   (path, i) => {
     const name = path.replace(/^.*\//, "");
@@ -92,7 +92,7 @@ const NOTES = ["関連ノート.md", "検討メモ.md", "議事録/2026-12-01 �
   },
 );
 
-/** 保管庫にある画像と動画（名前 → テスト用のファイル）。mp4 は、テストのブラウザで再生できる webm で代用する。 */
+/** The images and videos in the vault (name → test file). mp4 is replaced by a webm the test browser can play. */
 const MEDIA: Record<string, string> = {
   "構成図.png": "fixtures/diagram.png",
   "wide.jpg": "fixtures/wide.jpg",
@@ -100,7 +100,7 @@ const MEDIA: Record<string, string> = {
   "demo.mp4": "fixtures/clip.webm",
 };
 
-/** 画像と動画の埋め込みのあるノート。 */
+/** A note with image and video embeds. */
 const MEDIA_SAMPLE = `# 図
 
 - 構成の図 ![[構成図.png]]
@@ -116,7 +116,7 @@ const MEDIA_SAMPLE = `# 図
 
 async function start() {
   const containerEl = document.querySelector<HTMLElement>(".workspace-leaf-content")!;
-  /** サイドバーを触ったあとのように、操作中のペーンがノートでない状態にする。 */
+  /** Puts it in the state where the active pane is not a note, as after touching the sidebar. */
   const state = { sidebar: false, viewStates: [] as any[], vaultHandlers: {} as Record<string, (...args: any[]) => void> };
   const app: any = {
     scope: {},
@@ -130,7 +130,7 @@ async function start() {
       openLinkText: async (href: string) => void log.opened.push(href),
     },
     metadataCache: {
-      // 保管庫にある画像と動画。パスの最後の名前で探す
+      // The images and videos in the vault. Looked up by the last name of the path
       getFirstLinkpathDest: (link: string) => {
         const name = link.replace(/^.*\//, "");
         if (!MEDIA[name]) return null;
@@ -145,7 +145,7 @@ async function start() {
       },
       getAbstractFileByPath: (path: string) => (log.created.includes(path) ? { path } : null),
       getMarkdownFiles: () => NOTES,
-      // 取り込んだファイルは、名前で見つかるようにしておく
+      // Make imported files findable by name
       createBinary: async (path: string, data: ArrayBuffer) => {
         const name = path.replace(/^.*\//, "");
         log.created.push(path);
@@ -171,10 +171,10 @@ async function start() {
   };
   const params = new URLSearchParams(location.search);
   const plugin: any = new (MindSweeperPlugin as any)(app, { id: "mind-sweeper" });
-  // 操作テストの多くは、設定「既定の字下げ」が空白 2 つのときの形で書いてある（字下げの無いノートに、初めて入れ子を書くと空白 2 つ）。
-  // `?indent=` で、ほかの値にできる。既定の値（タブ）は、項目の無いデータ（以前の版）で見る
+  // Most e2e tests are written for the shape with the "Default indentation" setting at 2 spaces (the first nested line in a note without indentation gets 2 spaces).
+  // `?indent=` sets another value. The default (tab) is checked with data that lacks the field (an earlier version)
   plugin.stored = { defaultIndent: params.get("indent") ?? "space2" };
-  // 以前の版の設定ファイルが残っている場合
+  // When a settings file from an earlier version remains
   if (params.get("legacy") !== null) plugin.stored = { layout: "both", nodeMaxWidth: 280 };
   await plugin.onload();
   const view: any = plugin.views[VIEW_TYPE](leaf);
@@ -186,11 +186,11 @@ async function start() {
   view.setViewData(initial, true);
   view.canvas.focus();
 
-  // マップの右下のメッセージは、時間で消えるので、出た物を控えておく
+  // The bottom-right messages disappear with time, so keep a record of what was shown
   new MutationObserver((records) => {
     for (const record of records) {
       for (const node of Array.from(record.addedNodes)) {
-        // 新しく出た箱と、その場で入れ替わった文
+        // Newly shown boxes, and texts replaced in place
         const toast = node instanceof HTMLElement ? node : node.parentElement;
         if (toast?.classList.contains("mind-sweeper-toast")) log.toasts.push(toast.textContent ?? "");
       }

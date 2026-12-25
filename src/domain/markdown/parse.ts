@@ -1,9 +1,11 @@
 /** Markdown を木に読む。元の行は、変わらない所をそのまま書き戻せるように控える。 */
-import { MapDoc, MapNode, NodeKind, RawInfo, createNode } from "../tree";
+import { DEFAULT_INDENT, IndentUnit, MapDoc, MapNode, NodeKind, RawInfo, createNode } from "../tree";
 import {
   FENCE_CLOSE,
   TABLE_DELIMITER,
+  THEMATIC,
   colsOf,
+  commentEnd,
   indentOf,
   isFenceOpen,
   isPlain,
@@ -12,7 +14,21 @@ import {
   stripCols,
 } from "./line";
 
-export function parseMarkdown(text: string, rootTitle: string): MapDoc {
+/**
+ * 入れ子の 1 行が、どの字下げの単位で書かれているか。どちらとも言えない行は null。
+ * 番号つきの下では、空白 2 つの決まりでも「番号と空白の幅」まで字下げするので、その幅とちょうど同じ 4 桁以上は数えない。
+ */
+function unitOfLine(node: MapNode, parent: MapNode): IndentUnit | null {
+  const raw = node.raw!;
+  if (raw.indent.includes("\t")) return "tab";
+  const delta = colsOf(raw.indent) - colsOf(parent.raw!.indent);
+  if (delta < 4) return "space2";
+  if (parent.kind === "ordered" && colsOf(raw.indent) === raw.parentCols) return null;
+  return "space4";
+}
+
+/** defaultIndent は、入れ子の行が無いノートで、新しく書く入れ子の行に使う字下げ（設定の値）。 */
+export function parseMarkdown(text: string, rootTitle: string, defaultIndent: IndentUnit = DEFAULT_INDENT): MapDoc {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text === "" ? [] : text.split(/\r?\n/);
 
@@ -53,7 +69,14 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
   let lists: { node: MapNode; cols: number }[] = [];
   let last = root;
   let prevLine: "blank" | "item" | "para" | "other" = "other";
-  let useTab = false;
+  /**
+   * すぐ下の行の「---」が、区切り線ではなく、直前の文の下線（Markdown では見出しになる書き方）として読まれる相手。
+   * 直前の行が文ならその親、中身のある項目ならその項目。空行をはさむと無くなる。
+   */
+  let paraHost: MapNode | null = null;
+  /** 入れ子の行が使っている字下げの票。数えた順は、同じ数のときに先に出たほうを選ぶため。 */
+  const votes: Record<IndentUnit, number> = { tab: 0, space4: 0, space2: 0 };
+  const seen: IndentUnit[] = [];
 
   const add = (node: MapNode, parent: MapNode, fields: Partial<RawInfo>) => {
     node.parent = parent;
@@ -62,7 +85,13 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
     parent.raw!.childKeys.push(node.raw.key);
     last.raw!.nextKey = node.raw.key;
     last = node;
-    if (node.raw.parentCols > 0 && node.raw.indent.includes("\t")) useTab = true;
+    if (node.raw.parentCols > 0) {
+      const unit = unitOfLine(node, parent);
+      if (unit) {
+        if (!votes[unit]) seen.push(unit);
+        votes[unit]++;
+      }
+    }
   };
 
   for (; i < lines.length; i++) {
@@ -70,15 +99,25 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
     if (line.trim() === "") {
       last.raw!.blanks.push(line);
       prevLine = "blank";
+      paraHost = null;
       continue;
     }
+    const host: MapNode | null = paraHost;
+    paraHost = null;
     const indent = indentOf(line);
     const cols = colsOf(indent);
     const rest = line.slice(indent.length);
 
+    // コメント。ほかの読み方より先に見る（中の「# ...」や ``` を、見出しやコードの始まりにしない）
+    const comment = commentEnd(lines, i, indent.length);
+
     const top = () => lists[lists.length - 1];
     const lazy =
-      lists.length > 0 && (prevLine === "item" || prevLine === "para") && cols < top().cols && isPlain(line, rest, cols);
+      !comment &&
+      lists.length > 0 &&
+      (prevLine === "item" || prevLine === "para") &&
+      cols < top().cols &&
+      isPlain(line, rest, cols);
     if (!lazy) while (lists.length && cols < top().cols) lists.pop();
 
     if (!lists.length) {
@@ -107,6 +146,11 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
       i = end - 1;
       prevLine = "other";
     };
+
+    if (comment) {
+      block("comment", comment);
+      continue;
+    }
 
     // コードブロック。中の「# ...」や「- ...」は見出しや項目にしない
     const fence = isFenceOpen(rest);
@@ -144,6 +188,12 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
       continue;
     }
 
+    // 区切り線。文のすぐ下の「---」は、Markdown では文を見出しにする下線なので、区切り線にしない（今までどおり文として読む）
+    if (THEMATIC.test(rest) && !(host === parent && /^-+[ \t]*$/.test(rest))) {
+      block("rule", i + 1);
+      continue;
+    }
+
     const item = parseItem(rest, cols);
     if (item) {
       const node = createNode(item.text, item.ordered ? "ordered" : "bullet");
@@ -153,14 +203,18 @@ export function parseMarkdown(text: string, rootTitle: string): MapDoc {
       add(node, parent, { lines: [line], indent, parentCols });
       lists.push({ node, cols: item.contentCols });
       prevLine = "item";
+      if (item.text) paraHost = node;
       continue;
     }
 
     const node = createNode(rest.trimEnd(), "text");
     add(node, parent, { lines: [line], indent, parentCols });
     prevLine = inList ? "para" : "other";
+    paraHost = parent;
   }
 
-  return { root, frontMatter, eol, endsWithNewline: text === "" || text.endsWith("\n"), useTab };
+  let indent: IndentUnit | null = null;
+  for (const unit of seen) if (indent === null || votes[unit] > votes[indent]) indent = unit;
+  return { root, frontMatter, eol, endsWithNewline: text === "" || text.endsWith("\n"), indent, defaultIndent };
 }
 

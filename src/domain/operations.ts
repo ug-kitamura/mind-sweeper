@@ -10,12 +10,14 @@ import {
   freshCopy,
   isAncestorOrSelf,
   isBlock,
+  isMultiline,
   isContainer,
   isListItem,
   levelOf,
   reconcile,
   relink,
   sameTree,
+  walk,
 } from "./tree";
 
 /** 木を変える操作。どれも呼んだあとに settle を通して、書き出した Markdown と木をそろえる。 */
@@ -203,7 +205,7 @@ function placeHeading(node: MapNode, level: number): void {
  * Markdown として書けない形になるときは false を返す（木は途中まで変わっているので、呼び出し側で戻すこと）。
  */
 export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean {
-  if (!node.parent || isBlock(node)) return false;
+  if (!node.parent || isMultiline(node)) return false;
   node.text = line.text;
 
   if (line.kind === "heading") {
@@ -213,7 +215,7 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
   }
 
   const wasOrdered = node.kind === "ordered";
-  if (node.kind === "heading") {
+  if (node.kind === "heading" || (node.kind === "rule" && line.kind !== "rule")) {
     // Markdown でこの行が属する見出し（すぐ上の兄弟の枝のいちばん深い見出し）の子の末尾へ
     const chain = headingChainAbove(node);
     if (chain.length) {
@@ -249,14 +251,41 @@ export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean
 }
 
 /**
+ * 読み直したら親が変わったノード（区切り線）に、前の id と折りたたみを引き継ぐ。
+ * 親ごとの照らし合わせ（reconcile）で相手が見つからなかったノードどうしを、種類と文字が同じ物の、文書の順で対応させる。
+ */
+function adoptMoved(oldRoot: MapNode, newRoot: MapNode): void {
+  const kept = new Set<number>();
+  walk(newRoot, (n) => void kept.add(n.id));
+  const before = new Set<number>();
+  const lost = new Map<string, MapNode[]>();
+  walk(oldRoot, (n) => {
+    before.add(n.id);
+    if (kept.has(n.id)) return;
+    const key = n.kind + "\n" + n.text;
+    lost.set(key, [...(lost.get(key) ?? []), n]);
+  });
+  walk(newRoot, (n) => {
+    if (before.has(n.id)) return;
+    const old = lost.get(n.kind + "\n" + n.text)?.shift();
+    if (!old) return;
+    n.id = old.id;
+    n.collapsed = old.collapsed && n.children.length > 0;
+  });
+}
+
+/**
  * 書き出した Markdown を読み直した木に置き換える。
  * 以後の「元の行をそのまま出す」判定は、今のテキストが基準になる。
  * 書き出した結果が木と食い違うとき（文のノードに「- 」で始まる文字を入れた、など）は、
  * Markdown として読んだ形が正しいものとして採用する。
  */
 export function settle(doc: MapDoc): MapDoc {
-  const next = parseMarkdown(serializeMarkdown(doc), doc.root.text);
+  const next = parseMarkdown(serializeMarkdown(doc), doc.root.text, doc.defaultIndent);
   if (sameTree(doc.root, next.root)) adoptIds(doc.root, next.root);
-  else reconcile(doc.root, next.root);
+  else {
+    reconcile(doc.root, next.root);
+    adoptMoved(doc.root, next.root);
+  }
   return next;
 }

@@ -6,8 +6,11 @@
  * 入力中の欄を片付ける → 見るだけのモードなら断る → 記録を取る → 木の操作 → Markdown と合わせる →
  * 元に戻す記録に積む → 知らせる（1 回）。
  */
+import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldedPaths } from "../domain/folds";
-import { parseMarkdown, serializeMarkdown } from "../domain/markdown";
+import { KindChange, kindChanges } from "../domain/kinds";
+import { displaced, parentIds } from "../domain/placement";
+import { isCommentOnly, parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { extendSelection, keptSelection, rangeSelection, selectedTops, toggleSelection } from "../domain/selection";
@@ -15,6 +18,7 @@ import {
   cloneTree,
   indexNodes,
   isAncestorOrSelf,
+  IndentUnit,
   isBlock,
   MapDoc,
   MapNode,
@@ -41,6 +45,12 @@ export interface EditorChange {
   restored: boolean;
   /** 選択を置き換えた。その前に選んでいたノード。置き換えていなければ null。 */
   selectionBefore: readonly number[] | null;
+  /** 置いた場所に合わせて、種類が自動で変わったノード（変わり方ごとの数）。無ければ空。 */
+  converted: readonly KindChange[];
+  /** 見出しの後ろに置かれて、すぐ前の見出しの中へ入った区切り線の数。 */
+  rulesMoved: number;
+  /** そのほかで、命令が置いた所と違う場所に出たノードの数。ふつうは 0。 */
+  othersMoved: number;
 }
 
 /** 画面の側の、入力中の欄。 */
@@ -112,6 +122,14 @@ export abstract class EditorState {
     return this.viewOnly;
   }
 
+  /**
+   * 設定「既定の字下げ」を受け取る。入れ子の行が無いノートで、新しく書く入れ子の行に使う。
+   * 開いている文書にもすぐ効く（ファイルは、次に木を変えるまで書き換えない）。
+   */
+  setDefaultIndent(unit: IndentUnit): void {
+    this.doc.defaultIndent = unit;
+  }
+
   /** 題を入力中の新しいノードがあるか。 */
   get hasDraft(): boolean {
     return this.draft !== null;
@@ -143,7 +161,8 @@ export abstract class EditorState {
 
   protected markTargets(): MapNode[] {
     const picked = this.pickedIds.length > 1 ? this.pickedIds.map((id) => this.nodes.get(id)) : [this.current];
-    return picked.filter((n): n is MapNode => !!n && !!n.parent && !isBlock(n));
+    // 文字がコメントだけのノードは除く（書式やアイコンを付けると、コメントでなくなって見えなくなる）
+    return picked.filter((n): n is MapNode => !!n && !!n.parent && !isBlock(n) && !isCommentOnly(n.text));
   }
 
   // ------------------------------------------------------------------ 入力中の欄
@@ -176,7 +195,7 @@ export abstract class EditorState {
     opts: { reset: boolean; folded?: readonly string[]; selectedPath?: number[] | null },
   ): void {
     this.settleInput("load");
-    const next = parseMarkdown(text, rootTitle);
+    const next = parseMarkdown(text, rootTitle, this.doc.defaultIndent);
     if (opts.reset) applyFolds(next.root, opts.folded ?? []);
     else reconcile(this.doc.root, next.root);
     this.doc = next;
@@ -191,6 +210,7 @@ export abstract class EditorState {
       for (let n = node.parent; n; n = n.parent) if (n.collapsed) node = n;
       this.selId = node.id;
     }
+    if (this.viewOnly) this.markHidden();
     this.emit({ tree: true });
   }
 
@@ -204,7 +224,19 @@ export abstract class EditorState {
   setReadOnly(on: boolean): void {
     if (on) this.settleInput("present");
     this.viewOnly = on;
+    this.markHidden();
     this.emit({ tree: true });
+  }
+
+  /**
+   * 見るだけのモードの間は、コメントのノードを隠す。出たら、戻す。
+   * 選んでいるノードが隠れるときは、見えているいちばん近い先祖を選ぶ。
+   */
+  private markHidden(): void {
+    walk(this.doc.root, (n) => void (n.hidden = this.viewOnly && hidesWhenPresenting(n)));
+    let shown = this.current;
+    for (let n: MapNode | null = this.current; n; n = n.parent) if (n.hidden && n.parent) shown = n.parent;
+    this.selId = shown.id;
   }
 
   // ------------------------------------------------------------------ 選択
@@ -323,12 +355,12 @@ export abstract class EditorState {
   // ------------------------------------------------------------------ 命令の流れ
 
   protected snapshot(): Snapshot {
-    return { root: cloneTree(this.doc.root), useTab: this.doc.useTab, selectedId: this.selId, picked: [...this.pickedIds] };
+    return { root: cloneTree(this.doc.root), indent: this.doc.indent, selectedId: this.selId, picked: [...this.pickedIds] };
   }
 
   protected restore(snap: Snapshot): void {
     this.doc.root = cloneTree(snap.root);
-    this.doc.useTab = snap.useTab;
+    this.doc.indent = snap.indent;
     relink(this.doc.root);
     this.nodes = indexNodes(this.doc.root);
     this.selId = this.nodes.has(snap.selectedId) ? snap.selectedId : this.doc.root.id;
@@ -339,7 +371,7 @@ export abstract class EditorState {
    * 木を変える処理を実行し、元に戻す記録に積んで知らせる。
    * fn が false を返したときは、変更を取り消して false を返す。見るだけのモードでは、何もせずに false を返す。
    */
-  protected mutate(fn: () => boolean | void): boolean {
+  protected mutate(fn: () => boolean | void, typedId: number | null = null): boolean {
     // 見るだけのモードでは、どの入り口から来ても、木を変えない
     if (this.viewOnly) return false;
     const snap = this.snapshot();
@@ -349,17 +381,35 @@ export abstract class EditorState {
       return false;
     }
     relink(this.doc.root);
-    this.commit(snap);
+    this.commit(snap, typedId);
     return true;
   }
 
-  protected commit(before: Snapshot): void {
+  /** typedId は、本人が行を書き直したノード（種類が変わっても、自動の変換として知らせない）。 */
+  protected commit(before: Snapshot, typedId: number | null = null): void {
+    const placed = parentIds(this.doc.root);
     // 書き出した Markdown を読み直した木に置き換える。木と Markdown が食い違ったままにならない
     this.doc = ops.settle(this.doc);
     this.history.record(before);
     this.nodes = indexNodes(this.doc.root);
     if (!this.nodes.has(this.selId)) this.selId = this.doc.root.id;
-    this.emit({ tree: true, content: true });
+    const moved = displaced(placed, this.doc.root);
+    // 置いた所と違う場所に出たノードが、たたんだ枝の中に隠れないように、そこまでを開く
+    let opened = false;
+    for (const id of moved.ids) {
+      for (let p = this.nodes.get(id)?.parent; p; p = p.parent) {
+        opened ||= p.collapsed;
+        p.collapsed = false;
+      }
+    }
+    this.emit({
+      tree: true,
+      content: true,
+      folds: opened,
+      converted: kindChanges(before.root, this.doc.root, typedId),
+      rulesMoved: moved.rules,
+      othersMoved: moved.others,
+    });
   }
 
   protected emit(change: Partial<EditorChange>): void {
@@ -373,6 +423,9 @@ export abstract class EditorState {
       folds: change.folds ?? false,
       restored: change.restored ?? false,
       selectionBefore: change.selectionBefore ?? null,
+      converted: change.converted ?? [],
+      rulesMoved: change.rulesMoved ?? 0,
+      othersMoved: change.othersMoved ?? 0,
     });
   }
 }

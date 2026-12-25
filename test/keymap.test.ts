@@ -2,6 +2,8 @@
 // 期待する結果は、表にする前の動き（handleKey、presentKey、searchKey、formatKey の条件を、そのまま書き写した物）。
 import { strict as assert } from "node:assert";
 import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/keymap";
+import { HELP_SECTIONS } from "../src/ui/help";
+import { translator } from "../src/ui/i18n";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -290,6 +292,36 @@ test("同じ場面の中に、同じキーと修飾キーの行が 2 つ無い",
     assert.ok(!seen.has(id), id);
     seen.add(id);
   }
+});
+
+// ------------------------------------------------------------------ ショートカットキーの表（ヘルプ）
+
+test("ヘルプの表のキーは、どれもキーの表にあり、説明は日本語と英語の両方がある", () => {
+  const NAMES: Record<string, string> = { "↑": "ArrowUp", "↓": "ArrowDown", "→": "ArrowRight", "←": "ArrowLeft", Space: " ", Esc: "Escape" };
+  const press = (label: string): KeyPress => {
+    const parts = label.split("+");
+    const name = parts.pop()!;
+    const key = NAMES[name] ?? (name.length === 1 ? name.toLowerCase() : name);
+    return { key, mod: parts.includes("Ctrl"), shift: parts.includes("Shift"), alt: parts.includes("Alt") };
+  };
+  const ja = translator("ja");
+  const en = translator("en");
+  let keys = 0;
+  for (const section of HELP_SECTIONS) {
+    assert.ok(ja(section.title) && en(section.title) && ja(section.title) !== en(section.title));
+    for (const [labels, text, label] of section.rows) {
+      for (const k of [text, ...(label ? [label] : [])]) assert.ok(ja(k) && en(k) && ja(k) !== en(k), k);
+      if (labels === null || labels === "[[") continue;
+      for (const one of labels.split(" / ")) {
+        const when: When = section.title === "helpEditing" ? "field" : "map";
+        // 編集中の確定・取り消し・改行は入力欄が受けるので、キーの表には書式のキーしか無い。ここでは、マップのキーだけを見る
+        // コピー・切り取り・貼り付けは、キーではなく、ブラウザの copy / cut / paste の出来事で受ける
+        if (when === "map" && !/^Ctrl\+[CXV]$/.test(one)) assert.ok(findKey(press(one), "map") ?? findKey(press(one), "always"), `${one} はキーの表に無い`);
+        keys++;
+      }
+    }
+  }
+  assert.equal(keys, 36);
 });
 
 console.log(`keymap: ${passed} tests passed`);

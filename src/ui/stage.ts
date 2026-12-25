@@ -37,9 +37,11 @@ export interface NodeView {
 /** 位置と表示位置の動きの長さ。 */
 export const ANIMATION_MS = 180;
 
-/** 枠で囲んで見せるノード（ルートと見出し）。下線を引かず、枝は枠の左右の中央につなぐ。 */
+/**
+ * 下線を引かず、枝を左右の中央につなぐノード。枠で囲んで見せるルートと見出しと、自分が 1 本の線である区切り線。
+ */
 export function isBoxed(node: ReadonlyNode): boolean {
-  return !node.parent || node.kind === "heading";
+  return !node.parent || node.kind === "heading" || node.kind === "rule";
 }
 
 export class Stage {

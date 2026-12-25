@@ -3,9 +3,10 @@ import { NodeOf, ReadonlyNode, Zone, depthOf, walk } from "./tree";
 
 export type Direction = "Left" | "Right" | "Up" | "Down";
 
-/** 見えている子。折りたたんだノードの子は、見えていない。 */
+/** 見えている子。折りたたんだノードの子と、プレゼン中に隠しているノードは、見えていない。 */
 export function visibleKids<N extends NodeOf<N>>(node: N): readonly N[] {
-  return node.collapsed ? [] : node.children;
+  if (node.collapsed) return [];
+  return node.children.some((c) => c.hidden) ? node.children.filter((c) => !c.hidden) : node.children;
 }
 
 /**
@@ -15,7 +16,7 @@ export function visibleKids<N extends NodeOf<N>>(node: N): readonly N[] {
 export function verticalNeighbour<N extends NodeOf<N>>(node: N, up: boolean): N | null {
   const depth = depthOf(node);
   for (let x: N = node; x.parent; x = x.parent) {
-    const sibs = x.parent.children;
+    const sibs = visibleKids(x.parent);
     const sib = sibs[sibs.indexOf(x) + (up ? -1 : 1)];
     if (!sib) continue;
     let cur = sib;

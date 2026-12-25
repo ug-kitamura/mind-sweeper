@@ -4,7 +4,7 @@
 import type { Mark, RangeMark } from "../domain/markdown";
 import type { MediaKind } from "../domain/media";
 import type { Direction } from "../domain/navigation";
-import type { ReadonlyNode, Zone } from "../domain/tree";
+import type { IndentUnit, ReadonlyNode, Zone } from "../domain/tree";
 import type { StringKey } from "./i18n";
 
 // ------------------------------------------------------------------ 設定と、受け渡す値
@@ -17,6 +17,8 @@ export interface MapOptions {
   animate: boolean;
   /** 道具とアイコンのパネルを開いているか。 */
   paletteOpen: boolean;
+  /** 入れ子の行が無いノートで、新しく書く入れ子の行に使う字下げ。 */
+  defaultIndent: IndentUnit;
 }
 
 /** ファイルごとに覚えておく、表示の状態。 */
@@ -135,6 +137,11 @@ export interface NotePort {
   renameRoot(title: string): void;
 }
 
+export interface DisplayPort {
+  /** 倍率が変わった（1 が 100%）。ヘッダーの倍率の表示に使う。 */
+  onScaleChange(scale: number): void;
+}
+
 export interface PresentationPort {
   /** プレゼン中に Esc が押された（終わらせてほしい）。 */
   exit(): void;
@@ -150,6 +157,7 @@ export interface MapHost {
   store: StorePort;
   note: NotePort;
   presentation: PresentationPort;
+  display: DisplayPort;
   t: Translate;
 }
 
@@ -178,6 +186,8 @@ export interface ViewportPort {
   releaseCenter(): void;
   /** 開いた直後の最初のレイアウトで、前回の表示の状態に戻す。無ければ、全体が収まるようにする。 */
   restoreOrFit(width: number, height: number): void;
+  /** レイアウトのたびに、ペーンの大きさを知らせる。大きさが変わっていたら、中央に見えていた点を、中央に保つ。 */
+  resized(width: number, height: number): void;
   /** マップの上で (dx, dy) だけ動いたノードが、画面の上では動かないように、表示位置をずらす。 */
   follow(dx: number, dy: number): void;
   /** ノードが画面の外にあるとき、見える位置まで表示をずらす。 */

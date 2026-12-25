@@ -1,7 +1,9 @@
 // ノードの要素。木に合わせて、要素を作る・直す・外す。選択の印を付ける。
 import { splitIcon } from "../../domain/icons";
 import { autolink, mapProseLines } from "../../domain/links";
-import { ReadonlyNode, isBlock, levelOf } from "../../domain/tree";
+import { COMMENT_MARK, markComments } from "../../domain/comments";
+import { visibleKids } from "../../domain/navigation";
+import { ReadonlyNode, isBlock, isMultiline, levelOf } from "../../domain/tree";
 import { lineIcon, setSvg } from "../icon-svg";
 import type { EdgesPort, InputPort, LayoutPort, MarkdownPort, NodesPort, ThumbsPort, Translate } from "../ports";
 import type { Stage } from "../stage";
@@ -76,7 +78,7 @@ export class NodeRenderer implements NodesPort {
 
   /** 縦に長いコード・引用・表（最大の高さを超える物）かどうか。 */
   isLong(node: ReadonlyNode): boolean {
-    return isBlock(node) && this.stage.views.get(node.id)?.el.classList.contains("is-long") === true;
+    return isMultiline(node) && this.stage.views.get(node.id)?.el.classList.contains("is-long") === true;
   }
 
   /** 開いているか。子のあるノードは折りたたんでいないとき、縦に長いコード・引用・表は全体を見せているとき。 */
@@ -91,8 +93,7 @@ export class NodeRenderer implements NodesPort {
     const visit = (node: ReadonlyNode, depth: number) => {
       visible.add(node.id);
       this.sync(node, depth);
-      if (node.collapsed) return;
-      for (const c of node.children) visit(c, depth + 1);
+      for (const c of visibleKids(node)) visit(c, depth + 1);
     };
     visit(this.stage.editor.root, 0);
     for (const id of [...this.stage.views.keys()]) if (!visible.has(id)) this.remove(id);
@@ -147,13 +148,14 @@ export class NodeRenderer implements NodesPort {
     }
     const { el } = view;
     const editing = this.to.input.editing?.id === node.id ? this.to.input.editing.kind : null;
-    const block = isBlock(node);
+    const block = isMultiline(node);
+    const rule = node.kind === "rule";
     el.className =
       `mind-sweeper-node mind-sweeper-kind-${node.kind}` +
       (depth === 0 ? " mind-sweeper-root-node" : "") +
       (node.checked ? " is-checked" : "") +
       (this.exporting ? "" : node.id === this.stage.editor.selectedId ? " is-selected" : this.stage.editor.picked.includes(node.id) ? " is-picked" : "") +
-      (node.children.length ? " has-children" : "") +
+      (node.children.some((c) => !c.hidden) ? " has-children" : "") +
       (node.collapsed ? " is-collapsed" : "") +
       (block && this.expanded.has(node.id) ? " is-expanded" : "") +
       (el.classList.contains("is-long") ? " is-long" : "") +
@@ -192,7 +194,7 @@ export class NodeRenderer implements NodesPort {
     }
 
     // 行頭のアイコン（絵文字）は、線画で見せて、文字からは除く。編集中は CSS で隠す
-    const split = node.parent && !block ? splitIcon(node.text) : { icon: null, rest: node.text };
+    const split = node.parent && !isBlock(node) ? splitIcon(node.text) : { icon: null, rest: node.text };
     const icon = split.icon?.id ?? null;
     if (view.icon !== icon) {
       view.icon = icon;
@@ -205,22 +207,67 @@ export class NodeRenderer implements NodesPort {
       view.dispose = null;
       view.text = node.text;
       view.kind = node.kind;
-      view.titleEl.className = block ? "mind-sweeper-block markdown-rendered" : "mind-sweeper-title";
       view.titleEl.textContent = "";
       // 画像と動画の埋め込みは、文字から除いて、後ろにサムネイルで見せる
       const media = this.to.thumbs.mediaOf(node);
       this.to.thumbs.draw(view.mediaEl, block ? [] : media.items);
-      if (block) {
+      // コメントは、描くと消えてしまうので、文字のまま薄く見せる
+      const comment = node.kind === "comment";
+      view.titleEl.className =
+        (block ? (comment ? "mind-sweeper-block" : "mind-sweeper-block markdown-rendered") : "mind-sweeper-title") +
+        (comment ? " is-comment" : "") +
+        (rule ? " mind-sweeper-rule" : "");
+      const titleEl = view.titleEl;
+      // 文の途中のコメントは、目印に置き換えて描き、描いたあとで薄い色の文字に差し替える
+      const comments: string[] = [];
+      const finish = () => {
+        if (block && media.items.length) this.to.thumbs.placeIn(titleEl, media.items);
+        if (comments.length) this.placeComments(titleEl, comments);
+      };
+      if (rule) {
+        // 区切り線は、文字を出さず、1 本の線として見せる（CSS）。書いた記号は、編集のときに見える
+        titleEl.textContent = "";
+      } else if (comment) {
+        titleEl.textContent = media.rest;
+      } else if (block) {
         // 表と引用は、裸のアドレスをリンクにし、埋め込みの目印をサムネイルに差し替える。コードはそのまま
-        const shown = node.kind === "code" ? node.text : mapProseLines(media.rest, autolink);
-        const titleEl = view.titleEl;
-        view.dispose = this.render(shown, titleEl, media.items.length ? () => this.to.thumbs.placeIn(titleEl, media.items) : undefined);
-      } else if (MARKDOWN_CHARS.test(media.rest)) {
-        // 見出しとして描画することで、行内の書式だけが解釈される。裸のアドレスは、表示だけリンクにする
-        view.dispose = this.render("# " + autolink(media.rest), view.titleEl);
+        const shown =
+          node.kind === "code" ? node.text : mapProseLines(media.rest, (line) => autolink(markComments(line, comments)));
+        view.dispose = this.render(shown, titleEl, media.items.length || comments.length ? finish : undefined);
       } else {
-        view.titleEl.textContent = media.rest;
+        const shown = markComments(media.rest, comments);
+        if (MARKDOWN_CHARS.test(shown)) {
+          // 見出しとして描画することで、行内の書式だけが解釈される。裸のアドレスは、表示だけリンクにする
+          view.dispose = this.render("# " + autolink(shown), titleEl, comments.length ? finish : undefined);
+        } else {
+          titleEl.textContent = shown;
+          finish();
+        }
       }
+    }
+  }
+
+  /** 描いた文字の中の、コメントの目印を、薄い色の文字（書いたとおりのコメント）に差し替える。 */
+  private placeComments(el: HTMLElement, comments: readonly string[]): void {
+    const doc = this.stage.root.ownerDocument;
+    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if ((n.nodeValue ?? "").includes("\uE002")) texts.push(n as Text);
+    }
+    for (const text of texts) {
+      const value = text.nodeValue ?? "";
+      const parts = doc.createDocumentFragment();
+      let at = 0;
+      for (const m of value.matchAll(COMMENT_MARK)) {
+        const span = doc.createElement("span");
+        span.className = "mind-sweeper-comment";
+        span.textContent = comments[Number(m[1])] ?? "";
+        parts.append(value.slice(at, m.index), span);
+        at = m.index + m[0].length;
+      }
+      parts.append(value.slice(at));
+      text.replaceWith(parts);
     }
   }
 

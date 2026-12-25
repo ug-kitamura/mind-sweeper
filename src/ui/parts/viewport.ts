@@ -2,18 +2,21 @@
 import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
 import { r } from "../dom";
-import type { LayoutPort, StorePort, ViewState, ViewportPort } from "../ports";
+import type { DisplayPort, LayoutPort, StorePort, ViewState, ViewportPort } from "../ports";
 import { ANIMATION_MS, Stage } from "../stage";
 
 type Needs = {
   layout: Pick<LayoutPort, "needsFit" | "animate">;
   store: Pick<StorePort, "onViewChange">;
+  display: Pick<DisplayPort, "onScaleChange">;
 };
 
 export const MIN_SCALE = 0.2;
 const MAX_SCALE = 2.5;
 /** 表示の状態が変わってから、外側に知らせるまでの待ち時間。 */
 const VIEW_NOTIFY_MS = 400;
+/** プレゼンに入った・終えたあと、ペーンの大きさが落ち着くまで待つ時間（全画面への切り替えは、少し遅れて大きさが変わる）。 */
+const SETTLE_MS = 1500;
 
 export class Viewport implements ViewportPort {
   tx = 0;
@@ -27,6 +30,12 @@ export class Viewport implements ViewportPort {
   /** 外側に知らせてある表示の状態。null は、開いた直後でまだ基準が無い。 */
   private viewKey: string | null = null;
   private viewTimer = 0;
+  /** 最後にレイアウトしたときの、ペーンの大きさ。大きさが変わったら、中央に見えていた点を中央に保つ。 */
+  private size: { width: number; height: number } | null = null;
+  /** プレゼンに入った・終えた直後。この時刻までは、ペーンの大きさが変わるたびに、全体を合わせ直す。0 は、合わせ直さない。 */
+  private refitUntil = 0;
+  /** 外側に知らせてある倍率。 */
+  private shownScale = 0;
 
   constructor(
     private stage: Stage,
@@ -84,10 +93,51 @@ export class Viewport implements ViewportPort {
     return `${this.scale}|${this.tx}|${this.ty}|${this.stage.editor.selectedId}`;
   }
 
-  /** 全体を表示する。 */
+  /** 全体を表示する。小さなマップは、ペーンに収まるまで拡大する（倍率の上限まで）。 */
   fit(): void {
-    this.fitView(MIN_SCALE);
+    this.refitUntil = 0;
+    this.fitView(MIN_SCALE, MAX_SCALE);
     this.applyTransform();
+  }
+
+  /**
+   * レイアウトのたびに、ペーンの大きさを受け取る。大きさが変わっていたら、中央に見えていた点を、中央に保つ。
+   * プレゼンに入った・終えた直後は、代わりに全体を合わせ直す（ペーンが広がりきった・縮みきった大きさに合わせるため）。
+   */
+  resized(width: number, height: number): void {
+    const last = this.size;
+    this.size = { width, height };
+    // プレゼンに入った・終えた直後は、置き直しのたびに合わせ直す（ペーンの大きさが変わる、コメントのノードが隠れる・戻る）
+    if (this.stage.now() < this.refitUntil) {
+      this.fitView(MIN_SCALE, MAX_SCALE);
+      return;
+    }
+    if (!last || (last.width === width && last.height === height)) return;
+    this.refitUntil = 0;
+    const dx = (width - last.width) / 2;
+    const dy = (height - last.height) / 2;
+    this.tx += dx;
+    this.ty += dy;
+    if (this.panAnimation) {
+      this.panAnimation.fromX += dx;
+      this.panAnimation.toX += dx;
+      this.panAnimation.fromY += dy;
+      this.panAnimation.toY += dy;
+    }
+  }
+
+  /**
+   * プレゼンに入る・終える。どちらも、全体を表示する。
+   * ペーンは、このあと広がる・縮む（まわりを隠す・戻す、全画面にする・やめる）ので、しばらくは、大きさが変わるたびに合わせ直す。
+   */
+  fitAcrossPresentation(): void {
+    this.fit();
+    this.refitUntil = this.stage.now() + SETTLE_MS;
+  }
+
+  /** 本人が表示を動かした・拡大した。プレゼンに入った直後の合わせ直しをやめる。 */
+  private touched(): void {
+    this.refitUntil = 0;
   }
 
   restoreOrFit(width: number, height: number): void {
@@ -100,8 +150,10 @@ export class Viewport implements ViewportPort {
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
     } else {
-      this.fitView(0.5);
+      // 初めて開くノートは、100% より大きくしない（小さなマップを、開くたびに大きく拡大しない）
+      this.fitView(0.5, 1);
     }
+    this.size = { width, height };
   }
 
   follow(dx: number, dy: number): void {
@@ -121,9 +173,11 @@ export class Viewport implements ViewportPort {
 
   releaseCenter(): void {
     this.centerKeep = null;
+    this.touched();
   }
 
   panBy(dx: number, dy: number): void {
+    this.touched();
     if (this.stage.options.animate) {
       const toX = (this.panAnimation?.toX ?? this.tx) + dx;
       const toY = (this.panAnimation?.toY ?? this.ty) + dy;
@@ -156,19 +210,27 @@ export class Viewport implements ViewportPort {
     const grid = 24 * this.scale;
     this.stage.root.style.backgroundSize = `${grid}px ${grid}px`;
     this.stage.root.style.backgroundPosition = `${snap(this.tx)}px ${snap(this.ty)}px`;
+    if (this.scale !== this.shownScale) {
+      this.shownScale = this.scale;
+      this.to.display.onScaleChange(this.scale);
+    }
     this.noteView();
   }
 
   /** 全体が収まるように表示位置と倍率を決める。収まらない場合はルートを中央に置く。 */
-  private fitView(minScale: number): void {
+  private fitView(minScale: number, maxScale: number): void {
     const width = this.stage.root.clientWidth;
     const height = this.stage.root.clientHeight;
     const b = boundsOf(this.stage.pos);
     if (!width || !height || !b.w || !b.h) return;
+    // ペーンの大きさをここで読んで位置を決めたので、次の resized は、この大きさと比べる
+    this.size = { width, height };
     const pad = 32;
-    const ideal = Math.min((width - pad * 2) / b.w, (height - pad * 2) / b.h, 1);
+    const ideal = Math.min((width - pad * 2) / b.w, (height - pad * 2) / b.h, maxScale);
     this.scale = Math.max(minScale, ideal);
     this.panAnimation = null;
+    // 全体を合わせたあとは、選んだノードを中央に保つ動き（検索やリンクで飛んだ直後）を続けない
+    this.centerKeep = null;
     if (ideal >= minScale) {
       this.tx = width / 2 - (b.x + b.w / 2) * this.scale;
       this.ty = height / 2 - (b.y + b.h / 2) * this.scale;
@@ -251,6 +313,7 @@ export class Viewport implements ViewportPort {
     if (field && field.scrollHeight > field.clientHeight) return;
     e.preventDefault();
     this.centerKeep = null;
+    this.touched();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.stage.root.clientHeight : 1;
     if (e.ctrlKey || e.metaKey) {
       this.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * unit * 0.0015));

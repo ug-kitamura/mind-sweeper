@@ -264,14 +264,14 @@ export class Editor extends EditorState {
       // 残せる中身が無ければ、新しいノードは無かったことにする
       if (input.commit && plan.filled && apply() !== false) {
         relink(this.doc.root);
-        this.commit(draft.snapshot);
+        this.commit(draft.snapshot, id);
       } else {
         this.restore(draft.snapshot);
         this.emit({ tree: true, restored: true });
         if (input.commit && plan.filled) failure = "cannotPlace";
       }
     } else if (input.commit && plan.filled && plan.changed) {
-      if (!this.mutate(apply)) failure = "cannotPlace";
+      if (!this.mutate(apply, id)) failure = "cannotPlace";
     }
     return { rename: null, failure };
   }

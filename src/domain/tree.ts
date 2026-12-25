@@ -3,9 +3,10 @@ export const MAX_LEVEL = 6;
 
 /**
  * ノードの種類。
- * heading / bullet / ordered / text は 1 行が 1 ノード。code / quote / table はブロック全体で 1 ノード。
+ * heading / bullet / ordered / text は 1 行が 1 ノード。code / quote / table / comment はブロック全体で 1 ノード。
+ * rule は区切り線（`---` など）の 1 行。子を持てず、前後を空行で区切って書く点はブロックと同じ。
  */
-export type NodeKind = "heading" | "bullet" | "ordered" | "text" | "code" | "quote" | "table";
+export type NodeKind = "heading" | "bullet" | "ordered" | "text" | "code" | "quote" | "table" | "comment" | "rule";
 
 /** ファイルから読み込んだ時点の元の行。変更のない部分をそのまま書き戻すために保持する。書き換えない。 */
 export interface RawInfo {
@@ -47,6 +48,8 @@ interface NodeFields {
   /** チェックつきの項目（- [ ] / - [x]）の状態。チェックの無いノードは null。 */
   checked: boolean | null;
   collapsed: boolean;
+  /** 見るだけのモード（プレゼン）の間、見せないノード。editor が、モードの出入りで付け外しする。ファイルには関わらない。 */
+  hidden: boolean;
   raw: RawInfo | null;
 }
 
@@ -73,6 +76,14 @@ export interface NodeOf<N> extends Readonly<NodeFields> {
   readonly parent: N | null;
 }
 
+/** 入れ子の行の字下げの単位: タブ、空白 4 つ、空白 2 つ。 */
+export type IndentUnit = "tab" | "space4" | "space2";
+
+export const INDENT_UNITS: readonly IndentUnit[] = ["tab", "space4", "space2"];
+
+/** 設定「既定の字下げ」の、最初の値。 */
+export const DEFAULT_INDENT: IndentUnit = "tab";
+
 export interface MapDoc {
   /** 仮想ルート。text はファイル名。 */
   root: MapNode;
@@ -80,8 +91,10 @@ export interface MapDoc {
   eol: string;
   /** 元のファイルが改行で終わっていたか（空のファイルは true として扱う）。 */
   endsWithNewline: boolean;
-  /** 新しく書く入れ子の字下げにタブを使うか。 */
-  useTab: boolean;
+  /** そのノートが使っている字下げ。入れ子の行がまだ無ければ null。 */
+  indent: IndentUnit | null;
+  /** indent が null のときに、新しく書く入れ子の行に使う字下げ（設定の「既定の字下げ」）。 */
+  defaultIndent: IndentUnit;
 }
 
 /** 動かす先・足す先の、相手のノードに対する位置: 前、後ろ、子の末尾。 */
@@ -103,14 +116,26 @@ export function createNode(text: string, kind: NodeKind = "heading", parent: Map
     number: 1,
     checked: null,
     collapsed: false,
+    hidden: false,
     children: [],
     parent,
     raw: null,
   };
 }
 
+/** 子を持てず、前後を空行で区切って書くノード（コード・引用・表・コメントと、区切り線）。 */
 export function isBlock(node: Pick<ReadonlyNode, "kind">): boolean {
-  return node.kind === "code" || node.kind === "quote" || node.kind === "table";
+  return isMultiline(node) || node.kind === "rule";
+}
+
+/** 複数行になれるブロック（コード・引用・表・コメント）。複数行の入力欄で書く。区切り線は 1 行なので入らない。 */
+export function isMultiline(node: Pick<ReadonlyNode, "kind">): boolean {
+  return node.kind === "code" || node.kind === "quote" || node.kind === "table" || node.kind === "comment";
+}
+
+/** 中の文字を Markdown として描かないブロック（コードとコメント）。埋め込みや書式を読まない。 */
+export function isVerbatim(node: Pick<ReadonlyNode, "kind">): boolean {
+  return node.kind === "code" || node.kind === "comment";
 }
 
 export function isListItem(node: Pick<ReadonlyNode, "kind">): boolean {

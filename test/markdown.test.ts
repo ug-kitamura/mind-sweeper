@@ -2,13 +2,15 @@ import { strict as assert } from "node:assert";
 import {
   hasMark,
   linePrefix,
+  commentInner,
+  isCommentOnly,
   matchHeading,
   normalizeBlock,
   normalizeTitle,
   outlineToMarkdown,
   parseClipboard,
   parseLine,
-  parseMarkdown,
+  parseMarkdown as parseWithDefault,
   serializeMarkdown,
   serializeNodes,
   toggleMark,
@@ -19,8 +21,15 @@ import { autolink, mapProseLines } from "../src/domain/links";
 import { buildPdf, pixelRatioFor } from "../src/ui/export-image";
 import { exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
-import { MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/domain/tree";
+import { IndentUnit, MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/domain/tree";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/domain/operations";
+import { displaced, parentIds } from "../src/domain/placement";
+
+/**
+ * このファイルのテストは、設定「既定の字下げ」が空白 2 つのときの形で書いてある（字下げの無いノートに、初めて入れ子を書くと空白 2 つ）。
+ * 既定（タブ）と、ノートの字下げに合わせる決まりは、「新しく書く行の字下げ」のテストで見る。
+ */
+const parseMarkdown = (text: string, rootTitle: string, unit: IndentUnit = "space2"): MapDoc => parseWithDefault(text, rootTitle, unit);
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -41,6 +50,8 @@ const SHORT: Record<NodeKind, string> = {
   code: "C",
   quote: "Q",
   table: "B",
+  comment: "M",
+  rule: "R",
 };
 const label = (c: MapNode) =>
   (c.kind === "ordered" ? String(c.number) + c.marker : SHORT[c.kind]) + (c.checked === null ? "" : c.checked ? "[x]" : "[ ]");
@@ -168,13 +179,13 @@ test("親子の決まり方", () => {
   assert.equal(outline(lazy.root), "- a\n  T 続き\nT 別の段落\n");
   const tabs = parseMarkdown("* a\n\t* b\n\t\t1) c\n* d\n", "t");
   assert.equal(outline(tabs.root), "- a\n  - b\n    1) c\n- d\n");
-  assert.equal(tabs.useTab, true);
+  assert.equal(tabs.indent, "tab");
   // チェックつきの項目は、チェックの状態を持つバレットとして読む
   const task = parseMarkdown("- [ ] やること\n- [x] 済み\n", "t");
   assert.equal(outline(task.root), "-[ ] やること\n-[x] 済み\n");
-  // 区切り線と「#タグ」は文
+  // 区切り線は、区切り線のノード。「#タグ」は文
   const misc = parseMarkdown("---\n#tag\n* * *\n-ではない\n", "t");
-  assert.equal(outline(misc.root), "T ---\nT #tag\nT * * *\nT -ではない\n");
+  assert.equal(outline(misc.root), "R ---\nT #tag\nR * * *\nT -ではない\n");
 });
 
 const ROUND_TRIP = [
@@ -204,7 +215,78 @@ const ROUND_TRIP = [
   "a | b\n---\n",
   "> a\n> b\n\n> c\n- > d\n  > e\n",
   "  \n\t\n# A\n \n",
+  "# A\n<!-- メモ -->\n\n<!--\n# 見出しではない\n\n- 項目ではない\n```\n-->\n文\n",
+  "- a\n  <!-- 項目の下 -->\n\t<!--\nはみ出した行\n\t  -->  \n- b\n<!-- 閉じていない\n# 見出し\n",
+  "%% Obsidian %%\n%%\n# 中\n%%\n<!-- a --> 後ろの文\n<!-- a --> <!-- b -->\n%%\n",
 ];
+
+test("コメントは 1 つのノードとして読む", () => {
+  // 1 行と複数行。中の「# 」「- 」やコードの囲みは、見出し・項目・コードにしない
+  let doc = parseMarkdown("# A\n<!-- メモ -->\n\n<!--\n# 下書き\n\n- 案\n```\n-->\n文\n", "t");
+  assert.equal(outline(doc.root), ["H A", "  M <!-- メモ -->", "  M <!--", "  T 文", ""].join("\n"));
+  assert.equal(find(doc, "<!--").text, "<!--\n# 下書き\n\n- 案\n```\n-->");
+  assert.ok(isBlock(find(doc, "<!--")));
+
+  // Obsidian のコメント、続けて書いたコメント
+  doc = parseMarkdown("%% 非公開 %%\n%%\n# 中\n%%\n<!-- a --> <!-- b -->\n", "t");
+  assert.equal(outline(doc.root), ["M %% 非公開 %%", "M %%", "M <!-- a --> <!-- b -->", ""].join("\n"));
+
+  // 閉じていないコメントと、後ろに文字が続く行は、今までどおり文。後ろの行はふつうに読む
+  doc = parseMarkdown("<!-- 途中\n# 見出し\n<!-- メモ --> 続きの文\n%%\n", "t");
+  assert.equal(outline(doc.root), ["T <!-- 途中", "H 見出し", "  T <!-- メモ --> 続きの文", "  T %%", ""].join("\n"));
+  // 閉じた行の後ろに文字が続くときも、コメントにしない
+  doc = parseMarkdown("<!-- a\nb --> c\n", "t");
+  assert.equal(outline(doc.root), ["T <!-- a", "T b --> c", ""].join("\n"));
+
+  // 項目の下のコメントは、その項目の子。字下げが足りなくても、直前の項目の続きにはしない
+  doc = parseMarkdown("- a\n  <!-- 子 -->\n- b\n<!-- 外 -->\n", "t");
+  assert.equal(outline(doc.root), ["- a", "  M <!-- 子 -->", "- b", "M <!-- 外 -->", ""].join("\n"));
+  // 項目の文字がコメントだけのときは、項目のまま（見た目だけ、コメントとして薄く見せる）
+  doc = parseMarkdown("- <!-- メモ -->\n# %% 見出し %%\n", "t");
+  assert.equal(outline(doc.root), ["- <!-- メモ -->", "H %% 見出し %%", ""].join("\n"));
+  assert.ok(isCommentOnly("<!-- メモ -->") && isCommentOnly("%% 見出し %%") && isCommentOnly("<!-- a --> %%b%%"));
+  assert.ok(!isCommentOnly("文 <!-- メモ -->") && !isCommentOnly("<!-- メモ --> 文") && !isCommentOnly("<!-- メモ") && !isCommentOnly(""));
+
+  // 記号と前後の空白を除いた中身（編集に入ったときのカーソルと、長押しで選ぶ範囲）
+  const inner = (text: string) => {
+    const r = commentInner(text);
+    return r && text.slice(r.start, r.end);
+  };
+  assert.equal(inner("<!-- メモ -->"), "メモ");
+  assert.equal(inner("%%メモ %%"), "メモ");
+  assert.equal(inner("<!--\n  1 行目\n2 行目\n-->"), "1 行目\n2 行目");
+  assert.equal(inner("<!-- a --> <!-- b -->"), "a --> <!-- b");
+  assert.deepEqual(commentInner("<!---->"), { start: 4, end: 4 });
+  assert.deepEqual(commentInner("%%%%"), { start: 2, end: 2 });
+  assert.deepEqual(commentInner("<!--   -->"), { start: 7, end: 7 });
+  assert.equal(commentInner("文 <!-- メモ -->"), null);
+});
+
+test("コメントは、まとめて動かせる。直すと、読み直した形になる", () => {
+  const src = "# A\n\n<!--\n  メモ\n-->\n\n- 項目\n  - 子\n";
+  // ほかのノードを直しても、コメントの行と前後の空行は変わらない
+  let doc = parseMarkdown(src, "t");
+  find(doc, "子").text = "子 2";
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), src.replace("子", "子 2"));
+
+  // 項目の下へ動かすと、字下げされたコメントになる。子は持てない
+  assert.ok(moveNode(doc.root, find(doc, "<!--"), find(doc, "項目"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# A\n\n- 項目\n  - 子 2\n\n  <!--\n    メモ\n  -->\n");
+  assert.equal(find(doc, "<!--").kind, "comment");
+  assert.equal(insertChild(doc.root, find(doc, "<!--")), null);
+  assert.ok(!moveNode(doc.root, find(doc, "子 2"), find(doc, "<!--"), "child"));
+
+  // 閉じる記号を消すと、文になる。文にコメントを書くと、コメントになる
+  doc = parseMarkdown("# A\n\n<!-- メモ -->\n\n文\n", "t");
+  find(doc, "<!-- メモ -->").text = "<!-- メモ";
+  doc = settle(doc);
+  assert.equal(outline(doc.root), ["H A", "  T <!-- メモ", "  T 文", ""].join("\n"));
+  find(doc, "文").text = "%% 文 %%";
+  doc = settle(doc);
+  assert.equal(outline(doc.root), ["H A", "  T <!-- メモ", "  M %% 文 %%", ""].join("\n"));
+});
 
 test("無変更なら完全に同じテキストに戻る", () => {
   for (const text of ROUND_TRIP) {
@@ -251,6 +333,116 @@ test("記号の種類と字下げを保つ", () => {
   fill(insertChild(doc.root, find(doc, "新")), "孫");
   assert.equal(serializeMarkdown(doc), "* a\n\t* B\n\t* 新\n\t\t* 孫\n\t* c\n");
   commit(doc);
+});
+
+test("新しく書く行の字下げ: ノートの字下げ（タブ、空白 4 つ、空白 2 つ）に合わせる", () => {
+  /** 子の無い項目「別」に、子「新」を足して書き出す。設定の既定は、ノートの字下げと違う物にしておく。 */
+  const addUnder = (src: string, unit: IndentUnit, parent = "別"): string => {
+    let doc = parseMarkdown(src, "t", unit);
+    fill(insertChild(doc.root, find(doc, parent)), "新");
+    doc = commit(doc);
+    return serializeMarkdown(doc);
+  };
+  // 空白 4 つのノート。設定がタブでも、ノートに合わせる
+  assert.equal(parseMarkdown("- 親\n    - 子\n- 別\n", "t", "tab").indent, "space4");
+  assert.equal(addUnder("- 親\n    - 子\n- 別\n", "tab"), "- 親\n    - 子\n- 別\n    - 新\n");
+  // タブのノート
+  assert.equal(addUnder("- 親\n\t- 子\n- 別\n", "space2"), "- 親\n\t- 子\n- 別\n\t- 新\n");
+  // 空白 2 つのノート
+  assert.equal(addUnder("- 親\n  - 子\n- 別\n", "tab"), "- 親\n  - 子\n- 別\n  - 新\n");
+  // 深い所: 親の字下げに、単位を 1 つ足す
+  assert.equal(addUnder("- 親\n    - 別\n", "tab"), "- 親\n    - 別\n        - 新\n");
+  assert.equal(addUnder("- 親\n\t- 別\n", "space2"), "- 親\n\t- 別\n\t\t- 新\n");
+  // 番号つきの下: 空白 2 つの単位でも、親の中身の桁（3 桁）まで字下げする。空白 4 つとタブは、そのまま届く
+  assert.equal(addUnder("- 親\n  - 子\n\n1. 別\n", "tab"), "- 親\n  - 子\n\n1. 別\n   - 新\n");
+  assert.equal(addUnder("- 親\n    - 子\n\n1. 別\n", "tab"), "- 親\n    - 子\n\n1. 別\n    - 新\n");
+  assert.equal(addUnder("- 親\n\t- 子\n\n1. 別\n", "space2"), "- 親\n\t- 子\n\n1. 別\n\t- 新\n");
+  // 兄弟のいる所は、兄弟の字下げに合わせる（単位は使わない）
+  assert.equal(
+    addUnder("- 親\n\t- 子\n\t- 子 2\n- 別\n  - 兄\n", "tab", "別"),
+    "- 親\n\t- 子\n\t- 子 2\n- 別\n  - 兄\n  - 新\n",
+  );
+  // 子の無い項目の下へ動かしたノードも、同じ字下げで書く
+  let doc = parseMarkdown("- 親\n    - 子\n- 別\n- 動く\n", "t", "tab");
+  assert.ok(moveNode(doc.root, find(doc, "動く"), find(doc, "別"), "child"));
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "- 親\n    - 子\n- 別\n    - 動く\n");
+});
+
+test("ノートの字下げの見分け方: 入れ子の行の多数決。無ければ、設定の既定", () => {
+  const unitOf = (src: string): IndentUnit | null => parseMarkdown(src, "t", "tab").indent;
+  // 入れ子の行が無いノートは、決まらない（設定の既定を使う）
+  assert.equal(unitOf(""), null);
+  assert.equal(unitOf("# 章\n\n- a\n- b\n\n文\n"), null);
+  for (const unit of ["tab", "space4", "space2"] as const) {
+    let doc = parseMarkdown("- 項目\n", "t", unit);
+    assert.equal(doc.defaultIndent, unit);
+    fill(insertChild(doc.root, find(doc, "項目")), "新");
+    doc = commit(doc);
+    const step = { tab: "\t", space4: "    ", space2: "  " }[unit];
+    assert.equal(serializeMarkdown(doc), "- 項目\n" + step + "- 新\n");
+    // 書き出したあとは、そのノートの字下げとして読める。設定の値も引き継ぐ
+    assert.equal(doc.indent, unit);
+    assert.equal(doc.defaultIndent, unit);
+  }
+  // 既定の引数はタブ
+  assert.equal(parseWithDefault("- 項目\n", "t").defaultIndent, "tab");
+  // 3 桁以下は空白 2 つ、4 桁以上は空白 4 つ
+  assert.equal(unitOf("- a\n  - b\n"), "space2");
+  assert.equal(unitOf("- a\n   - b\n"), "space2");
+  assert.equal(unitOf("- a\n    - b\n"), "space4");
+  assert.equal(unitOf("- a\n      - b\n"), "space4");
+  assert.equal(unitOf("1. a\n   - b\n"), "space2");
+  assert.equal(unitOf("1. a\n    - b\n"), "space4");
+  // 項目に続く、字下げした文も数える
+  assert.equal(unitOf("- a\n    続きの文\n"), "space4");
+  // 番号と空白の幅とちょうど同じ 4 桁以上は、どちらとも言えないので数えない
+  assert.equal(unitOf("10. a\n    - b\n"), null);
+  assert.equal(unitOf("10. a\n    - b\n- c\n  - d\n"), "space2");
+  assert.equal(unitOf("10. a\n\t- b\n"), "tab");
+  // 混ざったノートは、多いほう。同じ数なら、先に出たほう
+  assert.equal(unitOf("- a\n    - b\n    - c\n        - d\n- e\n\t- f\n"), "space4");
+  assert.equal(unitOf("- a\n\t- b\n- c\n    - d\n    - e\n"), "space4");
+  assert.equal(unitOf("- a\n\t- b\n- c\n    - d\n"), "tab");
+  assert.equal(unitOf("- a\n  - b\n- c\n\t- d\n"), "space2");
+  // 見出しの下の、字下げした行は数えない（項目の下の入れ子ではない）
+  assert.equal(unitOf("# 章\n\n   文\n"), null);
+  // コピーした文字も、ノートの字下げで書く
+  const doc = parseMarkdown("- 親\n\t- 子\n\t\t- 孫\n", "t", "space2");
+  assert.equal(serializeNodes(doc, [find(doc, "子")]), "- 子\n\t- 孫");
+});
+
+test("バレットの記号と番号の区切り: 元のまま書き戻し、足すときは隣と親から借りる", () => {
+  // `-` `*` `+` はどれもバレット、`.` と `)` はどちらも番号つき。変えなければ元のまま
+  const src = "- a\n* b\n+ c\n\n1. 一\n\n1) 壱\n";
+  let doc = parseMarkdown(src, "t");
+  assert.equal(outline(doc.root), "- a\n- b\n- c\n1. 一\n1) 壱\n");
+  assert.equal(serializeMarkdown(doc), src);
+  // `*` の並びに兄弟を足す: すぐ上の兄弟から借りる
+  doc = parseMarkdown("* A\n* B\n", "t");
+  fill(insertSibling(doc.root, find(doc, "A"), false), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "* A\n* 新\n* B\n");
+  // 上に兄弟がいなければ、すぐ下の兄弟から借りる
+  doc = parseMarkdown("# 章\n\n+ A\n", "t");
+  fill(insertSibling(doc.root, find(doc, "A"), true), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n+ 新\n+ A\n");
+  // 兄弟がいなければ、親から借りる
+  doc = parseMarkdown("* 親\n", "t");
+  fill(insertChild(doc.root, find(doc, "親")), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "* 親\n  * 新\n");
+  // 合わせる相手がいなければ `-`
+  doc = parseMarkdown("# 章\n\n文\n", "t");
+  fill(insertChild(doc.root, find(doc, "文")), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "# 章\n\n- 文\n  - 新\n");
+  // 番号の区切りも、隣から借りる。無ければ `.`
+  doc = parseMarkdown("1) 一\n2) 二\n", "t");
+  fill(insertSibling(doc.root, find(doc, "一"), false), "新");
+  doc = commit(doc);
+  assert.equal(serializeMarkdown(doc), "1) 一\n2) 新\n3) 二\n");
 });
 
 test("新しいノードの種類は隣に合わせる", () => {
@@ -856,13 +1048,13 @@ test("コピーした文字の形", () => {
   assert.equal(copy(doc, "背景").split("\n")[0], "## 背景");
   assert.ok(copy(doc, "背景").includes("    * 案 A\n        * 詳細"), "触っていない子孫は元の行のまま");
   // 字下げされた項目は、左の字下げだけ詰める。記号は元のまま
-  assert.equal(copy(doc, "案 A"), "* 案 A\n  * 詳細");
+  assert.equal(copy(doc, "案 A"), "* 案 A\n    * 詳細");
   assert.equal(copy(doc, "済み"), "- [x] 済み");
   // ブロックを持つ番号つき
   assert.equal(copy(doc, "二"), "2. 二\n   ```js\n   code\n   ```");
   assert.equal(copy(doc, "```js"), "```js\ncode\n```");
   // 複数のノードは文書の順に並べる
-  assert.equal(copy(doc, "案 A", "案 B"), "* 案 A\n  * 詳細\n* 案 B");
+  assert.equal(copy(doc, "案 A", "案 B"), "* 案 A\n    * 詳細\n* 案 B");
   assert.equal(copy(doc, "済み", "補足"), "- [x] 済み\n\n### 補足\n\n文");
   // コピーしても元の木と文字は変わらない
   assert.equal(serializeMarkdown(doc), src);
@@ -960,6 +1152,159 @@ test("コピーした文字を貼ると、同じ形の枝になる", () => {
   }
 });
 
+// ---- 区切り線 ----
+
+test("区切り線は、ふつうの文と同じ場所に読む（いちばん近くに開いている見出しの子）。別の並びへは動かさない", () => {
+  const same = (src: string, expected: string) => {
+    const doc = parseMarkdown(src, "t");
+    assert.equal(outline(doc.root), expected, src);
+    assert.equal(serializeMarkdown(doc), src);
+    assert.equal(serializeMarkdown(settle(doc)), src);
+    return doc;
+  };
+  // 見出しの間の線は、前の見出しの中のいちばん下。後ろに文が続く線も、書かれた場所のまま
+  same("### A\n\na\n\n---\n\n### B\n\n#### B1\n\nb\n\n---\n\n締め\n", "H A\n  T a\n  R ---\nH B\n  H B1\n    T b\n    R ---\n    T 締め\n");
+  same("# T\n\n## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n- x\n", "H T\n  H A\n    T a\n    R ---\n  H B\n    T b\n    R ---\n    T 締め\n    - x\n");
+  // 深い見出しの下の線は、その深い見出しの子（次の見出しの階層へは上げない）。空行が無くても、記号が違っても同じ
+  same("# T\n## A\n### A1\na\n\n***\n## B\n### B1\n___\n### B2\n", "H T\n  H A\n    H A1\n      T a\n      R ***\n  H B\n    H B1\n      R ___\n    H B2\n");
+  // 続けて並んだ線も、1 本ずつ、同じ場所
+  same("## A\n\n---\n* * *\n\n## B\n", "H A\n  R ---\n  R * * *\nH B\n");
+  // ノートのいちばん最後の線も、最後の見出しの中
+  same("## A\n\na\n\n---\n\n## B\n\nb\n\n---\n", "H A\n  T a\n  R ---\nH B\n  T b\n  R ---\n");
+  same("# T\n\na\n\n---\n", "H T\n  T a\n  R ---\n");
+  same("# T\n\n## A\n\na\n\n---\n***\n", "H T\n  H A\n    T a\n    R ---\n    R ***\n");
+  // 見出しの無いノート、最初の見出しより前の線は、ルートの子
+  same("- a\n- b\n\n---\n", "- a\n- b\nR ---\n");
+  same("a\n\n---\n\nb\n", "T a\nR ---\nT b\n");
+  same("a\n\n---\n\n# T\n", "T a\nR ---\nH T\n");
+  // 文と文の間の線は、その文と同じ並び
+  same("# T\n\na\n\n---\n\nb\n", "H T\n  T a\n  R ---\n  T b\n");
+  same("# T\n\na\n\n---\n\nb\n\n## U\n\n---\n\n## V\n", "H T\n  T a\n  R ---\n  T b\n  H U\n    R ---\n  H V\n");
+  // 文のすぐ下の --- は、Markdown では文を見出しにする下線なので、線にしない（文のまま）。項目の中も同じ。空行をはさめば線
+  same("文\n---\n\n- 項目\n  ---\n\n- 項目 2\n\n  ---\n", "T 文\nT ---\n- 項目\n  T ---\n- 項目 2\n  R ---\n");
+  // 項目の中の線は、その項目の子。リストのあとの、字下げの無い線は、リストを終える
+  same("## A\n\n- a\n\n  ---\n\n- b\n---\n\n## B\n", "H A\n  - a\n    R ---\n  - b\n  R ---\nH B\n");
+  // 先頭の --- の組は、今までどおりフロントマター
+  const front = same("---\ntags: [a]\n---\n\n# T\n\n---\n\n# U\n", "H T\n  R ---\nH U\n");
+  assert.equal(front.frontMatter.length, 3);
+});
+
+test("区切り線を書く・動かす・消す: 子は持てず、項目の下では字下げした線になり、見出しの後ろに置くと前の見出しの中に入る", () => {
+  const land = (doc: MapDoc): MapDoc => {
+    const text = serializeMarkdown(doc);
+    const next = settle(doc);
+    assert.equal(serializeMarkdown(next), text);
+    assert.ok(sameTree(next.root, settle(next).root));
+    return next;
+  };
+  const nth = (doc: MapDoc, text: string, at: number): MapNode => {
+    const hits: MapNode[] = [];
+    walk(doc.root, (n) => void (n.parent && n.text === text && hits.push(n)));
+    assert.ok(hits[at], text);
+    return hits[at];
+  };
+  // 入力欄の --- は、区切り線として読む（記号も文字も、書いたとおりに持つ）
+  assert.deepEqual(parseLine("---"), { kind: "rule", level: 0, marker: "", number: 1, checked: null, text: "---" });
+  assert.equal(parseLine("* * *").kind, "rule");
+  assert.equal(parseLine("- - -").kind, "rule");
+  assert.equal(parseLine("--").kind, "text");
+  assert.equal(parseLine("- --- x").kind, "bullet");
+
+  // 文の後ろに足したノードに --- と書くと、線になる。前後は空行で区切る（下線として読まれない）
+  let doc = parseMarkdown("## A\n\n- a1\n- a2\n\n## B\n\nb\n", "t", "space2");
+  const fresh = insertSibling(doc.root, find(doc, "b"), false)!;
+  assert.ok(applyLine(doc.root, fresh, parseLine("---")));
+  const lineId = fresh.id;
+  doc = land(doc);
+  assert.equal(serializeMarkdown(doc), "## A\n\n- a1\n- a2\n\n## B\n\nb\n\n---\n");
+  // 足した場所（文の後ろ）のまま
+  assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nH B\n  T b\n  R ---\n");
+  assert.equal(find(doc, "---").id, lineId);
+  // 見出しの後ろ（見出しどうしの間）へ動かすと、すぐ前の見出しの中のいちばん下に入る。id は引き継ぐ
+  assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "A"), "after"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\n  R ---\nH B\n  T b\n");
+  assert.equal(find(doc, "---").id, lineId);
+  // 見出しの並びのいちばん下へ動かしても、すぐ前の見出しの中に入る
+  assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "B"), "after"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  - a1\n  - a2\nH B\n  T b\n  R ---\n");
+  assert.equal(find(doc, "---").id, lineId);
+  // 見出しより前（見出し以外の並び）に置いた線は、置いた場所のまま
+  assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "a1"), "before"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  R ---\n  - a1\n  - a2\nH B\n  T b\n");
+  // 項目の子に落とすと、字下げした線になる（「- ---」という文にはならない）
+  assert.ok(moveNode(doc.root, find(doc, "---"), find(doc, "a1"), "child"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  - a1\n    R ---\n  - a2\nH B\n  T b\n");
+  assert.equal(serializeMarkdown(doc), "## A\n\n- a1\n\n  ---\n\n- a2\n\n## B\n\nb\n");
+  // 線は子を持てない
+  assert.equal(moveNode(doc.root, find(doc, "a2"), find(doc, "---"), "child"), false);
+  doc = parseMarkdown(serializeMarkdown(land(parseMarkdown("## A\n\n- a1\n\n  ---\n", "t"))), "t");
+  assert.equal(insertChild(doc.root, find(doc, "---")), null);
+  assert.equal(pasteNodes(doc.root, find(doc, "---"), parseClipboard("- x")), null);
+
+  // 線の後ろに足した兄弟は、文で、同じ見出しの中（後ろに見出しが続く線でも、文が続く線でも同じ）
+  const NOTE = "## A\n\na\n\n---\n\n## B\n\nb\n\n---\n\n締め\n";
+  doc = parseMarkdown(NOTE, "t");
+  fill(insertSibling(doc.root, nth(doc, "---", 0), false), "新");
+  doc = land(doc);
+  assert.equal(serializeMarkdown(doc), NOTE.replace("## B", "新\n\n## B"));
+  assert.equal(outline(doc.root), "H A\n  T a\n  R ---\n  T 新\nH B\n  T b\n  R ---\n  T 締め\n");
+  doc = parseMarkdown(NOTE, "t");
+  fill(insertSibling(doc.root, nth(doc, "---", 1), false), "追記");
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  T a\n  R ---\nH B\n  T b\n  R ---\n  T 追記\n  T 締め\n");
+  // 線を消しても、後ろの文の場所は変わらない
+  doc = parseMarkdown(NOTE, "t");
+  removeNode(nth(doc, "---", 1));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  T a\n  R ---\nH B\n  T b\n  T 締め\n");
+  // ノートの最後の線の後ろに足した兄弟も、文で、同じ見出しの中
+  doc = parseMarkdown("# T\n\na\n\n---\n", "t");
+  fill(insertSibling(doc.root, find(doc, "---"), false), "追記");
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H T\n  T a\n  R ---\n  T 追記\n");
+  // 線より前の文を見出しに書き直すと、書き直したノードが、見出し以外の後ろへ回る。線と後ろの文は動かない
+  doc = parseMarkdown("a\n\n---\n\nb\n", "t");
+  assert.ok(applyLine(doc.root, find(doc, "a"), parseLine("# a")));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "R ---\nT b\nH a\n");
+
+  // 線を動かしても、ほかのノードはつられて動かない（離れた線と、その後ろの項目は、そのまま）。
+  // 見出しのすぐ前（見出しどうしの間）に置いた線は、前の見出しの中に入る
+  const DRAG = "# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n";
+  doc = parseMarkdown(DRAG, "t", "space2");
+  assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n  H ドラッグ\n    R ---\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
+  assert.ok(moveNode(doc.root, nth(doc, "---", 0), find(doc, "ドラッグ"), "before"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n    R ---\n  H ドラッグ\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
+  // 元の場所へ戻しても、ほかのノードは動かない
+  assert.ok(moveNode(doc.root, nth(doc, "---", 0), find(doc, "動かすノード"), "before"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H 見た目\n  H 並べる物\n    1. 一番目\n  H ドラッグ\n    R ---\n    - 動かすノード\n    R ---\n    - 落とす先のノード\n      - aaaa\n");
+  // 見出しを、線のすぐ前へ動かすと、動かした見出しが文になる（見出しのままだと、後ろの線が、その見出しの中に入ってしまう）
+  doc = parseMarkdown("# 題\n\n文\n\n---\n\n## A\n", "t");
+  assert.ok(moveNode(doc.root, find(doc, "A"), find(doc, "---"), "before"));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H 題\n  T 文\n  T A\n  R ---\n");
+  // 線の文字を書き直すと、ふつうのノードになる。記号だけを変えれば、線のまま
+  doc = parseMarkdown(NOTE, "t");
+  assert.ok(applyLine(doc.root, nth(doc, "---", 1), parseLine("***")));
+  doc = land(doc);
+  assert.equal(serializeMarkdown(doc), NOTE.replace("b\n\n---", "b\n\n***"));
+  assert.ok(applyLine(doc.root, find(doc, "***"), parseLine("- まとめ")));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  T a\n  R ---\nH B\n  T b\n  - まとめ\n  T 締め\n");
+  // コピーした線を貼ると、線のまま
+  doc = parseMarkdown("## A\n\n---\n\n## B\n\n- b\n", "t", "space2");
+  assert.equal(serializeNodes(doc, [find(doc, "---")]), "---");
+  assert.ok(pasteNodes(doc.root, find(doc, "b"), parseClipboard("---")));
+  doc = land(doc);
+  assert.equal(outline(doc.root), "H A\n  R ---\nH B\n  - b\n    R ---\n");
+});
+
 // ---- ランダムテスト ----
 let seed = 12345;
 const rand = () => {
@@ -973,7 +1318,8 @@ test("ランダムな Markdown は無変更で元に戻る", () => {
     "# A", "## B", "### C", "#### D", "##### E", "###### F", "####### G", "#tag", "- item", "  - nested",
     "", "", "text", "```", "~~~", "```js", "    # indented", "> # quote", "## T ##", "#", "##  ", "---",
     "1. one", "| a | b |", "| - | - |", "$$", "%% c %%", "\t- tab", "    - four", "  text2", "* star", "2) two",
-    "   - three", "      deep", "-", "> q2", " ",
+    "   - three", "      deep", "-", "> q2", " ", "<!-- c -->", "<!--", "-->", "  <!-- d", "e --> f", "%%",
+    "***", "- - -", "  ---", "___", "",
   ];
   for (let n = 0; n < 4000; n++) {
     const lines: string[] = [];
@@ -986,7 +1332,8 @@ test("ランダムな Markdown は無変更で元に戻る", () => {
   }
 });
 
-function randomSource(): string {
+/** rules は、区切り線の行を混ぜるか。 */
+function randomSource(rules = false): string {
   const src: string[] = [];
   const count = 1 + Math.floor(rand() * 14);
   let depth = 0;
@@ -1011,19 +1358,32 @@ function randomSource(): string {
     } else if (r < 0.9) {
       src.push("", "t" + i);
       depth = 0;
-    } else if (r < 0.95) {
+    } else if (r < 0.93) {
       src.push("", "```", "code" + i, "```", "");
+      depth = 0;
+    } else if (r < 0.96) {
+      src.push(...(rand() < 0.5 ? ["<!-- c" + i + " -->"] : ["", "<!--", "# c" + i, "-->", ""]));
       depth = 0;
     } else {
       src.push("", "| a" + i + " |", "| - |", "");
       depth = 0;
     }
+    if (rules && rand() < 0.25) src.push(...(rand() < 0.7 ? ["", pick(["---", "***", "- - -"]), ""] : [pick(["---", "  ---"])]));
     if (rand() < 0.2) src.push("");
   }
   return src.join("\n") + "\n";
 }
 
-test("ランダムな編集後も、書き出して読み直すと同じ木になる", () => {
+/**
+ * rules が false: 操作のあとの木が、そのまま、書き出して読み直した木と同じ。
+ * rules が true（区切り線を混ぜる）: 見出しの後ろに置いた区切り線は、読み直すと前の見出しの中に入るので、操作のあとの木は読み直すと変わってよい。
+ * 書き出した文字が読み直しても変わらないことと、読み直した木がもう変わらないことを確かめる。
+ *
+ * どちらでも、「つられて動かない」ことを確かめる:
+ * - 操作したノード（と、その子孫）のほかは、操作の前と後で親が変わらない。変わってよいのは、区切り線だけ
+ * - 区切り線が読み直しで動く先は、見出しの中だけ（`displaced` の others が 0）
+ */
+function randomEdits(rules: boolean): void {
   let moves = 0;
   let rewrites = 0;
   let pastes = 0;
@@ -1032,13 +1392,16 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
     return false;
   };
   for (let n = 0; n < 3000; n++) {
-    let doc = parseMarkdown(randomSource(), "t");
+    let doc = parseMarkdown(randomSource(rules), "t");
     for (let step = 0; step < 8; step++) {
       const all: MapNode[] = [];
       walk(doc.root, (x) => all.push(x));
       const node = pick(all);
       const op = Math.floor(rand() * 7);
       const snapshot = serializeMarkdown(doc);
+      const parentsBefore = parentIds(doc.root);
+      const kindsBefore = new Map<number, string>();
+      walk(doc.root, (x) => void kindsBefore.set(x.id, x.kind));
       let ok = true;
       if (op === 0) {
         const fresh = insertChild(doc.root, node);
@@ -1059,7 +1422,7 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
         else if (rand() < 0.2) ok = toggleCheck(node);
         else {
           const prefix = pick(["", "- ", "* [ ] ", "1. ", "4) [x] ", "# ", "## ", "### ", "#### ", "###### "]);
-          ok = applyLine(doc.root, node, parseLine(prefix + "re" + step));
+          ok = applyLine(doc.root, node, parseLine(rules && rand() < 0.2 ? pick(["---", "***"]) : prefix + "re" + step));
           if (ok) rewrites++;
         }
       } else if (op === 5 && node.parent) {
@@ -1079,9 +1442,34 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
       }
       // できない操作のあとは、元のテキストから読み直して続ける
       try {
-        doc = ok ? commit(doc) : parseMarkdown(snapshot, "t");
+        const placed = parentIds(doc.root);
+        if (!ok) doc = parseMarkdown(snapshot, "t");
+        else if (!rules) doc = commit(doc);
+        else {
+          const text = serializeMarkdown(doc);
+          doc = settle(doc);
+          assert.equal(serializeMarkdown(doc), text, "読み直すと文字が変わる");
+          const again = settle(doc);
+          assert.ok(sameTree(doc.root, again.root), "読み直した木が、もう一度読み直すと変わる:\n" + text);
+          // 読み直しで id が増えたり重なったりしない
+          const ids = new Set<number>();
+          walk(doc.root, (x) => {
+            assert.ok(!ids.has(x.id), "id が重なった");
+            ids.add(x.id);
+          });
+        }
+        if (ok) {
+          // 読み直しで場所が変わるのは、見出しの後ろに置かれた区切り線が、前の見出しの中に入るときだけ
+          assert.equal(displaced(placed, doc.root).others, 0, "見出しの後ろの区切り線のほかで、読み直しでノードの場所が変わった");
+          // 操作したノードのほかは、親が変わらない（区切り線を除く）
+          walk(doc.root, (x) => {
+            const was = parentsBefore.get(x.id);
+            if (!x.parent || was === undefined || x.id === node.id) return;
+            assert.equal(x.parent.id, was, `操作していないノード「${x.text}」の親が変わった`);
+          });
+        }
       } catch (e) {
-        console.error("op", op, "node", node.text, "before:\n" + snapshot);
+        console.error("op", op, "node", node.text, "before:\n" + snapshot + "\nafter:\n" + serializeMarkdown(doc));
         throw e;
       }
       walk(doc.root, (x) => {
@@ -1093,7 +1481,11 @@ test("ランダムな編集後も、書き出して読み直すと同じ木に�
   assert.ok(moves > 1000, "移動が十分に試されていない: " + moves);
   assert.ok(rewrites > 1000, "記号の書き換えが十分に試されていない: " + rewrites);
   assert.ok(pastes > 1000, "貼り付けが十分に試されていない: " + pastes);
-});
+}
+
+test("ランダムな編集後も、書き出して読み直すと同じ木になる", () => randomEdits(false));
+
+test("区切り線を混ぜたランダムな編集: 書き出した文字は読み直しても変わらず、読み直した木はもう変わらない", () => randomEdits(true));
 
 test("エクスポートの名前: 全体はノートの名前、枝は「ノートの名前 - ノードの文字」", () => {
   assert.equal(exportName("検討メモ", null), "検討メモ");

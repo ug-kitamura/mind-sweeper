@@ -64,6 +64,11 @@
   stroke-width: 1px;
 }
 
+/* 区切り線と、そこへつながる枝。枝と同じ色と太さの点線 */
+.mind-sweeper-edge.is-rule {
+  stroke-dasharray: 2 3;
+}
+
 /* ---- ノード。箱で囲まず、文字の下に細い線を引く。
    下線は枝と同じ SVG の線として描く（つなぎ目をずらさないため）。ここでは線の分の高さだけを空けておく ---- */
 
@@ -94,6 +99,25 @@
   border-radius: 6px;
   background-color: var(--background-primary);
   background-clip: border-box;
+}
+
+/* 区切り線（--- など）: 文字を出さない。線そのものは、枝と一緒に SVG の点線で描く（edges.ts）ので、
+   ここは、幅（同じ並びのいちばん広いノードに合わせる）と、選択の色と、クリックを受ける場所だけを持つ。
+   編集中は、ふつうの入力欄にして、書いた記号を見せる */
+.mind-sweeper-node[data-kind="rule"] {
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: none;
+}
+
+.mind-sweeper-node[data-kind="rule"]:not(.is-editing) > .mind-sweeper-rule {
+  width: var(--mind-sweeper-rule-width, 144px);
+  height: 0;
+  min-height: 0;
+}
+
+.mind-sweeper-node[data-kind="rule"].is-editing {
+  padding: 1px 6px 1px 3px;
 }
 
 /* ルート（ファイル名）: アクセント色の楕円に白抜きの太字。枠線も下線も付けない */
@@ -366,6 +390,27 @@
 /* 縦に長いコード・引用・表は最大の高さで切り、下の中央に開閉の印を出す。開いたら全体を見せる */
 .mind-sweeper-node.is-expanded > .mind-sweeper-block {
   max-height: none;
+}
+
+/* コメント（<!-- --> と %% %%）は、描かずに文字のまま、薄い色で見せる */
+.mind-sweeper-root .mind-sweeper-node > .is-comment {
+  color: var(--text-faint);
+  /* 「-->」を矢印の合字にしない（書いた文字のまま見せる） */
+  font-variant-ligatures: none;
+}
+
+.mind-sweeper-node > .mind-sweeper-block.is-comment {
+  white-space: pre-wrap;
+}
+
+/* 文の途中のコメント。プレゼン中は見せない（コメントのノードは、ノードごと外す） */
+.mind-sweeper-root .mind-sweeper-comment {
+  color: var(--text-faint);
+  font-variant-ligatures: none;
+}
+
+.mind-sweeper-root.is-presenting .mind-sweeper-comment {
+  display: none;
 }
 
 .mind-sweeper-more {
@@ -1093,12 +1138,142 @@ textarea.mind-sweeper-block-field:focus {
   margin-top: -20px;
 }
 
+/* ---- ショートカットキーの表。ウィンドウの中央に、画像のモーダルと同じ、ごく薄い幕の上に出す ---- */
+
+.mind-sweeper-help {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.1);
+  outline: none;
+}
+
+.mind-sweeper-help-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  border-radius: 8px;
+  color: var(--text-normal);
+  background: var(--background-primary);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.12),
+    0 10px 40px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mind-sweeper-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px 4px 18px;
+}
+
+.mind-sweeper-help-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mind-sweeper-help .mind-sweeper-help-close {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.mind-sweeper-help .mind-sweeper-help-close:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.mind-sweeper-help-close .mind-sweeper-line-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* 幅があれば 2 列、狭ければ 1 列。まとまりは、列をまたがない */
+.mind-sweeper-help-body {
+  padding: 2px 18px 14px;
+  overflow-y: auto;
+  columns: 2 280px;
+  column-gap: 28px;
+}
+
+.mind-sweeper-help-section {
+  margin-bottom: 8px;
+  break-inside: avoid;
+}
+
+.mind-sweeper-help-heading {
+  margin: 6px 0 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mind-sweeper-help-section table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+}
+
+.mind-sweeper-help-section th,
+.mind-sweeper-help-section td {
+  padding: 2px 0;
+  border: 0;
+  font-weight: normal;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* 左がキー、右が説明 */
+.mind-sweeper-help-section th {
+  width: 152px;
+  padding-right: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mind-sweeper-help .mind-sweeper-help-key {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  color: var(--text-normal);
+  background: var(--background-secondary);
+  font: inherit;
+  font-size: 12px;
+}
+
 /* ---- プレゼンモード。そのペーンだけをウィンドウいっぱいに見せる ----
    ペーンから body の手前までの先祖に .mind-sweeper-present-path が付く。その子のうち、目印の無い物（サイドバー、リボン、
    タブの見出し、ステータスバー、ほかのペーン）を隠すと、残ったペーンが flex の並びのまま広がる */
 
 .mind-sweeper-present-path > :not(.mind-sweeper-present-path):not(.mind-sweeper-present-target) {
   display: none !important;
+}
+
+/* ヘッダーのボタンの列の左に出す、今の倍率。押せない。数字の幅をそろえて、変わっても隣のボタンが動かないようにする */
+.mind-sweeper-zoom {
+  align-self: center;
+  min-width: 3.2em;
+  padding: 0 6px;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text-muted);
+  user-select: none;
 }
 
 /* 分割したペーンは、割合（flex-grow）を持っている。残った 1 つが全部を使うようにする */
@@ -1115,6 +1290,41 @@ textarea.mind-sweeper-block-field:focus {
 
 .mind-sweeper-present-target .view-header-title-container {
   pointer-events: none;
+}
+
+/* プレゼン中は、ヘッダーの左の文字（ノートの名前と道筋）と右のボタンを大きくする（離れた席からも読めるように）。
+   大きさは、ここの 3 つの値だけで決める。Obsidian の既定は、文字 13px、ボタンの絵 18px、高さ 40px */
+.mind-sweeper-present-target {
+  --mind-sweeper-present-header-height: 56px;
+  --mind-sweeper-present-title-size: 20px;
+  --mind-sweeper-present-icon-size: 28px;
+}
+
+.mind-sweeper-present-target .view-header {
+  height: var(--mind-sweeper-present-header-height);
+  --file-header-font-size: var(--mind-sweeper-present-title-size);
+}
+
+.mind-sweeper-present-target .view-header-title-container,
+.mind-sweeper-present-target .view-header-title-parent,
+.mind-sweeper-present-target .view-header-breadcrumb,
+.mind-sweeper-present-target .view-header-breadcrumb-separator,
+.mind-sweeper-present-target .view-header-title {
+  font-size: var(--mind-sweeper-present-title-size);
+}
+
+.mind-sweeper-present-target .mind-sweeper-zoom {
+  font-size: calc(var(--mind-sweeper-present-title-size) * 0.8);
+}
+
+.mind-sweeper-present-target .view-actions .clickable-icon {
+  --icon-size: var(--mind-sweeper-present-icon-size);
+  padding: 8px;
+}
+
+.mind-sweeper-present-target .view-actions .clickable-icon .svg-icon {
+  width: var(--mind-sweeper-present-icon-size);
+  height: var(--mind-sweeper-present-icon-size);
 }
 
 /* プレゼン中のマップ。パネルは出さず、リンクは押せない（ノードのクリックとして扱う） */

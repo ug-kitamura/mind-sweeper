@@ -2,9 +2,10 @@
 // editor の知らせを画面と外側へ渡す。外向きの口（Obsidian のビューが呼ぶ物）も、ここ。
 import type { Mark } from "../domain/markdown";
 import { nodeAt } from "../domain/navigation";
-import { ReadonlyNode, isBlock } from "../domain/tree";
+import { ReadonlyNode, isMultiline } from "../domain/tree";
 import { Editor, EditorChange } from "../editor/editor";
 import type { ExportImage } from "./export-image";
+import { HelpDialog } from "./help";
 import { Clipboard } from "./parts/clipboard";
 import { Commands } from "./parts/commands";
 import { Edges } from "./parts/edges";
@@ -23,6 +24,7 @@ import { SearchController } from "./parts/search-controller";
 import { ToolPanel } from "./parts/tool-panel";
 import { Viewport } from "./parts/viewport";
 import type { MapHost, MapMessage, MapOptions, MapPort, ViewState } from "./ports";
+import { kindNotice, othersNotice, ruleNotice } from "./notices";
 import { Stage } from "./stage";
 
 /** 部品と、外への窓口を並べた表。どの部品にも、この表を渡す（部品は、自分の Needs に書いた分だけが見える）。 */
@@ -53,9 +55,11 @@ export class MindMap implements MapPort {
   private editor: Editor;
   private stage: Stage;
   private parts: Wiring;
+  private help: HelpDialog;
 
   constructor(container: HTMLElement, host: MapHost, options: MapOptions) {
     this.editor = new Editor((change) => this.onEditorChange(change));
+    this.editor.setDefaultIndent(options.defaultIndent);
     const stage = (this.stage = new Stage(container, this.editor, options));
     this.root = stage.root;
 
@@ -79,6 +83,8 @@ export class MindMap implements MapPort {
     p.clipboard = new Clipboard(stage, p);
     p.drop = new FileDrop(stage, p);
     p.exporter = new Exporter(stage, p);
+
+    this.help = new HelpDialog(stage.root.ownerDocument, { t: host.t, onClose: () => this.focus() });
 
     // 根の要素のイベントを、部品に配る
     stage.listen("keydown", (e) => {
@@ -124,6 +130,8 @@ export class MindMap implements MapPort {
     if (change.restored) p.layout.show(this.editor.selectedId);
     if (change.content) p.store.onChange();
     if (change.folds) p.store.onFoldChange();
+    const notices = [kindNotice(p.t, change.converted), ruleNotice(p.t, change.rulesMoved), othersNotice(p.t, change.othersMoved)];
+    for (const text of notices) if (text) p.messages.show(text);
   }
 
   refresh(): void {
@@ -153,6 +161,7 @@ export class MindMap implements MapPort {
     this.editor.settleInput("load");
     p.pointer.cancel();
     p.thumbs.closeViewer();
+    this.help.close(false);
 
     if (reset) {
       p.layout.requestFit(600);
@@ -164,7 +173,7 @@ export class MindMap implements MapPort {
 
     if (resume) {
       const node = nodeAt(this.editor.root, resume.path);
-      if (node && (resume.kind === "block") === isBlock(node)) p.input.start(node, resume.kind, resume.text, true);
+      if (node && (resume.kind === "block") === isMultiline(node)) p.input.start(node, resume.kind, resume.text, true);
     }
   }
 
@@ -178,6 +187,7 @@ export class MindMap implements MapPort {
 
   setOptions(options: MapOptions): void {
     this.stage.options = options;
+    this.editor.setDefaultIndent(options.defaultIndent);
     this.parts.panel.syncOpen();
     this.parts.nodes.applyOptions();
     this.parts.layout.schedule();
@@ -199,11 +209,12 @@ export class MindMap implements MapPort {
 
   /**
    * プレゼンモードに入る・終える。プレゼン中は、選択の移動・開閉・スクロール・ズーム・検索・画像と動画のモーダルだけが働く。
-   * 入るときは、編集を確定し、複数の選択を 1 つに戻す。倍率・位置・選択・開閉は変えない。
+   * 入るときは、編集を確定し、複数の選択を 1 つに戻す。選択・開閉は変えない。
    */
   setPresenting(on: boolean): void {
     if (this.editor.readOnly === on || this.stage.destroyed) return;
     if (on) {
+      this.help.close(false);
       this.editor.settleInput("present");
       this.parts.pointer.cancel();
       this.parts.keys.stopMenuKey();
@@ -212,6 +223,9 @@ export class MindMap implements MapPort {
     }
     this.root.classList.toggle("is-presenting", on);
     this.editor.setReadOnly(on);
+    // 入るときも終えるときも、全体を表示する
+    this.parts.viewport.fitAcrossPresentation();
+    this.parts.layout.schedule();
   }
 
   /** 画面を片付ける。片付けたあとも getText() は使える（閉じる途中の保存のため）。 */
@@ -226,6 +240,7 @@ export class MindMap implements MapPort {
     p.panel.destroy();
     p.finder.destroy();
     p.thumbs.closeViewer();
+    this.help.close(false);
     p.nodes.destroy();
     p.layout.destroy();
     this.stage.unlisten();
@@ -260,6 +275,8 @@ export class MindMap implements MapPort {
 
   /** キー操作を処理する。処理した場合は true を返す。 */
   handleKey(e: KeyboardEvent): boolean {
+    // ショートカットキーの表を開いている間は、マップのキー操作は働かせない
+    if (this.help.isOpen) return this.help.handleKey(e);
     return this.parts.keys.handle(e);
   }
 
@@ -326,6 +343,15 @@ export class MindMap implements MapPort {
   /** 検索の欄を出して、入力欄にフォーカスを置く。編集中なら、確定してから。 */
   openSearch(): void {
     this.parts.finder.open();
+  }
+
+  /** ショートカットキーの表を出す。出ていれば閉じる。見るだけのモード（プレゼン）では出さない。 */
+  toggleHelp(mac = false): void {
+    if (this.help.isOpen) this.help.close();
+    else if (!this.editor.readOnly && !this.stage.destroyed) {
+      this.editor.settleInput("openHelp");
+      this.help.open(mac);
+    }
   }
 
   /**

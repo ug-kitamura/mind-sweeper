@@ -38,6 +38,7 @@ export const INPUT_RULES = {
   openViewer: "commit",
   exportImage: "commit",
   openSearch: "commit",
+  openHelp: "commit",
   search: "commit",
   pressNode: "commit",
   pressCanvas: "commit",

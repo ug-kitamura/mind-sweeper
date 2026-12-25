@@ -1,4 +1,5 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
 import type { Translate } from "../ui/ports";
 import type { PluginData } from "./stored-data";
 
@@ -69,6 +70,21 @@ export class MindSweeperSettingTab extends PluginSettingTab {
           .setValue(plugin.data.exportTo)
           .onChange(async (value) => {
             plugin.data.exportTo = value === "ask" ? "ask" : "note";
+            await plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName(t("settingIndent"))
+      .setDesc(t("settingIndentDesc"))
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption("tab", t("settingIndentTab"))
+          .addOption("space4", t("settingIndentSpace4"))
+          .addOption("space2", t("settingIndentSpace2"))
+          .setValue(plugin.data.defaultIndent)
+          .onChange(async (value) => {
+            plugin.data.defaultIndent = INDENT_UNITS.find((unit) => unit === value) ?? DEFAULT_INDENT;
             await plugin.saveSettings();
           }),
       );

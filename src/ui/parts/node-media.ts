@@ -2,7 +2,7 @@
 import { splitIcon } from "../../domain/icons";
 import { mapProseLines } from "../../domain/links";
 import { findMedia, mediaName, stripMedia } from "../../domain/media";
-import { ReadonlyNode, isBlock, walk } from "../../domain/tree";
+import { ReadonlyNode, isMultiline, isVerbatim, walk } from "../../domain/tree";
 import { TOOL_SVG, lineIcon, setSvg } from "../icon-svg";
 import type { CommandsPort, InputPort, MediaItem, ResourcePort, ThumbsPort, Translate } from "../ports";
 import type { Stage } from "../stage";
@@ -48,11 +48,11 @@ export class NodeMedia implements ThumbsPort {
     this.viewer.close(false);
   }
 
-  /** ノードの文字の中の、表示できる画像と動画。ルートと、コード・引用・表は対象にしない。 */
+  /** ノードの文字の中の、表示できる画像と動画。ルートと、コード・コメントは対象にしない。 */
   mediaOf(node: ReadonlyNode): { rest: string; items: MediaItem[] } {
-    if (!node.parent || node.kind === "code") return { rest: node.text, items: [] };
+    if (!node.parent || isVerbatim(node)) return { rest: node.text, items: [] };
     const items: MediaItem[] = [];
-    if (isBlock(node)) {
+    if (isMultiline(node)) {
       // 表と引用は、埋め込みを書いた場所に目印を置き、外側が描いたあとでサムネイルに差し替える
       const rest = mapProseLines(node.text, (line) => {
         let out = "";

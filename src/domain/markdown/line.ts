@@ -67,7 +67,8 @@ export function stripCols(line: string, n: number): string {
   return line.slice(i);
 }
 
-const THEMATIC = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** 区切り線の行（`---` `***` `___`。間に空白があってもよい）。 */
+export const THEMATIC = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
 export const FENCE_CLOSE = /^(`{3,}|~{3,})[ \t]*$/;
 /** 項目の文字の頭にあるチェック。[ ] [x] [X] だけを読む。 */
@@ -127,7 +128,7 @@ export function parseItem(rest: string, cols: number): Item | null {
 
 /** 入力欄の 1 行を読み分けた結果。 */
 export interface LineInfo {
-  kind: "heading" | "bullet" | "ordered" | "text";
+  kind: "heading" | "bullet" | "ordered" | "text" | "rule";
   /** 見出しのレベル。見出し以外は 0。 */
   level: number;
   marker: string;
@@ -141,6 +142,8 @@ export function parseLine(input: string): LineInfo {
   const line = input.replace(/\s*[\r\n]+\s*/g, " ").trim();
   const heading = matchHeading(line);
   if (heading) return { kind: "heading", level: heading.level, marker: "", number: 1, checked: null, text: heading.title };
+  // 区切り線。文字として、書いたとおりの記号を持つ
+  if (THEMATIC.test(line)) return { kind: "rule", level: 0, marker: "", number: 1, checked: null, text: line };
   const item = parseItem(line, 0);
   if (item) {
     return {
@@ -168,6 +171,59 @@ export function linePrefix(node: ReadonlyNode): string {
 export function isFenceOpen(rest: string): RegExpExecArray | null {
   const m = FENCE_OPEN.exec(rest);
   return m && !(m[1][0] === "`" && m[2].includes("`")) ? m : null;
+}
+
+/** コメントの始まりと終わりの記号。HTML のコメントと、Obsidian のコメント。 */
+const COMMENT_MARKS: readonly (readonly [string, string])[] = [
+  ["<!--", "-->"],
+  ["%%", "%%"],
+];
+
+/**
+ * lines[start] の at 文字目からコメントが始まるとき、コメントが終わる行の次の番号を返す。コメントでなければ 0。
+ * コメントとして読むのは、閉じていて、閉じたあとに（別のコメントのほかは）文字が続かないものだけ。
+ * 閉じていないコメントで残りを全部のみ込まないため、後ろに続く文を隠さないため。
+ */
+export function commentEnd(lines: readonly string[], start: number, at: number): number {
+  let row = start;
+  let col = at;
+  for (;;) {
+    const mark = COMMENT_MARKS.find(([open]) => lines[row].startsWith(open, col));
+    if (!mark) return 0;
+    col += mark[0].length;
+    for (;;) {
+      const close = lines[row].indexOf(mark[1], col);
+      if (close >= 0) {
+        col = close + mark[1].length;
+        break;
+      }
+      if (++row >= lines.length) return 0;
+      col = 0;
+    }
+    const after = lines[row].slice(col);
+    if (after.trim() === "") return row + 1;
+    col += after.length - after.trimStart().length;
+  }
+}
+
+/** 文字の全体が、コメントだけでできているか（項目や見出しの文字がコメントだけ、を見分ける）。 */
+export function isCommentOnly(text: string): boolean {
+  const lines = text.split("\n");
+  return commentEnd(lines, 0, 0) === lines.length;
+}
+
+/**
+ * コメントだけでできた文字の、記号と前後の空白を除いた中身の範囲。コメントだけでなければ null。
+ * 編集に入ったときのカーソル（中身の末尾）と、長押しで選ぶ範囲（中身の全体）に使う。
+ */
+export function commentInner(text: string): { start: number; end: number } | null {
+  if (!isCommentOnly(text)) return null;
+  const body = text.trimEnd();
+  let start = COMMENT_MARKS.find(([open]) => body.startsWith(open))![0].length;
+  let end = Math.max(start, body.length - COMMENT_MARKS.find(([, close]) => body.endsWith(close))![1].length);
+  while (start < end && /\s/.test(body[start])) start++;
+  while (end > start && /\s/.test(body[end - 1])) end--;
+  return { start, end };
 }
 
 /** リストの中で、字下げが足りなくても直前の項目の続きとして読む行かどうか。 */

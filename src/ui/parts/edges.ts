@@ -58,8 +58,10 @@ export class Edges implements EdgesPort {
       const y2 = boxed ? view.y + view.h / 2 : view.y + view.h - 0.5;
       // エクスポートしている枝の先頭は、親からの曲線を除いて、下線だけにする
       const lead = this.exportTop === id ? `M${r(x2)} ${r(y2)}` : curve(x1, y1, x2, y2);
-      path.setAttribute("d", lead + (boxed ? "" : ` H${r(x2 + view.w)}`));
-      path.setAttribute("class", "mind-sweeper-edge");
+      // 区切り線は、枝の先に、そのまま線を引く（枝と線を、同じ太さの 1 本の点線にする）
+      const rule = node.kind === "rule";
+      path.setAttribute("d", lead + (boxed && !rule ? "" : ` H${r(x2 + view.w)}`));
+      path.setAttribute("class", rule ? "mind-sweeper-edge is-rule" : "mind-sweeper-edge");
     }
     for (const [id, path] of this.edges) {
       if (!seen.has(id)) {

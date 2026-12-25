@@ -1,4 +1,16 @@
-import { Component, Keymap, MarkdownRenderer, Menu, Scope, TFile, TextFileView, WorkspaceLeaf, normalizePath } from "obsidian";
+import {
+  Component,
+  Keymap,
+  MarkdownRenderer,
+  Menu,
+  Platform,
+  Scope,
+  TFile,
+  TextFileView,
+  WorkspaceLeaf,
+  getIcon,
+  normalizePath,
+} from "obsidian";
 import { hasBadNameChars, joinPath } from "../domain/names";
 import type { ReadonlyNode } from "../domain/tree";
 import type { ExportFormat } from "../ui/export-image";
@@ -28,6 +40,13 @@ export interface ViewOwner {
 }
 
 /**
+ * ヘルプのボタンの絵。丸の中の「?」。Obsidian に入っているアイコンの名前は版で変わってきたので、ある物を使う。
+ */
+function helpIcon(): string {
+  return ["circle-question-mark", "circle-help", "help-circle"].find((id) => getIcon(id) !== null) ?? "help";
+}
+
+/**
  * マップのビュー。Obsidian のビューの決まり事（開く、閉じる、読む、書く、名前の変更）と、
  * マップ（`ui` の `MindMap`）への窓口をつなぐ所だけを持つ。メニュー、取り込み、保存などの中身は、同じ層の別のファイル。
  */
@@ -35,6 +54,9 @@ export class MindMapView extends TextFileView {
   /** マップの本体。名前は、操作テストが読むので、前のまま。 */
   canvas: MindMap | null = null;
   private screen: PresentationScreen;
+  /** ヘッダーの倍率の表示と、今の倍率（1 が 100%）。 */
+  private zoomEl: HTMLElement | null = null;
+  private scale = 1;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -65,15 +87,22 @@ export class MindMapView extends TextFileView {
     await super.onOpen();
     const t = this.owner.t;
     this.ensureMap();
-    // あとに足したボタンほど左に並ぶ。左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown
+    // あとに足したボタンほど左に並ぶ。左から、検索、プレゼン、すべて展開、すべて折りたたむ、全体を表示、Markdown、ヘルプ
+    this.addAction(helpIcon(), t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
     const collapse = this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll());
     const expand = this.addAction("chevrons-up-down", t("expandAll"), () => this.canvas?.expandAll());
     const present = this.addAction("play", t("presentStart"), () => this.setPresenting(!this.isPresenting));
     const search = this.addAction("search", t("search"), () => this.canvas?.openSearch());
-    // プレゼン中は、このボタンだけをヘッダーに残す
-    this.screen.setButtons([fit, collapse, expand, present, search], present);
+    // ボタンの列の左に、今の倍率を出す（押せない。マップの上には重ねない）
+    const zoom = (this.zoomEl = search.ownerDocument.createElement("span"));
+    zoom.className = "mind-sweeper-zoom";
+    zoom.setAttribute("aria-label", t("zoom"));
+    search.parentElement?.prepend(zoom);
+    this.showScale(this.scale);
+    // プレゼン中は、これだけをヘッダーに残す
+    this.screen.setButtons([fit, collapse, expand, present, search, zoom], present);
 
     // 本文中の内部リンクをクリックで開けるようにする
     this.registerDomEvent(this.contentEl, "click", (evt) => {
@@ -226,8 +255,15 @@ export class MindMapView extends TextFileView {
       },
       note: { renameRoot: (title) => void this.renameFile(title) },
       presentation: { exit: () => this.setPresenting(false) },
+      display: { onScaleChange: (scale) => this.showScale(scale) },
       t,
     };
+  }
+
+  /** ヘッダーの倍率の表示を合わせる。 */
+  private showScale(scale: number): void {
+    this.scale = scale;
+    if (this.zoomEl) this.zoomEl.textContent = `${Math.round(scale * 100)}%`;
   }
 
   /** ノードと見えている子孫を、PNG か PDF にして保存する。 */

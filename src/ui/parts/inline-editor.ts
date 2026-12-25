@@ -1,8 +1,8 @@
 // 入力欄。1 行の入力欄（見出し、箇条書き、文、ルート）と、複数行の入力欄（コード、引用、表）。
 // 何を書き戻すかの決まりは editor（finishLine、finishBlock）。ここは、欄を出す・キーを受ける・片付ける。
-import { linePrefix } from "../../domain/markdown";
+import { commentInner, linePrefix } from "../../domain/markdown";
 import { pathOf } from "../../domain/navigation";
-import type { ReadonlyNode } from "../../domain/tree";
+import { ReadonlyNode, isVerbatim } from "../../domain/tree";
 import type { PendingInput } from "../../editor/editor";
 import { carriedFiles } from "../dom";
 import type {
@@ -158,14 +158,21 @@ export class InlineEditor implements InputPort {
     field.addEventListener("input", onInput);
     field.addEventListener("mousedown", keepRange);
     const input: PendingInput = { id: node.id, finish: (commit) => finish(commit) };
-    this.editing = { id: node.id, kind: "title", field, formats: !!node.parent };
+    // ルートと、文字がコメントだけのノードには、範囲の書式を出さない
+    this.editing = { id: node.id, kind: "title", field, formats: !!node.parent && node.kind !== "rule" && !commentInner(node.text) };
     this.stage.editor.beginInput(input);
 
     field.focus({ preventScroll: true });
-    // カーソルは末尾に置く
+    // カーソルは末尾に置く。文字がコメントだけのときは、中身の末尾（閉じる記号の手前）
     const range = field.ownerDocument.createRange();
-    range.selectNodeContents(field);
-    range.collapse(false);
+    const inner = initial === undefined && node.parent ? commentInner(node.text) : null;
+    if (inner && field.firstChild) {
+      range.setStart(field.firstChild, linePrefix(node).length + inner.end);
+      range.collapse(true);
+    } else {
+      range.selectNodeContents(field);
+      range.collapse(false);
+    }
     const selection = this.stage.win.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
@@ -239,11 +246,13 @@ export class InlineEditor implements InputPort {
       }
     });
     const input: PendingInput = { id: node.id, finish };
-    this.editing = { id: node.id, kind: "block", field: area, formats: node.kind !== "code" };
+    this.editing = { id: node.id, kind: "block", field: area, formats: !isVerbatim(node) };
     this.stage.editor.beginInput(input);
 
     area.focus({ preventScroll: true });
-    area.setSelectionRange(area.value.length, area.value.length);
+    // カーソルは末尾に置く。コメントは、中身の末尾（閉じる記号の手前）
+    const caret = (initial === undefined ? commentInner(area.value)?.end : undefined) ?? area.value.length;
+    area.setSelectionRange(caret, caret);
     resize();
   }
 }

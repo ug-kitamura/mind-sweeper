@@ -84,7 +84,7 @@ export class TextFileView extends Component {
   addAction(_icon: string, title: string, cb: (e: MouseEvent) => void): HTMLElement {
     const button = document.createElement("button");
     button.textContent = title;
-    button.className = "mock-action";
+    button.className = "mock-action clickable-icon";
     button.dataset.icon = _icon;
     button.addEventListener("click", cb);
     this.containerEl.querySelector(".view-actions")!.prepend(button);
@@ -254,7 +254,7 @@ export function getLinkpath(linktext: string): string {
 }
 export class FileSystemAdapter {}
 /** テストのブラウザは、デスクトップの Obsidian の代わり（Electron の API は、テストが window に置く）。 */
-export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false };
+export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isMacOS: false };
 export class MarkdownView {
   file: any = null;
   constructor(public leaf: any) {}
@@ -286,6 +286,10 @@ export function getLanguage(): string {
 }
 
 
+/** テストの中の Obsidian が持っているアイコン（新しい名前は、まだ無い版のつもり）。 */
+export function getIcon(icon: string): SVGSVGElement | null {
+  return icon === "circle-question-mark" ? null : document.createElementNS("http://www.w3.org/2000/svg", "svg");
+}
 export function setIcon(el: HTMLElement, icon: string): void {
   el.dataset.icon = icon;
 }

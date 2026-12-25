@@ -38,13 +38,14 @@ code
 /** 知らせを、立っている印の名前の並びにする（例: "tree+content"）。 */
 const flags = (c: EditorChange): string =>
   Object.entries(c)
-    .filter(([, v]) => v)
+    .filter(([, v]) => (Array.isArray(v) ? v.length : v))
     .map(([k]) => k)
     .join("+");
 
 function setup(text = SAMPLE) {
   const notes: string[] = [];
   const ed = new Editor((c) => notes.push(flags(c)));
+  ed.setDefaultIndent("space2");
   ed.load(text, "Memo", { reset: true });
   notes.length = 0;
   const find = (t: string): ReadonlyNode => {
@@ -81,6 +82,7 @@ function setup(text = SAMPLE) {
 test("読み込むと、ルートを選び、知らせは 1 回。書き出すと元の Markdown に戻る", () => {
   const notes: string[] = [];
   const ed = new Editor((c) => notes.push(flags(c)));
+  ed.setDefaultIndent("space2");
   ed.load(SAMPLE, "Memo", { reset: true });
   assert.deepEqual(notes, ["tree"]);
   assert.equal(ed.selectedId, ed.root.id);
@@ -90,6 +92,7 @@ test("読み込むと、ルートを選び、知らせは 1 回。書き出す�
 
 test("読み込みで、前回の折りたたみと選択を戻す。選んでいたノードが折りたたみの中なら、いちばん上の折りたたんだ先祖を選ぶ", () => {
   const ed = new Editor(() => {});
+  ed.setDefaultIndent("space2");
   ed.load(SAMPLE, "Memo", { reset: true, folded: ["A"], selectedPath: [0, 0, 1] });
   assert.deepEqual(ed.foldedPaths(), ["A"]);
   assert.equal(ed.selected.text, "A");
@@ -385,6 +388,26 @@ test("書式とアイコンは、ルートと、コード・引用・表には�
   assert.deepEqual(take(), []);
 });
 
+test("書式とアイコンは、コメントと、文字がコメントだけの項目・見出しには付けない", () => {
+  const NOTE = "# 章\n\n<!-- メモ -->\n\n- <!-- 項目のメモ -->\n- 項目\n\n## %% 見出しのメモ %%\n";
+  const { ed, find, take } = setup(NOTE);
+  for (const title of ["<!-- メモ -->", "<!-- 項目のメモ -->", "%% 見出しのメモ %%"]) {
+    ed.select([find(title).id]);
+    take();
+    ed.toggleFormat("bold");
+    ed.toggleIcon("star");
+    assert.equal(ed.text(), NOTE, title);
+    assert.deepEqual(take(), [], title);
+  }
+  // まとめて選んだときは、ふつうの項目にだけ付く
+  ed.select([find("<!-- 項目のメモ -->").id, find("項目").id]);
+  ed.toggleFormat("bold");
+  assert.equal(ed.text(), NOTE.replace("- 項目\n", "- **項目**\n"));
+  // コメントに子は足せない。文字がコメントだけの項目には足せる（種類は項目のまま）
+  assert.equal(ed.addChild(find("<!-- メモ -->")).id, null);
+  assert.notEqual(ed.addChild(find("<!-- 項目のメモ -->")).id, null);
+});
+
 test("アイコン: 全部に同じアイコンが付いていれば外し、そうでなければ全部をそのアイコンにする", () => {
   const { ed, find } = setup();
   ed.select([find("a11").id]);
@@ -509,12 +532,15 @@ test("選択の置き換えは、前に選んでいたノードを知らせる�
   const { ed, find } = setup();
   const seen: EditorChange[] = [];
   const other = new Editor((c) => seen.push(c));
+  other.setDefaultIndent("space2");
   other.load(SAMPLE, "Memo", { reset: true });
   seen.length = 0;
   const rootId = other.root.id;
   const first = other.root.children[0];
   other.select([first.id]);
-  assert.deepEqual(seen, [{ tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId] }]);
+  assert.deepEqual(seen, [
+    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: 0, othersMoved: 0 },
+  ]);
   ed.select([find("a11").id, find("a12").id]);
   assert.equal(ed.selected.text, "a12");
   assert.deepEqual(ed.selection().map((n) => n.text), ["a11", "a12"]);
@@ -651,6 +677,31 @@ test("見るだけのモードでは、木を変える命令をどれも断る�
   assert.equal(ed.text(), SAMPLE);
 });
 
+test("見るだけのモードの間は、コメントのノードを隠す。選んでいたら、見えている先祖を選ぶ。出ると戻る", () => {
+  const NOTE = "# 章\n\n<!-- メモ -->\n\n- <!-- 項目のメモ -->\n  - <!-- 子のメモ -->\n- <!-- 親のメモ -->\n  - 子\n- 項目 <!-- 途中 -->\n";
+  const { ed, find } = setup(NOTE);
+  const hidden = () => {
+    const out: string[] = [];
+    walk(ed.root, (n) => void (n.hidden && out.push(n.text)));
+    return out;
+  };
+  // 文字がコメントだけでも、見せる子があれば残す（「親のメモ」と「子」）
+  ed.select([find("子").id]);
+  ed.setReadOnly(true);
+  assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "<!-- 子のメモ -->"]);
+  assert.equal(ed.selectedId, find("子").id);
+  ed.setReadOnly(false);
+  ed.select([find("<!-- 子のメモ -->").id]);
+  ed.setReadOnly(true);
+  assert.equal(ed.selectedId, find("章").id);
+  // 外でファイルが書き換わって読み直しても、隠したまま
+  ed.load(NOTE + "\n%% 追記 %%\n", "Memo", { reset: false });
+  assert.deepEqual(hidden(), ["<!-- メモ -->", "<!-- 項目のメモ -->", "<!-- 子のメモ -->", "%% 追記 %%"]);
+  ed.setReadOnly(false);
+  assert.deepEqual(hidden(), []);
+  assert.equal(ed.text(), NOTE + "\n%% 追記 %%\n");
+});
+
 // ------------------------------------------------------------------ 読み取り専用の木
 
 test("外へ見せる木は、書き換えられない型。書くと、型検査（ビルド）で止まる", () => {
@@ -704,6 +755,7 @@ test("木を変える命令は、1 つにつき 1 回だけ知らせる", () => 
 
 test("入力中の欄は、表のとおりに片付ける（確定する・捨てる・そのまま）", () => {
   const ed = new Editor(() => {});
+  ed.setDefaultIndent("space2");
   for (const action of Object.keys(INPUT_RULES) as ActionName[]) {
     const calls: boolean[] = [];
     const input: PendingInput = { id: ed.root.id, finish: (commit) => calls.push(commit) };
@@ -777,4 +829,105 @@ test("命令は、最初に入力中の欄を片付けてから、木を変え�
   void sel;
 });
 
+// ------------------------------------------------------------------ 既定の字下げ（設定）
+
+test("既定の字下げ: 入れ子の無いノートでは設定の値で書く。開いたまま設定を変えると、次に足す行から効く", () => {
+  const ed = new Editor(() => {});
+  const find = (t: string): ReadonlyNode => {
+    let hit: ReadonlyNode | null = null;
+    walk(ed.root, (n) => {
+      if (!hit && n.text === t) hit = n;
+    });
+    if (!hit) throw new Error("ノードが無い: " + t);
+    return hit;
+  };
+  const add = (parent: string, line: string): void => {
+    const made = ed.addChild(find(parent));
+    ed.finishLine(made.id as number, { shown: "- ", text: line, commit: true, explicit: true });
+  };
+  // 何も渡さなければタブ
+  ed.load("- a\n- b\n", "Memo", { reset: true });
+  add("a", "- 子");
+  assert.equal(ed.text(), "- a\n\t- 子\n- b\n");
+  // 元に戻すと、入れ子が無くなる。設定を変えてから足すと、その値で書く
+  ed.undo();
+  assert.equal(ed.text(), "- a\n- b\n");
+  ed.setDefaultIndent("space4");
+  add("a", "- 子");
+  assert.equal(ed.text(), "- a\n    - 子\n- b\n");
+  // 入れ子のあるノートでは、設定を変えても、ノートの字下げのまま
+  ed.setDefaultIndent("space2");
+  add("b", "- 孫");
+  assert.equal(ed.text(), "- a\n    - 子\n- b\n    - 孫\n");
+  // 設定は、外で書き換えられたファイルの読み直しと、別のノートの読み込みにも引き継ぐ
+  ed.load("- x\n", "Memo", { reset: false });
+  add("x", "- y");
+  assert.equal(ed.text(), "- x\n  - y\n");
+  ed.load("- p\n", "Other", { reset: true });
+  add("p", "- q");
+  assert.equal(ed.text(), "- p\n  - q\n");
+});
+
 console.log(`editor: ${passed} tests passed`);
+
+test("置いた場所に合わせて種類が変わると、変わり方ごとの数を知らせる。本人が書き直したノードは数えない", () => {
+  const seen: EditorChange[] = [];
+  const ed = new Editor((c) => void seen.push(c));
+  const find = (text: string): ReadonlyNode => {
+    let hit: ReadonlyNode | null = null;
+    walk(ed.root, (n) => void (n.parent && n.text === text && !hit && (hit = n)));
+    assert.ok(hit, text);
+    return hit as ReadonlyNode;
+  };
+  const last = () => seen[seen.length - 1];
+  ed.load("# A\n\n## A1\n\n## A2\n\n- x\n  - y\n\n# B\n\n文 1\n\n文 2\n", "t", { reset: true });
+  // 見出しを項目の子に動かすと、バレットになる
+  assert.equal(ed.move(find("A1"), find("x"), "child"), "moved");
+  assert.deepEqual(last().converted, [{ from: "heading", to: "bullet", count: 1 }]);
+  assert.equal(last().rulesMoved, 0);
+  // 文を 2 つまとめて項目の子に動かすと、2 個と数える
+  assert.ok(ed.moveAll([find("文 1"), find("文 2")], find("y"), "child"));
+  assert.deepEqual(last().converted, [{ from: "text", to: "bullet", count: 2 }]);
+  // 種類が変わらない移動、元に戻す、やり直すは、知らせない
+  assert.equal(ed.move(find("y"), find("x"), "before"), "moved");
+  assert.deepEqual(last().converted, []);
+  ed.undo();
+  ed.undo();
+  assert.deepEqual(last().converted, []);
+  ed.redo();
+  assert.deepEqual(last().converted, []);
+  // 本人が行を書き直して変えた種類は、数えない
+  const x = find("x");
+  ed.finishLine(x.id, { shown: "- x", text: "1. x", commit: true, explicit: true });
+  assert.equal(find("x").kind, "ordered");
+  assert.deepEqual(last().converted, []);
+
+  // 区切り線: 見出しの中に置いた線は、置いたとおりの場所に残り、知らせない
+  ed.load("# A\n\na\n\n---\n\n# B\n\nb\n", "t", { reset: true });
+  assert.equal(ed.move(find("---"), find("B"), "child"), "moved");
+  assert.equal(last().rulesMoved, 0);
+  assert.equal(find("---").parent, find("B"));
+  // 見出しの後ろ（見出しどうしの間）に置いた線は、すぐ前の見出しの中に入り、そう知らせる
+  assert.equal(ed.move(find("---"), find("A"), "after"), "moved");
+  assert.equal(last().rulesMoved, 1);
+  assert.equal(find("---").parent, find("A"));
+  assert.equal(ed.move(find("---"), find("a"), "before"), "moved");
+  assert.equal(last().rulesMoved, 0);
+  assert.equal(ed.move(find("---"), find("B"), "after"), "moved");
+  assert.deepEqual([last().rulesMoved, last().othersMoved], [1, 0]);
+  assert.equal(find("---").parent, find("B"));
+  // たたんだ見出しの後ろに置いた線は、その見出しの中に入る。隠れないように、見出しを開く
+  assert.equal(ed.move(find("---"), find("a"), "before"), "moved");
+  ed.toggleFold(find("B"));
+  assert.equal(find("B").collapsed, true);
+  assert.equal(ed.move(find("---"), find("B"), "after"), "moved");
+  assert.deepEqual([find("---").parent, find("B").collapsed, last().folds], [find("B"), false, true]);
+  // 線を動かしても、ほかのノードはつられて動かない（離れた線と、その後ろの項目は、そのまま）
+  ed.load("# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n", "t", { reset: true });
+  assert.equal(ed.move(find("---"), find("ドラッグ"), "before"), "moved");
+  assert.deepEqual([last().rulesMoved, last().othersMoved, last().converted], [1, 0, []]);
+  assert.equal(find("---").parent, find("並べる物"));
+  assert.equal(find("動かすノード").parent, find("ドラッグ"));
+  assert.equal(find("落とす先のノード").parent, find("ドラッグ"));
+  assert.equal(find("ドラッグ").children.filter((c) => c.kind === "rule").length, 1);
+});

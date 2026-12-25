@@ -66,7 +66,7 @@ export function kindForChild(parent: MapNode): NodeKind {
  * 動かしたノードや貼り付けたノードの種類は、書ける限り元のまま保つ（隣の兄弟には合わせない）。変えるのは次のときだけ。
  * - 見出しはルートか見出しの子にしかなれず、7 段目以降にもなれない。なれない見出しはバレットにする
  * - 見出しの子の並びは「見出し以外が先、見出しが後」。崩れた所は moved（今動かしたノード）の種類を変えて直す。
- *   区切り線は、見出しの間と後ろにも置ける（実際にどの並びに出るかは、書き出して読み直した形で決まる）
+ *   区切り線は、見出しになれないので、ここでは直さない（書き出して読み直すと、すぐ前の見出しの中に入る）
  * - 文は子を持てない。子ができたらバレットにする
  * - 項目や文の子になるよう動かした文（moved）は、項目にする
  * 直せない形（ブロックが見出しの後ろにある、ブロックに子がある）が残ったら false を返す。
@@ -112,10 +112,13 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
             break;
           }
         }
-        if (lastContent < 0) break;
         const movedIndex = moved ? kids.indexOf(moved) : -1;
-        if (moved && movedIndex >= 0 && moved.kind === "heading" && movedIndex < lastContent) {
+        // 区切り線も数に入れた、いちばん後ろの見出し以外
+        let lastAny = kids.length - 1;
+        while (lastAny > firstHeading && kids[lastAny].kind === "heading") lastAny--;
+        if (moved && movedIndex >= 0 && moved.kind === "heading" && movedIndex < lastAny) {
           // 動かした見出しが、見出し以外より前に入った。隣の種類に合わせる
+          // （後ろが区切り線だけでも同じ。見出しのままにすると、後ろの線が、この見出しの中に入ってしまう）
           const neighbour = [kids[movedIndex - 1], kids[movedIndex + 1]].find(
             (s) => s && s.kind !== "heading" && !isBlock(s),
           );
@@ -123,6 +126,7 @@ export function normalizeKinds(root: MapNode, moved: MapNode | null = null): boo
           setKind(moved, kind === "text" && moved.children.length ? "bullet" : kind);
           continue;
         }
+        if (lastContent < 0) break;
         // 見出しの後ろにある見出し以外を、見出しにする
         const k = kids[lastContent];
         if (isBlock(k) || level + 1 > MAX_LEVEL) {

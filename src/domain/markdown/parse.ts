@@ -1,5 +1,5 @@
 /** Markdown を木に読む。元の行は、変わらない所をそのまま書き戻せるように控える。 */
-import { DEFAULT_INDENT, IndentUnit, MapDoc, MapNode, NodeKind, RawInfo, createNode, isContainer } from "../tree";
+import { DEFAULT_INDENT, IndentUnit, MapDoc, MapNode, NodeKind, RawInfo, createNode } from "../tree";
 import {
   FENCE_CLOSE,
   TABLE_DELIMITER,
@@ -25,42 +25,6 @@ function unitOfLine(node: MapNode, parent: MapNode): IndentUnit | null {
   if (delta < 4) return "space2";
   if (parent.kind === "ordered" && colsOf(raw.indent) === raw.parentCols) return null;
   return "space4";
-}
-
-/**
- * 見出しやルートのすぐ下に読んだ区切り線を、「見出しどうしの切れ目」の場所へ移す。文書の順は変えない。
- * - すぐ後ろが見出しの線は、その見出しと同じ並びの、すぐ前に置く（線は、次の見出しと同じ階層の切れ目）
- * - ノートのいちばん最後の線（後ろに何も無い線）は、いちばん上の並び（ルートのすぐ下）のいちばん下に置く
- * - それ以外（後ろに文や項目が続く線）は、読んだ場所のまま
- * 動かすのは、線そのものだけ。線の後ろの中身は、どの場合も動かさない。置き場所は、線のすぐ後ろに何があるかだけで決まり、
- * 離れた場所にある別の線や見出しには左右されない（1 つのノードを動かしたときに、別のノードの読み方が変わらないようにするため）。
- * 項目の中の線（字下げした線）は動かさない。続けて並んだ線は、まとめて動かす。
- */
-function placeRules(root: MapNode, seq: readonly MapNode[]): void {
-  const isTop = (n: MapNode) => n.kind === "rule" && isContainer(n.parent!);
-  const move = (nodes: MapNode[], to: MapNode, index: number) => {
-    const from = nodes[0].parent!;
-    from.children.splice(from.children.indexOf(nodes[0]), nodes.length);
-    to.children.splice(index, 0, ...nodes);
-    for (const n of nodes) {
-      n.parent = to;
-      n.raw!.parentKey = to.raw!.key;
-    }
-    from.raw!.childKeys = from.children.map((c) => c.raw!.key);
-    to.raw!.childKeys = to.children.map((c) => c.raw!.key);
-  };
-  for (let i = 0; i < seq.length; i++) {
-    if (!isTop(seq[i])) continue;
-    const from = seq[i].parent!;
-    let end = i;
-    while (end + 1 < seq.length && isTop(seq[end + 1]) && seq[end + 1].parent === from) end++;
-    const run = seq.slice(i, end + 1);
-    const next = seq[end + 1];
-    if (next && next.kind === "heading") {
-      if (next.parent !== from) move(run, next.parent!, next.parent!.children.indexOf(next));
-    } else if (!next && from !== root) move(run, root, root.children.length);
-    i = end;
-  }
 }
 
 /** defaultIndent は、入れ子の行が無いノートで、新しく書く入れ子の行に使う字下げ（設定の値）。 */
@@ -105,8 +69,6 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
   let lists: { node: MapNode; cols: number }[] = [];
   let last = root;
   let prevLine: "blank" | "item" | "para" | "other" = "other";
-  /** 読んだ順のノード（区切り線の置き場所を決めるのに使う）。 */
-  const seq: MapNode[] = [];
   /**
    * すぐ下の行の「---」が、区切り線ではなく、直前の文の下線（Markdown では見出しになる書き方）として読まれる相手。
    * 直前の行が文ならその親、中身のある項目ならその項目。空行をはさむと無くなる。
@@ -123,7 +85,6 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
     parent.raw!.childKeys.push(node.raw.key);
     last.raw!.nextKey = node.raw.key;
     last = node;
-    seq.push(node);
     if (node.raw.parentCols > 0) {
       const unit = unitOfLine(node, parent);
       if (unit) {
@@ -251,8 +212,6 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
     prevLine = inList ? "para" : "other";
     paraHost = parent;
   }
-
-  placeRules(root, seq);
 
   let indent: IndentUnit | null = null;
   for (const unit of seen) if (indent === null || votes[unit] > votes[indent]) indent = unit;

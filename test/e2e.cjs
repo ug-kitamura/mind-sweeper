@@ -4445,7 +4445,7 @@ const step = async (name, fn) => {
     assert.equal(await text(), NOTE);
   });
 
-  await step("区切り線: 枝と同じ点線で見せ、次の見出しと同じ並びに置く。後ろに文が続く線は動かさない。線を動かしても、ほかのノードはつられて動かない", async () => {
+  await step("区切り線: 枝と同じ点線で見せ、書いた場所（前の見出しの中）に置く。線を動かしても、ほかのノードはつられて動かない", async () => {
     const NOTE = "### 要約\n\n要約の文\n\n---\n\n### 仕組み\n\n#### 層\n\n- 項目\n\n---\n\n締めの文\n";
     await load(NOTE);
     const rules = () =>
@@ -4476,7 +4476,7 @@ const step = async (name, fn) => {
     // 文字は出さず、枝と同じ色・同じ太さの点線（枝も、線へつながる分は点線）。長さは、同じ並びでいちばん幅の広いノードに合わせる
     const zoomNow = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a);
     const widths = [];
-    for (const title of ["要約", "仕組み", "項目", "締めの文"]) widths.push((await need(title)).w / zoomNow);
+    for (const title of ["要約の文", "項目", "締めの文"]) widths.push((await need(title)).w / zoomNow);
     for (const r of shown) {
       assert.deepEqual({ text: r.text, line: r.line, dotted: r.dotted, bar: r.bar }, { text: "", line: `1px 2px, 3px ${faint}`, dotted: true, bar: 0 });
       // このノートの並びは、いちばん広いノードでも 96px より狭いので、最小の長さになる
@@ -4493,12 +4493,11 @@ const step = async (name, fn) => {
     assert.ok(wide > 480, String(wide));
     assert.ok(Math.abs((await rules())[0].w - 480) < 1, JSON.stringify([await rules(), wide]));
     await load(NOTE);
-    // すぐ後ろが見出しの線は、その見出しと同じ並び（左端がそろい、上から 要約 → 線 → 仕組み）
-    const top = [await need("要約"), shown[0], await need("仕組み")];
-    for (const b of top) assert.ok(Math.abs(b.x - top[0].x) < 1.5, JSON.stringify(top.map((t) => t.x)));
-    for (let i = 1; i < top.length; i++) assert.ok(top[i].y > top[i - 1].y, JSON.stringify(top.map((t) => t.y)));
-    assert.ok((await need("要約の文")).x > top[0].x + 20);
-    // 後ろに文が続く線は、書かれた場所（前の見出しの中）のまま。線の後ろの文も動かない（上から 項目 → 線 → 締めの文）
+    // 見出しの間の線は、書かれた場所（前の見出しの中）のまま（左端がそろい、上から 要約の文 → 線。見出しより右）
+    const first = [await need("要約の文"), shown[0]];
+    assert.ok(Math.abs(first[1].x - first[0].x) < 1.5 && first[1].y > first[0].y, JSON.stringify(first));
+    assert.ok(first[0].x > (await need("要約")).x + 20);
+    // 後ろに文が続く線も同じ。線の後ろの文も動かない（上から 項目 → 線 → 締めの文）
     const inside = [await need("項目"), shown[1], await need("締めの文")];
     for (const b of inside) assert.ok(Math.abs(b.x - inside[0].x) < 1.5, JSON.stringify(inside.map((t) => t.x)));
     for (let i = 1; i < inside.length; i++) assert.ok(inside[i].y > inside[i - 1].y, JSON.stringify(inside.map((t) => t.y)));
@@ -4520,22 +4519,21 @@ const step = async (name, fn) => {
     assert.equal(await editing(), 0);
     assert.equal(await text(), NOTE);
 
-    // 見出しの間の線で Enter を押すと、同じ並びの見出しが足される
+    // 線で Enter を押すと、同じ見出しの中に、文が足される
     await key("Enter");
     await type("追加");
-    assert.equal(await text(), NOTE.replace("### 仕組み", "### 追加\n\n### 仕組み"));
+    assert.equal(await text(), NOTE.replace("### 仕組み", "追加\n\n### 仕組み"));
     await key("Control+z");
     assert.equal(await text(), NOTE);
 
-    // 文の後ろで Enter を押して --- と書くと、線になる。すぐ後ろが見出しなので、見出しの間の線になる
+    // 文の後ろで Enter を押して --- と書くと、その場所で、線になる。知らせは出ない
     await select("要約の文");
     await key("Enter");
     await type("***");
     assert.equal(await text(), NOTE.replace("要約の文\n\n---", "要約の文\n\n***\n\n---"));
     assert.equal((await rules()).length, 3);
-    // 置いた所と違う場所に出たので、右下に知らせる
-    assert.ok((await shownMessages()).some((m) => m === "区切り線を、次の見出しの手前に置きました。"), JSON.stringify(await shownMessages()));
-    assert.ok(Math.abs((await rules())[0].x - top[0].x) < 1.5);
+    assert.deepEqual(await shownMessages(), []);
+    for (const r of await rules()) if (r.y < (await need("仕組み")).y) assert.ok(Math.abs(r.x - first[0].x) < 1.5, JSON.stringify(r));
     await key("Control+z");
     assert.equal(await text(), NOTE);
 
@@ -4560,7 +4558,8 @@ const step = async (name, fn) => {
     await key("Control+z");
     assert.equal(await text(), NOTE);
 
-    // 線を、見出しの手前へ動かしても、ほかのノード（離れた線と、その後ろの項目）は、つられて動かない。知らせも出ない
+    // 線を、見出しの手前（見出しどうしの間）へ動かすと、すぐ前の見出しの中に入り、右下に知らせる。
+    // ほかのノード（離れた線と、その後ろの項目）は、つられて動かない
     const DRAG = "# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n";
     await load(DRAG);
     const before = { head: await need("ドラッグ"), a: await need("動かすノード"), b: await need("落とす先のノード"), lines: await rules() };
@@ -4573,12 +4572,13 @@ const step = async (name, fn) => {
     await page.mouse.up();
     await settle();
     assert.equal(await text(), DRAG.replace("## ドラッグ\n\n---\n\n", "---\n\n## ドラッグ\n\n"));
-    const after = { head: await need("ドラッグ"), a: await need("動かすノード"), b: await need("落とす先のノード"), lines: await rules() };
-    // 動かした線は「ドラッグ」と同じ並びに、残りの線と項目は「ドラッグ」の子のまま
-    assert.ok(Math.abs(after.lines[0].x - after.head.x) < 1.5 && after.lines[0].y < after.head.y, JSON.stringify(after));
-    for (const kept of [after.a, after.lines[1], after.b]) assert.ok(kept.x > after.head.x + 20, JSON.stringify(after));
+    const after = { head: await need("ドラッグ"), a: await need("動かすノード"), b: await need("落とす先のノード"), lines: (await rules()).sort((p, q) => p.y - q.y) };
+    // 動かした線は「並べる物」の中（「一番目」と同じ並びの下）に、残りの線と項目は「ドラッグ」の子のまま
+    const item = await need("一番目");
+    assert.ok(Math.abs(after.lines[0].x - item.x) < 1.5 && after.lines[0].y > item.y && after.lines[0].y < after.head.y, JSON.stringify([after, item]));
+    for (const kept of [after.a, after.lines[1], after.b]) assert.ok(kept.x > after.head.x + 20 && kept.y > after.lines[0].y, JSON.stringify(after));
     assert.ok((await need("aaaa")).x > after.b.x + 20);
-    assert.deepEqual(await shownMessages(), []);
+    assert.deepEqual(await shownMessages(), ["区切り線を、すぐ前の見出しの中に置きました。"]);
     await key("Control+z");
     assert.equal(await text(), DRAG);
     await load(NOTE);

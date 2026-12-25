@@ -17,7 +17,7 @@
 - [x] 3.1 `npm run lint` `npm run build` `npm run check:structure` `npm run test:unit` `npm run test:e2e`、実ノートの完全一致
 - [x] 3.2 `README.md`、`docs/design-notes.md`、`docs/backlog.md`、`docs/verification.md`
 - [x] 3.3 実物（Obsidian）で、本人の例のノート（`AIナレッジベース構築.md`）を開いて確かめ、`docs/verification.md` に書く
-- [ ] 3.4 archive して `openspec/specs/` に反映する
+- [ ] 3.4 archive して `openspec/specs/` に反映する（下の 6 のあとで）
 
 ## 4. 実物を触ったあとの直し（2026-12-25）
 
@@ -36,3 +36,12 @@
 - [x] 5.3 ランダムな操作のテストに「操作していないノードの親は変わらない」「線の行き先は 2 つだけ」を足す。本人の見つけた形を、単体テストと操作テストに足す
 - [x] 5.4 `README.md`、`docs/design-notes.md`
 - [x] 5.5 実物（Obsidian）で、本人の見つけた形を確かめる
+
+## 6. 置き場所の決まりを全部外す（2026-12-25 14:46）
+
+- [x] 6.1 `parse.ts`: 線を別の並びへ移す `placeRules` を消す（線は、ふつうの文と同じ場所に読む）
+- [x] 6.2 `kinds.ts`: 動かした見出しが、線より前に入ったときも、見出しの種類を隣に合わせて変える
+- [x] 6.3 `placement.ts` `editor/state.ts` `ui/notices.ts`: 線の知らせを「すぐ前の見出しの中に置きました」の 1 つにする。入った先がたたんであれば開く
+- [x] 6.4 単体テストと操作テストを合わせる。ランダムな操作の見張りを、区切り線も含めた「操作していないノードは 1 つも動かない」に強める
+- [x] 6.5 `README.md`、`docs/design-notes.md`。変更の名前を `add-rule-nodes` に替える（前の名前 `place-rules-between-headings` は、やめた読み方の名前）
+- [ ] 6.6 実物（Obsidian）で確かめる

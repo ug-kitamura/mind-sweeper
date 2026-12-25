@@ -9,7 +9,7 @@
 import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldedPaths } from "../domain/folds";
 import { KindChange, kindChanges } from "../domain/kinds";
-import { displaced, parentIds, RulePlace } from "../domain/placement";
+import { displaced, parentIds } from "../domain/placement";
 import { isCommentOnly, parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
@@ -47,9 +47,9 @@ export interface EditorChange {
   selectionBefore: readonly number[] | null;
   /** 置いた場所に合わせて、種類が自動で変わったノード（変わり方ごとの数）。無ければ空。 */
   converted: readonly KindChange[];
-  /** Markdown の並びに合わせて、置いた所と違う親の下に出た区切り線が、どこに出たか（線ごとに 1 つ）。無ければ空。 */
-  rulesMoved: readonly RulePlace[];
-  /** 区切り線の決まりのほかで、命令が置いた所と違う場所に出たノードの数。ふつうは 0。 */
+  /** 見出しの後ろに置かれて、すぐ前の見出しの中へ入った区切り線の数。 */
+  rulesMoved: number;
+  /** そのほかで、命令が置いた所と違う場所に出たノードの数。ふつうは 0。 */
   othersMoved: number;
 }
 
@@ -394,9 +394,18 @@ export abstract class EditorState {
     this.nodes = indexNodes(this.doc.root);
     if (!this.nodes.has(this.selId)) this.selId = this.doc.root.id;
     const moved = displaced(placed, this.doc.root);
+    // 置いた所と違う場所に出たノードが、たたんだ枝の中に隠れないように、そこまでを開く
+    let opened = false;
+    for (const id of moved.ids) {
+      for (let p = this.nodes.get(id)?.parent; p; p = p.parent) {
+        opened ||= p.collapsed;
+        p.collapsed = false;
+      }
+    }
     this.emit({
       tree: true,
       content: true,
+      folds: opened,
       converted: kindChanges(before.root, this.doc.root, typedId),
       rulesMoved: moved.rules,
       othersMoved: moved.others,
@@ -415,7 +424,7 @@ export abstract class EditorState {
       restored: change.restored ?? false,
       selectionBefore: change.selectionBefore ?? null,
       converted: change.converted ?? [],
-      rulesMoved: change.rulesMoved ?? [],
+      rulesMoved: change.rulesMoved ?? 0,
       othersMoved: change.othersMoved ?? 0,
     });
   }

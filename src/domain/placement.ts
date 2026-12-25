@@ -2,15 +2,14 @@
 // 木は、書き出した Markdown を読み直した形が正しい（settle）。命令が置いたとおりの場所に出なかったノードは、画面で知らせる。
 import type { ReadonlyNode } from "./tree";
 
-/** 置き直された区切り線が、どこに出たか。次の見出しの手前、いちばん上の並びの最後。 */
-export type RulePlace = "beforeHeading" | "top";
-
-/** 読み直しで、命令が置いた所と違う親の下に出たノード。 */
+/** 読み直しで、命令が置いた所と違う親の下に出たノードの数。 */
 export interface Displaced {
-  /** 区切り線が、どこに出たか（線ごとに 1 つ）。 */
-  rules: readonly RulePlace[];
-  /** 区切り線の決まり（見出しの手前、いちばん上の並びの最後）のほかで、場所が変わったノードの数。 */
+  /** すぐ前の見出しの中へ入った区切り線の数。 */
+  rules: number;
+  /** そのほかの、場所が変わったノードの数。決まりの上では 0。 */
   others: number;
+  /** 場所が変わったノードの id。 */
+  ids: number[];
 }
 
 /** ノードごとの、親の id。 */
@@ -26,22 +25,20 @@ export function parentIds(root: ReadonlyNode): Map<number, number> {
 
 /**
  * 読み直した木（root）で、親が placed（読み直す前の木の `parentIds`）と違うノードを数える。
- * 読み直しで場所が変わってよいのは、区切り線だけ（すぐ後ろが見出しなら、その手前。ノートの最後なら、いちばん上の並びの最後）。
- * それ以外が 1 つでもあれば、others に数える（知らせるため。決まりの上では、起きない）。
+ * 読み直しで場所が変わってよいのは、見出しの後ろに置かれた区切り線だけ（Markdown では、すぐ前の見出しの中身として読まれる。
+ * 区切り線は見出しになれないので、種類ではなく場所が変わる）。それ以外が 1 つでもあれば、others に数える（知らせるため）。
  */
 export function displaced(placed: ReadonlyMap<number, number>, root: ReadonlyNode): Displaced {
-  const rules: RulePlace[] = [];
-  let others = 0;
+  const out: Displaced = { rules: 0, others: 0, ids: [] };
   const visit = (n: ReadonlyNode): void => {
     const parent = n.parent;
     if (parent && placed.has(n.id) && placed.get(n.id) !== parent.id) {
-      const next = parent.children.slice(parent.children.indexOf(n) + 1).find((s) => s.kind !== "rule");
-      if (n.kind === "rule" && next?.kind === "heading") rules.push("beforeHeading");
-      else if (n.kind === "rule" && !next && !parent.parent) rules.push("top");
-      else others++;
+      if (n.kind === "rule" && parent.kind === "heading") out.rules++;
+      else out.others++;
+      out.ids.push(n.id);
     }
     n.children.forEach(visit);
   };
   visit(root);
-  return { rules, others };
+  return out;
 }

@@ -539,7 +539,7 @@ test("選択の置き換えは、前に選んでいたノードを知らせる�
   const first = other.root.children[0];
   other.select([first.id]);
   assert.deepEqual(seen, [
-    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: [], othersMoved: 0 },
+    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: 0, othersMoved: 0 },
   ]);
   ed.select([find("a11").id, find("a12").id]);
   assert.equal(ed.selected.text, "a12");
@@ -884,7 +884,7 @@ test("置いた場所に合わせて種類が変わると、変わり方ごと�
   // 見出しを項目の子に動かすと、バレットになる
   assert.equal(ed.move(find("A1"), find("x"), "child"), "moved");
   assert.deepEqual(last().converted, [{ from: "heading", to: "bullet", count: 1 }]);
-  assert.deepEqual(last().rulesMoved, []);
+  assert.equal(last().rulesMoved, 0);
   // 文を 2 つまとめて項目の子に動かすと、2 個と数える
   assert.ok(ed.moveAll([find("文 1"), find("文 2")], find("y"), "child"));
   assert.deepEqual(last().converted, [{ from: "text", to: "bullet", count: 2 }]);
@@ -902,24 +902,31 @@ test("置いた場所に合わせて種類が変わると、変わり方ごと�
   assert.equal(find("x").kind, "ordered");
   assert.deepEqual(last().converted, []);
 
-  // 区切り線: いちばん最後の見出しの中に置いた線は、いちばん上の並びへ置き直され、その数を知らせる
+  // 区切り線: 見出しの中に置いた線は、置いたとおりの場所に残り、知らせない
   ed.load("# A\n\na\n\n---\n\n# B\n\nb\n", "t", { reset: true });
   assert.equal(ed.move(find("---"), find("B"), "child"), "moved");
-  assert.deepEqual(last().rulesMoved, ["top"]);
-  assert.equal(find("---").parent, ed.root);
-  // 見出しの中の最後に置いた線は、次の見出しの手前へ置き直される
-  assert.equal(ed.move(find("---"), find("a"), "after"), "moved");
-  assert.deepEqual(last().rulesMoved, ["beforeHeading"]);
-  // 置いたとおりの場所に残る線は、知らせない
-  assert.equal(ed.move(find("---"), find("a"), "before"), "moved");
-  assert.deepEqual(last().rulesMoved, []);
+  assert.equal(last().rulesMoved, 0);
+  assert.equal(find("---").parent, find("B"));
+  // 見出しの後ろ（見出しどうしの間）に置いた線は、すぐ前の見出しの中に入り、そう知らせる
+  assert.equal(ed.move(find("---"), find("A"), "after"), "moved");
+  assert.equal(last().rulesMoved, 1);
   assert.equal(find("---").parent, find("A"));
-  // 見出しの子のいちばん下に置いても、その中の最後の見出しの中に出る線は、そう知らせる
-  // 線を動かしても、ほかのノードはつられて動かない（離れた線と、その後ろの項目は、そのまま）。知らせも出ない
+  assert.equal(ed.move(find("---"), find("a"), "before"), "moved");
+  assert.equal(last().rulesMoved, 0);
+  assert.equal(ed.move(find("---"), find("B"), "after"), "moved");
+  assert.deepEqual([last().rulesMoved, last().othersMoved], [1, 0]);
+  assert.equal(find("---").parent, find("B"));
+  // たたんだ見出しの後ろに置いた線は、その見出しの中に入る。隠れないように、見出しを開く
+  assert.equal(ed.move(find("---"), find("a"), "before"), "moved");
+  ed.toggleFold(find("B"));
+  assert.equal(find("B").collapsed, true);
+  assert.equal(ed.move(find("---"), find("B"), "after"), "moved");
+  assert.deepEqual([find("---").parent, find("B").collapsed, last().folds], [find("B"), false, true]);
+  // 線を動かしても、ほかのノードはつられて動かない（離れた線と、その後ろの項目は、そのまま）
   ed.load("# 見た目\n\n## 並べる物\n\n1. 一番目\n\n## ドラッグ\n\n---\n\n- 動かすノード\n\n---\n\n- 落とす先のノード\n  - aaaa\n", "t", { reset: true });
   assert.equal(ed.move(find("---"), find("ドラッグ"), "before"), "moved");
-  assert.deepEqual([last().rulesMoved, last().othersMoved, last().converted], [[], 0, []]);
-  assert.equal(find("---").parent, find("見た目"));
+  assert.deepEqual([last().rulesMoved, last().othersMoved, last().converted], [1, 0, []]);
+  assert.equal(find("---").parent, find("並べる物"));
   assert.equal(find("動かすノード").parent, find("ドラッグ"));
   assert.equal(find("落とす先のノード").parent, find("ドラッグ"));
   assert.equal(find("ドラッグ").children.filter((c) => c.kind === "rule").length, 1);

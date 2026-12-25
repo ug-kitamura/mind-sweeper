@@ -24,7 +24,7 @@ import { SearchController } from "./parts/search-controller";
 import { ToolPanel } from "./parts/tool-panel";
 import { Viewport } from "./parts/viewport";
 import type { MapHost, MapMessage, MapOptions, MapPort, ViewState } from "./ports";
-import { kindNotice, othersNotice, ruleNotices } from "./notices";
+import { kindNotice, othersNotice, ruleNotice } from "./notices";
 import { Stage } from "./stage";
 
 /** 部品と、外への窓口を並べた表。どの部品にも、この表を渡す（部品は、自分の Needs に書いた分だけが見える）。 */
@@ -130,11 +130,8 @@ export class MindMap implements MapPort {
     if (change.restored) p.layout.show(this.editor.selectedId);
     if (change.content) p.store.onChange();
     if (change.folds) p.store.onFoldChange();
-    const notice = kindNotice(p.t, change.converted);
-    if (notice) p.messages.show(notice);
-    for (const text of ruleNotices(p.t, change.rulesMoved)) p.messages.show(text);
-    const others = othersNotice(p.t, change.othersMoved);
-    if (others) p.messages.show(others);
+    const notices = [kindNotice(p.t, change.converted), ruleNotice(p.t, change.rulesMoved), othersNotice(p.t, change.othersMoved)];
+    for (const text of notices) if (text) p.messages.show(text);
   }
 
   refresh(): void {

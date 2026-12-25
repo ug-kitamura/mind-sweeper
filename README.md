@@ -48,7 +48,8 @@ Mind Sweeper is not in Obsidian's list of community plugins yet. For now, place 
 
 1. Download `mind-sweeper-<version>.zip` from [Releases](../../releases) and unzip it. You get a folder named `mind-sweeper`.
 2. Put that folder into `.obsidian/plugins/` in your vault.
-3. In Obsidian, go to "Settings → Community plugins" and enable Mind Sweeper.
+3. In Obsidian, open "Settings → Community plugins". If community plugins are still turned off (restricted mode), turn them on first.
+4. Enable Mind Sweeper in the list of installed plugins. If it is not in the list, press the reload button beside the list, or restart Obsidian.
 
 ## First steps
 

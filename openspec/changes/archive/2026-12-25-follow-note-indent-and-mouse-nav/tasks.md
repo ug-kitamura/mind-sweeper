@@ -31,5 +31,5 @@
 
 - [x] 6.1 `npm run lint` `npm run build` `npm run check:structure` `npm run test:unit` `npm run test:e2e`、実ノートの完全一致
 - [x] 6.2 `README.md`（設定の表、ファイルの書かれ方、プレゼンモード、マウス）、`docs/design-notes.md`、`docs/backlog.md`（入れた 4 件を消す）
-- [ ] 6.3 実物（Obsidian）で確かめ、`docs/verification.md` に書く（マウスの戻る・進むは、本人のマウスで）
-- [ ] 6.4 archive して `openspec/specs/` に反映する
+- [x] 6.3 実物（Obsidian）で確かめ、`docs/verification.md` に書く（マウスの戻る・進むは、本人のマウスで。本人が OK、2026-12-25 15:23）
+- [x] 6.4 archive して `openspec/specs/` に反映する

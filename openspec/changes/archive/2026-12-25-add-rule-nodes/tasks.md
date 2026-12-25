@@ -17,7 +17,7 @@
 - [x] 3.1 `npm run lint` `npm run build` `npm run check:structure` `npm run test:unit` `npm run test:e2e`、実ノートの完全一致
 - [x] 3.2 `README.md`、`docs/design-notes.md`、`docs/backlog.md`、`docs/verification.md`
 - [x] 3.3 実物（Obsidian）で、本人の例のノート（`AIナレッジベース構築.md`）を開いて確かめ、`docs/verification.md` に書く
-- [ ] 3.4 archive して `openspec/specs/` に反映する（下の 6 のあとで）
+- [x] 3.4 archive して `openspec/specs/` に反映する（下の 6 のあとで）
 
 ## 4. 実物を触ったあとの直し（2026-12-25）
 

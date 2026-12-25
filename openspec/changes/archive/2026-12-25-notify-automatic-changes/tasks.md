@@ -17,4 +17,4 @@
 - [x] 3.7 区切り線の置き場所の決まりを外した（変更 `add-rule-nodes`）のに合わせて、線の知らせを「すぐ前の見出しの中に置きました」の 1 つにする。土台の決まりから、区切り線の例外を外す
 - [x] 3.6 比べる相手を全部のノードに広げ、区切り線の決まりのほかで場所が変わったノードの数も知らせる（`domain/placement.ts`）。仕様 `markdown-node-mapping` に「操作していないノードは動かさない」を足す
 - [x] 3.3 実物（Obsidian）で確かめ、`docs/verification.md` に書く
-- [ ] 3.4 archive して `openspec/specs/` に反映する
+- [x] 3.4 archive して `openspec/specs/` に反映する

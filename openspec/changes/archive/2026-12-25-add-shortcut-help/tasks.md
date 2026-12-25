@@ -16,4 +16,4 @@
 - [x] 3.3 `npm run lint` `npm run build` `npm run check:structure` `npm run test:unit` `npm run test:e2e`、実ノートの完全一致
 - [x] 3.4 `README.md`、`docs/design-notes.md`
 - [x] 3.5 実物（Obsidian）で確かめ、`docs/verification.md` に書く（ボタンの絵と場所、表の色、`F2` などのキー）
-- [ ] 3.6 archive して `openspec/specs/` に反映する
+- [x] 3.6 archive して `openspec/specs/` に反映する

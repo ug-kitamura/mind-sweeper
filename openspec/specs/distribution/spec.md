@@ -2,99 +2,110 @@
 
 ## Purpose
 
-ビルドしたプラグインのファイルを、GitHub Actions で残し、タグからリリースを作る。
+Keeps the built plugin files with GitHub Actions and creates releases from tags.
 
 ## Requirements
 
-### Requirement: ビルドした物を残す
-PR と main への push のたびに、GitHub Actions でビルドし、プラグインに要る 3 ファイル（`main.js` `manifest.json` `styles.css`）を、1 つの成果物として残す MUST。成果物を落として開くと、`mind-sweeper/` のフォルダの中に 3 ファイルがあり、そのまま保管庫の `.obsidian/plugins/` に置ける MUST。ビルドに失敗したときは、ワークフローを失敗にする MUST。
+### Requirement: Keep the build output
+On every pull request and every push to main, GitHub Actions MUST build the plugin and keep the three files it needs (`main.js`, `manifest.json`, `styles.css`) as a single artifact. When the artifact is downloaded and unpacked, the three files MUST be inside a `mind-sweeper/` folder that can be placed in a vault's `.obsidian/plugins/` as it is. If the build fails, the workflow MUST fail.
 
-#### Scenario: PR のビルド
-- **WHEN** PR を出す
-- **THEN** ワークフローの成果物に `mind-sweeper` があり、中に `mind-sweeper/main.js` `mind-sweeper/manifest.json` `mind-sweeper/styles.css` がある
+#### Scenario: Build of a pull request
+- **WHEN** a pull request is opened
+- **THEN** the workflow has an artifact `mind-sweeper` that contains `mind-sweeper/main.js`, `mind-sweeper/manifest.json` and `mind-sweeper/styles.css`
 
-### Requirement: タグでリリースを作る
-バージョンの番号だけのタグ（`0.2.0` の形。`v` を付けない）を push すると、GitHub Actions でビルドとテストをして、そのタグの GitHub のリリースを作る MUST。リリースには、`main.js` `manifest.json` `styles.css` の 3 ファイルと、3 ファイルを `mind-sweeper/` のフォルダに入れた zip（`mind-sweeper-<バージョン>.zip`）を付ける MUST。タグが `manifest.json` の `version` と違うとき、ビルドかテストに失敗したときは、リリースを作らず、ワークフローを失敗にする MUST。
+### Requirement: A tag creates a release
+When a tag that is only a version number (like `0.2.0`, without `v`) is pushed, GitHub Actions MUST build and test, then create the GitHub release for that tag. The release MUST carry the three files `main.js`, `manifest.json` and `styles.css`, and a zip that holds the three files in a `mind-sweeper/` folder (`mind-sweeper-<version>.zip`). If the tag differs from `version` in `manifest.json`, or the build or the tests fail, no release MUST be created and the workflow MUST fail.
 
-#### Scenario: タグを付ける
-- **WHEN** `manifest.json` の `version` を `0.2.0` にしてコミットし、タグ `0.2.0` を push する
-- **THEN** リリース `0.2.0` ができ、3 ファイルと `mind-sweeper-0.2.0.zip` が付いている
+#### Scenario: Tagging
+- **WHEN** `version` in `manifest.json` is set to `0.2.0` and committed, and the tag `0.2.0` is pushed
+- **THEN** the release `0.2.0` is created with the three files and `mind-sweeper-0.2.0.zip`
 
-#### Scenario: 番号が違う
-- **WHEN** `manifest.json` の `version` が `0.1.0` のまま、タグ `0.2.0` を push する
-- **THEN** ワークフローが失敗し、リリースはできない
+#### Scenario: Numbers differ
+- **WHEN** the tag `0.2.0` is pushed while `version` in `manifest.json` is still `0.1.0`
+- **THEN** the workflow fails and no release is created
 
 ### Requirement: Lint
-コードの書き方を、Obsidian の公式の ESLint プラグイン（`eslint-plugin-obsidianmd`）の推奨セットで確かめられる MUST。`npm run lint` で、プロジェクトの全体（ソース、`manifest.json`、`package.json`）を確かめる MUST。誤りが 1 つでもあれば、失敗にする MUST。警告は、わざと残した物（非推奨だが代わりの無い API と、古い Obsidian でも出せる設定画面の、合わせて 4 件）だけを許し、それより増えたら失敗にする MUST。PR と main への push のたびに、GitHub Actions で Lint をかけ、失敗したらワークフローを失敗にする MUST。リリースのタグでも、Lint に失敗したらリリースを作らない MUST。わざと残す警告は、その行に理由を書く MUST。ルール全体は切らない MUST（`manifest.json` の説明の書き方の確かめだけは、説明を英語にするときまで外す）。
+The coding style MUST be verifiable with the recommended set of Obsidian's official ESLint plugin (`eslint-plugin-obsidianmd`). `npm run lint` MUST check the whole project (the source, `manifest.json`, `package.json`). It MUST fail on any error. Warnings MUST be allowed only for the ones left on purpose (four in total: deprecated APIs that have no replacement, and a settings screen that also works on older Obsidian), and it MUST fail when there are more. GitHub Actions MUST run the lint on every pull request and every push to main, and the workflow MUST fail when it fails. On release tags too, no release MUST be created when the lint fails. Each warning left on purpose MUST have its reason written on that line. No rule MUST be turned off as a whole.
 
-#### Scenario: 違反のある PR
-- **WHEN** `innerHTML` に文字を入れるコードを足して PR を出す
-- **THEN** GitHub Actions の Lint が失敗し、どの行のどのルールかが出る
+#### Scenario: A pull request with a violation
+- **WHEN** a pull request adds code that puts text into `innerHTML`
+- **THEN** the lint in GitHub Actions fails and prints which rule on which line
 
-#### Scenario: 違反が無い
-- **WHEN** main のコードで `npm run lint` を流す
-- **THEN** 誤りは出ず、わざと残した警告 4 件だけが出て、成功で終わる
+#### Scenario: No violations
+- **WHEN** `npm run lint` is run on the code of main
+- **THEN** no errors appear, only the four warnings left on purpose, and it ends successfully
 
-#### Scenario: タグ
-- **WHEN** Lint に失敗するコードにリリースのタグを付ける
-- **THEN** ワークフローが失敗し、リリースはできない
+#### Scenario: A tag
+- **WHEN** a release tag is put on code that fails the lint
+- **THEN** the workflow fails and no release is created
 
-#### Scenario: 警告が増えた
-- **WHEN** 非推奨の API を、新しい所で使って PR を出す
-- **THEN** 警告が 5 件になり、GitHub Actions の Lint が失敗する
+#### Scenario: More warnings
+- **WHEN** a pull request uses a deprecated API in a new place
+- **THEN** there are five warnings and the lint in GitHub Actions fails
 
-### Requirement: ライセンスと作者
-プラグインは MIT ライセンスで出す MUST。リポジトリの直下に `LICENSE`（MIT の全文。著作権者は `ug-kitamura`）を置く MUST。`manifest.json` の `author` は `ug-kitamura` にする MUST。ビルドに入れている、ほかの人の物（コード、線画の形）は、名前、著作権の表示、ライセンスの全文を `THIRD-PARTY-NOTICES.md` に書く MUST。ビルドした `main.js` の先頭に、`LICENSE` と `THIRD-PARTY-NOTICES.md` の中身をコメントで入れる MUST。PR と main への push のたびに、GitHub Actions で、ビルドした `main.js` にこの表示が入っていることを確かめる MUST。
+### Requirement: License and author
+The plugin MUST be released under the MIT license. `LICENSE` (the full MIT text; the copyright holder is `ug-kitamura`) MUST be placed at the top of the repository. `author` in `manifest.json` MUST be `ug-kitamura`. For other people's work included in the build (code, icon shapes), the name, the copyright notice and the full license text MUST be written in `THIRD-PARTY-NOTICES.md`. The content of `LICENSE` and `THIRD-PARTY-NOTICES.md` MUST be placed as a comment at the head of the built `main.js`. On every pull request and every push to main, GitHub Actions MUST verify that the built `main.js` contains these notices.
 
-#### Scenario: リポジトリのライセンス
-- **WHEN** リポジトリの直下を見る
-- **THEN** `LICENSE` があり、MIT の全文と「Copyright (c) 2026 ug-kitamura」が書いてある
+#### Scenario: License of the repository
+- **WHEN** someone looks at the top of the repository
+- **THEN** there is a `LICENSE` with the full MIT text and "Copyright (c) 2026 ug-kitamura"
 
-#### Scenario: 配る物の表示
-- **WHEN** ビルドした `main.js` の先頭を見る
-- **THEN** Mind Sweeper の MIT の文と、html-to-image と Lucide の著作権の表示とライセンスの文が、コメントで入っている
+#### Scenario: Notices in the distributed file
+- **WHEN** someone looks at the head of the built `main.js`
+- **THEN** the MIT text of Mind Sweeper, and the copyright notices and license texts of html-to-image and Lucide, are there as a comment
 
-#### Scenario: 表示が抜けた
-- **WHEN** ビルドした `main.js` に、同梱している物の著作権の表示が入っていない
-- **THEN** GitHub Actions のワークフローが失敗する
+#### Scenario: A notice is missing
+- **WHEN** the built `main.js` lacks the copyright notice of something that is bundled
+- **THEN** the GitHub Actions workflow fails
 
-### Requirement: 依存の脆弱性を確かめる
-配る物（`main.js`）に入る依存に、既知の脆弱性が無いことを、`npm run check:deps` で確かめられる MUST。PR と main への push のたびに、GitHub Actions でこれを流し、1 件でもあれば、ワークフローを失敗にする MUST。リリースのタグでも流し、失敗したらリリースを作らない MUST。開発にだけ使う依存の脆弱性では、失敗にしない MUST（配る物に入らないため）。
+### Requirement: Check dependencies for vulnerabilities
+It MUST be verifiable with `npm run check:deps` that the dependencies that go into the distributed file (`main.js`) have no known vulnerabilities. GitHub Actions MUST run it on every pull request and every push to main, and the workflow MUST fail if there is even one. It MUST also run on release tags, and no release MUST be created if it fails. Vulnerabilities in development-only dependencies MUST NOT make it fail (they do not go into the distributed file).
 
-#### Scenario: 脆弱性が無い
-- **WHEN** 配る物に入る依存に既知の脆弱性が無い状態で、PR を出す
-- **THEN** GitHub Actions の依存の確かめが通る
+#### Scenario: No vulnerabilities
+- **WHEN** a pull request is opened while the bundled dependencies have no known vulnerabilities
+- **THEN** the dependency check in GitHub Actions passes
 
-#### Scenario: 配る物に入る依存に脆弱性
-- **WHEN** 配る物に入る依存に、既知の脆弱性が公表される
-- **THEN** GitHub Actions のワークフローが失敗し、タグを push してもリリースはできない
+#### Scenario: A vulnerability in a bundled dependency
+- **WHEN** a known vulnerability is published for a dependency that goes into the distributed file
+- **THEN** the GitHub Actions workflow fails, and pushing a tag creates no release
 
-#### Scenario: 開発用の依存の脆弱性
-- **WHEN** 開発にだけ使う依存に、既知の脆弱性がある
-- **THEN** GitHub Actions の依存の確かめは通る
+#### Scenario: A vulnerability in a development dependency
+- **WHEN** a development-only dependency has a known vulnerability
+- **THEN** the dependency check in GitHub Actions passes
 
-### Requirement: 依存の更新を知らせる
-Dependabot で、npm の依存と GitHub Actions の更新を、週に 1 回、PR で知らせる MUST。開発にだけ使う依存の更新は 1 つの PR に、GitHub Actions の更新も 1 つの PR にまとめる MUST。公式の Lint が対応していない TypeScript と ESLint のメジャー更新は、知らせない MUST。Dependabot の PR を自動でマージしない MUST。同梱している依存の版が上がったのに `THIRD-PARTY-NOTICES.md` の版を直していないときは、GitHub Actions のワークフローを失敗にする MUST。
+### Requirement: Notify of dependency updates
+Dependabot MUST announce updates of npm dependencies and GitHub Actions once a week as pull requests. Updates of development-only dependencies MUST be grouped into one pull request, and updates of GitHub Actions into another. Major updates of TypeScript and ESLint, which the official lint does not support, MUST NOT be announced. Dependabot pull requests MUST NOT be merged automatically. When the version of a bundled dependency goes up but the version in `THIRD-PARTY-NOTICES.md` is not updated, the GitHub Actions workflow MUST fail.
 
-#### Scenario: 開発用の依存の更新
-- **WHEN** 開発にだけ使う依存に、新しい版がいくつか出る
-- **THEN** 次の週の知らせで、それらをまとめた PR が 1 つできる
+#### Scenario: Updates of development dependencies
+- **WHEN** several development-only dependencies get new versions
+- **THEN** the next weekly announcement creates one pull request that groups them
 
-#### Scenario: 同梱している依存の更新
-- **WHEN** html-to-image の版を上げて、`THIRD-PARTY-NOTICES.md` を直さずに PR を出す
-- **THEN** GitHub Actions のワークフローが失敗する
+#### Scenario: Update of a bundled dependency
+- **WHEN** a pull request raises the version of html-to-image without updating `THIRD-PARTY-NOTICES.md`
+- **THEN** the GitHub Actions workflow fails
 
-### Requirement: 同梱する依存のライセンスを確かめる
-配る物（`main.js`）に入る依存（間接の依存も含む）のすべてについて、ライセンスが許した物（MIT、ISC、BSD-2-Clause、BSD-3-Clause、0BSD、Apache-2.0）であること、`THIRD-PARTY-NOTICES.md` にその名前と版の見出しがあることを、`npm run check:licenses` で確かめられる MUST。PR と main への push のたびに、GitHub Actions でこれを流し、合わない物が 1 つでもあれば、ワークフローを失敗にする MUST。リリースのタグでも流し、失敗したらリリースを作らない MUST。失敗のときは、どの依存の、何が合わないかを出す MUST。開発にだけ使う依存は、見ない MUST（配る物に入らないため）。
+### Requirement: Check the licenses of bundled dependencies
+For every dependency that goes into the distributed file (`main.js`), indirect ones included, it MUST be verifiable with `npm run check:licenses` that its license is an allowed one (MIT, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0) and that `THIRD-PARTY-NOTICES.md` has a heading with its name and version. GitHub Actions MUST run it on every pull request and every push to main, and the workflow MUST fail if even one does not conform. It MUST also run on release tags, and no release MUST be created if it fails. On failure it MUST print which dependency fails on what. Development-only dependencies MUST NOT be checked (they do not go into the distributed file).
 
-#### Scenario: すべて合っている
-- **WHEN** 配る物に入る依存がすべて許したライセンスで、`THIRD-PARTY-NOTICES.md` に名前と版の見出しがある
-- **THEN** `npm run check:licenses` が通る
+#### Scenario: Everything conforms
+- **WHEN** every bundled dependency has an allowed license and `THIRD-PARTY-NOTICES.md` has a heading with its name and version
+- **THEN** `npm run check:licenses` passes
 
-#### Scenario: 許していないライセンスの依存
-- **WHEN** 配る物に入る依存に、GPL など、許していないライセンスの物を足す
-- **THEN** `npm run check:licenses` が失敗し、その依存の名前とライセンスが出る
+#### Scenario: A dependency with a license that is not allowed
+- **WHEN** a dependency with a license that is not allowed, such as GPL, is added to the bundle
+- **THEN** `npm run check:licenses` fails and prints the name and license of that dependency
 
-#### Scenario: 表示が無い、または版が古い
-- **WHEN** 配る物に入る依存を足すか、版を上げて、`THIRD-PARTY-NOTICES.md` を直さない
-- **THEN** `npm run check:licenses` が失敗し、足りない見出しが出る
+#### Scenario: Notice missing or version outdated
+- **WHEN** a bundled dependency is added or its version raised without updating `THIRD-PARTY-NOTICES.md`
+- **THEN** `npm run check:licenses` fails and prints the missing heading
+
+### Requirement: Manifest for the community listing
+`description` in `manifest.json` MUST be written in English, start with an action, end with a period, be at most 250 characters and contain neither "Obsidian" nor "plugin". `isDesktopOnly` MUST be `true` as long as the plugin has not been checked on mobile. The lint (`npm run lint`) MUST check the format of the description.
+
+#### Scenario: The description
+- **WHEN** `npm run lint` is run on the code of main
+- **THEN** the check of the manifest, including the description format, reports nothing
+
+#### Scenario: Desktop only
+- **WHEN** someone looks at `manifest.json`
+- **THEN** `isDesktopOnly` is `true`

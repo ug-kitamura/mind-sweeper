@@ -1,298 +1,298 @@
 # map-appearance Specification
 
 ## Purpose
-マップの配置と見た目（左から右の 1 方向、下線で見せるノード、種類のラベル、チェックの印、見出しとルートの大きさ、折りたたみの丸）を定める。飾りを減らし、文字の構成に集中できるようにする。
+Defines the layout and look of the map (one direction from left to right, nodes shown with an underline, kind labels, checkbox marks, the size of headings and the root, the fold circle). It reduces decoration so that the user can concentrate on the structure of the text.
 
 ## Requirements
 
-### Requirement: 左から右への配置
-マップは、ルートを左に置き、子を右へ並べる 1 方向だけで配置する MUST。左右への振り分けは行わず、そのための設定も持たない。
+### Requirement: Left-to-right layout
+The map MUST be laid out in one direction only, with the root on the left and children lined up to the right. Nodes are not distributed to both sides, and there is no setting for that.
 
-#### Scenario: 子の多いルート
-- **WHEN** 第 1 階層のノードが 10 個あるノートを開く
-- **THEN** 10 個すべてがルートの右側に、ファイルの順に上から並ぶ
+#### Scenario: A root with many children
+- **WHEN** a note with 10 first-level nodes is opened
+- **THEN** all 10 are lined up on the right side of the root, from the top in file order
 
-#### Scenario: 以前の設定が残っている
-- **WHEN** 以前の版で展開方向を「左右に振り分ける」にしていた設定ファイルのまま、新しい版を使う
-- **THEN** エラーにならず、右側だけに並ぶ
+#### Scenario: An earlier setting remains
+- **WHEN** a new version is used with a settings file in which an earlier version had the direction set to "distribute to both sides"
+- **THEN** there is no error and nodes are lined up on the right side only
 
-### Requirement: ノードの見た目
-見出し以外のノードは箱で囲まず、文字の下に細い線を引いて表す MUST（見出しとルートは枠で表す）。枝ごとの色分けは行わず、線と文字は Obsidian のテーマの色を使う MUST。選んでいるノードだけ、薄い背景色を付ける。選択の背景色は、テーマの文字の選択の色（アクセント色の薄い色）をさらに薄めた色にし、表の線やコードの文字が背景に埋もれないようにする MUST。複数のノードを選んでいるときは、選んでいる全部に同じ背景色を付ける MUST。長い文字は、設定した 1 行の文字数で折り返す。兄弟の縦の間隔は、1 文 1 ノードのノートが 1 画面に多く入るように詰める。
+### Requirement: Look of nodes
+Nodes other than headings MUST NOT be boxed and MUST be shown with a thin line under the text (headings and the root are shown with a frame). Branches MUST NOT be color-coded; lines and text MUST use the colors of the Obsidian theme. Only the selected node gets a pale background color. The selection background MUST be a further diluted version of the theme's text selection color (a pale accent color), so that table lines and code text do not sink into the background. When several nodes are selected, all of them MUST get the same background color. Long text wraps at the configured characters per line. The vertical gap between siblings is tight, so that many nodes fit on one screen in a note with one sentence per node.
 
-#### Scenario: 色分けなし
-- **WHEN** 第 1 階層の枝が 5 本あるノートを開く
-- **THEN** 5 本の枝の線と文字は同じ色で表示される
+#### Scenario: No color coding
+- **WHEN** a note with five first-level branches is opened
+- **THEN** the lines and text of the five branches are shown in the same color
 
-#### Scenario: 選択
-- **WHEN** バレットのノードを選ぶ
-- **THEN** そのノードだけに薄いアクセント色の背景が付き、ほかのバレットや文のノードには付かない
+#### Scenario: Selection
+- **WHEN** a bullet node is selected
+- **THEN** only that node gets a pale accent-colored background, and other bullet and text nodes do not
 
-#### Scenario: 複数の選択
-- **WHEN** 3 つのノードを選ぶ
-- **THEN** 3 つのノードに同じ薄い背景色が付き、ほかのノードには付かない
+#### Scenario: Multiple selection
+- **WHEN** three nodes are selected
+- **THEN** the three nodes get the same pale background color and other nodes do not
 
-#### Scenario: 表を選ぶ
-- **WHEN** 表のノードを選ぶ
-- **THEN** 表の縦横の線が、選択の背景の上でも見える
+#### Scenario: Select a table
+- **WHEN** a table node is selected
+- **THEN** the horizontal and vertical lines of the table are visible over the selection background
 
-#### Scenario: 暗いテーマ
-- **WHEN** Obsidian を暗いテーマに切り替える
-- **THEN** 線・文字・選択の背景がテーマに合わせて変わり、読める濃さを保つ
+#### Scenario: Dark theme
+- **WHEN** Obsidian is switched to a dark theme
+- **THEN** the lines, the text and the selection background change with the theme and stay readable
 
-### Requirement: 種類のラベル
-バレットと番号のノードの頭に、種類を示すラベルを出す MUST。バレットは丸、番号は実際の番号にする。ラベルは、文字より薄いグレー（テーマの `--text-muted` と `--text-faint` の間で、`--text-muted` 寄り）で、番号は文字の 9 割ほどの大きさ、丸は文字の高さの 3 割の大きさにし、文字との間は 4px ほどに詰める MUST。番号は、小さくしても文字の 1 行目と上下の中央がそろう MUST。丸は、文字の大きさや画面の拡大率によらず真円に描く MUST（SVG の円で描く。CSS の角丸の四角は、大きさが画素の端数になると楕円になる）。丸の上下の位置は、行の箱の中央ではなく、文字の並ぶ線（ベースライン）から測り、丸の中心をベースラインから文字の大きさの 0.38 倍ほど上に置く MUST（書体が変わっても、文字に対する高さが変わらない）。見出し・文・コード・引用・表・ルートにはラベルを付けない MUST。チェックつきのバレットには丸を付けず、チェックの印だけを出す。編集中のノードでは、ラベルを隠す（入力欄に記号が出るため）。
+### Requirement: Kind labels
+A label that shows the kind MUST appear at the head of bullet and numbered nodes. A bullet has a circle and a numbered item has its actual number. Labels MUST be a gray paler than the text (between the theme's `--text-muted` and `--text-faint`, closer to `--text-muted`); the number MUST be about 90% of the text size and the circle 30% of the text height, with the gap to the text tightened to about 4px. The number, though smaller, MUST be vertically centered on the first line of the text. The circle MUST be drawn as a true circle regardless of the text size and the display scaling (drawn as an SVG circle; a CSS rounded square becomes an ellipse when its size has fractional pixels). The vertical position of the circle MUST be measured from the baseline of the text, not the center of the line box, with the center of the circle about 0.38 times the text size above the baseline (so that its height relative to the text does not change with the font). Heading, text, code, quote and table nodes and the root MUST NOT have a label. A bullet with a checkbox has no circle and shows only the checkbox mark. The label is hidden on a node being edited (because the marker appears in the input).
 
-#### Scenario: バレット
-- **WHEN** バレットのノードを表示する
-- **THEN** 文字の左に、文字より控えめな大きさと濃さの丸が、文字のすぐそばに出る
+#### Scenario: Bullet
+- **WHEN** a bullet node is shown
+- **THEN** a circle, more modest in size and darkness than the text, appears to the left of the text, right next to it
 
-#### Scenario: 丸の形と高さ
-- **WHEN** バレットのノードを、端数の倍率や画面の拡大率で表示する
-- **THEN** 丸は縦と横が同じ長さの円で、文字の 1 行目の、大文字の高さの中央あたりにある
+#### Scenario: Shape and height of the circle
+- **WHEN** a bullet node is shown at a fractional zoom or display scaling
+- **THEN** the circle has equal height and width and sits at about the middle of the cap height of the first line of the text
 
-#### Scenario: 番号
-- **WHEN** 番号のノードを表示する
-- **THEN** 番号は文字より少し小さく、少し薄いグレーで、文字の 1 行目と同じ高さに出る
+#### Scenario: Number
+- **WHEN** a numbered node is shown
+- **THEN** the number is a little smaller than the text, in a slightly paler gray, at the same height as the first line of the text
 
-#### Scenario: 番号の振り直し
-- **WHEN** 番号のノードを並べ替える
-- **THEN** ラベルの数字が、新しい順番どおりに変わる
+#### Scenario: Renumbering
+- **WHEN** numbered nodes are reordered
+- **THEN** the numbers of the labels change to match the new order
 
-#### Scenario: 見出しと文と表
-- **WHEN** 見出しのノード、文のノード、表のノードを表示する
-- **THEN** どれにもラベルは出ない
+#### Scenario: Headings, text and tables
+- **WHEN** a heading node, a text node and a table node are shown
+- **THEN** none of them has a label
 
-### Requirement: 折りたたみの印
-子を折りたたんでいるノードには、右端（枝が出る所）に小さな丸を出す MUST。開いているノードと子のいないノードには出さない。子のあるノードの右端にポインタを乗せると、開閉にかかわらず丸を大きく出す MUST。ポインタを外すと、0.5 秒ほどかけて小さくなり、折りたたんでいれば小さな丸に戻り、開いていれば消える MUST。ルートにも、ほかのノードと同じように出す MUST。枠のあるノード（ルートと見出し）では、丸は枠の右の、上下の中央に置く。見出しでは、丸が枠の右の縦の線をまたぐように、丸の中心を線のすぐ外（線の外側の端から 3px）に置き、丸を線より手前に描く MUST（丸と重なった所の線は、丸に隠れる）。ルートでは、丸の中心を楕円の右端の少し外に置く。枠の無いノードでは、丸の中心を下線の右端の少し外に置く。
+### Requirement: Fold mark
+A node whose children are folded MUST show a small circle at its right end (where the branches leave). Unfolded nodes and nodes without children do not show it. When the pointer is over the right end of a node with children, a large circle MUST appear whether it is folded or not. When the pointer leaves, it MUST shrink over about 0.5 seconds, returning to the small circle if folded and disappearing if unfolded. The root MUST show it the same way as other nodes. On framed nodes (the root and headings), the circle is at the vertical center of the right of the frame. On a heading, the center of the circle MUST be just outside the line (3px from the outer edge of the line) so that the circle straddles the right vertical line of the frame, and the circle MUST be drawn in front of the line (the part of the line overlapped by the circle is hidden). On the root, the center of the circle is a little outside the right end of the ellipse. On unframed nodes, the center of the circle is a little outside the right end of the underline.
 
-#### Scenario: 折りたたむ
-- **WHEN** 子を持つノードを折りたたむ
-- **THEN** そのノードの右端に小さな丸が現れ、子は表示されなくなる
+#### Scenario: Fold
+- **WHEN** a node with children is folded
+- **THEN** a small circle appears at the right end of that node and the children are no longer shown
 
-#### Scenario: 開いたノードの右端に乗せる
-- **WHEN** 子を持つ開いたノードの右端にポインタを乗せ、そのあと外す
-- **THEN** 乗せている間は大きな丸が出て、外すと 0.5 秒ほどで消える
+#### Scenario: Hover over the right end of an unfolded node
+- **WHEN** the pointer is placed over the right end of an unfolded node with children, and then removed
+- **THEN** a large circle is shown while hovering, and it disappears in about 0.5 seconds after leaving
 
-#### Scenario: ルートを折りたたむ
-- **WHEN** ルートを折りたたむ
-- **THEN** ルートだけが表示され、その右の中央に小さな丸が出る
+#### Scenario: Fold the root
+- **WHEN** the root is folded
+- **THEN** only the root is shown, with a small circle at the center of its right side
 
-#### Scenario: 見出しの丸は枠の線に重なる
-- **WHEN** 子のある見出しを折りたたむ
-- **THEN** 小さな丸が、枠の右の縦の線をまたいで出る。丸の左右の中央は線のすぐ外にあり、丸の中に線は見えない
+#### Scenario: The circle of a heading overlaps the frame line
+- **WHEN** a heading with children is folded
+- **THEN** a small circle appears straddling the right vertical line of the frame. The horizontal center of the circle is just outside the line, and no line is visible inside the circle
 
-### Requirement: コード・引用・表の表示
-コード・引用・表のノードは、中身を Markdown として描いて見せる MUST。コードは等幅の文字、表は表の形で見せる。中の文字は、ほかのノードの文字と同じ大きさ・同じ書体・同じ行の高さにする MUST（Obsidian やテーマが、描いた Markdown や表・段落・引用に付ける指定は使わない）。コードだけは、等幅の文字が同じ大きさでも大きく見えるので、1 割ほど小さくする。編集中の入力欄の文字も、表と引用ではほかのノードと同じ書体と大きさ、コードでは表示と同じ等幅の文字にする MUST。設定した高さを超える中身は、設定した高さで切って見せ、ノードの下の中央に小さな印を出す MUST。印は、設定した高さを超えるノードにだけ出す。全体を見せているときは、印の向きを逆にする。スクロールバーは付けない。全体を見せているかどうかは、マップを開いている間だけ覚え、ファイルにもプラグインのデータにも残さない MUST。Obsidian がコードブロックに付けるコピーのボタンは出さない MUST。
+### Requirement: Display of code, quotes and tables
+Code, quote and table nodes MUST show their content rendered as Markdown. Code is shown in a monospace font and a table in table form. The text inside MUST have the same size, the same font and the same line height as the text of other nodes (the styles that Obsidian and themes apply to rendered Markdown, tables, paragraphs and quotes are not used). Only code is about 10% smaller, because monospace text looks larger at the same size. The text of the input while editing MUST also use the same font and size as other nodes for tables and quotes, and the same monospace font as the display for code. Content taller than the configured height MUST be cut at that height, with a small mark at the bottom center of the node. The mark appears only on nodes taller than the configured height. When the whole content is shown, the mark points the other way. There is no scroll bar. Whether the whole content is shown MUST be remembered only while the map is open and MUST NOT be kept in the file or the plugin data. The copy button that Obsidian adds to code blocks MUST NOT appear.
 
-#### Scenario: 表
-- **WHEN** 3 行 3 列の表のノードを表示する
-- **THEN** ノードの中に、3 行 3 列の表が表の形で表示される
+#### Scenario: Table
+- **WHEN** a node with a table of 3 rows and 3 columns is shown
+- **THEN** the table of 3 rows and 3 columns is shown in table form inside the node
 
-#### Scenario: 表の文字の大きさ
-- **WHEN** 表のノードと文のノードが並んで表示されている
-- **THEN** 表の中の文字は、文のノードの文字と同じ大きさになる
+#### Scenario: Text size of a table
+- **WHEN** a table node and a text node are shown side by side
+- **THEN** the text in the table is the same size as the text of the text node
 
-#### Scenario: 表と引用の編集中
-- **WHEN** 表のノード、または引用のノードを `F2` で編集の状態にする
-- **THEN** 入力欄の文字は、文のノードの文字と同じ書体、同じ大きさになる
+#### Scenario: Editing a table or a quote
+- **WHEN** a table node or a quote node is put into editing with `F2`
+- **THEN** the text of the input has the same font and the same size as the text of a text node
 
-#### Scenario: 縦に長いコード
-- **WHEN** 設定した高さを超える 24 行のコードのノードと、3 行のコードのノードを表示する
-- **THEN** 24 行のコードは設定した高さで切られ、下の中央に印が出る。3 行のコードには印が出ない
+#### Scenario: Tall code
+- **WHEN** a code node of 24 lines, taller than the configured height, and a code node of 3 lines are shown
+- **THEN** the 24-line code is cut at the configured height with a mark at the bottom center. The 3-line code has no mark
 
-#### Scenario: 全体を見せる
-- **WHEN** 設定した高さで切って見せているコードのノードの全体を見せる
-- **THEN** 24 行すべてが見え、ファイルは変わらない
+#### Scenario: Show in full
+- **WHEN** a code node that is cut at the configured height is shown in full
+- **THEN** all 24 lines are visible and the file does not change
 
-### Requirement: 選んだノードを見える所に保つ
-キー操作で選択が動いたとき、選んだノードが表示の外にあれば、見える所まで表示を送る MUST。
+### Requirement: Keep the selected node in view
+When a key operation moves the selection and the selected node is outside the view, the view MUST scroll until it is visible.
 
-#### Scenario: 画面の外へ移動
-- **WHEN** `↓` を押し続けて、選択が表示の下端より先へ進む
-- **THEN** 表示が送られて、選んでいるノードが見えている
+#### Scenario: Moving off screen
+- **WHEN** `↓` is held and the selection goes beyond the bottom edge of the view
+- **THEN** the view scrolls and the selected node is visible
 
-### Requirement: チェックの印
-チェックつきのノードは、文頭に四角を出す MUST。未チェックは薄い色の線の四角、チェック済みはアクセント色で塗った四角に白抜きのチェックにする MUST。チェック済みのノードの文字は、やや薄い色にして取り消し線を引き、子の文字は変えない MUST。番号つきのチェックは、番号のラベルのあとに四角を出す。編集中は印を隠し、入力欄に `[ ]` `[x]` を文字のまま見せ、取り消し線は引かず、文字も薄くしない MUST。
+### Requirement: Checkbox mark
+A node with a checkbox MUST show a box at the head of the text. An unchecked box MUST be a square with a pale line, and a checked one a square filled with the accent color with a white check. The text of a checked node MUST be somewhat paler with a strikethrough, and the text of its children MUST NOT change. A numbered checkbox shows the box after the number label. While editing, the mark MUST be hidden, the input MUST show `[ ]` or `[x]` as text, and there MUST be no strikethrough and no paler text.
 
-#### Scenario: チェック済み
-- **WHEN** 子を持つ `- [x] 資料を読む` を表示する
-- **THEN** アクセント色で塗った四角に白いチェックが文頭に出て、「資料を読む」はやや薄い色になって取り消し線が付き、子の文字は変わらない
+#### Scenario: Checked
+- **WHEN** `- [x] Read the materials`, which has children, is shown
+- **THEN** a square filled with the accent color with a white check appears at the head, "Read the materials" is somewhat paler with a strikethrough, and the text of the children is unchanged
 
-#### Scenario: 未チェック
-- **WHEN** `- [ ] 返信する` を表示する
-- **THEN** 薄い色の線の四角が文頭に出て、取り消し線は付かない
+#### Scenario: Unchecked
+- **WHEN** `- [ ] Reply` is shown
+- **THEN** a square with a pale line appears at the head and there is no strikethrough
 
-#### Scenario: チェック済みを編集する
-- **WHEN** `- [x] 資料を読む` を `F2` で編集の状態にする
-- **THEN** 入力欄に `- [x] 資料を読む` がふつうの色で、取り消し線なしで出る
+#### Scenario: Edit a checked item
+- **WHEN** `- [x] Read the materials` is put into editing with `F2`
+- **THEN** the input shows `- [x] Read the materials` in the normal color without a strikethrough
 
-### Requirement: 見出しとルートの文字の大きさ
-ルート、見出し（`#` の数によらない）、バレット、番号、文、コード・引用・表の文字は、すべて同じ大きさにする MUST。編集中も同じ大きさにする。
+### Requirement: Text size of headings and the root
+The text of the root, headings (whatever the number of `#`), bullets, numbered items, text, and code, quotes and tables MUST all be the same size. It is the same size while editing too.
 
-#### Scenario: 同じ大きさ
-- **WHEN** ルート、`#`、`##`、バレット、文が表示されている
-- **THEN** どの文字も同じ大きさになる
+#### Scenario: Same size
+- **WHEN** the root, `#`, `##`, a bullet and text are shown
+- **THEN** all the text is the same size
 
-### Requirement: ルートの見た目
-ルート（ファイル名）は、太字にして楕円で囲み、背景をテーマのアクセント色（既定は紫）、文字を白抜きにする MUST。枠線と下線は付けない MUST。
+### Requirement: Look of the root
+The root (the file name) MUST be bold and enclosed in an ellipse, with the theme's accent color (purple by default) as the background and white text. It MUST NOT have a border or an underline.
 
-#### Scenario: ルート
-- **WHEN** ノートを開く
-- **THEN** ルートはアクセント色の楕円の中に白い太字で表示され、枠線が無い
+#### Scenario: Root
+- **WHEN** a note is opened
+- **THEN** the root is shown in bold white text inside an accent-colored ellipse, without a border
 
-### Requirement: 編集中の枠
-編集中のノードの枠は 1 本だけにする MUST。コード・引用・表の入力欄にも、枠を重ねて出さない。
+### Requirement: Frame while editing
+A node being edited MUST have only one frame. The inputs of code, quotes and tables do not show a second frame either.
 
-#### Scenario: 表の編集
-- **WHEN** 表のノードを編集の状態にする
-- **THEN** アクセント色の枠は 1 本だけ見える
+#### Scenario: Editing a table
+- **WHEN** a table node is put into editing
+- **THEN** only one accent-colored frame is visible
 
-### Requirement: 線のつなぎ
-ノードの下線と、親から子への枝は、つなぎ目でずれたり途切れたりせず、1 本の線として続いて見える MUST。枝は、両端で水平になる曲線にして、下線となめらかにつなぐ MUST。上下に近い相手にはゆるい S 字、上下に離れた相手には角の丸い線にする MUST（離れた相手ほど、端での曲がりをゆるくする。丸みは付けすぎない）。枠のあるノード（ルートと見出し）には下線を引かず、枝は枠の左右の中央につなぐ MUST。描き方を変えても、ノードの数が多いノートでの反応の速さは変えない。
+### Requirement: Joining of lines
+The underline of a node and the branches from parent to child MUST look like one continuous line, without offsets or breaks at the joints. A branch MUST be a curve that is horizontal at both ends and joins the underlines smoothly. To a target that is vertically close it MUST be a gentle S curve, and to one that is vertically far a line with rounded corners (the farther the target, the gentler the bend at the ends; not too rounded). Framed nodes (the root and headings) MUST NOT have an underline, and branches MUST join at the vertical center of the left and right of the frame. Changing how lines are drawn must not change the responsiveness on notes with many nodes.
 
-#### Scenario: 下線のあるノードの間
-- **WHEN** バレットの下に、子のバレットが並んでいる
-- **THEN** どの枝も、親の下線の右端から水平に出て、子の下線の左端へ水平に入り、段差なくつながっている
+#### Scenario: Between nodes with underlines
+- **WHEN** child bullets are lined up under a bullet
+- **THEN** every branch leaves horizontally from the right end of the parent's underline and enters horizontally at the left end of the child's underline, joined without a step
 
-#### Scenario: 上下に離れた子
-- **WHEN** 子が多く、いちばん上の子が親よりずっと上にある
-- **THEN** その子への枝は、親の近くと子の近くで丸く曲がり、角が立って見えない
+#### Scenario: A child far above or below
+- **WHEN** there are many children and the top child is far above the parent
+- **THEN** the branch to that child bends roundly near the parent and near the child, with no visible corner
 
-#### Scenario: 見出しの間
-- **WHEN** `#` の見出しの下に `##` の見出しが並んでいる
-- **THEN** 枝は、親の枠の右の中央から出て、子の枠の左の中央に入る
+#### Scenario: Between headings
+- **WHEN** `##` headings are lined up under a `#` heading
+- **THEN** the branches leave from the center of the right of the parent's frame and enter at the center of the left of the child's frame
 
-### Requirement: 見出しの枠
-見出しのノードは、角の丸い枠で囲む MUST。枠の線はテーマのアクセント色（既定は紫）、中はテーマの背景の色にする MUST。`#` の数によらず同じ見た目にし、太字にはしない MUST。選んでいる見出しは、ほかのノードと同じ選択の背景色にする。
+### Requirement: Heading frame
+A heading node MUST be enclosed in a frame with rounded corners. The line of the frame MUST be the theme's accent color (purple by default) and the inside the theme's background color. It MUST look the same whatever the number of `#`, and MUST NOT be bold. A selected heading has the same selection background color as other nodes.
 
-#### Scenario: 見出し
-- **WHEN** `#` と `##` と `###` の見出しがあるノートを開く
-- **THEN** 3 つとも、同じアクセント色の線の角の丸い枠で囲まれ、中は背景の色になる
+#### Scenario: Headings
+- **WHEN** a note with `#`, `##` and `###` headings is opened
+- **THEN** all three are enclosed in the same rounded frame with an accent-colored line, with the background color inside
 
-#### Scenario: 選んでいる見出し
-- **WHEN** 見出しを選ぶ
-- **THEN** 枠はそのままで、中が選択の背景色になる
+#### Scenario: A selected heading
+- **WHEN** a heading is selected
+- **THEN** the frame stays and the inside takes the selection background color
 
-### Requirement: 1 行の長さ
-ノードの文字は、1 行に全角 50 文字まで収める MUST。それより長い文字は、ノードの中で折り返す。1 行の文字数は設定で変えられる MUST。ラベルやチェックの印の幅は、文字数に含めない。
+### Requirement: Line length
+The text of a node MUST fit up to 50 full-width characters on one line. Longer text wraps inside the node. The characters per line MUST be changeable in the settings. The width of labels and checkbox marks is not counted.
 
-#### Scenario: 全角 50 文字
-- **WHEN** 全角 50 文字のバレットを表示する
-- **THEN** 1 行に収まる
+#### Scenario: 50 full-width characters
+- **WHEN** a bullet of 50 full-width characters is shown
+- **THEN** it fits on one line
 
-#### Scenario: 設定を変える
-- **WHEN** 設定の「1 行の文字数」を 20 に変える
-- **THEN** 開いているマップで、全角 20 文字を超える文字が折り返される
+#### Scenario: Change the setting
+- **WHEN** "Characters per line" in the settings is changed to 20
+- **THEN** in open maps, text longer than 20 full-width characters wraps
 
-### Requirement: リンクの太さ
-ノードの文字の中のリンクは、周りの文字と同じ太さにする MUST。
+### Requirement: Weight of links
+A link in the text of a node MUST have the same weight as the surrounding text.
 
-#### Scenario: リンクを含む文
-- **WHEN** `[[関連ノート]] を読む` のノードを表示する
-- **THEN** 「関連ノート」はリンクの色になり、「を読む」と同じ太さで表示される
+#### Scenario: A sentence with a link
+- **WHEN** the node `Read [[Related note]]` is shown
+- **THEN** "Related note" has the link color and the same weight as "Read"
 
-### Requirement: 行内のコードとハイライト
-文字の中のコード（`` `xxx` ``）は、どの種類のノードでも同じ、角の丸い薄い四角で囲んで見せる MUST（表の中でも、文やバレットや見出しの中でも同じ）。四角の色は半透明にし、下の色が透けて、白い所では薄いグレー、選んでいるノードの中では選択の色より少し濃い色、ハイライトの中ではハイライトより少し濃い色に見えるようにする MUST。ハイライト（`==文字==`）は、Obsidian のハイライトの色（控えめな黄色）で見せる MUST。
+### Requirement: Inline code and highlights
+Code in text (`` `xxx` ``) MUST be shown enclosed in the same pale rounded rectangle in every kind of node (the same in tables and in text, bullets and headings). The color of the rectangle MUST be translucent so that the color below shows through: pale gray on white, a little darker than the selection color inside a selected node, and a little darker than the highlight inside a highlight. Highlights (`==text==`) MUST be shown in Obsidian's highlight color (a modest yellow).
 
-#### Scenario: 文の中のコード
-- **WHEN** `` `abc` を使う `` というバレットと、コードを含む表を表示する
-- **THEN** バレットの中の `abc` と、表の中のコードは、同じ薄いグレーの四角で囲まれる
+#### Scenario: Code in a sentence
+- **WHEN** the bullet `` Use `abc` `` and a table that contains code are shown
+- **THEN** `abc` in the bullet and the code in the table are enclosed in the same pale gray rectangle
 
-#### Scenario: 選んでいるノードの中のコード
-- **WHEN** `` `abc` を使う `` というバレットを選ぶ
-- **THEN** `abc` の四角は、選択の背景より少し濃い色に見える
+#### Scenario: Code in a selected node
+- **WHEN** the bullet `` Use `abc` `` is selected
+- **THEN** the rectangle of `abc` looks a little darker than the selection background
 
-#### Scenario: ハイライトの中のコード
-- **WHEN** `` ==`abc` を使う== `` というバレットを表示する
-- **THEN** 文字全体が控えめな黄色になり、`abc` の四角はそれより少し濃い黄色に見える
+#### Scenario: Code in a highlight
+- **WHEN** the bullet `` ==Use `abc`== `` is shown
+- **THEN** the whole text is a modest yellow and the rectangle of `abc` looks a slightly darker yellow
 
-### Requirement: 行頭のアイコンの見せ方
-行頭のアイコン（`markdown-node-mapping` の `行頭のアイコン`）は、マップでは絵文字の文字ではなく、パネルと同じ形の線画で、文字の前に見せる MUST。線画の色はアクセント色の 1 色にし、絵文字の色は使わない MUST。大きさは文字の高さに合わせる MUST。バレットの丸・番号・チェックの四角があるノードでは、それらの後ろ、文字の前に置く MUST。編集中は線画を隠し、入力欄に絵文字の文字を見せる MUST。行頭以外にある絵文字と、18 個以外の絵文字は、文字のまま見せる MUST。
+### Requirement: How the leading icon is shown
+The leading icon (`Leading icon` in `markdown-node-mapping`) MUST be shown on the map before the text as a line drawing of the same shape as in the panel, not as an emoji character. The line drawing MUST be in a single accent color, and the colors of the emoji MUST NOT be used. Its size MUST match the height of the text. On a node with a bullet circle, a number or a checkbox, it MUST come after them and before the text. While editing, the line drawing MUST be hidden and the input MUST show the emoji character. Emoji that are not at the head of the line, and emoji other than the 18, MUST be shown as characters.
 
-#### Scenario: アイコンつきのバレット
-- **WHEN** `- 💡 案` のノードを表示する
-- **THEN** バレットの丸、電球の線画、「案」の順に並び、文字に 💡 は出ない
+#### Scenario: A bullet with an icon
+- **WHEN** the node `- 💡 Idea` is shown
+- **THEN** the bullet circle, the line drawing of a light bulb and "Idea" are lined up in that order, and no 💡 appears in the text
 
-#### Scenario: 編集に入る
-- **WHEN** `- 💡 案` のノードを選んで `F2` を押す
-- **THEN** 入力欄は `- 💡 案` になり、線画は隠れる
+#### Scenario: Start editing
+- **WHEN** the node `- 💡 Idea` is selected and `F2` is pressed
+- **THEN** the input shows `- 💡 Idea` and the line drawing is hidden
 
-#### Scenario: 途中の絵文字
-- **WHEN** `- 案 💡` のノードを表示する
-- **THEN** 線画は出ず、文字は `案 💡` のまま見える
+#### Scenario: An emoji in the middle
+- **WHEN** the node `- Idea 💡` is shown
+- **THEN** no line drawing appears and the text stays `Idea 💡`
 
-### Requirement: コード・引用・表の入力欄の幅
-コード・引用・表の入力欄の幅は、中のいちばん長い行が収まる幅にする MUST（少しの余裕を足す）。打つたびに合わせ直す MUST。上限は、1 行の長さの上限と 40em の小さいほうとし、それより長い行は折り返す MUST。下限は 8em とする MUST。
+### Requirement: Width of the input of code, quotes and tables
+The width of the input of code, quotes and tables MUST be the width that fits the longest line inside (plus a little slack). It MUST be adjusted on every keystroke. The upper limit MUST be the smaller of the line length limit and 40em, and longer lines MUST wrap. The lower limit MUST be 8em.
 
-#### Scenario: 短い引用
-- **WHEN** `> 引用はまとめて 1 つ` のノードを `F2` で編集の状態にする
-- **THEN** 入力欄の幅は、その 1 行が収まるくらいで、上限の幅よりずっと狭い
+#### Scenario: A short quote
+- **WHEN** the node `> A quote is one node` is put into editing with `F2`
+- **THEN** the input is about as wide as that one line, much narrower than the upper limit
 
-#### Scenario: 打つと広がる
-- **WHEN** その入力欄の行の末尾に、文字を 10 文字足す
-- **THEN** 入力欄の幅が、足した分だけ広がる
+#### Scenario: Typing widens it
+- **WHEN** 10 characters are added at the end of the line in that input
+- **THEN** the input widens by that much
 
-#### Scenario: 長い行
-- **WHEN** 上限より長い 1 行のあるコードを編集の状態にする
-- **THEN** 入力欄の幅は上限で止まり、その行は折り返して全部見える
+#### Scenario: A long line
+- **WHEN** code with one line longer than the upper limit is put into editing
+- **THEN** the width of the input stops at the upper limit and that line wraps, all of it visible
 
-### Requirement: コメントのノードの見た目
-コメントのノードは、`<!--` と `-->`（または `%%`）を含むコメントの文字を、そのまま、ほかのノードより薄い色で見せる MUST。空白と改行は、書いたとおりに見せる MUST。中の Markdown の書式、リンク、画像の埋め込みは、描かずに文字のまま見せる MUST。1 行の幅と高さの上限は、`コード・引用・表の表示` と同じにする MUST。`-->` などを、フォントの合字（矢印の字など）に変えずに見せる MUST。
+### Requirement: Look of comment nodes
+A comment node MUST show the comment text, including `<!--` and `-->` (or `%%`), as it is, in a paler color than other nodes. Whitespace and line breaks MUST be shown as written. Markdown formatting, links and image embeds inside MUST NOT be rendered and MUST stay as text. The limits on line width and height MUST be the same as in `Display of code, quotes and tables`. `-->` and the like MUST be shown without being turned into font ligatures (such as arrow glyphs).
 
-バレット・番号・見出しの文字がコメントだけのとき（`- <!-- メモ -->`）は、種類は変えずに、その文字を同じ薄い色で、文字のまま見せる MUST。
+When the text of a bullet, numbered item or heading is only a comment (`- <!-- memo -->`), the kind MUST stay the same and that text MUST be shown as text in the same pale color.
 
-#### Scenario: 文字が見える
-- **WHEN** `<!-- あとで直す -->` のコメントのノードがあるマップを見る
-- **THEN** ノードに `<!-- あとで直す -->` と、薄い色で出ている（空のノードにならない）
+#### Scenario: The text is visible
+- **WHEN** someone looks at a map with the comment node `<!-- fix later -->`
+- **THEN** the node shows `<!-- fix later -->` in a pale color (it is not an empty node)
 
-#### Scenario: 中の書式
-- **WHEN** コメントの中に `**太字**` と `![[図.png]]` がある
-- **THEN** どちらも文字のまま見え、太字にもサムネイルにもならない
+#### Scenario: Formatting inside
+- **WHEN** a comment contains `**bold**` and `![[figure.png]]`
+- **THEN** both stay as text, neither bold nor a thumbnail
 
-#### Scenario: 文字がコメントだけの項目
-- **WHEN** `- <!-- 項目のメモ -->` のバレットがあるマップを見る
-- **THEN** バレットの丸の横に `<!-- 項目のメモ -->` と、薄い色で出ている
+#### Scenario: An item whose text is only a comment
+- **WHEN** someone looks at a map with the bullet `- <!-- memo for the item -->`
+- **THEN** `<!-- memo for the item -->` is shown in a pale color next to the bullet circle
 
-### Requirement: 文の途中のコメントの見た目
-ノードの文字の途中・前・後ろにある、閉じているコメント（`文 <!-- メモ --> 続き`、`文 <!-- メモ -->`、`<!-- メモ --> 続き`。`%% %%` も同じ）は、文字を全部見せたうえで、コメントの所だけを、記号ごと薄い色で、文字のまま見せる MUST。ほかの所は、今までどおり書式を描く。表と引用の中のコメント（1 行の中で閉じているもの）も、同じに見せる MUST。行内のコード（`` ` `` で囲んだ所）の中は、コメントにしない MUST。
+### Requirement: Look of comments in the middle of a sentence
+A closed comment in the middle, at the start or at the end of the text of a node (`text <!-- memo --> more`, `text <!-- memo -->`, `<!-- memo --> more`; the same for `%% %%`) MUST be shown with all the text visible, and only the comment part, markers included, as plain text in a pale color. The rest is rendered with formatting as before. Comments inside tables and quotes (closed within one line) MUST be shown the same way. Inside inline code (enclosed in `` ` ``) it MUST NOT be a comment.
 
-ノードの種類と編集は、ふつうのノードのまま MUST（入力欄には、全部がふつうの文字として出る。書式とアイコンも付けられる）。
+The kind and the editing of the node MUST stay those of an ordinary node (the input shows everything as ordinary text; formatting and icons can also be set).
 
-#### Scenario: 文の途中
-- **WHEN** `- 項目 <!-- 途中 --> 続き` のバレットがあるマップを見る
-- **THEN** 「項目」と「続き」はふつうの色、間の `<!-- 途中 -->` は薄い色で、全部が見えている
+#### Scenario: In the middle of a sentence
+- **WHEN** someone looks at a map with the bullet `- Item <!-- middle --> continued`
+- **THEN** "Item" and "continued" are in the normal color, `<!-- middle -->` between them is pale, and all of it is visible
 
-#### Scenario: 書式と一緒
-- **WHEN** `- **太字** %% 非公開 %%` のバレットがあるマップを見る
-- **THEN** 「太字」は太字で、後ろの `%% 非公開 %%` は薄い色で見える
+#### Scenario: Together with formatting
+- **WHEN** someone looks at a map with the bullet `- **bold** %% private %%`
+- **THEN** "bold" is bold and `%% private %%` after it is pale
 
-#### Scenario: 行内のコードの中
-- **WHEN** `` - `<!-- コード -->` の話 `` のバレットがあるマップを見る
-- **THEN** コードの四角の中に `<!-- コード -->` が、ふつうの色で見える
+#### Scenario: Inside inline code
+- **WHEN** someone looks at a map with the bullet `` - About `<!-- code -->` ``
+- **THEN** `<!-- code -->` is shown in the normal color inside the code rectangle
 
-#### Scenario: 編集に入る
-- **WHEN** `- 項目 <!-- 途中 --> 続き` のバレットを `F2` で編集の状態にする
-- **THEN** 入力欄に `- 項目 <!-- 途中 --> 続き` が出て、カーソルは末尾にある
+#### Scenario: Start editing
+- **WHEN** the bullet `- Item <!-- middle --> continued` is put into editing with `F2`
+- **THEN** the input shows `- Item <!-- middle --> continued` with the cursor at the end
 
-### Requirement: 区切り線の見た目
-区切り線のノードは、文字を出さず、枝と同じ色・同じ太さの、点線の横線で見せる MUST。親から区切り線へつながる枝も、同じ点線にして、枝と線が 1 本の点線として続くようにする MUST（ほかの枝は実線のまま）。長さは、同じ親の下の、区切り線でないノードのうち、いちばん幅の広いノードの幅に合わせる MUST（そういうノードが無ければ、既定の長さ 144px）。ただし、96px より短くせず、480px より長くしない MUST。選んだときは、ほかのノードと同じに、選択の色を付ける MUST。編集中は、線の代わりに、1 行の入力欄を出す MUST。プレゼン中も、エクスポートした絵でも、同じ線で見せる MUST。
+### Requirement: Look of rules
+A rule node MUST show no text and MUST be shown as a dotted horizontal line of the same color and thickness as the branches. The branch from the parent to the rule MUST be the same dotted line, so that the branch and the line continue as one dotted line (other branches stay solid). Its length MUST match the width of the widest node among the non-rule nodes under the same parent (the default length of 144px if there is none). However, it MUST NOT be shorter than 96px or longer than 480px. When selected, it MUST get the selection color like other nodes. While editing, a one-line input MUST appear in place of the line. It MUST be shown as the same line during a presentation and in exported pictures.
 
-#### Scenario: 点線で見える
-- **WHEN** 区切り線のあるノートをマップで開く
-- **THEN** 区切り線は、「---」の文字ではなく、枝と同じ色と太さの点線で見える。親から区切り線への枝も点線で、ほかの枝は実線
+#### Scenario: Shown as a dotted line
+- **WHEN** a note with a rule is opened as a map
+- **THEN** the rule is shown as a dotted line of the same color and thickness as the branches, not as the text "---". The branch from the parent to the rule is dotted too, and the other branches are solid
 
-#### Scenario: 長さ
-- **WHEN** 幅が 96px から 480px のあいだの文と、それより短い文と、区切り線が、同じ並びにある
-- **THEN** 区切り線の長さは、長いほうの文のノードの幅と同じ
+#### Scenario: Length
+- **WHEN** a text node between 96px and 480px wide, a shorter text node and a rule are siblings
+- **THEN** the rule is as long as the width of the longer text node
 
-#### Scenario: 短すぎない
-- **WHEN** 幅が 96px より狭い文「a」だけの並びに、区切り線がある
-- **THEN** 区切り線の長さは、「a」の幅ではなく、96px
+#### Scenario: Not too short
+- **WHEN** a rule is a sibling of only the text "a", which is narrower than 96px
+- **THEN** the rule is 96px long, not the width of "a"
 
-#### Scenario: 長すぎない
-- **WHEN** 幅が 480px を超える表のノードと同じ並びに、区切り線がある
-- **THEN** 区切り線の長さは、480px
+#### Scenario: Not too long
+- **WHEN** a rule is a sibling of a table node wider than 480px
+- **THEN** the rule is 480px long
 
-#### Scenario: 編集中
-- **WHEN** 区切り線を選んで `F2` を押す
-- **THEN** 線の代わりに、`---` と書かれた 1 行の入力欄が出る
+#### Scenario: While editing
+- **WHEN** a rule is selected and `F2` is pressed
+- **THEN** a one-line input showing `---` appears in place of the line

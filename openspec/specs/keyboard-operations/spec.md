@@ -1,342 +1,341 @@
 # keyboard-operations Specification
 
 ## Purpose
-マップの上でのキー操作（矢印での移動、ノードの追加、記号つきの編集、削除、並べ替え、チャンクアップとチャンクダウン、チェックの切り替え、メニューを開くキー、コピー・カット・貼り付け、複数のノードの選択）を定める。FreeMind と同じ感覚で、キーボードだけで文章の構成を組み替えられるようにする。
+Defines the key operations on the map (moving with arrows, adding nodes, editing with markers, deleting, reordering, chunking up and down, toggling checkboxes, the key that opens the menu, copy, cut and paste, selecting several nodes). With the same feel as FreeMind, the structure of a text can be rearranged with the keyboard alone.
 ## Requirements
-### Requirement: 右矢印
-`→` は、選んでいるノードの状態に応じて次のとおり動く MUST。折りたたまれていれば、開くだけで選択は動かさない。設定した高さで切って見せているコード・引用・表は、全体を見せるだけで選択は動かさない。開いていて子がいれば、画面の上で縦の距離がいちばん近い子へ選択を移す。子がいなければ（全体を見せているコード・引用・表を含む）、画面全体を右へ送る（マップが左へ動く）。
+### Requirement: Right arrow
+`→` MUST act as follows depending on the state of the selected node. If it is folded, it only unfolds and the selection does not move. A code, quote or table node cut at the configured height is only shown in full and the selection does not move. If it is unfolded and has children, the selection moves to the child that is vertically nearest on the screen. If it has no children (including code, quotes and tables shown in full), the whole view scrolls to the right (the map moves left).
 
-#### Scenario: 折りたたまれたノード
-- **WHEN** 折りたたまれたノードを選んで `→` を押す
-- **THEN** ノードが開き、選択は同じノードに残る
+#### Scenario: A folded node
+- **WHEN** a folded node is selected and `→` is pressed
+- **THEN** the node unfolds and the selection stays on the same node
 
-#### Scenario: 開いたノード
-- **WHEN** 子が 5 つある開いたノードを選んで `→` を押す
-- **THEN** 縦の位置がいちばん近い子が選ばれる
+#### Scenario: An unfolded node
+- **WHEN** an unfolded node with five children is selected and `→` is pressed
+- **THEN** the child whose vertical position is nearest is selected
 
-#### Scenario: 末端のノード
-- **WHEN** 子のいないノードを選んで `→` を押す
-- **THEN** 選択は動かず、表示が右へ送られる
+#### Scenario: A leaf node
+- **WHEN** a node without children is selected and `→` is pressed
+- **THEN** the selection does not move and the view scrolls to the right
 
-#### Scenario: 縦に長いコード
-- **WHEN** 設定した高さで切って見せているコードのノードを選んで `→` を押す
-- **THEN** コードの全体が見えるようになり、選択は同じノードに残る
+#### Scenario: Tall code
+- **WHEN** a code node cut at the configured height is selected and `→` is pressed
+- **THEN** the whole code becomes visible and the selection stays on the same node
 
-### Requirement: 左矢印
-`←` は、選んでいるノードの親へ選択を移す MUST。折りたたみの状態は変えない。ルートを選んでいるときは、画面全体を左へ送る。
+### Requirement: Left arrow
+`←` MUST move the selection to the parent of the selected node. The folding state does not change. When the root is selected, the whole view scrolls to the left.
 
-#### Scenario: 親へ
-- **WHEN** 3 段目のノードを選んで `←` を押す
-- **THEN** その親の 2 段目のノードが選ばれる
+#### Scenario: To the parent
+- **WHEN** a third-level node is selected and `←` is pressed
+- **THEN** its second-level parent is selected
 
-#### Scenario: ルート
-- **WHEN** ルートを選んで `←` を押す
-- **THEN** 選択は動かず、表示が左へ送られる
+#### Scenario: Root
+- **WHEN** the root is selected and `←` is pressed
+- **THEN** the selection does not move and the view scrolls to the left
 
-### Requirement: 上下の矢印
-`↑` `↓` は、見えているノードのうち、真上・真下の並びにある同じ階層のノードへ選択を移す MUST。親が違っていても移る。真上・真下の枝に同じ階層のノードが見えていないとき（枝が浅い、または折りたたまれている）は、その枝で見えている中のいちばん深いノードへ移る。移る先が無いときは、画面全体を上・下へ送る。
+### Requirement: Up and down arrows
+`↑` and `↓` MUST move the selection to the node of the same level directly above or below among the visible nodes. It moves even when the parent differs. When no node of the same level is visible in the branch directly above or below (the branch is shallow, or folded), it moves to the deepest visible node of that branch. When there is nowhere to move, the whole view scrolls up or down.
 
-#### Scenario: 兄弟へ
-- **WHEN** 上に兄弟がいるノードを選んで `↑` を押す
-- **THEN** 1 つ上の兄弟が選ばれる
+#### Scenario: To a sibling
+- **WHEN** a node with a sibling above is selected and `↑` is pressed
+- **THEN** the sibling just above is selected
 
-#### Scenario: 親をまたぐ
-- **WHEN** 親の最初の子を選んで `↑` を押し、親の 1 つ上の兄弟が開いていて子を持つ
-- **THEN** 親の 1 つ上の兄弟の、最後の子が選ばれる
+#### Scenario: Across parents
+- **WHEN** the first child of a parent is selected and `↑` is pressed, and the sibling just above the parent is unfolded and has children
+- **THEN** the last child of the sibling just above the parent is selected
 
-#### Scenario: 上の枝が折りたたまれている
-- **WHEN** 親の最初の子を選んで `↑` を押し、親の 1 つ上の兄弟が折りたたまれている
-- **THEN** 折りたたまれている、親の 1 つ上の兄弟が選ばれる
+#### Scenario: The branch above is folded
+- **WHEN** the first child of a parent is selected and `↑` is pressed, and the sibling just above the parent is folded
+- **THEN** the folded sibling just above the parent is selected
 
-#### Scenario: 上の枝が浅い
-- **WHEN** 親の最初の子を選んで `↑` を押し、親の 1 つ上の兄弟に子がいない
-- **THEN** 親の 1 つ上の兄弟が選ばれる
+#### Scenario: The branch above is shallow
+- **WHEN** the first child of a parent is selected and `↑` is pressed, and the sibling just above the parent has no children
+- **THEN** the sibling just above the parent is selected
 
-#### Scenario: いちばん上の並び
-- **WHEN** いちばん上の並びのノードを選んで `↑` を押す
-- **THEN** 選択は動かず、表示が上へ送られる
+#### Scenario: The top row
+- **WHEN** a node in the top row is selected and `↑` is pressed
+- **THEN** the selection does not move and the view scrolls up
 
-### Requirement: ノードを足す
-`Enter` は、選んでいるノードと同じ階層の 1 つ下に空のノードを作り、編集に入る MUST。`Shift+Enter` は 1 つ上に作る。`Tab` と `Insert` は、選んでいるノードの子の末尾に空のノードを作り、編集に入る。コード・引用・表は子を持てないので、選んでいるときの `Tab` と `Insert` は何もしない MUST（通知もしない）。新しいノードの入力欄には、決まった種類の記号（`- ` `3. ` `## ` `- [ ] `）が最初から入っている MUST（文には記号が無い）。新しいノードの編集中に `Esc` を押すと、ノードは作られなかったことになる MUST。入力欄が記号だけのまま `Enter` か `Tab` で確定すると、記号だけの空のノードができる MUST。入力欄がまったくの空（文）のまま `Enter` か `Tab` で確定すると、仮の文字 `...` の文のノードができる MUST。入力欄が空、または記号だけのまま、ほかの場所をクリックして編集を抜けたときは、ノードは作られなかったことになる MUST。
+### Requirement: Adding nodes
+`Enter` MUST create an empty node just below the selected node at the same level and start editing. `Shift+Enter` creates it just above. `Tab` and `Insert` create an empty node at the end of the children of the selected node and start editing. Code, quotes and tables cannot have children, so `Tab` and `Insert` while one is selected MUST do nothing (no notice either). The input of a new node MUST already contain the marker of the decided kind (`- `, `3. `, `## `, `- [ ] `; text has no marker). Pressing `Esc` while editing a new node MUST leave it as if the node was never created. Committing with `Enter` or `Tab` while the input has only the marker MUST create an empty node with only the marker. Committing with `Enter` or `Tab` while the input is completely empty (text) MUST create a text node with the placeholder text `...`. Leaving the edit by clicking elsewhere while the input is empty or has only the marker MUST leave it as if the node was never created.
 
-#### Scenario: 兄弟を足して確定
-- **WHEN** ノードを選んで `Enter` を押し、文字を入力して `Enter` を押す
-- **THEN** 選んでいたノードの 1 つ下に新しいノードができ、それが選ばれている
+#### Scenario: Add a sibling and commit
+- **WHEN** a node is selected, `Enter` is pressed, text is typed and `Enter` is pressed
+- **THEN** a new node is created just below the node that was selected, and it is selected
 
-#### Scenario: 取り消し
-- **WHEN** ノードを選んで `Tab` を押し、文字を入力してから `Esc` を押す
-- **THEN** 新しいノードは残らず、ファイルも変わらず、元のノードが選ばれている
+#### Scenario: Cancel
+- **WHEN** a node is selected, `Tab` is pressed, text is typed and then `Esc` is pressed
+- **THEN** no new node remains, the file does not change and the original node is selected
 
-#### Scenario: 折りたたまれたノードに子を足す
-- **WHEN** 折りたたまれたノードを選んで `Tab` を押す
-- **THEN** ノードが開き、子の末尾に空のノードが編集の状態で現れる
+#### Scenario: Add a child to a folded node
+- **WHEN** a folded node is selected and `Tab` is pressed
+- **THEN** the node unfolds and an empty node appears in editing at the end of its children
 
-#### Scenario: 記号だけで確定
-- **WHEN** バレットのノードを選んで `Enter` を押し、入力欄が `- ` のまま `Enter` を押す
-- **THEN** 1 つ下に空のバレットができて選ばれ、ファイルには `-` だけの行が足される
+#### Scenario: Commit with only the marker
+- **WHEN** a bullet node is selected, `Enter` is pressed, and `Enter` is pressed while the input is still `- `
+- **THEN** an empty bullet is created just below and selected, and a line with only `-` is added to the file
 
-#### Scenario: 空の文で確定
-- **WHEN** 文のノードを選んで `Enter` を押し、何も入力せずに `Enter` を押す
-- **THEN** 1 つ下に `...` という文のノードができて選ばれ、ファイルには `...` の行が足される
+#### Scenario: Commit empty text
+- **WHEN** a text node is selected, `Enter` is pressed, and `Enter` is pressed without typing anything
+- **THEN** a text node `...` is created just below and selected, and a line `...` is added to the file
 
-#### Scenario: 記号だけのままほかの場所をクリック
-- **WHEN** バレットのノードを選んで `Enter` を押し、入力欄が `- ` のままマップの外をクリックする
-- **THEN** 新しいノードは残らず、ファイルも変わらない
+#### Scenario: Click elsewhere with only the marker
+- **WHEN** a bullet node is selected, `Enter` is pressed, and outside the map is clicked while the input is still `- `
+- **THEN** no new node remains and the file does not change
 
-#### Scenario: 表で Tab
-- **WHEN** 表のノードを選んで `Tab` を押す
-- **THEN** 何も足されず、編集にも入らず、通知も出ない
+#### Scenario: Tab on a table
+- **WHEN** a table node is selected and `Tab` is pressed
+- **THEN** nothing is added, editing does not start and no notice appears
 
-### Requirement: 編集への入り方
-見出し・バレット・番号・文のノードでは、キーでの編集への入り方が次の 2 つある MUST（クリックでの入り方は `pointer-operations`）。編集中の入力欄には、行頭の記号を付けた 1 行を見せる MUST（見出しは `## 文字`、バレットは `- 文字`、番号は実際の番号で `3. 文字`、チェックつきは `- [ ] 文字`。文は文字だけ）。どれも `Esc` で中身を元に戻して編集を抜ける MUST。
+### Requirement: Starting to edit
+On heading, bullet, numbered and text nodes, there MUST be the following two ways to start editing with keys (for clicks, see `pointer-operations`). The input while editing MUST show one line with the leading marker (`## text` for a heading, `- text` for a bullet, `3. text` with the actual number for a numbered item, `- [ ] text` for a checkbox; only the text for text). In every case `Esc` MUST restore the content and leave the edit.
 
-- 選んだまま文字を打つ: 記号は残し、中身だけを打った文字で置き換えて編集に入る。カーソルは末尾。日本語入力でも同じように入る
-- `F2`: 記号も中身もそのままにして編集に入り、カーソルは末尾に置く
+- Typing with the node selected: the marker stays, only the content is replaced by the typed character and editing starts. The cursor is at the end. It starts the same way with IME input
+- `F2`: editing starts with the marker and the content as they are, and the cursor at the end
 
-`Backspace` では編集に入らない MUST（`Backspace で閉じる・親へ移る`）。編集中は `Enter` で確定、`Esc` で取り消し、`Tab` は確定して子を足す。日本語入力の変換を確定する `Enter` では確定しない MUST。確定したとき、記号を書き換えていれば `markdown-node-mapping` の決まりで種類と置き場所が変わる。既にあるノードを、記号だけにして `Enter` か `Tab` で確定したときは、記号だけの空のノードにする MUST。文のノードを空にして `Enter` か `Tab` で確定したときは、仮の文字 `...` の文にする MUST。空、または記号だけのまま、ほかの場所をクリックして編集を抜けたときは、中身を元に戻す MUST。ルートの編集はファイル名の変更になり、記号は付かない。ルートは `F2` でだけ編集に入り、文字を打ち始めても編集に入らない MUST（意図せずファイル名を変えないため）。
+`Backspace` MUST NOT start editing (`Backspace folds or goes to the parent`). While editing, `Enter` commits, `Esc` cancels and `Tab` commits and adds a child. An `Enter` that confirms an IME conversion MUST NOT commit. On committing, if the marker was rewritten, the kind and the place change by the rules of `markdown-node-mapping`. When an existing node is committed with `Enter` or `Tab` with only the marker left, it MUST become an empty node with only the marker. When a text node is committed with `Enter` or `Tab` after being emptied, it MUST become text with the placeholder `...`. Leaving the edit by clicking elsewhere while it is empty or has only the marker MUST restore the content. Editing the root renames the file and has no marker. The root MUST start editing only with `F2` and MUST NOT start when a character is typed (to avoid renaming the file unintentionally).
 
-#### Scenario: 打ち始めて置き換える
-- **WHEN** `- 背景` のノードを選んで「k」を打つ
-- **THEN** ノードが編集の状態になり、入力欄は `- k` で、カーソルは末尾にある
+#### Scenario: Type to replace
+- **WHEN** the node `- Background` is selected and "k" is typed
+- **THEN** the node goes into editing, the input shows `- k` and the cursor is at the end
 
-#### Scenario: 日本語入力で打ち始める
-- **WHEN** 日本語入力を有効にしたまま、ノードを選んで「か」と打って変換を確定する
-- **THEN** ノードは編集の状態で、中身は記号と確定した文字だけになり、最初の 1 文字が欠けていない
+#### Scenario: Start typing with an IME
+- **WHEN** with a Japanese IME enabled, a node is selected, 「か」 is typed and the conversion is confirmed
+- **THEN** the node is in editing and its content is only the marker and the confirmed text, with the first character not missing
 
 #### Scenario: F2
-- **WHEN** `## 背景` のノードを選んで `F2` を押す
-- **THEN** 入力欄は `## 背景` で、カーソルが「景」の後ろにある
+- **WHEN** the node `## Background` is selected and `F2` is pressed
+- **THEN** the input shows `## Background` and the cursor is after the last character
 
-#### Scenario: 変換の確定
-- **WHEN** 編集中に日本語入力で変換候補を選び、`Enter` で変換を確定する
-- **THEN** 編集は続き、ノードは確定されない
+#### Scenario: Confirming a conversion
+- **WHEN** while editing, a candidate is chosen in the IME and the conversion is confirmed with `Enter`
+- **THEN** editing continues and the node is not committed
 
-#### Scenario: 記号を書き換えずに確定
-- **WHEN** `* 背景` のノードで `F2` を押し、何も変えずに `Enter` を押す
-- **THEN** ファイルは変わらない
+#### Scenario: Commit without rewriting the marker
+- **WHEN** `F2` is pressed on the node `* Background` and `Enter` is pressed without changing anything
+- **THEN** the file does not change
 
-#### Scenario: 中身を消して確定
-- **WHEN** 「## 背景」のノードで `F2` を押し、入力欄を `## ` だけにして `Enter` を押す
-- **THEN** ノードは文字の無い見出しになり、ファイルのその行は `##` になる
+#### Scenario: Delete the content and commit
+- **WHEN** `F2` is pressed on the node `## Background`, the input is reduced to `## ` and `Enter` is pressed
+- **THEN** the node becomes a heading without text and that line of the file becomes `##`
 
-#### Scenario: 文の中身を消して確定
-- **WHEN** 文のノードで `F2` を押し、入力欄を空にして `Enter` を押す
-- **THEN** ノードの文字は `...` になり、ファイルのその行は `...` になる
+#### Scenario: Delete the content of text and commit
+- **WHEN** `F2` is pressed on a text node, the input is emptied and `Enter` is pressed
+- **THEN** the text of the node becomes `...` and that line of the file becomes `...`
 
-#### Scenario: 文の中身を消して取り消す
-- **WHEN** 文のノードで `F2` を押し、入力欄を空にして `Esc` を押す
-- **THEN** ノードの文字は元のままで、ファイルも変わらない
+#### Scenario: Delete the content of text and cancel
+- **WHEN** `F2` is pressed on a text node, the input is emptied and `Esc` is pressed
+- **THEN** the text of the node is as before and the file does not change
 
-### Requirement: コード・引用・表の編集
-コード・引用・表のノードは、`F2` または `Alt+Enter` で複数行の入力欄を開き、Markdown のまま編集する MUST。編集中は `Enter` で確定、`Alt+Enter` と `Shift+Enter` で改行、`Esc` で取り消す MUST。`Ctrl+Enter` には役割を持たせない。これらのノードでは、文字を打ち始めても `Backspace` を押しても編集に入らない MUST。
+### Requirement: Editing code, quotes and tables
+Code, quote and table nodes MUST open a multi-line input with `F2` or `Alt+Enter` and be edited as Markdown. While editing, `Enter` MUST commit, `Alt+Enter` and `Shift+Enter` MUST insert a line break and `Esc` MUST cancel. `Ctrl+Enter` has no role. On these nodes, neither typing a character nor pressing `Backspace` MUST start editing.
 
-#### Scenario: 表を直す
-- **WHEN** 表のノードを選んで `F2` を押し、1 つのセルを書き換えて `Enter` を押す
-- **THEN** ファイルの差分はその表の該当する行だけになる
+#### Scenario: Fix a table
+- **WHEN** a table node is selected, `F2` is pressed, one cell is rewritten and `Enter` is pressed
+- **THEN** the diff of the file is only the corresponding line of that table
 
-#### Scenario: 表に行を足す
-- **WHEN** 表の編集中に、末尾で `Alt+Enter` を押して 1 行を書き、`Enter` を押す
-- **THEN** 表に 1 行が増えて確定される
+#### Scenario: Add a row to a table
+- **WHEN** while editing a table, `Alt+Enter` is pressed at the end, one row is written and `Enter` is pressed
+- **THEN** the table gains one row and is committed
 
-#### Scenario: 表の上で打ち始める
-- **WHEN** 表のノードを選んで文字を打つ
-- **THEN** 表の中身は変わらない
+#### Scenario: Typing on a table
+- **WHEN** a table node is selected and a character is typed
+- **THEN** the content of the table does not change
 
-### Requirement: 削除
-`Delete` は、選んでいるノードを子ごと削除する MUST。複数のノードを選んでいるときは、選んでいる全部を子ごと削除する MUST。確認は出さず、1 回の「元に戻す」で全部が戻る MUST。削除のあとは、下の兄弟、無ければ上の兄弟、無ければ親を選ぶ。ルートは削除できない。
+### Requirement: Delete
+`Delete` MUST delete the selected node with its children. When several nodes are selected, all of them MUST be deleted with their children. There MUST be no confirmation, and one "Undo" MUST bring everything back. After deleting, the sibling below is selected, or the sibling above if there is none, or the parent if there is none. The root cannot be deleted.
 
-#### Scenario: 子ごと削除して戻す
-- **WHEN** 子を 3 つ持つノードを選んで `Delete` を押し、続けて `Ctrl+Z` を押す
-- **THEN** ノードと 3 つの子が元の場所に戻り、ファイルは削除の前と完全に一致する
+#### Scenario: Delete with children and undo
+- **WHEN** a node with three children is selected, `Delete` is pressed and then `Ctrl+Z` is pressed
+- **THEN** the node and its three children return to their place and the file is exactly as before the deletion
 
-#### Scenario: 複数のノードを削除して戻す
-- **WHEN** 兄弟のノードを 2 つ選んで `Delete` を押し、続けて `Ctrl+Z` を 1 回押す
-- **THEN** 2 つとも元の場所に戻り、ファイルは削除の前と完全に一致する
+#### Scenario: Delete several nodes and undo
+- **WHEN** two sibling nodes are selected, `Delete` is pressed and then `Ctrl+Z` is pressed once
+- **THEN** both return to their places and the file is exactly as before the deletion
 
-### Requirement: 並べ替えと階層の上げ下げ
-`Ctrl+↑` `Ctrl+↓` は、選んでいるノードを兄弟の中で 1 つ上・下へ動かす MUST。`Ctrl+→` は、選んでいるノードを 1 つ上の兄弟の子の末尾へ動かす（チャンクダウン）。`Ctrl+←` は、選んでいるノードを親のすぐ下の兄弟へ動かす（チャンクアップ）。動かしたあとも同じノードを選んだままにする MUST。macOS では `Ctrl` の代わりに `Cmd` を使う。
+### Requirement: Reordering and changing level
+`Ctrl+↑` and `Ctrl+↓` MUST move the selected node one up or down among its siblings. `Ctrl+→` moves the selected node to the end of the children of the sibling just above (chunk down). `Ctrl+←` moves the selected node to be the sibling just below its parent (chunk up). The same node MUST stay selected after the move. On macOS, `Cmd` is used instead of `Ctrl`.
 
-#### Scenario: チャンクダウン
-- **WHEN** 上に兄弟「A」がいるノード「B」を選んで `Ctrl+→` を押す
-- **THEN** 「B」は「A」の子の末尾になり、「B」が選ばれたままになる
+#### Scenario: Chunk down
+- **WHEN** the node "B", which has the sibling "A" above it, is selected and `Ctrl+→` is pressed
+- **THEN** "B" becomes the last child of "A" and stays selected
 
-#### Scenario: チャンクアップ
-- **WHEN** 「A」の子「B」を選んで `Ctrl+←` を押す
-- **THEN** 「B」は「A」のすぐ下の兄弟になる
+#### Scenario: Chunk up
+- **WHEN** "B", a child of "A", is selected and `Ctrl+←` is pressed
+- **THEN** "B" becomes the sibling just below "A"
 
-#### Scenario: 上に兄弟がいない
-- **WHEN** 親の最初の子を選んで `Ctrl+→` を押す
-- **THEN** 何も変わらない
+#### Scenario: No sibling above
+- **WHEN** the first child of a parent is selected and `Ctrl+→` is pressed
+- **THEN** nothing changes
 
-### Requirement: そのほかのキー
-`Space` は選んでいるノードの折りたたみを切り替える MUST（ルートも同じ）。設定した高さを超えるコード・引用・表では、全体を見せるか、設定した高さで切って見せるかを切り替える MUST。`Ctrl+Z` は元に戻し、`Ctrl+Shift+Z` と `Ctrl+Y` はやり直す MUST。編集中でないときのキー操作は、Obsidian の同じキーの割り当て（`F2` でのファイル名の変更など）より優先する MUST。
+### Requirement: Other keys
+`Space` MUST toggle the folding of the selected node (the root too). On a code, quote or table node taller than the configured height, it MUST toggle between showing it in full and cutting it at the configured height. `Ctrl+Z` MUST undo, and `Ctrl+Shift+Z` and `Ctrl+Y` MUST redo. Key operations while not editing MUST take priority over Obsidian's assignment for the same key (such as renaming the file with `F2`).
 
 #### Scenario: Space
-- **WHEN** 子を持つ開いたノードを選んで `Space` を押す
-- **THEN** ノードが折りたたまれ、選択は同じノードに残る
+- **WHEN** an unfolded node with children is selected and `Space` is pressed
+- **THEN** the node is folded and the selection stays on the same node
 
-#### Scenario: ルートで Space
-- **WHEN** ルートを選んで `Space` を押す
-- **THEN** ルートが折りたたまれ、ルートだけが表示される。もう 1 回押すか `→` を押すと開く
+#### Scenario: Space on the root
+- **WHEN** the root is selected and `Space` is pressed
+- **THEN** the root is folded and only the root is shown. Pressing once more, or pressing `→`, unfolds it
 
-#### Scenario: F2 の優先
-- **WHEN** マップでノードを選んで `F2` を押す
-- **THEN** Obsidian のファイル名の変更ではなく、ノードの編集が始まる
+#### Scenario: Priority of F2
+- **WHEN** a node is selected in the map and `F2` is pressed
+- **THEN** editing of the node starts, not Obsidian's file rename
 
-#### Scenario: 縦に長い表で Space
-- **WHEN** 設定した高さを超える表のノードを選んで `Space` を 2 回押す
-- **THEN** 1 回目で表の全体が見え、2 回目で設定した高さに戻る
+#### Scenario: Space on a tall table
+- **WHEN** a table node taller than the configured height is selected and `Space` is pressed twice
+- **THEN** the first press shows the whole table and the second returns it to the configured height
 
-### Requirement: チェックの切り替え
-`Ctrl+L` は、選んでいるノードのチェックを切り替える MUST。チェックつきのノードでは、未チェックとチェック済みを入れ替える。チェックの無いバレット・番号のノードでは、未チェックのチェックつきにする。見出し・文・コード・引用・表・ルートでは何もしない。macOS では `Cmd+L`。
+### Requirement: Toggling a checkbox
+`Ctrl+L` MUST toggle the checkbox of the selected node. On a node with a checkbox, it swaps unchecked and checked. On a bullet or numbered node without a checkbox, it adds an unchecked checkbox. On headings, text, code, quotes, tables and the root it does nothing. On macOS it is `Cmd+L`.
 
-#### Scenario: チェックを付ける
-- **WHEN** `- [ ] 資料を読む` のノードを選んで `Ctrl+L` を押す
-- **THEN** ノードはチェック済みになり、ファイルのその行は `- [x] 資料を読む` になる
+#### Scenario: Check
+- **WHEN** the node `- [ ] Read the materials` is selected and `Ctrl+L` is pressed
+- **THEN** the node becomes checked and that line of the file becomes `- [x] Read the materials`
 
-#### Scenario: バレットをチェックつきにする
-- **WHEN** `- 資料を読む` のノードを選んで `Ctrl+L` を押す
-- **THEN** ファイルのその行は `- [ ] 資料を読む` になる
+#### Scenario: Give a bullet a checkbox
+- **WHEN** the node `- Read the materials` is selected and `Ctrl+L` is pressed
+- **THEN** that line of the file becomes `- [ ] Read the materials`
 
-### Requirement: 先頭と末尾への移動
-`Ctrl+Home` はルートを選ぶ MUST。`Ctrl+End` は、見えているノードのうちいちばん下の並びの、いちばん深いノード（ルートから末尾の子を、開いている限りたどった先）を選ぶ MUST。どちらも、選んだノードが見える所まで表示を送る。
+### Requirement: Moving to the first and the last node
+`Ctrl+Home` MUST select the root. `Ctrl+End` MUST select the deepest node of the bottom row among the visible nodes (reached by following the last child from the root as long as nodes are unfolded). Both scroll the view until the selected node is visible.
 
-#### Scenario: ルートへ
-- **WHEN** 深い所のノードを選んで `Ctrl+Home` を押す
-- **THEN** ルートが選ばれ、見えている
+#### Scenario: To the root
+- **WHEN** a deep node is selected and `Ctrl+Home` is pressed
+- **THEN** the root is selected and visible
 
-#### Scenario: 末尾が折りたたまれている
-- **WHEN** 最後の第 1 階層のノードが折りたたまれている状態で `Ctrl+End` を押す
-- **THEN** その折りたたまれたノードが選ばれる
+#### Scenario: The last one is folded
+- **WHEN** `Ctrl+End` is pressed while the last first-level node is folded
+- **THEN** that folded node is selected
 
-### Requirement: メニューを開くキー
-アプリケーションキー（`ContextMenu`）と `Shift+F10` は、選んでいるノードの右クリックのメニューをノードのそばに開く MUST。開くのは、キーを離したときに 1 回だけにする MUST。キーを押している間（キーの繰り返し）は何も開かない MUST。開いたメニューは、右クリックで開いたときと同じように、項目を選ぶか外をクリックするまで開いたままにする MUST。複数のノードを選んでいるときは、その全部を相手にしたメニューを開く。メニューに種類を変える項目は置かない。
+### Requirement: Key that opens the menu
+The application key (`ContextMenu`) and `Shift+F10` MUST open the right-click menu of the selected node next to the node. It MUST open only once, when the key is released. While the key is held (key repeat), nothing MUST open. The opened menu MUST stay open until an item is chosen or outside is clicked, the same as when opened by right-click. When several nodes are selected, the menu that acts on all of them opens. The menu has no item for changing the kind.
 
-#### Scenario: キーで開く
-- **WHEN** ノードを選んでアプリケーションキーを押して離す
-- **THEN** そのノードのメニューがノードのそばに 1 つだけ開き、開いたままになる
+#### Scenario: Open with the key
+- **WHEN** a node is selected and the application key is pressed and released
+- **THEN** exactly one menu for that node opens next to the node and stays open
 
-#### Scenario: 押し続ける
-- **WHEN** アプリケーションキーを押し続ける
-- **THEN** 押している間は何も開かず、離したときにメニューが 1 つだけ開く
+#### Scenario: Holding the key
+- **WHEN** the application key is held down
+- **THEN** nothing opens while it is held, and exactly one menu opens when it is released
 
-### Requirement: 端での表示の送り幅
-矢印キーで移る先が無く、表示を送るとき、1 回に送る幅は小さく（24px ほど）する MUST。
+### Requirement: Scroll step at the edge
+When an arrow key has nowhere to move and the view scrolls, the step per press MUST be small (about 24px).
 
-#### Scenario: 末端で右を押す
-- **WHEN** 子のいないノードを選んで `→` を 1 回押す
-- **THEN** 表示は 24px ほどだけ右へ送られる
+#### Scenario: Right on a leaf
+- **WHEN** a node without children is selected and `→` is pressed once
+- **THEN** the view scrolls to the right by only about 24px
 
-### Requirement: コピー・カット・貼り付け
-編集中でないとき、`Ctrl+C` は選んでいるノードを子ごとクリップボードにコピーする MUST。`Ctrl+X` はコピーしたうえで削除し、「元に戻す」で戻せる MUST。`Ctrl+V` はクリップボードの中身を、選んでいるノードの子の末尾に貼り付ける MUST。クリップボードに入れる文字と、貼り付ける文字の読み方、種類の変わり方は `markdown-node-mapping` に従う。貼り付けたあとも元のノードを選んだままにし、折りたたまれていれば開く MUST。コード・引用・表のノードを選んでいるときと、置けないノード（子の見出しを持つ見出しに貼るコード・引用・表）があるときは、何も貼り付けず、通知もしない MUST。複数のノードを選んでいるときのコピーとカットは、選んでいる全部を対象にし、親と子の両方を選んでいるときは子を親に含めて 1 回だけ扱う MUST。ルートを選んでの `Ctrl+C` は、ノートの全部のノードをコピーする。ルートはカットできない。編集中の `Ctrl+C` `Ctrl+X` `Ctrl+V` は、入力欄の文字の操作のままにする MUST。macOS では `Ctrl` の代わりに `Cmd` を使う。
+### Requirement: Copy, cut and paste
+While not editing, `Ctrl+C` MUST copy the selected node with its children to the clipboard. `Ctrl+X` MUST copy and then delete, revertible with "Undo". `Ctrl+V` MUST paste the clipboard content at the end of the children of the selected node. The text put on the clipboard, how pasted text is read and how kinds change follow `markdown-node-mapping`. After pasting, the original node MUST stay selected, and it MUST unfold if it was folded. When a code, quote or table node is selected, and when some node cannot be placed (code, a quote or a table pasted on a heading that has child headings), nothing MUST be pasted and no notice shown. Copy and cut with several nodes selected MUST cover all of them, and when both a parent and its child are selected the child MUST be handled once, as part of the parent. `Ctrl+C` with the root selected copies all the nodes of the note. The root cannot be cut. `Ctrl+C`, `Ctrl+X` and `Ctrl+V` while editing MUST remain operations on the text of the input. On macOS, `Cmd` is used instead of `Ctrl`.
 
-#### Scenario: コピーして別のノードに貼る
-- **WHEN** 子を 2 つ持つバレット「A」を選んで `Ctrl+C` を押し、バレット「B」を選んで `Ctrl+V` を押す
-- **THEN** 「B」の子の末尾に「A」と 2 つの子の写しが入り、元の「A」はそのまま残り、「B」が選ばれたままになる
+#### Scenario: Copy and paste on another node
+- **WHEN** the bullet "A", which has two children, is selected and `Ctrl+C` is pressed, then the bullet "B" is selected and `Ctrl+V` is pressed
+- **THEN** a copy of "A" and its two children goes to the end of the children of "B", the original "A" remains and "B" stays selected
 
-#### Scenario: カットして戻す
-- **WHEN** ノードを選んで `Ctrl+X` を押し、続けて `Ctrl+Z` を押す
-- **THEN** ノードは元の場所に戻り、ファイルはカットの前と完全に一致する
+#### Scenario: Cut and undo
+- **WHEN** a node is selected, `Ctrl+X` is pressed and then `Ctrl+Z` is pressed
+- **THEN** the node returns to its place and the file is exactly as before the cut
 
-#### Scenario: カットして貼る
-- **WHEN** ノード「A」を選んで `Ctrl+X` を押し、ノード「B」を選んで `Ctrl+V` を押す
-- **THEN** 「A」は元の場所から消え、「B」の子の末尾に入る
+#### Scenario: Cut and paste
+- **WHEN** the node "A" is selected and `Ctrl+X` is pressed, then the node "B" is selected and `Ctrl+V` is pressed
+- **THEN** "A" disappears from its place and goes to the end of the children of "B"
 
-#### Scenario: 表の上では貼れない
-- **WHEN** 表のノードを選んで `Ctrl+V` を押す
-- **THEN** 木もファイルも変わらず、通知も出ない
+#### Scenario: Cannot paste on a table
+- **WHEN** a table node is selected and `Ctrl+V` is pressed
+- **THEN** neither the tree nor the file changes and no notice appears
 
-#### Scenario: 編集中の貼り付け
-- **WHEN** ノードの編集中に `Ctrl+V` を押す
-- **THEN** クリップボードの文字が入力欄のカーソルの位置に入り、ノードは増えない
+#### Scenario: Paste while editing
+- **WHEN** `Ctrl+V` is pressed while editing a node
+- **THEN** the text of the clipboard is inserted at the cursor of the input and no node is added
 
-### Requirement: 複数のノードを選ぶキー
-`Shift+↑` `Shift+↓` は、`Shift` なしの `↑` `↓` と同じ決まりで隣のノードへ移り、移る前のノードも選んだままにする MUST。来た方向へ戻ると、戻る前にいたノードは選択から外れる MUST。移る先が無いときは何もしない。`Shift+→` `Shift+←` は何もせず、選択を変えない MUST。複数のノードを選んでいるときに、コピー・カット・`Delete`・「元に戻す」・「やり直す」・`Shift+矢印` 以外のマップのキーを押すと、最後に選んだ 1 つだけを選んだ状態に戻してから、そのキーの動作をする MUST。`Esc` は、最後に選んだ 1 つだけを選んだ状態に戻す。ルートは複数の選択に入らない。
+### Requirement: Keys that select several nodes
+`Shift+↑` and `Shift+↓` MUST move to the adjacent node by the same rules as `↑` and `↓` without `Shift`, and keep the node before the move selected too. Going back the way it came MUST remove the node it was on from the selection. When there is nowhere to move, nothing happens. `Shift+→` and `Shift+←` MUST do nothing and not change the selection. When several nodes are selected and a map key other than copy, cut, `Delete`, "Undo", "Redo" and `Shift+arrow` is pressed, the selection MUST go back to only the last selected node before the key acts. `Esc` goes back to only the last selected node. The root does not join a multiple selection.
 
-#### Scenario: 下へ広げる
-- **WHEN** 兄弟「A」「B」「C」の「A」を選んで `Shift+↓` を 2 回押す
-- **THEN** 「A」「B」「C」の 3 つが選ばれる
+#### Scenario: Extend downward
+- **WHEN** of the siblings "A", "B", "C", "A" is selected and `Shift+↓` is pressed twice
+- **THEN** the three nodes "A", "B" and "C" are selected
 
-#### Scenario: 戻ると外れる
-- **WHEN** 「A」を選んで `Shift+↓` を 2 回押し、続けて `Shift+↑` を 1 回押す
-- **THEN** 「A」「B」の 2 つが選ばれ、「C」は外れる
+#### Scenario: Going back removes
+- **WHEN** "A" is selected, `Shift+↓` is pressed twice and then `Shift+↑` once
+- **THEN** the two nodes "A" and "B" are selected and "C" is removed
 
 #### Scenario: Shift+→
-- **WHEN** 2 つのノードを選んでいるときに `Shift+→` を押す
-- **THEN** 選択は変わらない
+- **WHEN** `Shift+→` is pressed while two nodes are selected
+- **THEN** the selection does not change
 
-#### Scenario: ほかのキーで 1 つに戻る
-- **WHEN** 「A」から `Shift+↓` で「B」まで選び、`↓` を押す
-- **THEN** 「B」の次のノードだけが選ばれる
+#### Scenario: Another key returns to one
+- **WHEN** the selection is extended from "A" to "B" with `Shift+↓` and `↓` is pressed
+- **THEN** only the node after "B" is selected
 
-### Requirement: 兄弟の先頭と末尾への移動
-編集中でないとき、`Home` は、選んでいるノードと同じ親を持つ兄弟のうち、いちばん上のノードを選ぶ MUST。`End` は、いちばん下のノードを選ぶ MUST。親が違うノードへは移らない。ルートでは何もしない。編集中の `Home` `End` は、入力欄の中のカーソルの移動のままにする MUST。
+### Requirement: Moving to the first and the last sibling
+While not editing, `Home` MUST select the top node among the siblings that share the parent of the selected node. `End` MUST select the bottom one. It does not move to a node with a different parent. On the root it does nothing. `Home` and `End` while editing MUST remain cursor movement inside the input.
 
 #### Scenario: Home
-- **WHEN** 5 つ並んだ兄弟の 3 番目を選んで `Home` を押す
-- **THEN** 同じ親の 1 番目のノードが選ばれる
+- **WHEN** the third of five siblings is selected and `Home` is pressed
+- **THEN** the first node of the same parent is selected
 
 #### Scenario: End
-- **WHEN** 5 つ並んだ兄弟の 3 番目を選んで `End` を押す
-- **THEN** 同じ親の 5 番目のノードが選ばれる
+- **WHEN** the third of five siblings is selected and `End` is pressed
+- **THEN** the fifth node of the same parent is selected
 
-#### Scenario: 編集中
-- **WHEN** ノードを編集している最中に `Home` を押す
-- **THEN** 入力欄のカーソルが行頭へ動き、選んでいるノードは変わらない
+#### Scenario: While editing
+- **WHEN** `Home` is pressed in the middle of editing a node
+- **THEN** the cursor of the input moves to the start of the line and the selected node does not change
 
-### Requirement: リンク先の候補
-見出し・バレット・番号・文のノードの編集中に `[[` を打つと、保管庫のノートの名前の候補を、入力欄のすぐ下に出す MUST。続けて打った文字で候補を絞り込む MUST。何も打っていないときは、最近開いたノートから順に出す。`↑` `↓` で候補を選び、`Enter` か `Tab` か候補のクリックで、`[[` から打った所までをそのノートへのリンクに置き換える MUST。置き換えたあとも編集は続く MUST。`Esc` は候補だけを閉じ、編集は続く MUST。リンクの書き方（`[[名前]]` か `[名前](パス)`）は Obsidian の設定に従う。合うノートが無いとき、見出し（`#`）・ブロック（`^`）・別名（`|`）を打ったときは、候補を出さない。ルート（ファイル名）の編集と、コード・引用・表の編集では出さない。
+### Requirement: Link target suggestions
+When `[[` is typed while editing a heading, bullet, numbered or text node, suggestions of note names in the vault MUST appear just below the input. The characters typed next MUST narrow the suggestions. When nothing has been typed, recently opened notes come first. `↑` and `↓` MUST choose a suggestion, and `Enter`, `Tab` or a click on a suggestion MUST replace everything from `[[` to the typed position with a link to that note. Editing MUST continue after the replacement. `Esc` MUST close only the suggestions, and editing MUST continue. The form of the link (`[[name]]` or `[name](path)`) follows Obsidian's settings. No suggestions appear when no note matches, or when a heading (`#`), a block (`^`) or an alias (`|`) is typed. They do not appear when editing the root (the file name) or code, quotes and tables.
 
-#### Scenario: 候補から選ぶ
-- **WHEN** ノードの編集中に `[[関連` と打ち、`↓` で 2 番目の候補を選んで `Enter` を押す
-- **THEN** `[[関連` が 2 番目のノートへのリンク（`[[関連する調査]]` など）に置き換わり、編集は続いている
+#### Scenario: Choose from the suggestions
+- **WHEN** while editing a node, `[[Related` is typed, the second suggestion is chosen with `↓` and `Enter` is pressed
+- **THEN** `[[Related` is replaced by a link to the second note (such as `[[Related research]]`) and editing continues
 
-#### Scenario: 候補を閉じる
-- **WHEN** 候補が出ているときに `Esc` を押す
-- **THEN** 候補だけが消え、入力欄の文字はそのままで、編集は続いている
+#### Scenario: Close the suggestions
+- **WHEN** `Esc` is pressed while suggestions are shown
+- **THEN** only the suggestions disappear, the text of the input stays and editing continues
 
-#### Scenario: 候補をクリック
-- **WHEN** 候補の 1 つをクリックする
-- **THEN** そのノートへのリンクが入り、入力欄にカーソルが残る
+#### Scenario: Click a suggestion
+- **WHEN** one of the suggestions is clicked
+- **THEN** a link to that note is inserted and the cursor stays in the input
 
-### Requirement: Backspace で閉じる・親へ移る
-`Backspace` は、選んでいるノードが開いていれば閉じ、そうでなければ親へ選択を移す MUST。「開いている」は、子のあるノードでは折りたたんでいないこと、設定した高さを超えるコード・引用・表では全体を見せていること。閉じているノードと、子のいないノードでは、`←` と同じに親へ移る。ルートでは、開いていれば閉じ、閉じていれば何もしない。`Backspace` では編集に入らず、ファイルも変えない MUST。
+### Requirement: Backspace folds or goes to the parent
+`Backspace` MUST fold the selected node if it is open, and otherwise move the selection to the parent. "Open" means, for a node with children, not folded, and for a code, quote or table node taller than the configured height, shown in full. On folded nodes and nodes without children, it goes to the parent like `←`. On the root, it folds if open and does nothing if folded. `Backspace` MUST NOT start editing or change the file.
 
-#### Scenario: 開いているノード
-- **WHEN** 子を持つ開いたノードを選んで `Backspace` を押す
-- **THEN** ノードが折りたたまれ、選択は同じノードに残る
+#### Scenario: An open node
+- **WHEN** an unfolded node with children is selected and `Backspace` is pressed
+- **THEN** the node is folded and the selection stays on the same node
 
-#### Scenario: 閉じているノード
-- **WHEN** 折りたたまれたノードを選んで `Backspace` を押す
-- **THEN** 親のノードが選ばれる
+#### Scenario: A folded node
+- **WHEN** a folded node is selected and `Backspace` is pressed
+- **THEN** the parent node is selected
 
-#### Scenario: 子のいないノード
-- **WHEN** 子のいないバレットを選んで `Backspace` を押す
-- **THEN** 親のノードが選ばれ、編集には入らず、ファイルも変わらない
+#### Scenario: A node without children
+- **WHEN** a bullet without children is selected and `Backspace` is pressed
+- **THEN** the parent node is selected, editing does not start and the file does not change
 
-#### Scenario: 全体を見せているコード
-- **WHEN** 全体を見せている縦に長いコードのノードを選んで `Backspace` を 2 回押す
-- **THEN** 1 回目でコードが設定した高さに戻り、2 回目で親のノードが選ばれる
+#### Scenario: Code shown in full
+- **WHEN** a tall code node shown in full is selected and `Backspace` is pressed twice
+- **THEN** the first press returns the code to the configured height and the second selects the parent node
 
-### Requirement: 太字と斜体のキー
-`Ctrl+B` は太字、`Ctrl+I` は斜体を切り替える MUST。編集中でないときは、選んでいるノード（複数なら全部）の文字全体を切り替える MUST（右クリックのメニューの同じ項目と同じ結果）。編集中は、入力欄で選んでいる範囲を切り替え、編集は続ける MUST。編集中に範囲を選んでいないときと、コードブロックとルートの編集中は、何もしない MUST。Obsidian の同じキーの割り当てより優先する MUST。macOS では `Cmd+B` `Cmd+I`。
+### Requirement: Bold and italic keys
+`Ctrl+B` MUST toggle bold and `Ctrl+I` italic. While not editing, they MUST toggle the whole text of the selected node (all of them when several are selected), with the same result as the same items of the right-click menu. While editing, they MUST toggle the range selected in the input and keep editing. They MUST do nothing when no range is selected while editing, and while editing a code block or the root. They MUST take priority over Obsidian's assignment for the same keys. On macOS they are `Cmd+B` and `Cmd+I`.
 
-#### Scenario: ノードを太字に
-- **WHEN** `- 背景` のノードを選んで `Ctrl+B` を押す
-- **THEN** ファイルのその行は `- **背景**` になる
+#### Scenario: Make a node bold
+- **WHEN** the node `- Background` is selected and `Ctrl+B` is pressed
+- **THEN** that line of the file becomes `- **Background**`
 
-#### Scenario: 編集中の範囲を斜体に
-- **WHEN** `- 背景と目的` のノードを編集し、「目的」を選んで `Ctrl+I` を押す
-- **THEN** 入力欄は `- 背景と*目的*` になり、編集は続いている
+#### Scenario: Make a range italic while editing
+- **WHEN** the node `- Background and purpose` is edited, "purpose" is selected and `Ctrl+I` is pressed
+- **THEN** the input becomes `- Background and *purpose*` and editing continues
 
-### Requirement: 検索のキー
-`Ctrl+F` は検索の欄を出す MUST。検索の欄が出ているとき、`F3` は次の一致へ、`Shift+F3` は前の一致へ飛び、マップの上の `Esc` は検索の欄を閉じる MUST（複数のノードを選んでいるときの `Esc` は、先に選択を 1 つに戻す）。Obsidian の同じキーの割り当てより優先する MUST。macOS では `Cmd+F`。
+### Requirement: Search keys
+`Ctrl+F` MUST show the search bar. While the search bar is shown, `F3` MUST jump to the next match and `Shift+F3` to the previous one, and `Esc` on the map MUST close the search bar (`Esc` with several nodes selected first reduces the selection to one). They MUST take priority over Obsidian's assignment for the same keys. On macOS it is `Cmd+F`.
 
 #### Scenario: Ctrl+F
-- **WHEN** マップでノードを選んで `Ctrl+F` を押す
-- **THEN** Obsidian の検索ではなく、マップの検索の欄が出る
+- **WHEN** a node is selected in the map and `Ctrl+F` is pressed
+- **THEN** the search bar of the map appears, not Obsidian's search
 
-#### Scenario: マップの上で F3
-- **WHEN** 検索で 1 つ目の一致へ飛んだあと、マップをクリックしてから `F3` を押す
-- **THEN** 次の一致へ飛ぶ
-
+#### Scenario: F3 on the map
+- **WHEN** after the search jumped to the first match, the map is clicked and then `F3` is pressed
+- **THEN** the search jumps to the next match

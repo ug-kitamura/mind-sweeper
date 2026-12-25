@@ -2,114 +2,114 @@
 
 ## Purpose
 
-プラグインがユーザーに出す短い知らせ（メッセージ）の出し方を定める。知らせは、Obsidian の通知ではなく、マップの右下の 1 か所に出す。出す場面を絞り、同じ文を重ねず、目障りにならないようにする。
+Defines how the plugin shows short notices (messages) to the user. Notices appear in one place at the bottom right of the map, not as Obsidian notices. The situations are limited, the same text is not stacked, and they are kept from getting in the way.
 
 ## Requirements
 
-### Requirement: 知らせはマップの右下に出す
-プラグインがユーザーに出す短い知らせ（メッセージ）は、Obsidian の通知ではなく、そのマップのペーンの中の右下に出す MUST。プラグインは、Obsidian の通知を使わない MUST。Obsidian のステータスバーと重ならないよう、ペーンの下の端から 44px ほど上に出す MUST。メッセージは、5 秒ほどで消え始める MUST（経過を知らせるメッセージは、終わるまで出したままにする）。クリックでも消せる MUST。複数出ているときは、縦に並べる MUST。エクスポートの絵には写さない MUST。メッセージの上の操作は、マップの操作にしない MUST。プレゼン中も同じ所に出す MUST。
+### Requirement: Notices appear at the bottom right of the map
+Short notices (messages) from the plugin to the user MUST appear at the bottom right inside the pane of that map, not as Obsidian notices. The plugin MUST NOT use Obsidian notices. To avoid overlapping Obsidian's status bar, they MUST appear about 44px above the bottom edge of the pane. A message MUST start to disappear after about 5 seconds (a message that reports progress stays until the work ends). A click MUST also dismiss it. When several are shown, they MUST be stacked vertically. They MUST NOT appear in exported pictures. Operations over a message MUST NOT act on the map. During a presentation they MUST appear in the same place.
 
-#### Scenario: 右下に出る
-- **WHEN** 枝を PNG でエクスポートする
-- **THEN** マップのペーンの右下に「エクスポートしました: 」と保存した場所が出る。Obsidian の通知は出ない
+#### Scenario: Shown at the bottom right
+- **WHEN** a branch is exported as PNG
+- **THEN** "Exported: " and the saved place appear at the bottom right of the map pane. No Obsidian notice appears
 
-#### Scenario: 消える
-- **WHEN** メッセージが出てから 5 秒ほど待つ
-- **THEN** メッセージが消える
+#### Scenario: Disappears
+- **WHEN** about 5 seconds pass after a message appeared
+- **THEN** the message disappears
 
-#### Scenario: クリックで消す
-- **WHEN** メッセージをクリックする
-- **THEN** メッセージが消え、マップの選択は変わらない
+#### Scenario: Dismiss by click
+- **WHEN** a message is clicked
+- **THEN** the message disappears and the selection of the map does not change
 
-#### Scenario: 絵に写らない
-- **WHEN** メッセージが出ている間に、エクスポートする
-- **THEN** できた絵に、メッセージは写っていない
+#### Scenario: Not in the picture
+- **WHEN** an export is done while a message is shown
+- **THEN** the message is not in the resulting picture
 
-#### Scenario: ステータスバーと重ならない
-- **WHEN** ウィンドウの右下のペーンのマップで、メッセージが出る
-- **THEN** メッセージは、ステータスバー（バックリンク、文字数など）の上に出て、重ならない
+#### Scenario: Does not overlap the status bar
+- **WHEN** a message appears in a map in the pane at the bottom right of the window
+- **THEN** the message appears above the status bar (backlinks, word count and so on) and does not overlap it
 
-### Requirement: メッセージのフェードは設定「アニメーション」で決める
-右下のメッセージをフェードさせるかどうかは、プラグインの設定「アニメーション」で決める MUST。オンのとき、フェードインで出て、フェードアウトで消える MUST。オフのとき、フェードせずに出て、フェードせずに消える MUST。OS の「動きを減らす」設定（Windows の「アニメーション効果」）は、見ない MUST。出ている間に設定が変わったら、消えるときは、その時の設定に従う MUST。出ている時間、位置、クリックで消える動きは、どちらでも同じ MUST。設定「アニメーション」の説明に、メッセージの出入りのことを書く MUST。
+### Requirement: The setting "Animation" decides whether messages fade
+Whether the messages at the bottom right fade MUST be decided by the plugin setting "Animation". When on, they MUST fade in and fade out. When off, they MUST appear and disappear without fading. The operating system's "reduce motion" setting ("Animation effects" on Windows) MUST NOT be consulted. If the setting changes while a message is shown, its disappearance MUST follow the setting at that time. The display time, the position and dismissal by click MUST be the same either way. The description of the setting "Animation" MUST mention the fading of messages.
 
-#### Scenario: 設定がオン
-- **WHEN** 設定「アニメーション」がオンで、メッセージが出て、消える
-- **THEN** メッセージは、透明から少しずつ濃くなって出て、少しずつ薄くなってから無くなる
+#### Scenario: Setting on
+- **WHEN** the setting "Animation" is on and a message appears and disappears
+- **THEN** the message goes gradually from transparent to opaque, and gradually fades before it is gone
 
-#### Scenario: 設定がオフ
-- **WHEN** 設定「アニメーション」がオフで、メッセージが出て、消える
-- **THEN** メッセージは、途中の濃さを通らずに、すぐ出て、すぐ消える
+#### Scenario: Setting off
+- **WHEN** the setting "Animation" is off and a message appears and disappears
+- **THEN** the message appears at once and disappears at once, without intermediate opacity
 
-#### Scenario: OS の設定は見ない
-- **WHEN** OS の「動きを減らす」設定が有効な PC で、設定「アニメーション」がオンのまま、メッセージが出て、消える
-- **THEN** メッセージは、フェードインで出て、フェードアウトで消える
+#### Scenario: The OS setting is not consulted
+- **WHEN** on a computer where the operating system's "reduce motion" setting is enabled, the setting "Animation" is on and a message appears and disappears
+- **THEN** the message fades in and fades out
 
-### Requirement: 同じ文のメッセージは重ねない
-時間で消えるメッセージが出ている間に、同じ文のメッセージをもう一度出すときは、新しい箱を足さず、出ている箱の消えるまでの時間を数え直す MUST。文が違うメッセージは、別の箱として縦に並べる MUST。
+### Requirement: Messages with the same text are not stacked
+When a message with the same text is shown again while a timed message is shown, no new box MUST be added, and the time until the shown box disappears MUST restart. Messages with different text MUST be stacked vertically as separate boxes.
 
-#### Scenario: 置けない移動を繰り返す
-- **WHEN** 表のノードを選んで、置けない向きへ `Ctrl+矢印` を 3 回続けて押す
-- **THEN** 「コード・引用・表は、見出しより後ろには置けません。」の箱は 1 つだけ出ていて、最後に押してから 5 秒ほどで消える
+#### Scenario: Repeating a move that cannot be placed
+- **WHEN** a table node is selected and `Ctrl+arrow` is pressed three times in a row in a direction where it cannot be placed
+- **THEN** only one box "Code, quote and table nodes cannot be placed after a heading." is shown, and it disappears about 5 seconds after the last press
 
-### Requirement: メッセージを出す場面
-右下のメッセージを出すのは、次の場面だけにする MUST。
+### Requirement: Situations that show a message
+Messages at the bottom right MUST be shown only in the following situations.
 
-- エクスポートの経過と結果（`export` の `エクスポートのメッセージ`）
-- 外のファイルを保管庫にコピーしたこと、コピーに時間がかかっていること、取り込めなかったこと（`file-import` の `コピーを知らせる`）
-- キーでの移動や、編集の確定で、コード・引用・表を置けなかったこと
-- メニューのコピー・切り取り・貼り付けで、クリップボードを使えなかったこと
-- ルート（ファイル名）の編集で、名前を変えられなかったこと（使えない文字、同じ名前のファイル）
+- Progress and result of an export (`Export messages` in `export`)
+- An outside file was copied into the vault, copying is taking time, or a file could not be imported (`Report copies` in `file-import`)
+- A code, quote or table node could not be placed by a move with keys or by committing an edit
+- The clipboard could not be used by copy, cut or paste from the menu
+- The name could not be changed when editing the root (the file name): invalid characters, or a file with the same name
 
-結果が画面で見える操作では、メッセージを出さない MUST: 保存、コピー・切り取り・貼り付けの成功、元に戻す・やり直す、折りたたみ、検索、プレゼンモードの出入り、コピーせずに足した保管庫のファイル。知らせないと決めてある場面（置けないドロップと貼り付け、子を持てないノードへの追加、プレゼン中に止めた操作）でも、出さない MUST。
+For operations whose result is visible on the screen, no message MUST be shown: saving, successful copy, cut and paste, undo and redo, folding, search, entering and leaving presentation mode, vault files added without copying. In situations decided to stay silent (drops and pastes that cannot be placed, adding to a node that cannot have children, operations blocked during a presentation), no message MUST be shown either.
 
-#### Scenario: 置けない移動
-- **WHEN** 表のノードを選んで、見出しより後ろになる向きへ `Ctrl+矢印` を押す
-- **THEN** 木は変わらず、右下に「コード・引用・表は、見出しより後ろには置けません。」が出る。Obsidian の通知は出ない
+#### Scenario: A move that cannot be placed
+- **WHEN** a table node is selected and `Ctrl+arrow` is pressed in a direction that would put it after a heading
+- **THEN** the tree does not change and "Code, quote and table nodes cannot be placed after a heading." appears at the bottom right. No Obsidian notice appears
 
-#### Scenario: 名前を変えられない
-- **WHEN** ルートを `F2` で編集して、`a/b` と打って確定する
-- **THEN** ファイルの名前は変わらず、右下に「ファイル名に使えない文字が含まれています。」が出る
+#### Scenario: The name cannot be changed
+- **WHEN** the root is edited with `F2` and `a/b` is typed and committed
+- **THEN** the file name does not change and "The name contains characters that cannot be used in a file name." appears at the bottom right
 
-#### Scenario: クリップボードを使えない
-- **WHEN** クリップボードを読めない環境で、メニューの「貼り付け」を選ぶ
-- **THEN** 右下に「クリップボードを使えませんでした。」が出る
+#### Scenario: The clipboard cannot be used
+- **WHEN** "Paste" is chosen from the menu in an environment where the clipboard cannot be read
+- **THEN** "Could not use the clipboard." appears at the bottom right
 
-#### Scenario: 成功では出さない
-- **WHEN** ノードを `Ctrl+C` でコピーして、別のノードに `Ctrl+V` で貼り付ける
-- **THEN** メッセージは出ない
+#### Scenario: Nothing on success
+- **WHEN** a node is copied with `Ctrl+C` and pasted on another node with `Ctrl+V`
+- **THEN** no message appears
 
-### Requirement: 置いた場所に合わせた変化の知らせ
-ノードを動かす・並べ替える・消す・貼る・入力を確定する、のどれかのあとで、置いた場所に合わせてノードの種類が自動で変わったときは、右下に知らせを出す MUST。変わり方が 1 通りなら、元の種類と新しい種類の名前を出し、2 個以上なら数も出す MUST。変わり方が何通りもあるときは、変わったノードの数だけを出す MUST。ユーザーが行を書き直して変えたノード、新しく足したノード、元に戻す・やり直すでは、知らせない MUST。見出しのレベルだけが変わったときは、知らせない MUST。
+### Requirement: Notice of changes made to fit the place
+After any of moving, reordering, deleting, pasting or committing an input, when the kind of a node changed automatically to fit where it was placed, a notice MUST appear at the bottom right. When there is one way of changing, it MUST name the original kind and the new kind, and for two or more nodes also the count. When there are several ways of changing, it MUST give only the number of nodes that changed. Nodes the user changed by rewriting the line, newly added nodes, and undo and redo MUST NOT be reported. A change of heading level alone MUST NOT be reported.
 
-#### Scenario: 見出しを項目へ落とす
-- **WHEN** 見出しのノードを、バレットの右半分へ落とす
-- **THEN** 見出しはバレットになり、右下に「置いた場所に合わせて、見出しをバレットに変えました。」と出る
+#### Scenario: Drop a heading onto an item
+- **WHEN** a heading node is dropped on the right half of a bullet
+- **THEN** the heading becomes a bullet and "Changed a heading to a bullet to fit where it was placed." appears at the bottom right
 
-#### Scenario: まとめて変わる
-- **WHEN** 文のノード 2 つを選んで、バレットの子へ動かす
-- **THEN** 右下に「置いた場所に合わせて、文 2 個をバレットに変えました。」と出る
+#### Scenario: Several change together
+- **WHEN** two text nodes are selected and moved to be children of a bullet
+- **THEN** "Changed 2 text nodes to bullet to fit where they were placed." appears at the bottom right
 
-#### Scenario: 種類が変わらない
-- **WHEN** バレットを、別のバレットの子へ動かす
-- **THEN** 知らせは出ない
+#### Scenario: The kind does not change
+- **WHEN** a bullet is moved to be a child of another bullet
+- **THEN** no notice appears
 
-#### Scenario: 元に戻す
-- **WHEN** 種類が変わった移動のあとで `Ctrl+Z` を押す
-- **THEN** 種類は元に戻り、知らせは出ない
+#### Scenario: Undo
+- **WHEN** `Ctrl+Z` is pressed after a move that changed a kind
+- **THEN** the kind returns and no notice appears
 
-#### Scenario: 自分で書き直す
-- **WHEN** バレットの入力欄で、記号を `1.` に書き直して確定する
-- **THEN** 番号つきの項目になり、知らせは出ない
+#### Scenario: Rewriting it yourself
+- **WHEN** in the input of a bullet, the marker is rewritten to `1.` and committed
+- **THEN** it becomes a numbered item and no notice appears
 
-### Requirement: 置いた所と違う場所に出たノードの知らせ
-見出しの後ろに置いた区切り線が、すぐ前の見出しの中に入ったとき（`markdown-node-mapping` の `見出しの後ろに置いた区切り線は、前の見出しの中に入る`）は、右下に「区切り線を、すぐ前の見出しの中に置きました。」と知らせる MUST。置いたとおりの場所に出た区切り線では、知らせない MUST。
+### Requirement: Notice of nodes that ended up somewhere other than where they were placed
+When a rule placed after a heading went inside the heading just before it (`A rule placed after a heading goes inside the preceding heading` in `markdown-node-mapping`), the notice "Placed the rule inside the heading before it." MUST appear at the bottom right. A rule that ended up exactly where it was placed MUST NOT be reported.
 
-そのほかに、命令が置いた所と違う親の下に出たノードがあれば、右下に、その数を知らせる MUST（`markdown-node-mapping` の `操作していないノードは動かさない` の決まりの上では起きない。起きたときに、黙って動かさないための知らせ）。
+Besides that, if any node ended up under a parent other than where the command placed it, their number MUST be reported at the bottom right (under the rule `Nodes that were not operated on do not move` in `markdown-node-mapping` this does not happen; the notice exists so that, if it does, nodes are not moved silently).
 
-#### Scenario: 区切り線を見出しの間に置く
-- **WHEN** 区切り線を、見出し「A」と「B」の間へ動かす
-- **THEN** 区切り線は「A」の子のいちばん下に出て、右下に「区切り線を、すぐ前の見出しの中に置きました。」と出る
+#### Scenario: Place a rule between headings
+- **WHEN** a rule is moved between the headings "A" and "B"
+- **THEN** the rule appears at the bottom of the children of "A", and "Placed the rule inside the heading before it." appears at the bottom right
 
-#### Scenario: 区切り線を見出しの中に置く
-- **WHEN** 区切り線を、見出し「A」の子のいちばん下へ動かす
-- **THEN** 区切り線は、置いた場所に出る。知らせは出ない
+#### Scenario: Place a rule inside a heading
+- **WHEN** a rule is moved to the bottom of the children of the heading "A"
+- **THEN** the rule appears where it was placed. No notice appears

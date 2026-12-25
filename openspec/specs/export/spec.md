@@ -2,120 +2,120 @@
 
 ## Purpose
 
-ノードとその子孫を、PNG か PDF のファイルに出す。
+Exports a node and its descendants to a PNG or PDF file.
 
 ## Requirements
 
-### Requirement: エクスポートする範囲と見た目
-右クリックのメニューから、ノードとその子孫を、PNG か PDF のファイルに出せる MUST。ルートでは全体、ほかのノードではそのノードから下（枝）を出す MUST。出すのは、そのノードと、今見えている子孫だけ MUST（折りたたんだ先のノードは出さず、折りたたみの印は残す）。見た目（書体、色、枠、線、アイコン、サムネイル、描いた Markdown）はマップと同じにする MUST。枝を出すとき、枝の外のノードと、親から入ってくる線は出さない MUST。選択の色、検索のキーワードの色、パネル、検索の欄、マップの背景の点は出さない MUST。背景はテーマの背景の色にし、まわりに余白を付ける MUST。大きさは、画面の倍率によらず、100% の大きさにする MUST。編集中のときは、編集を確定してから出す MUST。エクスポートは、ファイル（ノート）も、マップの選択・倍率・位置・開閉も変えない MUST。
+### Requirement: Exported range and look
+From the right-click menu, a node and its descendants MUST be exportable to a PNG or PDF file. On the root the whole map MUST be exported; on any other node, that node and everything below it (the branch). Only the node and its currently visible descendants MUST be exported (nodes behind a fold are left out, and the fold mark stays). The look (fonts, colors, frames, lines, icons, thumbnails, rendered Markdown) MUST be the same as the map. When a branch is exported, nodes outside the branch and the line coming in from the parent MUST NOT be exported. The selection color, the search keyword color, the panel, the search bar and the dots of the map background MUST NOT be exported. The background MUST be the background color of the theme, with a margin around. The size MUST be the 100% size regardless of the zoom of the screen. While editing, the edit MUST be committed before exporting. Exporting MUST NOT change the file (the note) or the selection, zoom, position or folding of the map.
 
-#### Scenario: 枝を出す
-- **WHEN** 見出し「操作」を右クリックして「枝をエクスポート（PNG）」を選ぶ
-- **THEN** 「操作」とその下の見えているノードだけが写った PNG ができる。「目的」や「仕様」は写らない
+#### Scenario: Export a branch
+- **WHEN** the heading "Operations" is right-clicked and "Export branch (PNG)" is chosen
+- **THEN** a PNG is created that shows only "Operations" and the visible nodes below it. "Purpose" and "Spec" are not in it
 
-#### Scenario: 全体を出す
-- **WHEN** ルートを右クリックして「全体をエクスポート（PNG）」を選ぶ
-- **THEN** 見えている全部のノードが写った PNG ができる
+#### Scenario: Export the whole map
+- **WHEN** the root is right-clicked and "Export whole map (PNG)" is chosen
+- **THEN** a PNG is created that shows all visible nodes
 
-#### Scenario: 折りたたんだ先
-- **WHEN** 「キーボード」を折りたたんでから、「操作」の枝を出す
-- **THEN** 「キーボード」は折りたたみの印つきで写り、その子は写らない
+#### Scenario: Behind a fold
+- **WHEN** "Keyboard" is folded and then the branch "Operations" is exported
+- **THEN** "Keyboard" appears with its fold mark and its children do not appear
 
-#### Scenario: 選択の色
-- **WHEN** ノードを選んだ状態で、そのノードの枝を出す
-- **THEN** 絵の中のそのノードに、選択の色は付いていない
+#### Scenario: Selection color
+- **WHEN** a node is selected and its branch is exported
+- **THEN** that node in the picture does not have the selection color
 
-#### Scenario: ノートは変わらない
-- **WHEN** エクスポートする
-- **THEN** ノートは開いたときと完全に同じで、選択と倍率も変わらない
+#### Scenario: The note does not change
+- **WHEN** an export is done
+- **THEN** the note is exactly the same as when it was opened, and the selection and zoom are unchanged
 
-### Requirement: PNG と PDF
-PNG は、画面の 2 倍の解像度で出す MUST。大きなマップは、絵の大きさの上限に収まるよう、解像度を下げて出す MUST。PDF は、マップ全体が 1 ページに収まる、マップの大きさに合わせたページ 1 枚にする MUST（途中でページを分けない）。PDF の中身は、PNG と同じ絵にする MUST。
+### Requirement: PNG and PDF
+A PNG MUST be exported at twice the resolution of the screen. A large map MUST be exported at a lower resolution so that it fits the size limit of the picture. A PDF MUST be a single page sized to the map, on which the whole map fits (no page breaks). The content of the PDF MUST be the same picture as the PNG.
 
-#### Scenario: PNG の大きさ
-- **WHEN** 幅 400px・高さ 200px（余白を含む）の枝を PNG で出す
-- **THEN** 幅 800・高さ 400 の画素の PNG ができる
+#### Scenario: Size of the PNG
+- **WHEN** a branch 400px wide and 200px high (margins included) is exported as PNG
+- **THEN** a PNG of 800 by 400 pixels is created
 
-#### Scenario: PDF は 1 ページ
-- **WHEN** 縦に長い枝を PDF で出す
-- **THEN** ページが 1 枚だけの PDF ができ、枝の全部がそのページに収まる
+#### Scenario: The PDF is one page
+- **WHEN** a tall branch is exported as PDF
+- **THEN** a PDF with only one page is created and the whole branch fits on that page
 
-### Requirement: 保存先と名前
-ファイルの名前は、全体では「ノートの名前」、枝では「ノートの名前 - ノードの文字」に、拡張子（`.png` `.pdf`）を付けた物にする MUST。ノードの文字からは、アイコンと書式の記号を除き、ファイル名に使えない文字は `_` にし、長い物は 40 文字で切る MUST。保存先は、設定「エクスポートの保存先」で決める MUST。既定は「ノートと同じフォルダ」で、保存先を選ぶダイアログは出さず、ノートと同じフォルダに保存する MUST。同じ名前のファイルがあれば、上書きせず、番号を付ける MUST。設定が「毎回選ぶ」で、保存先を選ぶダイアログを出せる環境（デスクトップ）では、その名前を入れたダイアログを、ノートのあるフォルダを開いて出し、選んだ場所に保存する MUST。取り消したときは、何もしない MUST。「毎回選ぶ」でも、ダイアログを出せない環境では、ノートと同じフォルダに保存する MUST。保存したら場所を、失敗したら失敗したことを、知らせる MUST。
+### Requirement: Location and name
+The file name MUST be "note name" for the whole map and "note name - node text" for a branch, with the extension (`.png`, `.pdf`). From the node text, icons and formatting marks MUST be removed, characters that cannot be used in file names MUST become `_`, and long text MUST be cut at 40 characters. The location MUST be decided by the setting "Export location". The default is "Same folder as the note": no save dialog MUST be shown and the file MUST be saved in the same folder as the note. If a file with the same name exists, it MUST NOT be overwritten and a number MUST be added. When the setting is "Ask every time" and the environment can show a save dialog (desktop), a dialog with that name filled in MUST open at the folder of the note, and the file MUST be saved at the chosen place. When it is cancelled, nothing MUST happen. Even with "Ask every time", in an environment that cannot show the dialog, the file MUST be saved in the same folder as the note. The plugin MUST report the place when saved and the failure when it failed.
 
-#### Scenario: 枝の名前
-- **WHEN** ノート「検討メモ」の見出し「操作」の枝を PNG で出す
-- **THEN** 名前は `検討メモ - 操作.png` になる
+#### Scenario: Name of a branch
+- **WHEN** the branch of the heading "Operations" of the note "Review memo" is exported as PNG
+- **THEN** the name is `Review memo - Operations.png`
 
-#### Scenario: 全体の名前
-- **WHEN** ノート「検討メモ」の全体を PDF で出す
-- **THEN** 名前は `検討メモ.pdf` になる
+#### Scenario: Name of the whole map
+- **WHEN** the whole note "Review memo" is exported as PDF
+- **THEN** the name is `Review memo.pdf`
 
-#### Scenario: 既定はノートと同じフォルダ
-- **WHEN** 設定を変えずに、デスクトップで、フォルダ `メモ` にあるノート「検討メモ」の見出し「操作」の枝を PNG で出す
-- **THEN** 保存先のダイアログは出ず、`メモ/検討メモ - 操作.png` ができ、その場所が知らされる
+#### Scenario: The default is the same folder as the note
+- **WHEN** with the settings unchanged, on desktop, the branch of the heading "Operations" of the note "Review memo" in the folder `Memos` is exported as PNG
+- **THEN** no save dialog appears, `Memos/Review memo - Operations.png` is created and that place is reported
 
-#### Scenario: 同じ名前には番号
-- **WHEN** 同じ枝を 2 回出す
-- **THEN** ノートと同じフォルダに `検討メモ - 操作.png` と `検討メモ - 操作 1.png` ができ、どちらも知らされる
+#### Scenario: A number for the same name
+- **WHEN** the same branch is exported twice
+- **THEN** `Review memo - Operations.png` and `Review memo - Operations 1.png` are created in the same folder as the note, and both are reported
 
-#### Scenario: 毎回選ぶ
-- **WHEN** 設定を「毎回選ぶ」にして、デスクトップで枝を出す
-- **THEN** 名前の入った保存先のダイアログが、ノートのあるフォルダを開いた状態で出て、選んだ場所に保存される
+#### Scenario: Ask every time
+- **WHEN** the setting is "Ask every time" and a branch is exported on desktop
+- **THEN** a save dialog with the name filled in opens at the folder of the note, and the file is saved at the chosen place
 
-#### Scenario: 取り消す
-- **WHEN** 設定が「毎回選ぶ」のときに、保存先のダイアログを取り消す
-- **THEN** ファイルはできず、保存や失敗のメッセージも出ない
+#### Scenario: Cancel
+- **WHEN** the setting is "Ask every time" and the save dialog is cancelled
+- **THEN** no file is created and no saved or failed message appears
 
-#### Scenario: ダイアログを出せない環境
-- **WHEN** 設定が「毎回選ぶ」で、保存先のダイアログを出せない環境で枝を出す
-- **THEN** ノートと同じフォルダに保存され、その場所が知らされる
+#### Scenario: An environment without the dialog
+- **WHEN** the setting is "Ask every time" and a branch is exported in an environment that cannot show the save dialog
+- **THEN** the file is saved in the same folder as the note and that place is reported
 
-### Requirement: エクスポートのメッセージ
-エクスポートのメッセージ（エクスポート中、保存した場所、失敗）は、マップの右下のメッセージとして出す MUST（場所、消え方、フェードは `messages` のとおり）。エクスポート中は「エクスポートしています…」を出したままにし、終わったら、その場で結果の文（保存した場所か、失敗）に変える MUST。保存の取り消しでは、消すだけにする MUST。結果のメッセージは、5 秒ほどで消え始める MUST。
+### Requirement: Export messages
+The export messages (exporting, saved place, failure) MUST appear as messages at the bottom right of the map (place, dismissal and fading as in `messages`). While exporting, "Exporting…" MUST stay shown, and when done it MUST change in place to the result text (the saved place, or the failure). When saving is cancelled, it MUST only disappear. The result message MUST start to disappear after about 5 seconds.
 
-#### Scenario: 右下に出る
-- **WHEN** 枝を PNG でエクスポートする
-- **THEN** マップのペーンの右下に「エクスポートしました: 」と保存した場所が出る。Obsidian の通知は出ない
+#### Scenario: Shown at the bottom right
+- **WHEN** a branch is exported as PNG
+- **THEN** "Exported: " and the saved place appear at the bottom right of the map pane. No Obsidian notice appears
 
-#### Scenario: 消える
-- **WHEN** 保存のメッセージが出てから 5 秒ほど待つ
-- **THEN** メッセージが、フェードアウトして消える
+#### Scenario: Disappears
+- **WHEN** about 5 seconds pass after the saved message appeared
+- **THEN** the message fades out and disappears
 
-#### Scenario: クリックで消す
-- **WHEN** 保存のメッセージをクリックする
-- **THEN** メッセージが消え、マップの選択は変わらない
+#### Scenario: Dismiss by click
+- **WHEN** the saved message is clicked
+- **THEN** the message disappears and the selection of the map does not change
 
-#### Scenario: 絵に写らない
-- **WHEN** メッセージが出ている間に、もう一度エクスポートする
-- **THEN** できた絵に、メッセージは写っていない
+#### Scenario: Not in the picture
+- **WHEN** another export is done while a message is shown
+- **THEN** the message is not in the resulting picture
 
-#### Scenario: ステータスバーと重ならない
-- **WHEN** ウィンドウの右下のペーンのマップでエクスポートする
-- **THEN** メッセージは、ステータスバー（バックリンク、文字数など）の上に出て、重ならない
+#### Scenario: Does not overlap the status bar
+- **WHEN** an export is done in a map in the pane at the bottom right of the window
+- **THEN** the message appears above the status bar (backlinks, word count and so on) and does not overlap it
 
-#### Scenario: フェードイン
-- **WHEN** エクスポートを始める
-- **THEN** 「エクスポートしています…」が、透明から少しずつ濃くなって出る
+#### Scenario: Fade in
+- **WHEN** an export starts
+- **THEN** "Exporting…" appears, going gradually from transparent to opaque
 
-#### Scenario: その場で結果に変わる
-- **WHEN** エクスポートが終わる
-- **THEN** 「エクスポートしています…」の箱が、消えずに、そのまま「エクスポートしました: 」と場所に変わる
+#### Scenario: Changes to the result in place
+- **WHEN** an export finishes
+- **THEN** the box of "Exporting…" does not disappear and changes as it is to "Exported: " and the place
 
-#### Scenario: 取り消し
-- **WHEN** 保存先のダイアログを取り消す
-- **THEN** 「エクスポートしています…」の箱は消え、結果のメッセージは出ない
+#### Scenario: Cancelled
+- **WHEN** the save dialog is cancelled
+- **THEN** the box of "Exporting…" disappears and no result message appears
 
-### Requirement: 絵の余白と大きさの上限
-エクスポートの絵は、まわりに 24px の余白を付ける MUST。PNG の絵は、1 辺が 16000 画素、全体が 5000 万画素を超えない MUST。2 倍の解像度でこれを超えるマップは、収まる所まで解像度を下げる MUST（マップは切らない）。
+### Requirement: Margin and size limit of the picture
+The exported picture MUST have a 24px margin around it. A PNG picture MUST NOT exceed 16000 pixels on a side or 50 million pixels in total. For a map that would exceed this at double resolution, the resolution MUST be lowered until it fits (the map is not cropped).
 
-#### Scenario: とても大きなマップ
-- **WHEN** 100% の大きさで幅 10000px・高さ 1000px（余白を含む）のマップの全体を PNG で出す
-- **THEN** 幅 16000・高さ 1600 の画素の PNG ができ、マップの全部が写っている
+#### Scenario: A very large map
+- **WHEN** the whole of a map that is 10000px wide and 1000px high at 100% (margins included) is exported as PNG
+- **THEN** a PNG of 16000 by 1600 pixels is created and it shows the whole map
 
-### Requirement: 絵にできない物の扱い
-テーマが外から読み込む書体は、絵に埋め込まない MUST（その書体の文字は、近い書体で写ることがある）。ほかの出どころにあって中身を読み出せない動画やキャンバスは、絵から除いて、残りを出す MUST。画像や動画を写せずに失敗したときは、サムネイルを除いて、もう一度だけ試す MUST。それでも絵にできないときは、失敗のメッセージを出し、ファイルは作らない MUST（`エクスポートのメッセージ`）。
+### Requirement: Things that cannot be rendered
+Fonts that the theme loads from outside MUST NOT be embedded in the picture (text in such a font may be rendered in a similar font). Videos and canvases from another origin whose content cannot be read MUST be left out of the picture, and the rest MUST be exported. When the export fails because an image or video cannot be rendered, it MUST be tried once more without the thumbnails. If the picture still cannot be made, a failure message MUST be shown and no file MUST be created (`Export messages`).
 
-#### Scenario: 写せないサムネイル
-- **WHEN** 絵に写せない画像のサムネイルがあるマップを PNG で出す
-- **THEN** サムネイルの無い絵が保存され、ほかのノードは写っている
+#### Scenario: A thumbnail that cannot be rendered
+- **WHEN** a map with a thumbnail of an image that cannot be rendered is exported as PNG
+- **THEN** a picture without the thumbnail is saved and the other nodes are in it

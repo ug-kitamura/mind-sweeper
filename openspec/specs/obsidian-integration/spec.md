@@ -1,258 +1,258 @@
 # obsidian-integration Specification
 
 ## Purpose
-マップと Obsidian のつなぎ目（表示の切り替え、ファイルへの保存、外部の変更の反映、折りたたみの保存、全体のボタンとコマンド、リンク、文言の言語、大きなノートでの反応）を定める。マップで作業しても、ノートが Obsidian のふつうの Markdown ファイルであり続けるようにする。
+Defines the seam between the map and Obsidian (switching views, saving to the file, reflecting outside changes, saving the folding, map-wide buttons and commands, links, the language of the wording, responsiveness on large notes). Working in the map must leave the note an ordinary Obsidian Markdown file.
 
 ## Requirements
 
-### Requirement: 表示の切り替え
-Markdown のノートを、同じペーンのまま、マインドマップ表示と Markdown 表示のあいだで切り替えられる MUST。切り替えの入り口は、リボンのボタン、コマンド「マインドマップと Markdown を切り替える」、ファイルのメニューの「マインドマップとして開く」、マップのヘッダーの「Markdown として開く」。リボンのボタンとコマンドは、操作中のペーンがノートでないとき（サイドバーを触ったあとなど）は、最後に使っていたノートのペーンを相手にする MUST。切り替えただけでは、ファイルは変わらない MUST。
+### Requirement: Switching views
+A Markdown note MUST be switchable between the mind map view and the Markdown view within the same pane. The entry points are the ribbon button, the command "Toggle between mind map and Markdown", "Open as mind map" in the file menu and "Open as Markdown" in the map header. When the active pane is not a note (for example after touching the sidebar), the ribbon button and the command MUST act on the note pane that was used last. Switching alone MUST NOT change the file.
 
-#### Scenario: マップに切り替える
-- **WHEN** Markdown のノートを開いて、コマンド「マインドマップと Markdown を切り替える」を実行する
-- **THEN** 同じペーンがマップ表示になり、ファイルは変わらない
+#### Scenario: Switch to the map
+- **WHEN** a Markdown note is open and the command "Toggle between mind map and Markdown" is run
+- **THEN** the same pane becomes the map view and the file does not change
 
-#### Scenario: Markdown に戻す
-- **WHEN** マップのヘッダーの「Markdown として開く」を押す
-- **THEN** 同じペーンが Markdown 表示に戻る
+#### Scenario: Back to Markdown
+- **WHEN** "Open as Markdown" in the map header is pressed
+- **THEN** the same pane returns to the Markdown view
 
-#### Scenario: サイドバーを触ったあと
-- **WHEN** ノートを開いたままサイドバーをクリックし、リボンのボタンを押す
-- **THEN** 最後に使っていたノートのペーンの表示が切り替わる
+#### Scenario: After touching the sidebar
+- **WHEN** with a note open, the sidebar is clicked and then the ribbon button is pressed
+- **THEN** the view of the note pane that was used last switches
 
-### Requirement: ファイルへの保存
-マップの上の変更は、ノートの `.md` にそのまま書き戻す MUST。入力中の新しいノードは、確定するまでファイルに書き出さない MUST（入力の途中で保存が走っても、ファイルに空のノードや書きかけの行を残さない）。入力の途中でマップを閉じたり、別のファイルに切り替えたりしたときは、入力中の内容を確定して、保存に含める MUST。
+### Requirement: Saving to the file
+Changes on the map MUST be written back to the note's `.md` as they are. A new node being typed MUST NOT be written to the file until it is committed (even if a save runs in the middle of typing, no empty node or half-written line is left in the file). When the map is closed or another file is switched to in the middle of typing, the content being typed MUST be committed and included in the save.
 
-#### Scenario: 入力中は書き出さない
-- **WHEN** ノードを足して文字を入力し、確定する前の時点でファイルの内容を見る
-- **THEN** ファイルには、入力中のノードの行は無い
+#### Scenario: Not written while typing
+- **WHEN** a node is added, text is typed, and the file content is inspected before committing
+- **THEN** the file has no line for the node being typed
 
-#### Scenario: 入力の途中で閉じる
-- **WHEN** ノードを足して「閉じる直前」と入力し、確定せずにタブを閉じる
-- **THEN** ファイルには「閉じる直前」のノードが書き出されている
+#### Scenario: Closing in the middle of typing
+- **WHEN** a node is added, "just before closing" is typed and the tab is closed without committing
+- **THEN** the node "just before closing" is written to the file
 
-### Requirement: 外部の変更の反映
-マップで開いているノートが、ほかのペーンやほかのアプリで書き換えられたときは、その内容をマップに反映する MUST。そのとき、選んでいたノードと折りたたみの状態は、対応するノードが残っている限り保つ MUST。自分が保存した内容がそのまま戻ってきたときは、何も作り直さない。
+### Requirement: Reflecting outside changes
+When the note open in the map is rewritten in another pane or another app, that content MUST be reflected in the map. The selected node and the folding state MUST be kept as long as the corresponding nodes remain. When the content the map itself saved comes back unchanged, nothing is rebuilt.
 
-#### Scenario: 外から見出しが足される
-- **WHEN** 「操作」を折りたたみ、「書き戻し」を選んでいるときに、ほかのエディタでそのノートに見出しが足され、「書き戻し」の文字が書き換えられる
-- **THEN** マップに新しい見出しが現れ、書き換えられたノードが選ばれたままで、「操作」は折りたたまれたまま
+#### Scenario: A heading is added from outside
+- **WHEN** while "Operations" is folded and "Write back" is selected, another editor adds a heading to the note and rewrites the text of "Write back"
+- **THEN** the new heading appears in the map, the rewritten node stays selected and "Operations" stays folded
 
-### Requirement: 折りたたみの保存
-折りたたみの状態は、`.md` には書かず、プラグインのデータにファイルごとに保存する MUST（ルートの折りたたみも含む）。ノートを開き直したとき、保存してある折りたたみを元に戻す MUST。ファイルの名前や場所を変えたときは、折りたたみを新しい名前に引き継ぎ、ファイルを消したときは捨てる MUST。保存するのは、新しいほうから 300 ファイルぶんまで。
+### Requirement: Saving the folding
+The folding state MUST NOT be written to the `.md`; it MUST be saved per file in the plugin data (the folding of the root included). When a note is reopened, the saved folding MUST be restored. When a file is renamed or moved, the folding MUST carry over to the new name, and when a file is deleted it MUST be discarded. Only the 300 most recent files are kept.
 
-#### Scenario: 折りたたんで開き直す
-- **WHEN** 「操作」を折りたたんでからノートを閉じ、もう一度マップで開く
-- **THEN** 「操作」は折りたたまれていて、ファイルは変わっていない
+#### Scenario: Fold and reopen
+- **WHEN** "Operations" is folded, the note is closed and opened as a map again
+- **THEN** "Operations" is folded and the file is unchanged
 
-#### Scenario: ファイル名を変える
-- **WHEN** 折りたたみのあるノートのファイル名を変える
-- **THEN** 新しい名前のノートでも、同じノードが折りたたまれている
+#### Scenario: Rename the file
+- **WHEN** the file of a note with folded nodes is renamed
+- **THEN** the same nodes are folded in the note under the new name
 
-### Requirement: マップ全体のボタンとコマンド
-マップのヘッダーのボタンとコマンドで、全体を表示（マップ全体が画面に収まる大きさと位置にする）、すべて折りたたむ、すべて展開、ができる MUST。「全体を表示」は、小さなマップを、ペーンに収まるまで拡大する MUST。拡大は倍率の上限（250%）まで、縮小は下限（20%）までにする MUST。「すべて折りたたむ」では、ルートは開いたままにする MUST（ルートだけが残って何も見えなくならないように）。ヘッダーには、「すべて展開」の左に検索のボタン（虫眼鏡）を置く MUST。検索のボタンを押すと、検索の欄を出して入力欄にフォーカスを置く MUST（`search` の `検索の欄`）。すでに出ているときは、入力欄にフォーカスを置く MUST。
+### Requirement: Map-wide buttons and commands
+The buttons of the map header and the commands MUST provide fit to view (the size and position at which the whole map fits the screen), collapse all and expand all. "Fit to view" MUST enlarge a small map until it fills the pane. Enlarging MUST stop at the upper zoom limit (250%) and shrinking at the lower limit (20%). "Collapse all" MUST leave the root open (so that it does not end with only the root and nothing visible). The header MUST have the search button (magnifier) to the left of "Expand all". Pressing the search button MUST show the search bar and focus the input (`Search bar` in `search`). When it is already shown, it MUST focus the input.
 
-#### Scenario: すべて折りたたむ
-- **WHEN** 「すべて折りたたむ」を押す
-- **THEN** ルートとその子だけが見え、子はすべて折りたたまれている
+#### Scenario: Collapse all
+- **WHEN** "Collapse all" is pressed
+- **THEN** only the root and its children are visible, and all the children are folded
 
-#### Scenario: 全体を表示
-- **WHEN** 拡大した状態で「全体を表示」を押す
-- **THEN** マップ全体が画面に収まる
+#### Scenario: Fit to view
+- **WHEN** "Fit to view" is pressed while zoomed in
+- **THEN** the whole map fits the screen
 
-#### Scenario: 小さなマップを拡大する
-- **WHEN** 100% で見たときにペーンの半分ほどの大きさのマップで、「全体を表示」を押す
-- **THEN** マップが、ペーンに収まるいちばん大きな倍率（100% より大きい）で、中央に表示される
+#### Scenario: Enlarge a small map
+- **WHEN** "Fit to view" is pressed on a map that is about half the size of the pane at 100%
+- **THEN** the map is shown centered at the largest zoom that fits the pane (above 100%)
 
-#### Scenario: とても小さなマップ
-- **WHEN** ノードが 2 つだけのマップで、「全体を表示」を押す
-- **THEN** 倍率は 250% で止まり、マップは中央に表示される
+#### Scenario: A very small map
+- **WHEN** "Fit to view" is pressed on a map with only two nodes
+- **THEN** the zoom stops at 250% and the map is shown centered
 
-#### Scenario: 検索のボタン
-- **WHEN** ヘッダーの検索のボタンを押す
-- **THEN** 検索の欄が出て、入力欄にフォーカスがある
+#### Scenario: Search button
+- **WHEN** the search button in the header is pressed
+- **THEN** the search bar appears and the input has focus
 
-### Requirement: リンクを開く
-ノードの文字の中の内部リンク（`[[ノート]]`）をクリックすると、そのノートを開く MUST。`Ctrl`（Mac では `Cmd`）を押しながらのクリックは、新しいタブで開く。リンクのクリックでは、ノードの開閉も編集も起きない MUST。
+### Requirement: Opening links
+Clicking an internal link (`[[note]]`) in the text of a node MUST open that note. A click with `Ctrl` (`Cmd` on Mac) opens it in a new tab. Clicking a link MUST NOT fold, unfold or edit the node.
 
-#### Scenario: リンクをクリック
-- **WHEN** 選んでいる、子を持つノードの文字の中の `[[関連ノート]]` をクリックする
-- **THEN** 「関連ノート」が開き、そのノードは折りたたまれない
+#### Scenario: Click a link
+- **WHEN** `[[Related note]]` in the text of a selected node that has children is clicked
+- **THEN** "Related note" opens and the node is not folded
 
-### Requirement: 文言の言語
-メニュー、ボタン、コマンド、設定、通知の文言の言語は、設定「言語」で選べる MUST。選べるのは「Obsidian に合わせる」「English」「日本語」の 3 つで、既定は「Obsidian に合わせる」 MUST。「Obsidian に合わせる」では、Obsidian の言語が日本語のときは日本語、それ以外のときは英語で出す MUST。「English」「日本語」では、Obsidian の言語にかかわらず、その言語で出す MUST。選択肢の「English」「日本語」は、どの言語のときも、その言語の名前のまま出す MUST。設定を変えると、設定の画面、メニュー、右下のメッセージ、新しく開くマップは、すぐに選んだ言語になる MUST。コマンドの名前、リボンのボタン、すでに開いているマップのボタンは、Obsidian を読み込み直したあとに変わればよく、そのことを設定の説明に書く MUST。`data.json` に言語の設定が無いとき、知らない値のときは、「Obsidian に合わせる」として扱う MUST。
+### Requirement: Language of the wording
+The language of the wording of menus, buttons, commands, settings and notices MUST be selectable with the setting "Language". The choices MUST be the three "Follow Obsidian", "English" and "日本語", and the default MUST be "Follow Obsidian". With "Follow Obsidian", the wording MUST be Japanese when Obsidian's language is Japanese and English otherwise. With "English" or "日本語", it MUST be in that language regardless of Obsidian's language. The choices "English" and "日本語" MUST always be shown as the name of the language in that language. When the setting is changed, the settings screen, the menus, the messages at the bottom right and newly opened maps MUST use the chosen language at once. Command names, the ribbon button and the buttons of maps that are already open may change only after Obsidian is reloaded, and the description of the setting MUST say so. When `data.json` has no language setting or an unknown value, it MUST be treated as "Follow Obsidian".
 
-#### Scenario: 英語
-- **WHEN** Obsidian の言語を英語にし、設定「言語」は既定のままでマップを開き、ノードを右クリックする
-- **THEN** メニューの項目が英語で出る
+#### Scenario: English
+- **WHEN** Obsidian's language is set to English, the setting "Language" is left at the default, a map is opened and a node is right-clicked
+- **THEN** the menu items are in English
 
-#### Scenario: Obsidian は日本語、設定は English
-- **WHEN** Obsidian の言語が日本語のとき、設定「言語」を「English」にして、ノードを右クリックする
-- **THEN** メニューの項目が英語で出る
+#### Scenario: Obsidian in Japanese, setting English
+- **WHEN** Obsidian's language is Japanese, the setting "Language" is set to "English" and a node is right-clicked
+- **THEN** the menu items are in English
 
-#### Scenario: Obsidian は英語、設定は日本語
-- **WHEN** Obsidian の言語が英語のとき、設定「言語」を「日本語」にして、ノードを右クリックする
-- **THEN** メニューの項目が日本語で出る
+#### Scenario: Obsidian in English, setting Japanese
+- **WHEN** Obsidian's language is English, the setting "Language" is set to "日本語" and a node is right-clicked
+- **THEN** the menu items are in Japanese
 
-#### Scenario: 前の版の data.json
-- **WHEN** 言語の設定が無い `data.json` を持つ保管庫で、プラグインを読み込む
-- **THEN** 文言は Obsidian の言語に合わせて出る
+#### Scenario: data.json from an earlier version
+- **WHEN** the plugin is loaded in a vault whose `data.json` has no language setting
+- **THEN** the wording follows Obsidian's language
 
-### Requirement: 大きなノートでの反応
-1000 を超えるノードのあるノートでも、選択の移動・ノードの追加・並べ替えが、待たされたと感じない速さで終わる MUST。
+### Requirement: Responsiveness on large notes
+Even on a note with more than 1000 nodes, moving the selection, adding a node and reordering MUST finish fast enough that the user does not feel kept waiting.
 
-#### Scenario: 1000 ノード
-- **WHEN** 1000 を超えるノードのあるノートで、矢印での移動、ノードの追加、並べ替えを行う
-- **THEN** 移動は 0.3 秒以内、追加は 1.5 秒以内、並べ替えは 1 秒以内に終わる
+#### Scenario: 1000 nodes
+- **WHEN** on a note with more than 1000 nodes, the selection is moved with arrows, a node is added and nodes are reordered
+- **THEN** moving finishes within 0.3 seconds, adding within 1.5 seconds and reordering within 1 second
 
-### Requirement: 表示の状態の保存
-マップの倍率、表示している位置、選んでいるノードは、`.md` には書かず、プラグインのデータにファイルごとに保存する MUST。ノートをマップで開き直したとき、保存してある倍率・位置・選択を元に戻す MUST（このときは、全体が収まるように合わせ直さない）。保存の無いノートは、全体が収まるように表示する MUST。位置は、画面の中央に見えていたマップ上の点として覚え、ペーンの大きさが変わっていても、同じ点が中央に来るように戻す。選択は、ルートからの子の番号の並びで覚え、ノートの文字はデータに写さない MUST。選んでいたノードが無くなっているときはルートを、折りたたみの中にあるときは折りたたんでいる先祖を選ぶ。ノートを開いただけで、動かしも拡大も選択もしていないときは、保存しない。ファイルの名前や場所を変えたときは新しい名前に引き継ぎ、ファイルを消したときは捨てる MUST。保存するのは、新しいほうから 300 ファイルぶんまで。
+### Requirement: Saving the view state
+The zoom of the map, the position shown and the selected node MUST NOT be written to the `.md`; they MUST be saved per file in the plugin data. When a note is reopened as a map, the saved zoom, position and selection MUST be restored (it is not refitted to show the whole map then). A note with nothing saved MUST be shown so that the whole map fits. The position is remembered as the point on the map that was visible at the center of the screen, and it is restored so that the same point comes to the center even if the pane size has changed. The selection is remembered as the sequence of child indexes from the root, and the text of the note MUST NOT be copied into the data. When the selected node no longer exists, the root is selected; when it is inside a folded branch, the folded ancestor is selected. When a note was only opened, without panning, zooming or selecting, nothing is saved. When a file is renamed or moved the state MUST carry over to the new name, and when a file is deleted it MUST be discarded. Only the 300 most recent files are kept.
 
-#### Scenario: 拡大して動かしてから開き直す
-- **WHEN** マップを拡大し、表示をずらし、ノード「操作」を選んでからノートを閉じ、もう一度マップで開く
-- **THEN** 同じ倍率で、同じ場所が見えていて、「操作」が選ばれている。ファイルは変わっていない
+#### Scenario: Zoom, pan and reopen
+- **WHEN** the map is zoomed in, the view is shifted, the node "Operations" is selected, the note is closed and opened as a map again
+- **THEN** the same place is visible at the same zoom and "Operations" is selected. The file is unchanged
 
-#### Scenario: 初めて開くノート
-- **WHEN** 表示の状態を保存していないノートをマップで開く
-- **THEN** 全体が収まるように表示され、ルートが選ばれている
+#### Scenario: A note opened for the first time
+- **WHEN** a note with no saved view state is opened as a map
+- **THEN** it is shown so that the whole map fits, and the root is selected
 
-#### Scenario: Markdown 表示と行き来する
-- **WHEN** マップを拡大してから Markdown 表示に切り替え、またマップに戻す
-- **THEN** 切り替える前と同じ倍率と位置で表示される
+#### Scenario: Going to the Markdown view and back
+- **WHEN** the map is zoomed in, switched to the Markdown view and switched back to the map
+- **THEN** it is shown at the same zoom and position as before switching
 
-#### Scenario: ファイル名を変える
-- **WHEN** 表示の状態を保存してあるノートのファイル名を変える
-- **THEN** 新しい名前のノートを開いても、同じ倍率と位置で表示される
+#### Scenario: Rename the file
+- **WHEN** the file of a note with a saved view state is renamed
+- **THEN** the note under the new name opens at the same zoom and position
 
-### Requirement: パネルの開閉の保存
-道具とアイコンのパネルを開いているか、たたんでいるかを、プラグインのデータに覚え、次にマップを開いたときも同じ状態にする MUST。すべてのノートで共通にする。既定は、開いた状態。
+### Requirement: Saving whether the panel is open
+Whether the panel of tools and icons is open or collapsed MUST be remembered in the plugin data, and it MUST be in the same state the next time a map is opened. It is shared by all notes. The default is open.
 
-#### Scenario: たたんで開き直す
-- **WHEN** パネルをたたみ、マップを開き直す
-- **THEN** パネルはたたまれている
+#### Scenario: Collapse and reopen
+- **WHEN** the panel is collapsed and the map is reopened
+- **THEN** the panel is collapsed
 
-### Requirement: アドレスの文字のリンク
-ノードの文字の中の、`http://` `https://` `mailto:` で始まる文字は、マップの上でリンクとして見せ、クリックで開けるようにする MUST（既定のブラウザやメールのアプリで開く）。ファイルの文字は書き換えない MUST。編集中の入力欄には、元の文字をそのまま見せる MUST。対象は、見出し・バレット・番号・文と、表・引用 MUST。コードブロックと、行内のコード（`` `…` ``）の中は、リンクにしない MUST。すでにリンクとして書いてある物（`[文字](先)`、`<…>`、`[[…]]`）は、そのまま MUST。アドレスは、空白か日本語の文字の手前で終わり、末尾の句読点（`.` `,` など）と、対になっていない閉じ括弧は含めない MUST。リンクのクリックでは、ノードの開閉も編集も起きない MUST。
+### Requirement: Links for address text
+Text in a node that starts with `http://`, `https://` or `mailto:` MUST be shown as a link on the map and open on click (in the default browser or mail app). The text of the file MUST NOT be rewritten. The input while editing MUST show the original text as it is. This MUST apply to heading, bullet, numbered and text nodes, and to tables and quotes. Inside code blocks and inline code (`` `…` ``) it MUST NOT become a link. Things already written as links (`[text](target)`, `<…>`, `[[…]]`) MUST stay as they are. An address MUST end before whitespace or a Japanese character, and MUST NOT include trailing punctuation (`.`, `,` and so on) or an unpaired closing bracket. Clicking a link MUST NOT fold, unfold or edit the node.
 
 #### Scenario: URL
-- **WHEN** `- 詳しくは https://example.com/a を見る` のノードを表示する
-- **THEN** `https://example.com/a` がリンクとして見え、ファイルのその行は変わらない
+- **WHEN** the node `- See https://example.com/a for details` is shown
+- **THEN** `https://example.com/a` looks like a link and that line of the file does not change
 
-#### Scenario: メール
-- **WHEN** `- 連絡は mailto:taro@example.com まで` のノードを表示する
-- **THEN** `mailto:taro@example.com` がリンクとして見える
+#### Scenario: Mail
+- **WHEN** the node `- Contact mailto:taro@example.com` is shown
+- **THEN** `mailto:taro@example.com` looks like a link
 
-#### Scenario: 日本語が続く
-- **WHEN** `- https://example.com/aを見る。` のノードを表示する
-- **THEN** リンクになるのは `https://example.com/a` だけ
+#### Scenario: Followed by Japanese
+- **WHEN** the node `- https://example.com/aを見る。` is shown
+- **THEN** only `https://example.com/a` becomes a link
 
-#### Scenario: 行内のコード
-- **WHEN** `` - `https://example.com` と書く `` のノードを表示する
-- **THEN** リンクにならず、コードのまま見える
+#### Scenario: Inline code
+- **WHEN** the node `` - Write `https://example.com` `` is shown
+- **THEN** it does not become a link and stays as code
 
-#### Scenario: 編集に入る
-- **WHEN** `- 詳しくは https://example.com/a を見る` のノードを選んで `F2` を押す
-- **THEN** 入力欄は `- 詳しくは https://example.com/a を見る` のまま
+#### Scenario: Start editing
+- **WHEN** the node `- See https://example.com/a for details` is selected and `F2` is pressed
+- **THEN** the input still shows `- See https://example.com/a for details`
 
-### Requirement: 設定の一覧
-Obsidian の設定画面に、Mind Sweeper の設定を次の 5 つ出す MUST。変えた値は、開いているマップにすぐ反映し、プラグインのデータに保存する MUST。
+### Requirement: List of settings
+Obsidian's settings screen MUST show the following five Mind Sweeper settings (in addition to "Language"). A changed value MUST be reflected in open maps at once and saved in the plugin data.
 
-| 設定 | 既定 | 範囲 |
+| Setting | Default | Range |
 | --- | --- | --- |
-| 1 行の文字数（全角） | 50 | 10〜200 |
-| コード・引用・表の最大表示高さ（px） | 220 | 0〜2000。0 は、常に全体を見せる |
-| アニメーション | オン | オン / オフ |
-| エクスポートの保存先 | ノートと同じフォルダ | ノートと同じフォルダ / 毎回選ぶ |
-| 既定の字下げ | タブ | タブ / 空白 4 つ / 空白 2 つ |
+| Characters per line (full-width) | 50 | 10 to 200 |
+| Maximum height of code, quotes and tables (px) | 220 | 0 to 2000. 0 always shows them in full |
+| Animation | On | On / Off |
+| Export location | Same folder as the note | Same folder as the note / Ask every time |
+| Default indentation | Tab | Tab / 4 spaces / 2 spaces |
 
-「既定の字下げ」は、入れ子の行が 1 つも無いノートで、初めて入れ子を書くときに使う（`markdown-node-mapping` の `新しく書く行の字下げ`）。すでに入れ子のあるノートでは、そのノートの字下げが先に立つ。
+"Default indentation" is used when a nested line is written for the first time in a note that has no nested lines (`Indentation of newly written lines` in `markdown-node-mapping`). In a note that already has nesting, the note's own indentation takes precedence.
 
-#### Scenario: 1 行の文字数を変える
-- **WHEN** 設定で「1 行の文字数」を 30 にする
-- **THEN** 開いているマップのノードが、全角 30 文字で折り返すようになる
+#### Scenario: Change the characters per line
+- **WHEN** "Characters per line" is set to 30 in the settings
+- **THEN** the nodes of open maps wrap at 30 full-width characters
 
-#### Scenario: 高さを 0 にする
-- **WHEN** 設定で「コード・引用・表の最大表示高さ」を 0 にする
-- **THEN** 縦に長いコードのノードも全体が見え、下の印は出ない
+#### Scenario: Set the height to 0
+- **WHEN** "Maximum height of code, quotes and tables" is set to 0 in the settings
+- **THEN** tall code nodes are shown in full and the mark at the bottom does not appear
 
-#### Scenario: 既定の字下げを変える
-- **WHEN** 入れ子の無いノートをマップで開いたまま、設定で「既定の字下げ」を空白 2 つにし、項目に子を足す
-- **THEN** 新しい行は、空白 2 つで字下げして書き出される
+#### Scenario: Change the default indentation
+- **WHEN** with a note without nesting open as a map, "Default indentation" is set to 2 spaces and a child is added to an item
+- **THEN** the new line is written indented with 2 spaces
 
-#### Scenario: 前の版のデータ
-- **WHEN** 「既定の字下げ」の項目が無いデータで、プラグインを読み込む
-- **THEN** 「既定の字下げ」はタブになる
+#### Scenario: Data from an earlier version
+- **WHEN** the plugin is loaded with data that has no "Default indentation" entry
+- **THEN** "Default indentation" is Tab
 
-### Requirement: アニメーションの設定
-設定「アニメーション」がオンのとき、ノードを足したとき・折りたたんだときの、ノードの位置の変化をなめらかに見せる MUST。オフのときは、すぐ新しい位置に移す MUST。見えているノードが 400 を超えるときは、設定によらず、位置の変化をなめらかにしない MUST。この設定は、マップの右下のメッセージのフェードも切り替える（`messages` の `メッセージのフェードは設定「アニメーション」で決める`）。
+### Requirement: Animation setting
+When the setting "Animation" is on, the change of node positions when a node is added or folded MUST be shown smoothly. When off, nodes MUST move to the new positions at once. When more than 400 nodes are visible, position changes MUST NOT be smoothed regardless of the setting. This setting also switches the fading of the messages at the bottom right of the map (`The setting "Animation" decides whether messages fade` in `messages`).
 
-#### Scenario: アニメーションを切る
-- **WHEN** 設定で「アニメーション」をオフにして、ノードを折りたたむ
-- **THEN** まわりのノードは、途中の位置を通らずに、すぐ新しい位置に移る
+#### Scenario: Turn animation off
+- **WHEN** "Animation" is turned off in the settings and a node is folded
+- **THEN** the surrounding nodes move to their new positions at once, without passing through positions in between
 
-### Requirement: 以前の版の設定
-以前の版の設定（左右への振り分け、px での幅）がプラグインのデータに残っていても、読み込むときに捨て、エラーにしない MUST。
+### Requirement: Settings of earlier versions
+Even if settings of earlier versions (left/right distribution, width in px) remain in the plugin data, they MUST be discarded on load without an error.
 
-#### Scenario: 以前の版の設定
-- **WHEN** 以前の版の設定（px での幅）が残っているデータで、プラグインを読み込む
-- **THEN** エラーにならず、1 行の文字数は既定の 50 になる
+#### Scenario: Settings of an earlier version
+- **WHEN** the plugin is loaded with data in which a setting of an earlier version (width in px) remains
+- **THEN** there is no error and the characters per line is the default 50
 
-### Requirement: ペーンの大きさが変わったときの表示位置
-マップのペーンの大きさが変わったとき（サイドバーの開け閉め、ウィンドウの大きさ、プレゼンモードの出入り）は、ペーンの中央に見えていたマップ上の点を、変わったあとのペーンの中央に保つ MUST。倍率は変えない MUST。
+### Requirement: View position when the pane size changes
+When the size of the map pane changes (opening or closing a sidebar, the window size, entering or leaving presentation mode), the point on the map that was visible at the center of the pane MUST be kept at the center of the pane after the change. The zoom MUST NOT change.
 
-#### Scenario: ペーンが広がる
-- **WHEN** ノード「A」をペーンの中央に置いてから、サイドバーを閉じてペーンを広げる
-- **THEN** 「A」は、広がったペーンの中央にある。倍率は変わらない
+#### Scenario: The pane widens
+- **WHEN** the node "A" is placed at the center of the pane and then a sidebar is closed to widen the pane
+- **THEN** "A" is at the center of the widened pane. The zoom does not change
 
-#### Scenario: ペーンが縮む
-- **WHEN** ノード「A」をペーンの中央に置いてから、ウィンドウを小さくする
-- **THEN** 「A」は、小さくなったペーンの中央にある
+#### Scenario: The pane shrinks
+- **WHEN** the node "A" is placed at the center of the pane and then the window is made smaller
+- **THEN** "A" is at the center of the smaller pane
 
-### Requirement: 倍率の表示
-マップのヘッダーの、ボタンの列のすぐ左に、今の倍率を、百分率の整数（「100%」など）で出す MUST。倍率が変わったら（ホイール、「全体を表示」、プレゼンの出入り、ノートの切り替え）、すぐに数字を合わせる MUST。この表示は、押しても何も起きない MUST。マップの上には重ねない MUST。プレゼン中も出す MUST（文字は、プレゼン中のヘッダーに合わせて大きくする）。
+### Requirement: Zoom display
+Just to the left of the row of buttons in the map header, the current zoom MUST be shown as an integer percentage (such as "100%"). When the zoom changes (wheel, "Fit to view", entering or leaving a presentation, switching notes), the number MUST follow at once. Pressing this display MUST do nothing. It MUST NOT be placed over the map. It MUST also be shown during a presentation (with larger text, to match the header during a presentation).
 
-#### Scenario: 倍率が見える
-- **WHEN** マップを 100% で開いている
-- **THEN** ヘッダーの検索のボタンの左に「100%」と出ている
+#### Scenario: The zoom is visible
+- **WHEN** a map is open at 100%
+- **THEN** "100%" is shown to the left of the search button in the header
 
-#### Scenario: 拡大する
-- **WHEN** `Ctrl` を押しながらホイールで拡大する
-- **THEN** ヘッダーの数字が、今の倍率に変わる
+#### Scenario: Zoom in
+- **WHEN** the map is zoomed in with the wheel while holding `Ctrl`
+- **THEN** the number in the header changes to the current zoom
 
-#### Scenario: プレゼン中
-- **WHEN** プレゼンモードに入る
-- **THEN** ヘッダーに、全体を表示した倍率が出ている
+#### Scenario: During a presentation
+- **WHEN** presentation mode is entered
+- **THEN** the header shows the zoom at which the whole map fits
 
-### Requirement: ヘルプのボタンとショートカットキーの表
-マップのヘッダーの、「Markdown として開く」のボタンの右（Obsidian の 3 点メニューの左）に、ヘルプのボタン（丸の中の「?」）を置く MUST。ボタンを押すと、ショートカットキーの表を、ウィンドウの中央に出す MUST。表は、1 行ごとに、左にキー、右に説明を書く MUST。表のまわりは、画像と動画のモーダルと同じ、ごく薄い幕にする MUST。編集中に押したときは、編集を確定してから出す MUST。表はファイルを変えない MUST。プレゼン中は、ボタンも表も出さない MUST（`presentation` の `プレゼン中の画面`）。
+### Requirement: Help button and the table of keyboard shortcuts
+A help button ("?" in a circle) MUST be placed in the map header to the right of the "Open as Markdown" button (to the left of Obsidian's three-dot menu). Pressing the button MUST show the table of keyboard shortcuts at the center of the window. Each row of the table MUST have the key on the left and the description on the right. Around the table there MUST be the same very pale backdrop as the modal for images and videos. When pressed while editing, the edit MUST be committed before the table is shown. The table MUST NOT change the file. During a presentation, neither the button nor the table MUST be shown (`Screen during a presentation` in `presentation`).
 
-#### Scenario: 表を出す
-- **WHEN** ヘッダーのヘルプのボタンを押す
-- **THEN** ウィンドウの中央に、ショートカットキーの表が出る。左がキー（`Ctrl+→` など）、右が説明
+#### Scenario: Show the table
+- **WHEN** the help button in the header is pressed
+- **THEN** the table of keyboard shortcuts appears at the center of the window, with keys (such as `Ctrl+→`) on the left and descriptions on the right
 
-#### Scenario: ボタンの場所
-- **WHEN** ふつうの表示のヘッダーを見る
-- **THEN** 左から、検索、プレゼンモード、すべて展開、すべて折りたたむ、全体を表示、Markdown として開く、ヘルプの順に並ぶ
+#### Scenario: Place of the button
+- **WHEN** someone looks at the header in the normal view
+- **THEN** from the left it shows search, presentation mode, expand all, collapse all, fit to view, open as Markdown, help
 
-#### Scenario: プレゼン中
-- **WHEN** プレゼン中のヘッダーを見る
-- **THEN** ヘルプのボタンは無い
+#### Scenario: During a presentation
+- **WHEN** someone looks at the header during a presentation
+- **THEN** there is no help button
 
-#### Scenario: 編集中に押す
-- **WHEN** ノードの文字を書いている途中で、ヘルプのボタンを押す
-- **THEN** 書いた文字は確定され、表が出る
+#### Scenario: Pressed while editing
+- **WHEN** the help button is pressed in the middle of writing the text of a node
+- **THEN** the written text is committed and the table appears
 
-### Requirement: ショートカットキーの表の閉じ方と、開いている間のキー
-表は、`Esc`、表の外側（幕）のクリック、表の × のボタン、ヘルプのボタンをもう一度押す、のどれでも閉じる MUST。表の中のクリックでは閉じない MUST。閉じたら、フォーカスをマップに戻し、選択は変えない MUST。表を開いている間、マップのキー操作（選択の移動、ノードを足す、消す、文字を打って編集に入る、など）は働かない MUST。ノートを読み込み直したとき、プレゼンモードに入るときは、表を閉じる MUST。表に載せるキーは、実際に働くキーだけにする MUST。
+### Requirement: Closing the table of keyboard shortcuts, and keys while it is open
+The table MUST close with any of `Esc`, a click outside the table (on the backdrop), the × button of the table, or pressing the help button again. A click inside the table MUST NOT close it. On closing, focus MUST return to the map and the selection MUST NOT change. While the table is open, the key operations of the map (moving the selection, adding nodes, deleting, typing to start editing and so on) MUST NOT work. When the note is reloaded and when presentation mode is entered, the table MUST close. The table MUST list only keys that actually work.
 
-#### Scenario: Esc で閉じる
-- **WHEN** 表が出ているときに `Esc` を押す
-- **THEN** 表が閉じる。続けて矢印キーを押すと、選択が動く
+#### Scenario: Close with Esc
+- **WHEN** `Esc` is pressed while the table is shown
+- **THEN** the table closes. Pressing an arrow key next moves the selection
 
-#### Scenario: 外側のクリックで閉じる
-- **WHEN** 表の外側の、薄い幕の所をクリックする
-- **THEN** 表が閉じる
+#### Scenario: Close by clicking outside
+- **WHEN** the pale backdrop outside the table is clicked
+- **THEN** the table closes
 
-#### Scenario: 開いている間のキー
-- **WHEN** 表が出ているときに `Enter` `Tab` `Delete` や文字のキーを押す
-- **THEN** ノードは足されず、消えず、編集にも入らない。表は出たまま
+#### Scenario: Keys while it is open
+- **WHEN** `Enter`, `Tab`, `Delete` or a character key is pressed while the table is shown
+- **THEN** no node is added or deleted and editing does not start. The table stays shown

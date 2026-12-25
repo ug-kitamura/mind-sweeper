@@ -209,6 +209,12 @@ export function sameTree(a: MapNode, b: MapNode, isRoot = true): boolean {
   return a.children.every((child, i) => sameTree(child, b.children[i], false));
 }
 
+/** Carries only the ids over by position between two trees of the same shape (the folds of the new tree are left as they are). */
+export function adoptNumbers(oldNode: MapNode, newNode: MapNode): void {
+  newNode.id = oldNode.id;
+  newNode.children.forEach((child, i) => adoptNumbers(oldNode.children[i], child));
+}
+
 /** Carries ids and fold state over by position between two trees of the same shape. */
 export function adoptIds(oldNode: MapNode, newNode: MapNode): void {
   newNode.id = oldNode.id;

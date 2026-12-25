@@ -2629,6 +2629,16 @@ const step = async (name, fn) => {
         view.canvas.focus();
       }, extra);
       await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+      // Mark the elements built by this load, to see afterwards whether undo kept them or built the map again
+      await page.evaluate(() => document.querySelectorAll(".mind-sweeper-node").forEach((el) => (el.dataset.sinceLoad = "1")));
+    };
+    /** After an undo or redo that follows back(): the elements of the nodes it does not touch are the same ones (no rebuild, so no blink, and they can animate). */
+    const assertNotRebuilt = async (label) => {
+      const count = await page.evaluate(() => {
+        const all = [...document.querySelectorAll(".mind-sweeper-node")];
+        return { all: all.length, same: all.filter((el) => el.dataset.sinceLoad === "1").length };
+      });
+      assert.ok(count.same >= count.all - 6 && count.same > 10, label + ": " + JSON.stringify(count));
     };
     /** Closes the view (switching to the Markdown view, closing the tab). The next load builds a new map. */
     const close = () =>
@@ -2656,15 +2666,18 @@ const step = async (name, fn) => {
     await key("Control+z");
     assert.equal(await text(), source);
     assert.ok(await box("キーボード"));
+    await assertNotRebuilt("undo after another note");
     await leave();
     await back();
     await key("Control+Shift+z");
     assert.equal(await text(), deleted);
+    await assertNotRebuilt("redo after another note");
     // Closing the view and opening the note as a map again (the Markdown view and back, without editing)
     await close();
     await back();
     await key("Control+z");
     assert.equal(await text(), source);
+    await assertNotRebuilt("undo after closing the view");
     // A rename while away: the history follows the new name
     await key("Control+Shift+z");
     await leave();

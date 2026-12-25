@@ -548,6 +548,37 @@ test("The kept undo records continue after the same text is loaded again, in a n
   assert.equal(next.text(), SAMPLE);
 });
 
+test("A load with the kept undo records gives the nodes their numbers from before leaving, so undo does not renumber them", () => {
+  const { ed, find } = setup();
+  ed.toggleFold(find("A1"));
+  assert.ok(ed.reorder(find("a12"), -1));
+  const ids = (e: Editor): string => {
+    const out: string[] = [];
+    walk(e.root, (n) => void out.push(n.id + ":" + n.text));
+    return out.sort().join("|");
+  };
+  const before = ids(ed);
+  const kept = ed.keepHistory();
+  const left = ed.text();
+  ed.load("# Other\n", "Other", { reset: true });
+  // A new editor, as when the view was closed and opened again. The folds come from the stored ones, not from the kept tree
+  const next = new Editor(() => {});
+  next.setDefaultIndent("space2");
+  next.load(left, "Memo", { reset: true, history: kept, folded: [] });
+  assert.equal(ids(next), before);
+  assert.deepEqual(next.foldedPaths(), []);
+  next.undo();
+  assert.equal(ids(next), before);
+  assert.equal(next.text(), SAMPLE);
+  next.redo();
+  assert.equal(ids(next), before);
+  // Without the records, a load numbers the nodes anew
+  const fresh = new Editor(() => {});
+  fresh.setDefaultIndent("space2");
+  fresh.load(left, "Memo", { reset: true });
+  assert.notEqual(ids(fresh), before);
+});
+
 test("The kept undo records are dropped when the text differs, and are not used on a reload after an outside change", () => {
   const { ed, find, take } = setup();
   ed.toggleCheck(find("b1"));

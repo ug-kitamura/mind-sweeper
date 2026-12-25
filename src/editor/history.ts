@@ -16,6 +16,11 @@ export interface Snapshot {
 export interface KeptHistory {
   /** The Markdown of the note when the records were taken out. They fit only a note with exactly this text. */
   readonly text: string;
+  /**
+   * The tree of the note at that time. A load that uses the records gives its nodes the same numbers, so that the records and
+   * the screen go on referring to the same nodes (otherwise the first undo would rebuild every node on screen).
+   */
+  readonly root: MapNode;
   readonly undo: readonly Snapshot[];
   readonly redo: readonly Snapshot[];
 }
@@ -55,10 +60,10 @@ export class History {
     this.redoStack = [];
   }
 
-  /** The records to keep, for a note whose Markdown is text. null when there is nothing to undo or redo. */
-  keep(text: string): KeptHistory | null {
+  /** The records to keep, for a note whose Markdown is text and whose tree is root. null when there is nothing to undo or redo. */
+  keep(text: string, root: MapNode): KeptHistory | null {
     if (!this.undoStack.length && !this.redoStack.length) return null;
-    return { text, undo: [...this.undoStack], redo: [...this.redoStack] };
+    return { text, root, undo: [...this.undoStack], redo: [...this.redoStack] };
   }
 
   /** Replaces the records with kept ones. */

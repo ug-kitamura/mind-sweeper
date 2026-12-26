@@ -7,8 +7,11 @@ on:
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
 
+# contents: create the release and attach files. id-token and attestations: sign and store the attestations of the built files.
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -56,20 +59,23 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - name: Browser tests
         run: npm run test:e2e
-      - name: Zip plugin files
-        run: |
-          mkdir -p dist/mind-sweeper
-          cp main.js manifest.json styles.css dist/mind-sweeper/
-          cd dist
-          zip -r "mind-sweeper-$GITHUB_REF_NAME.zip" mind-sweeper
-      # The 3 files are also attached as they are, apart from the zip (Obsidian takes these 3 from the release).
+      # An attestation (build provenance) says that these exact files were built by this workflow from this commit.
+      # Anyone can check a downloaded file with `gh attestation verify <file> --repo <this repository>`.
+      - name: Attest the plugin files
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+      # The release carries exactly the 3 files Obsidian takes from it, and nothing else.
       # A release created by hand on GitHub already exists here: attach the files and leave its title and notes alone.
       # Otherwise create it, with the notes GitHub generates from the merged pull requests.
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(main.js manifest.json styles.css "dist/mind-sweeper-$GITHUB_REF_NAME.zip")
+          files=(main.js manifest.json styles.css)
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else

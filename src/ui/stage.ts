@@ -75,7 +75,7 @@ export class Stage {
     container.appendChild(this.root);
   }
 
-  get win(): Window & typeof globalThis {
+  get win(): Window & typeof window {
     return this.root.ownerDocument.defaultView ?? window;
   }
 

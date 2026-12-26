@@ -534,7 +534,21 @@ test("Toggles bold, italic and highlight on the whole text", () => {
 });
 
 test("Adds, removes and replaces the leading icon", () => {
-  assert.equal(NODE_ICONS.length, 18);
+  // 21 icons; every three are one row of the panel, and a row holds one category
+  assert.equal(
+    NODE_ICONS.map((icon) => icon.emoji.replace("\uFE0F", "")).join(" "),
+    "💡 ⭐ 🔥 ❓ ❗ \u26A0 \u2714 ❌ \u270F 🚩 📌 🔍 👍 \u2764 🙏 🙂 😃 😐 😞 🤖 👤",
+  );
+  // The drawings of ❗ and ❓ are the bare marks, without a circle
+  for (const id of ["important", "question"]) assert.ok(!NODE_ICONS.find((icon) => icon.id === id)?.svg.includes("<circle"));
+  // The person, the magnifying glass and the pencil (with or without the selector) are read as icons
+  assert.equal(toggleIcon("司書に聞く", "person"), "👤 司書に聞く");
+  assert.equal(splitIcon("🔍 調べる").icon?.id, "magnifier");
+  assert.equal(toggleIcon("下書き", "pencil"), "\u270F\uFE0F 下書き");
+  assert.equal(toggleIcon("\u270F 下書き", "pencil"), "下書き");
+  // An emoji outside the list stays text (the right-pointing magnifying glass, a rocket)
+  assert.equal(splitIcon("🔎 調べる").icon, null);
+  assert.equal(toggleIcon("🚀 発進", "idea"), "💡 🚀 発進");
   assert.equal(toggleIcon("案", "idea"), "💡 案");
   assert.equal(toggleIcon("💡 案", "idea"), "案");
   assert.equal(toggleIcon("💡 案", "star"), "⭐ 案");

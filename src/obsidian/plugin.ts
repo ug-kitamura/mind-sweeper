@@ -1,5 +1,4 @@
-import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
-import * as obsidian from "obsidian";
+import { MarkdownView, Plugin, TFile, WorkspaceLeaf, getLanguage } from "obsidian";
 import { StringKey, resolveLanguage, translator } from "../ui/i18n";
 import { KeptHistories } from "./kept-histories";
 import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";
@@ -100,7 +99,7 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
 
   /** Chooses the string table from the "Language" setting and Obsidian's language. */
   private applyLanguage(): void {
-    this.strings = translator(resolveLanguage(this.data.language, currentLanguage()));
+    this.strings = translator(resolveLanguage(this.data.language, getLanguage()));
   }
 
   /** Whether the panel is open is shared by all notes. Applied to the other open maps too. */
@@ -149,11 +148,4 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     if (target.mindmap) await this.showMarkdown(target.leaf);
     else await this.showMindmap(target.leaf, target.file);
   }
-}
-
-function currentLanguage(): string {
-  // getLanguage exists since Obsidian 1.8. Before that, read the saved language setting
-  const getLanguage = (obsidian as { getLanguage?: () => string }).getLanguage;
-  if (typeof getLanguage === "function") return getLanguage();
-  return window.localStorage.getItem("language") ?? "en";
 }

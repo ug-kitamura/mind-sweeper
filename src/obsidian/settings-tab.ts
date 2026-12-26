@@ -76,14 +76,17 @@ export class MindSweeperSettingTab extends PluginSettingTab {
   /**
    * Puts a value from either way of drawing into the stored data and saves it.
    * An unknown choice goes back to the default, a number is rounded and kept within its range, and something that is not a number is ignored.
+   * (The same rules as when `data.json` is loaded, in `stored-data.ts`.)
    */
   private async write(key: SettingKey, value: unknown): Promise<void> {
     const data = this.plugin.data;
     const row = this.rows().find((one) => one.key === key);
     if (!row) return;
     if (row.kind === "number") {
-      if (typeof value !== "number" || !Number.isFinite(value)) return;
-      const rounded = Math.min(row.max, Math.max(row.min, Math.round(value)));
+      // A number from Obsidian's number control, or the text of the input on the earlier way. An empty input changes nothing
+      const typed = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+      if (typeof typed !== "number" || !Number.isFinite(typed)) return;
+      const rounded = Math.min(row.max, Math.max(row.min, Math.round(typed)));
       if (key === "nodeMaxChars") data.nodeMaxChars = rounded;
       else if (key === "bodyMaxHeight") data.bodyMaxHeight = rounded;
     } else if (key === "language") {
@@ -103,9 +106,14 @@ export class MindSweeperSettingTab extends PluginSettingTab {
   getSettingDefinitions(): SettingDefinitionItem[] {
     return this.rows().map((row) => {
       const { key, name, desc } = row;
-      if (row.kind === "choice") return { name, desc, control: { type: "dropdown", key, options: row.options } };
-      if (row.kind === "number") return { name, desc, control: { type: "number", key, min: row.min, max: row.max, step: 1 } };
-      return { name, desc, control: { type: "toggle", key } };
+      // Obsidian keeps a row whose id is unchanged when the tab is redrawn (the id defaults to the key), and it left the
+      // "Language" row in the previous language after that row's own change (seen in Obsidian 1.16.2).
+      // An id that changes with the wording makes it build the row again.
+      // min and max make Obsidian refuse a number outside the range, with its own message beside the field
+      const base = { id: `${key}:${name}`, name, desc };
+      if (row.kind === "choice") return { ...base, control: { type: "dropdown", key, options: row.options } };
+      if (row.kind === "number") return { ...base, control: { type: "number", key, min: row.min, max: row.max, step: 1 } };
+      return { ...base, control: { type: "toggle", key } };
     });
   }
 
@@ -119,7 +127,9 @@ export class MindSweeperSettingTab extends PluginSettingTab {
     const known = SETTING_KEYS.find((one) => one === key);
     if (!known) return;
     await this.write(known, value);
-    if (known === "language") this.update(); // Redraw in the chosen language
+    // Redraw in the chosen language, after Obsidian has finished handling the change (it still is when this returns).
+    // The ids of the rows change with the wording, which is what makes every row come out in the new language
+    if (known === "language") this.containerEl.win.setTimeout(() => this.update(), 0);
   }
 
   // ---- Obsidian before 1.13: the tab draws the rows itself
@@ -143,9 +153,7 @@ export class MindSweeperSettingTab extends PluginSettingTab {
       } else if (row.kind === "number") {
         setting.addText((text) => {
           text.inputEl.type = "number";
-          text.setValue(String(plugin.data[key])).onChange(async (value) => {
-            if (value.trim() !== "") await this.write(key, Number(value));
-          });
+          text.setValue(String(plugin.data[key])).onChange((value) => this.write(key, value));
         });
       } else {
         setting.addToggle((toggle) =>

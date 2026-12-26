@@ -22,7 +22,7 @@ The language of the wording of menus, buttons, commands, settings and notices MU
 ## ADDED Requirements
 
 ### Requirement: Settings appear in Obsidian's settings search
-On Obsidian 1.13.0 or later, the settings tab MUST provide its settings to Obsidian as setting definitions, so that each setting can be found by name with the search of Obsidian's settings screen. On older Obsidian, the settings tab MUST draw the settings itself. Both ways MUST show the same settings in the same order with the same wording, choices and ranges, and MUST normalize, save and apply a changed value in the same way.
+On Obsidian 1.13.0 or later, the settings tab MUST provide its settings to Obsidian as setting definitions, so that each setting can be found by name with the search of Obsidian's settings screen. On older Obsidian, the settings tab MUST draw the settings itself. Both ways MUST show the same settings in the same order with the same wording, choices and ranges, and MUST save and apply a changed value in the same way. A number outside its range MUST NOT be saved as typed.
 
 #### Scenario: Searching for a setting
 - **WHEN** on Obsidian 1.13.0 or later, someone types "indent" into the search of Obsidian's settings screen (wording in English)
@@ -32,6 +32,14 @@ On Obsidian 1.13.0 or later, the settings tab MUST provide its settings to Obsid
 - **WHEN** the settings tab of Mind Sweeper is opened on Obsidian 1.12
 - **THEN** "Language" and the five settings are shown, as on later versions
 
-#### Scenario: A number outside the range
-- **WHEN** "Characters per line" is set to 500
-- **THEN** 200 is saved and applied to open maps, on either way of drawing
+#### Scenario: A number outside the range, Obsidian 1.13.0 or later
+- **WHEN** 500 is typed into "Characters per line"
+- **THEN** Obsidian shows its message that the value must be 200 or less beside the field, and the saved value does not change
+
+#### Scenario: A number outside the range, older Obsidian
+- **WHEN** 500 is typed into "Characters per line"
+- **THEN** 200 is saved and applied to open maps
+
+#### Scenario: Changing the language redraws every row
+- **WHEN** on Obsidian 1.13.0 or later, "Language" is changed from "Follow Obsidian" to "English" while Obsidian is in Japanese
+- **THEN** every row of the tab, the "Language" row included, is shown in English at once

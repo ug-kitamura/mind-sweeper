@@ -112,7 +112,7 @@ While you edit, the text field also shows the marker at the start of the line, l
 
 ### Marking (icons, bold, highlight)
 
-- From the panel at the top right of the map, you can put an icon on a node (18 icons such as 💡 ⭐ ❗ ❓). Click the same icon again to remove it. In the note, it is kept as an emoji.
+- From the panel at the top right of the map, you can put an icon on a node (21 icons such as 💡 ⭐ ❓ ❗). Click the same icon again to remove it. In the note, it is kept as an emoji.
 - The top row of the panel, or the right-click menu, turns bold, italic and highlight on and off (`Ctrl+B` for bold, `Ctrl+I` for italic).
 - To mark only part of the text, select that range while editing and then do the same.
 

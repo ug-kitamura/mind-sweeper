@@ -537,7 +537,7 @@ test("Adds, removes and replaces the leading icon", () => {
   // 21 icons; every three are one row of the panel, and a row holds one category
   assert.equal(
     NODE_ICONS.map((icon) => icon.emoji.replace("\uFE0F", "")).join(" "),
-    "💡 ⭐ 🔥 ❓ ❗ \u26A0 \u2714 ❌ \u270F 🚩 📌 🔍 👍 \u2764 🙏 🙂 😃 😐 😞 🤖 👤",
+    "💡 ⭐ \u2764 ❓ ❗ \u26A0 \u2714 ❌ \u270F 🚩 📌 🔍 👍 🙏 🔥 🙂 😃 😐 😞 🤖 👤",
   );
   // The drawings of ❗ and ❓ are the bare marks, without a circle
   for (const id of ["important", "question"]) assert.ok(!NODE_ICONS.find((icon) => icon.id === id)?.svg.includes("<circle"));

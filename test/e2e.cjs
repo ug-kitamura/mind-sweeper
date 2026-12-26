@@ -2832,11 +2832,11 @@ const step = async (name, fn) => {
     assert.ok(info.right >= 0 && info.right < 20 && info.top >= 0 && info.top < 20, JSON.stringify(info));
     assert.deepEqual([info.tools, info.toolRows, info.icons, info.columns, info.rows], [3, 1, 21, 3, 7]);
     assert.deepEqual(info.order, [
-      "idea", "star", "hot",
+      "idea", "star", "heart",
       "question", "important", "warning",
       "check", "no", "pencil",
       "flag", "pin", "magnifier",
-      "good", "heart", "thanks",
+      "good", "thanks", "hot",
       "smile", "laugh", "meh",
       "frown", "robot", "person",
     ]);

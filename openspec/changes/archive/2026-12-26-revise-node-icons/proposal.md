@@ -13,11 +13,11 @@ Mind Sweeper is meant to stay minimal: more choices raise the cost of deciding, 
 - Three icons are added: 👤 (lucide `user`), 🔍 (`search`) and ✏️ (`pencil`). The panel goes from 18 to 21 icons.
 - The drawings of ❗ and ❓ lose their circle (`exclamation-mark`, `question-mark`). The emoji written in the note do not change.
 - The panel keeps three columns and now has seven rows, grouped by category:
-  1. 💡 ⭐ 🔥
+  1. 💡 ⭐ ❤️
   2. ❓ ❗ ⚠️
   3. ✔️ ❌ ✏️
   4. 🚩 📌 🔍
-  5. 👍 ❤️ 🙏
+  5. 👍 🙏 🔥
   6. 🙂 😃 😐
   7. 😞 🤖 👤
 - A line that already starts with 👤, 🔍 or ✏️ followed by a space is now read as a leading icon and shown as a line drawing on the map. The file is not changed.

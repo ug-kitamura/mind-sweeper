@@ -1,6 +1,6 @@
 {
   "name": "mind-sweeper",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Obsidian plugin: edit notes as a mind map. Headings, lists and text become nodes, and every change is written straight back to the Markdown file.",
   "main": "main.js",
@@ -12,7 +12,7 @@
     "test:unit": "node test/run-unit.mjs",
     "test:e2e": "node test/e2e.cjs",
     "test": "npm run test:unit && npm run test:e2e",
-    "lint": "eslint . --max-warnings 4",
+    "lint": "eslint . --max-warnings 3",
     "check:deps": "npm audit --omit=dev",
     "check:licenses": "node test/check-licenses.mjs",
     "check:structure": "node test/check-structure.mjs",

@@ -13,6 +13,10 @@ export interface MenuContext {
   win: Window;
   /** Saves the node and everything below it as PNG or PDF. */
   exportNode(node: ReadonlyNode, format: ExportFormat): void;
+  /** Starts presentation mode. */
+  present(): void;
+  /** Switches the pane to the Markdown view. */
+  openAsMarkdown(): void;
 }
 
 type Point = { x: number; y: number };
@@ -81,6 +85,35 @@ export function showNodeMenu(ctx: MenuContext, node: ReadonlyNode, at: Point): v
     menu.addSeparator();
     add(t("remove"), "trash-2", () => map.deleteSelection());
   }
+  menu.showAtPosition(at);
+}
+
+/** Adds "Undo" and "Redo" to a menu. Each is disabled when there is nothing to undo or to redo. */
+export function addHistoryItems(menu: Menu, map: MindMap, t: Translate, section?: string): void {
+  const add = (title: string, icon: string, enabled: boolean, run: () => void) =>
+    menu.addItem((item) => {
+      item.setTitle(title).setIcon(icon).setDisabled(!enabled).onClick(run);
+      if (section) item.setSection(section);
+    });
+  add(t("undo"), "undo-2", map.canUndo, () => map.undo());
+  add(t("redo"), "redo-2", map.canRedo, () => map.redo());
+}
+
+/** The menu of the whole map (right-click on the background). The node menu holds what is done to a node; this holds the rest. */
+export function showMapMenu(ctx: MenuContext, at: Point): void {
+  const { map, t } = ctx;
+  const menu = new Menu();
+  const add = (title: string, icon: string, run: () => void) =>
+    menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(run));
+  addHistoryItems(menu, map, t);
+  menu.addSeparator();
+  add(t("search"), "search", () => map.openSearch());
+  add(t("fit"), "maximize", () => map.fit());
+  add(t("expandAll"), "chevrons-up-down", () => map.expandAll());
+  add(t("collapseAll"), "chevrons-down-up", () => map.collapseAll());
+  menu.addSeparator();
+  add(t("presentStart"), "play", () => ctx.present());
+  add(t("openAsMarkdown"), "file-text", () => ctx.openAsMarkdown());
   menu.showAtPosition(at);
 }
 

@@ -353,9 +353,23 @@ export abstract class EditorState {
     return this.history.keep(this.text(), cloneTree(this.draft ? this.draft.snapshot.root : this.doc.root));
   }
 
+  /** Whether "Undo" would change something: there is a record, or a new node is waiting for its title. Never in view-only mode. */
+  get canUndo(): boolean {
+    return !this.viewOnly && (this.history.canUndo || this.draft !== null);
+  }
+
+  get canRedo(): boolean {
+    return !this.viewOnly && this.history.canRedo;
+  }
+
   undo(): void {
     if (this.viewOnly) return;
+    const drafting = this.draft !== null;
+    const recorded = this.history.recorded;
     this.settleInput("undo");
+    // A new node still without a title was thrown away by settling, and nothing was recorded: that was the undo.
+    // (With a title it was committed, and the record taken below removes it.)
+    if (drafting && !this.draft && this.history.recorded === recorded) return;
     const snap = this.history.undo(() => this.snapshot());
     if (!snap) return;
     this.restore(snap);

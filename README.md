@@ -75,7 +75,7 @@ Try these six things first.
 5. **Rearrange**: Drag a node and drop it on the right half of another node to make it a child, or on the left half to place it just above. Its children move with it.
 6. **Fold**: `Space` folds the children of the selected node. Press it again to unfold.
 
-If you make a mistake, `Ctrl+Z` undoes it. On macOS, use `Cmd` instead of `Ctrl`.
+If you make a mistake, `Ctrl+Z` undoes it. "Undo" is also in the menu that opens when you right-click the background of the map, and in the three-dot menu at the top right. On macOS, use `Cmd` instead of `Ctrl`.
 
 ## What you can do
 
@@ -217,6 +217,7 @@ Mouse:
 | Drag | Move the node |
 | Long press (0.5 s) | Edit with all the text selected (except the root; for a comment, the text inside without the markers) |
 | Right-click | Menu (add, edit, copy, bold, export, delete and more) |
+| Right-click the background | Menu for the whole map (undo, redo, search, fit to view, expand all, collapse all, presentation mode, open as Markdown) |
 
 You can assign hotkeys of your choice in Obsidian's settings to switching to the map (the command "Toggle between mind map and Markdown") and to presentation mode ("Toggle presentation mode").
 

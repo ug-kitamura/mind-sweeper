@@ -54,4 +54,4 @@ On a phone, the pane's menu (the three dots Obsidian draws in the header) MUST o
 
 #### Scenario: The menu on desktop
 - **WHEN** the pane's menu is opened on desktop
-- **THEN** of the map's items it has only "Open as Markdown"
+- **THEN** it has "Open as Markdown" and none of the five items above

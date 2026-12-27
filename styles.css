@@ -884,6 +884,49 @@ textarea.mind-sweeper-block-field:focus {
   inset: -6px -4px -6px -12px;
 }
 
+/* ---- "Undo" and "Redo" at the bottom left, on tablets and phones only (the element does not exist on desktop).
+   Always there; the one with nothing to undo or to redo is dimmed. Hidden while presenting ---- */
+
+.mind-sweeper-history {
+  left: 10px;
+  bottom: 12px;
+  display: flex;
+  overflow: hidden;
+}
+
+.mind-sweeper-root .mind-sweeper-history-button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.mind-sweeper-root .mind-sweeper-history-button + .mind-sweeper-history-button {
+  border-left: 1px solid var(--background-modifier-border);
+}
+
+.mind-sweeper-history-button .mind-sweeper-line-icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.75;
+}
+
+.mind-sweeper-root .mind-sweeper-history-button:active {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.mind-sweeper-root .mind-sweeper-history-button.is-off {
+  color: var(--text-faint);
+  background: none;
+  cursor: default;
+}
+
 /* ---- Bottom-right messages (export progress and results). They stack upward. The look follows Obsidian's notices.
    Space is left below so they do not overlap Obsidian's status bar (at the bottom right of the window, about 25px high) ---- */
 
@@ -1429,7 +1472,8 @@ body.mind-sweeper-presenting .titlebar-button-container {
   display: none !important;
 }
 
-.mind-sweeper-root.is-presenting .mind-sweeper-palette {
+.mind-sweeper-root.is-presenting .mind-sweeper-palette,
+.mind-sweeper-root.is-presenting .mind-sweeper-history {
   display: none;
 }
 

@@ -515,6 +515,75 @@ test("The undo records hold 100 steps", () => {
   assert.equal(states.size, 100);
 });
 
+test("canUndo and canRedo tell whether undo and redo would change something", () => {
+  const { ed, find } = setup();
+  assert.deepEqual([ed.canUndo, ed.canRedo], [false, false]);
+  ed.toggleCheck(find("b1"));
+  assert.deepEqual([ed.canUndo, ed.canRedo], [true, false]);
+  ed.undo();
+  assert.deepEqual([ed.canUndo, ed.canRedo], [false, true]);
+  ed.redo();
+  assert.deepEqual([ed.canUndo, ed.canRedo], [true, false]);
+  // In view-only mode nothing can be undone or redone
+  ed.undo();
+  ed.toggleCheck(find("a11"));
+  ed.undo();
+  ed.setReadOnly(true);
+  assert.deepEqual([ed.canUndo, ed.canRedo], [false, false]);
+  ed.setReadOnly(false);
+  assert.deepEqual([ed.canUndo, ed.canRedo], [false, true]);
+  // A reload empties the records
+  ed.load(SAMPLE, "Memo", { reset: true });
+  assert.deepEqual([ed.canUndo, ed.canRedo], [false, false]);
+});
+
+test("A new node waiting for its title can be undone, and undo removes only that node", () => {
+  /** Imitates the screen side's input field on a new node, holding the text typed so far. */
+  const type = (ed: Editor, id: number, text: string): void => {
+    const input: PendingInput = {
+      id,
+      finish: (commit) => {
+        ed.endInput(input);
+        ed.finishLine(id, { shown: "- ", text, commit, explicit: false });
+      },
+    };
+    ed.beginInput(input);
+  };
+
+  // Still empty: settling throws the new node away, and the change before it stays
+  let { ed, find } = setup();
+  ed.toggleCheck(find("b1"));
+  const before = ed.text();
+  let made = ed.addChild(find("A1"));
+  assert.equal(ed.canUndo, true);
+  type(ed, made.id as number, "- ");
+  ed.undo();
+  assert.equal(ed.has(made.id as number), false);
+  assert.equal(ed.hasDraft, false);
+  assert.equal(ed.text(), before);
+  assert.equal(ed.canUndo, true);
+  ed.undo();
+  assert.equal(ed.text(), SAMPLE);
+
+  // With a title typed: it is committed and that commit is undone, so again only the new node goes
+  ({ ed, find } = setup());
+  ed.toggleCheck(find("b1"));
+  made = ed.addChild(find("A1"));
+  type(ed, made.id as number, "- Memo");
+  ed.undo();
+  assert.equal(ed.text(), before);
+  assert.equal(ed.canRedo, true);
+
+  // The first change of a note is a new node: undo is offered, and it leaves the note as it was
+  ({ ed, find } = setup());
+  made = ed.addChild(find("A1"));
+  assert.deepEqual([ed.canUndo, ed.canRedo], [true, false]);
+  type(ed, made.id as number, "- ");
+  ed.undo();
+  assert.equal(ed.text(), SAMPLE);
+  assert.deepEqual([ed.canUndo, ed.canRedo], [false, false]);
+});
+
 test("The kept undo records continue after the same text is loaded again, in a new editor too", () => {
   const { ed, find, take } = setup();
   assert.equal(ed.keepHistory(), null);

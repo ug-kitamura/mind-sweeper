@@ -13,6 +13,7 @@ import { Edges } from "./parts/edges";
 import { Exporter } from "./parts/exporter";
 import { FieldRange } from "./parts/field-range";
 import { FileDrop } from "./parts/file-drop";
+import { HistoryButtons } from "./parts/history-buttons";
 import { InlineEditor } from "./parts/inline-editor";
 import { Keyboard } from "./parts/keyboard";
 import { LayoutRunner } from "./parts/layout-runner";
@@ -48,6 +49,7 @@ type Wiring = MapHost & {
   exporter: Exporter;
   commands: Commands;
   panel: ToolPanel;
+  history: HistoryButtons;
 };
 
 export class MindMap implements MapPort {
@@ -84,6 +86,7 @@ export class MindMap implements MapPort {
     p.clipboard = new Clipboard(stage, p);
     p.drop = new FileDrop(stage, p);
     p.exporter = new Exporter(stage, p);
+    p.history = new HistoryButtons(stage, p);
 
     this.help = new HelpDialog(stage.root.ownerDocument, { t: host.t, onClose: () => this.focus() });
 
@@ -139,6 +142,8 @@ export class MindMap implements MapPort {
       // A change of the tree ends the refitting that follows "Expand all" and entering or leaving the presentation (those ask for it after their own change)
       p.viewport.stopRefit();
       this.refresh();
+      // What can be undone and redone changes only together with the tree (a change, undo, redo, a load, the view-only mode)
+      p.history.update();
     }
     if (change.restored) p.layout.show(this.editor.selectedId);
     if (change.content) p.store.onChange();
@@ -260,6 +265,7 @@ export class MindMap implements MapPort {
     p.pointer.cancel();
     p.keys.stopMenuKey();
     p.panel.destroy();
+    p.history.destroy();
     p.finder.destroy();
     p.thumbs.closeViewer();
     p.thumbs.dropCopies();
@@ -348,6 +354,23 @@ export class MindMap implements MapPort {
   /** Toggles open and closed. A node with children folds; tall code, quotes and tables switch between showing everything and cutting at the maximum height. */
   toggleFold(node?: ReadonlyNode): void {
     this.parts.commands.toggleFold(node);
+  }
+
+  /** Whether there is something to undo (never while presenting). */
+  get canUndo(): boolean {
+    return this.editor.canUndo;
+  }
+
+  get canRedo(): boolean {
+    return this.editor.canRedo;
+  }
+
+  undo(): void {
+    this.parts.commands.undo();
+  }
+
+  redo(): void {
+    this.parts.commands.redo();
   }
 
   expandAll(): void {

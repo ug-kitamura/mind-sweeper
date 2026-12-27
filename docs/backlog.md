@@ -9,6 +9,7 @@ The notes of what was decided in the early interviews are in "後続の変更" o
 - Export: a PDF with selectable text (using Electron's printing), an option to export everything behind folds too, a setting for the destination folder, speed on large maps (300 nodes take 7 seconds)
 - The community listing: screenshots for the listing page (up to five, 1200×800) are not registered yet
 - Phones and tablets (issue 38; still desktop only, `isDesktopOnly: true`). Viewing by touch is in (pinch, sizes for fingers, the first view and the panel on a phone) but not checked on a real device. Next: editing by touch (an action bar for the selected node, long press to move a node, the on-screen keyboard), the header buttons on a phone, export and file import on mobile
+- Undo: after a change made by a finger, offering "Undo" in the message at the bottom right for a few seconds (the two buttons at the bottom left are the first step; see `add-undo-redo-menus`). Showing the two buttons on desktop too, at the same place, if they are missed there
 - For the `[[` suggestions: specifying headings, blocks and aliases, and the inputs of code, quotes and tables
 - Reading setext headings (the form with `===` or `---` on the next line) as headings
 

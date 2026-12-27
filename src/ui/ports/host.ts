@@ -2,6 +2,7 @@
 // The ports between parts are in parts.ts.
 import type { RangeMark } from "../../domain/markdown";
 import type { IndentUnit, ReadonlyNode } from "../../domain/tree";
+import type { HostCommand } from "../rules/commands";
 import type { Device } from "../rules/device";
 import type { Translate } from "../rules/i18n";
 
@@ -131,12 +132,19 @@ export interface PresentationPort {
   exit(): void;
 }
 
+export interface HostCommandPort {
+  /** Carries out a command of the catalog that is not the map's own (rules/commands.ts). node is the node it was asked for. */
+  run(command: HostCommand, node: ReadonlyNode): void;
+}
+
 /** What the map asks the outside (the Obsidian view) to do. */
 export interface MapHost {
   markdown: MarkdownPort;
   resources: ResourcePort;
   files: FilePort;
   menus: MenuPort;
+  /** Not `commands`: the coordinator puts these ports in one table with the parts, and that name is the part's. */
+  hostCommands: HostCommandPort;
   links: LinkPort;
   store: StorePort;
   note: NotePort;

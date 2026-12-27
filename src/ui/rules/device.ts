@@ -1,4 +1,6 @@
+import type { ShownCommand } from "./commands";
 import type { StringKey } from "./i18n";
+import { ButtonBox, EDIT_BOX, HISTORY_BOX } from "./surfaces";
 
 /**
  * The kind of device. `tablet` and `phone` are Obsidian's mobile app, where a finger is the main input.
@@ -18,7 +20,7 @@ export interface DeviceProfile {
   /** Files and links dropped on the map are taken. Not on a phone or a tablet, for now (see `No drag and drop on mobile` in the file-import spec). */
   acceptsDrops: boolean;
   /** The buttons at the bottom left of the map: "Undo" and "Redo" (there is no Ctrl+Z) and "Edit" (there is no F2 key, and a finger on a node does not edit). */
-  mapButtons: boolean;
+  mapButtons: readonly ButtonBox[];
   /**
    * `remembered`: the panel opens and closes as it was left, and that is remembered. `whileUsed`: it would cover the map of a phone,
    * so it starts collapsed and collapses again after one use, and the remembered state (shared with other devices) is left alone.
@@ -31,14 +33,18 @@ export interface DeviceProfile {
   /** The lowest zoom at which a note opened for the first time is shown. On a phone it is not shrunk below 100%: the text would be too small to read, and a pinch shows the rest. */
   firstFitMin: number;
   /**
-   * The buttons in the header of the pane. A phone's header has room for three (`short`): search, fit and Markdown. The others are in
+   * The buttons in the header of the pane, from the left. A phone's header has room for three: search, fit and Markdown. The others are in
    * the pane's menu there (`paneMenu`), and the present button is shown only while presenting (as ⏸; hidden by CSS otherwise).
    */
-  header: "full" | "short";
+  header: readonly ShownCommand[];
   /** The current zoom is shown in the header. A phone's header has no room for it. */
   headerZoom: boolean;
-  /** The map's items in the pane's menu. `full` also holds what does not fit in a `short` header. */
-  paneMenu: "short" | "full";
+  /**
+   * The map's items in the pane's menu, from the top. Undo and redo are here on every device: a phone and a tablet have no Ctrl+Z, and on
+   * desktop it is one more way in. On a phone it also holds what does not fit in the header, and last (not an operation of the map) the
+   * right sidebar (outline, properties), because Obsidian's swipe that opens it is kept off the map.
+   */
+  paneMenu: readonly ShownCommand[];
   /** The node menu offers the export. Saving the file is built for desktop only. */
   offersExport: boolean;
   /** Obsidian's own swipes (sidebars with one finger, back and forward with two) are kept off the map: fingers always move and zoom it. */
@@ -59,19 +65,24 @@ export interface DeviceProfile {
   paneClasses: readonly string[];
 }
 
+/** The header where there is room for everything. */
+const FULL_HEADER: readonly ShownCommand[] = ["openSearch", "present", "expandAll", "collapseAll", "fit", "openAsMarkdown", "help"];
+/** The pane's menu where the header holds everything. */
+const SHORT_PANE_MENU: readonly ShownCommand[] = ["undo", "redo", "openAsMarkdown"];
+
 export const DEVICES: Record<Device, DeviceProfile> = {
   desktop: {
     touch: false,
     stopsSystemDrag: false,
     acceptsDrops: true,
-    mapButtons: false,
+    mapButtons: [],
     panel: "remembered",
     screenKeyboard: false,
     enterInMultiline: "commit",
     firstFitMin: 0.5,
-    header: "full",
+    header: FULL_HEADER,
     headerZoom: true,
-    paneMenu: "short",
+    paneMenu: SHORT_PANE_MENU,
     offersExport: true,
     keepsSwipesOff: false,
     avoidsBottomBar: false,
@@ -84,14 +95,14 @@ export const DEVICES: Record<Device, DeviceProfile> = {
     touch: true,
     stopsSystemDrag: true,
     acceptsDrops: false,
-    mapButtons: true,
+    mapButtons: [HISTORY_BOX, EDIT_BOX],
     panel: "remembered",
     screenKeyboard: true,
     enterInMultiline: "newline",
     firstFitMin: 0.5,
-    header: "full",
+    header: FULL_HEADER,
     headerZoom: true,
-    paneMenu: "short",
+    paneMenu: SHORT_PANE_MENU,
     offersExport: false,
     keepsSwipesOff: true,
     avoidsBottomBar: true,
@@ -104,14 +115,14 @@ export const DEVICES: Record<Device, DeviceProfile> = {
     touch: true,
     stopsSystemDrag: true,
     acceptsDrops: false,
-    mapButtons: true,
+    mapButtons: [HISTORY_BOX, EDIT_BOX],
     panel: "whileUsed",
     screenKeyboard: true,
     enterInMultiline: "newline",
     firstFitMin: 1,
-    header: "short",
+    header: ["openSearch", "present", "fit", "openAsMarkdown"],
     headerZoom: false,
-    paneMenu: "full",
+    paneMenu: ["undo", "redo", "presentStart", "expandAll", "collapseAll", "openAsMarkdown", "help", "openRightSidebar"],
     offersExport: false,
     keepsSwipesOff: true,
     avoidsBottomBar: true,

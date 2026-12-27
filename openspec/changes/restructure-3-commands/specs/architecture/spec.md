@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: One command catalog
-Every operation that a key, a menu, a button or an Obsidian command can start MUST have one name in a single catalog (`src/ui/rules/commands.ts`), with its wording, its icon, whether it changes the note, when it is offered and when it is enabled. These entry points, and the pointer rules where a press ends in such an operation, MUST name the command and run it through the single entry of the commands part. No entry point MUST hold its own copy of the wording, the icon or the conditions.
+Every operation that a key, a menu, a button or an Obsidian command can start MUST have one name in a single catalog (`src/ui/rules/commands.ts`), with its wording, its icon, whether it changes the note, and when it is offered and enabled. These entry points MUST name the command and run it through the single entry of the commands part, and MUST NOT hold their own copy of the wording, the icon or the conditions. The menu of an open input field acts on the field's text and is not such an entry point.
 
 #### Scenario: The same operation from every entry
 - **WHEN** "Expand all" is started from the header, from the map menu, from the pane menu and from the Obsidian command
@@ -25,14 +25,3 @@ The node menu, the map menu, the pane menu, the header buttons and the buttons o
 #### Scenario: A list out of order
 - **WHEN** a list puts "Fit" before "Expand all"
 - **THEN** the unit tests fail
-
-### Requirement: One screen part writes to the editor
-In the `ui` layer only the coordinator and the commands part MUST receive the editor in a form that can change it, and only the input field part MUST receive the entry points of an input session. Every other part MUST receive a read-only form. The commands part MUST settle the open input, run the command, bring the result into view and update the screen in one place. The structure check MUST verify where the changeable form is imported.
-
-#### Scenario: A part calls a changing command
-- **WHEN** code that calls a command that changes the selection is written in the pointer part
-- **THEN** the type check of `npm run build` fails
-
-#### Scenario: Importing the changeable editor
-- **WHEN** a pull request imports the changeable editor in a part other than the commands part
-- **THEN** the structure check fails

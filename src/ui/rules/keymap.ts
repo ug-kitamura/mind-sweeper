@@ -1,50 +1,10 @@
 // The table of keys and modes. The keys the map handles, and what they do in each context, are written here (openspec/specs/architecture).
 // It does not use the screen (the unit test test/keymap.test.ts can check the table alone).
 // The registration that gives them priority over Obsidian hotkeys (registeredKeys) is built from this table too.
+import type { CommandName } from "./commands";
 
-/** What a key does. Branching inside an action (Esc clears a multiple selection → closes the search bar, and so on) is written on the action side (parts/keyboard.ts). */
-export type Command =
-  | "addChild"
-  | "addSibling"
-  | "addSiblingBefore"
-  | "edit"
-  | "toggleFold"
-  | "delete"
-  /** Clears a multiple selection. If there is none, closes the search bar. If neither, the key is not handled. */
-  | "escape"
-  /** Folds if unfolded. If folded (or it has no children), moves to the parent. */
-  | "closeOrParent"
-  | "left"
-  | "right"
-  | "up"
-  | "down"
-  | "extendUp"
-  | "extendDown"
-  /** Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up. */
-  | "shiftLeft"
-  | "shiftRight"
-  | "shiftUp"
-  | "shiftDown"
-  | "selectRoot"
-  | "selectLast"
-  | "firstSibling"
-  | "lastSibling"
-  | "toggleCheck"
-  /** The node menu. It opens when the key is released (watched in parts/keyboard.ts). */
-  | "menu"
-  | "undo"
-  | "redo"
-  /** Bold and italic. While editing, on the selected range; otherwise on the whole text. */
-  | "bold"
-  | "italic"
-  | "openSearch"
-  | "searchNext"
-  | "searchPrev"
-  | "closeSearch"
-  /** Esc while presenting. Closes the search bar if it is showing. Otherwise ends the presentation. */
-  | "exitPresent"
-  /** Just swallow it. Does nothing, but the key is handled (and not passed to an Obsidian hotkey on the same key). */
-  | "block";
+/** What a key does: a command of the catalog (commands.ts). */
+export type Command = CommandName;
 
 /**
  * Contexts. Keys are checked in this order: modal (passed to the modal without consulting the table) → always, search, searchField → field → present → map.

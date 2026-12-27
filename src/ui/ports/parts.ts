@@ -3,8 +3,8 @@
 // Each part writes, in its Needs at the top, "who it uses and which of their methods" with Pick. The coordinator (mind-map.ts) creates the parts and passes them.
 import type { Mark, RangeMark } from "../../domain/markdown";
 import type { MediaKind } from "../../domain/media";
-import type { Direction } from "../../domain/navigation";
-import type { ReadonlyNode, Zone } from "../../domain/tree";
+import type { ReadonlyNode } from "../../domain/tree";
+import type { CommandName, CommandState, ShownCommand } from "../rules/commands";
 import type { MapMessage } from "./host";
 
 // ------------------------------------------------------------------ Values passed around
@@ -48,6 +48,8 @@ export interface ViewportPort {
   panBy(dx: number, dy: number): void;
   /** Two fingers moved: zooms by factor around the point between them (client coordinates), after moving the view by (dx, dy). */
   pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void;
+  /** Fits the whole map ("Fit to view"). */
+  fit(): void;
   /**
    * Decides how the fit requested for the next layout fits. whole: the whole map like "Fit to view", and again on every layout
    * for a while, until the user pans or zooms. Not whole: like a note opened for the first time, once.
@@ -151,9 +153,9 @@ export interface InputPort {
   commit(): void;
 }
 
-/** The edit buttons at the bottom left on a phone or a tablet. */
-export interface EditBarPort {
-  /** Matches the buttons to the selection and to whether an input field is open. */
+/** The buttons at the bottom left of the map. */
+export interface MapButtonsPort {
+  /** Matches the buttons to what can be done now and to whether an input field is open. */
   update(): void;
 }
 
@@ -230,29 +232,31 @@ export interface PanelPort {
   pressOutside(): void;
 }
 
+/** The clipboard, from the menu. (Ctrl+C / X / V come as the browser's events, which the coordinator hands to the part.) */
+export interface ClipboardPort {
+  /** Writes the selected nodes to the clipboard; for a cut, removes them once they are there. */
+  copySelection(cut: boolean): Promise<void>;
+  /** Adds what the clipboard holds as the last children of the node. */
+  pasteInto(node: ReadonlyNode): Promise<void>;
+}
+
 /** Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify). */
 export interface CommandsPort {
+  /** Carries out a command of the catalog (rules/commands.ts), on target or on the selected node. false when a key with this command should go on. */
+  run(command: CommandName, target?: ReadonlyNode): boolean;
+  /** How a command stands right now, for a menu item or a button. */
+  state(command: ShownCommand, target?: ReadonlyNode): CommandState;
   select(node: ReadonlyNode, reveal?: boolean): void;
   addChild(parent?: ReadonlyNode): void;
-  addSibling(node?: ReadonlyNode, before?: boolean): void;
   edit(node?: ReadonlyNode, initial?: string): void;
-  deleteSelection(): void;
   toggleFormat(mark: Mark): void;
   toggleNodeIcon(id: string): void;
   selection(): ReadonlyNode[];
   copyText(nodes?: ReadonlyNode[]): string;
+  cutText(nodes?: ReadonlyNode[]): string;
   pasteText(text: string, node?: ReadonlyNode): void;
   toggleCheck(node?: ReadonlyNode): void;
   toggleFold(node?: ReadonlyNode): void;
-  undo(): void;
-  redo(): void;
-  moveNode(node: ReadonlyNode, target: ReadonlyNode, zone: Zone, notify?: boolean): boolean;
-  /** Moving with the arrow keys. */
-  navigate(dir: Direction): void;
-  /** Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up. */
-  shift(dir: Direction): void;
-  /** Shift+↑↓: moves to the neighbor and adds the nodes passed to the selection. */
-  extend(up: boolean): void;
   /** Jumps to a node: unfolds its folded ancestors, selects it and centers it on screen. */
   jumpTo(node: ReadonlyNode): void;
 }

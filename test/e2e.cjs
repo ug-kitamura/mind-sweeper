@@ -1445,6 +1445,59 @@ const step = async (name, fn) => {
     await page.evaluate(() => void (window.h.state.sidebar = false));
   });
 
+  await step("A note in the Markdown view has one \"Open as mind map\" button in its header", async () => {
+    // What the header of each note pane shows: the plugin's buttons (their names) and Obsidian's own ("mode", "more"), from the left
+    const headers = () =>
+      page.evaluate(() =>
+        window.h.state.noteLeaves.map((leaf) =>
+          [...leaf.view.containerEl.querySelectorAll(".view-actions > *")].map((b) => b.dataset.own ?? b.getAttribute("aria-label") + " (" + b.dataset.icon + ")"),
+        ),
+      );
+    const before = await text();
+    await page.evaluate(() => void window.h.openNote("関連ノート.md"));
+    // To the left of Obsidian's own buttons, with the picture of the ribbon button
+    assert.deepEqual(await headers(), [["マインドマップとして開く (network)", "mode", "more"]]);
+    // A note opened later gets it too, and the first one still has exactly one (also when Obsidian tells about the layout again)
+    await page.evaluate(() => {
+      window.h.openNote("議事録/2026-12-01 定例.md");
+      window.h.fire("layout-change");
+      window.h.fire("active-leaf-change");
+    });
+    const one = ["マインドマップとして開く (network)", "mode", "more"];
+    assert.deepEqual(await headers(), [one, one]);
+    // Pressing it asks Obsidian to show that pane, and only that pane, as the map. The file is not touched
+    const asked = await page.evaluate(() => {
+      const [first, second] = window.h.state.noteLeaves;
+      window.h.state.viewStates.length = 0;
+      second.view.containerEl.querySelector(".view-action").click();
+      return { first: first.asked, second: second.asked, map: window.h.state.viewStates };
+    });
+    assert.deepEqual(asked, {
+      first: [],
+      second: [{ type: "mind-sweeper", state: { file: "議事録/2026-12-01 定例.md" }, active: true }],
+      map: [],
+    });
+    assert.equal(await text(), before);
+    // Back from the map the pane has a new Markdown view; it gets exactly one button
+    await page.evaluate(() => void window.h.showNote(window.h.state.noteLeaves[1], "議事録/2026-12-01 定例.md"));
+    assert.deepEqual(await headers(), [one, one]);
+    // The name follows the "Language" setting at once
+    const setLanguage = (language) =>
+      page.evaluate(async (value) => {
+        window.h.plugin.data.language = value;
+        await window.h.plugin.saveSettings();
+      }, language);
+    await setLanguage("en");
+    const english = ["Open as mind map (network)", "mode", "more"];
+    assert.deepEqual(await headers(), [english, english]);
+    await setLanguage("auto");
+    assert.deepEqual(await headers(), [one, one]);
+    // Disabling the plugin takes the buttons away
+    await page.evaluate(() => window.h.plugin.unload());
+    assert.deepEqual(await headers(), [["mode", "more"], ["mode", "more"]]);
+    await page.evaluate(() => void (window.h.state.noteLeaves.length = 0));
+  });
+
   await step("The root folds like any other node", async () => {
     const count = await page.locator(".mind-sweeper-node").count();
     await select("検討メモ");

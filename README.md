@@ -68,7 +68,7 @@ This manual uses only three terms.
 
 Try these six things first.
 
-1. **Open**: Open a note and click the Mind Sweeper icon in the left ribbon. Click it again to go back to the usual view.
+1. **Open**: Open a note and click the Mind Sweeper icon at the top right of the note. The same icon is in the left ribbon; click that one again to go back to the usual view.
 2. **Move around**: Use the arrow keys to move the selection. `→` goes to a child, `←` to the parent, `↑` `↓` to the node above or below.
 3. **Add**: `Enter` adds a sibling below the selected node. `Tab` adds a child.
 4. **Write**: Type, then press `Enter` to confirm. To fix a node later, select it and press `F2` (if you just start typing on a selected node, its whole content is replaced). With the mouse, press and hold a node to edit it with all its text selected. Press `Esc` to cancel.

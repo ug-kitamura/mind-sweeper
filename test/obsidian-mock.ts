@@ -26,7 +26,14 @@ export class Component {
     this.kids = this.kids.filter((k) => k !== child);
     return child;
   }
-  register(): void {}
+  private cleanups: (() => void)[] = [];
+  register(cb: () => void): void {
+    this.cleanups.push(cb);
+  }
+  /** What Obsidian does when the plugin is disabled: runs what was registered for unloading. */
+  unload(): void {
+    for (const cb of this.cleanups.splice(0).reverse()) cb();
+  }
   registerEvent(): void {}
   registerDomEvent(el: HTMLElement, type: string, cb: (e: any) => void): void {
     el.addEventListener(type, cb);
@@ -257,9 +264,31 @@ export function getLinkpath(linktext: string): string {
 export class FileSystemAdapter {}
 /** The test browser stands in for desktop Obsidian (the tests put the Electron API on window). */
 export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isMacOS: false };
+/** A note pane in the Markdown view. Each view has its own header, as in Obsidian. */
 export class MarkdownView {
   file: any = null;
-  constructor(public leaf: any) {}
+  containerEl: HTMLElement = document.createElement("div");
+  constructor(public leaf: any) {
+    const actions = document.createElement("div");
+    actions.className = "view-actions";
+    // Obsidian's own buttons (the switch between editing and reading, "More options")
+    for (const name of ["mode", "more"]) {
+      const own = document.createElement("button");
+      own.className = "clickable-icon";
+      own.dataset.own = name;
+      actions.append(own);
+    }
+    this.containerEl.append(actions);
+  }
+  addAction(icon: string, title: string, cb: (e: MouseEvent) => void): HTMLElement {
+    const button = document.createElement("button");
+    button.className = "clickable-icon view-action";
+    button.setAttribute("aria-label", title);
+    button.dataset.icon = icon;
+    button.addEventListener("click", cb);
+    this.containerEl.querySelector(".view-actions")!.prepend(button);
+    return button;
+  }
 }
 export class WorkspaceLeaf {}
 export class PluginSettingTab {

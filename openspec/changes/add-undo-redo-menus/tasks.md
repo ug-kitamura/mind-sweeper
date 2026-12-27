@@ -33,6 +33,6 @@
 
 - [x] 6.1 `README.md`、`README.ja.md`: 背景の右クリックと「…」メニュー
 - [x] 6.2 `docs/design-notes.md`、`docs/verification.md`、`docs/backlog.md`
-- [ ] 6.3 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`、`npm run test:unit`、`npm run test:e2e`
-- [ ] 6.4 `openspec validate add-undo-redo-menus --strict`
+- [x] 6.3 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`、`npm run test:unit`、`npm run test:e2e`
+- [x] 6.4 `openspec validate add-undo-redo-menus --strict`
 - [ ] 6.5 作者の確かめ（PC、iPhone、iPad）のあと、archive

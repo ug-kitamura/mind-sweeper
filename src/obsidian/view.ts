@@ -238,7 +238,7 @@ export class MindMapView extends TextFileView {
           return { done, dispose: () => this.removeChild(child) };
         },
       },
-      resources: { resolveMedia: (link) => this.resolveMedia(link) },
+      resources: { resolveMedia: (link) => this.resolveMedia(link), readMedia: (link) => this.readMedia(link) },
       files: {
         importFiles: async (files, pasted) => {
           const source = this.file;
@@ -294,14 +294,26 @@ export class MindMapView extends TextFileView {
   /** Gets the URL used to display the target of an image or video embed. null if it is not in the vault. */
   private resolveMedia(link: string): string | null {
     if (/^https?:\/\//i.test(link)) return link;
+    const file = this.mediaFile(link);
+    return file ? this.app.vault.getResourcePath(file) : null;
+  }
+
+  /** Reads the image file of an embed (for the reduced copy of its thumbnail). null for an outside address or a file that is not in the vault. */
+  private async readMedia(link: string): Promise<ArrayBuffer | null> {
+    if (/^https?:\/\//i.test(link)) return null;
+    const file = this.mediaFile(link);
+    return file ? this.app.vault.readBinary(file) : null;
+  }
+
+  /** The vault file an embed points to. null if it is not in the vault. */
+  private mediaFile(link: string): TFile | null {
     let path = link;
     try {
       path = decodeURIComponent(link);
     } catch {
       // Look it up as it is
     }
-    const file = this.app.metadataCache.getFirstLinkpathDest(path, this.file?.path ?? "");
-    return file ? this.app.vault.getResourcePath(file) : null;
+    return this.app.metadataCache.getFirstLinkpathDest(path, this.file?.path ?? "");
   }
 
   /** The root's title is the file name, so when it is edited the file is renamed. */

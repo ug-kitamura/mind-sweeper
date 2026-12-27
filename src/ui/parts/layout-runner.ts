@@ -58,6 +58,10 @@ export class LayoutRunner implements LayoutPort {
   requestFit(waitMs: number): void {
     this.needsFit = true;
     this.fitDeadline = waitMs > 0 ? this.stage.now() + waitMs : 0;
+    // While waiting, nodes that are not placed yet are not shown (they would sit at the root's place)
+    this.stage.root.classList.toggle("is-waiting", waitMs > 0);
+    // When rendering finishes it schedules a layout itself. This one is for rendering that takes longer than the wait
+    if (waitMs > 0) this.stage.win.setTimeout(() => this.schedule(), waitMs + 50);
   }
 
   schedule(): void {
@@ -125,7 +129,7 @@ export class LayoutRunner implements LayoutPort {
     if (first) {
       this.needsFit = false;
       this.to.viewport.restoreOrFit(width, height);
-      stage.root.classList.remove("is-loading");
+      stage.root.classList.remove("is-loading", "is-waiting");
     } else this.to.viewport.resized(width, height);
 
     // Shift the view so that the node being edited does not move on screen
@@ -186,6 +190,7 @@ export class LayoutRunner implements LayoutPort {
           view.y = p.y;
         }
         view.placed = true;
+        view.el.classList.remove("is-unplaced");
       }
       from.set(id, { x: view.x, y: view.y });
       if (Math.abs(view.x - p.x) > 0.5 || Math.abs(view.y - p.y) > 0.5) moved = true;

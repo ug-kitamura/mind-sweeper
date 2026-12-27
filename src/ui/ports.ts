@@ -74,6 +74,8 @@ export interface LinkSuggestion {
 
 /** One displayable image or video in a node. */
 export interface MediaItem {
+  /** The target as written in the embed (a link text or a path). */
+  link: string;
   url: string;
   kind: MediaKind;
   name: string;
@@ -100,6 +102,8 @@ export interface MarkdownPort {
 export interface ResourcePort {
   /** Gets the URL used to display the target of an image or video embed. null if not found. */
   resolveMedia(link: string): string | null;
+  /** Reads the image file an embed points to, to make the reduced copy kept for its thumbnail. null for outside addresses and files not found. */
+  readMedia(link: string): Promise<ArrayBuffer | null>;
 }
 
 export interface FilePort {
@@ -189,11 +193,16 @@ export interface ViewportPort {
   panBy(dx: number, dy: number): void;
   /** Two fingers moved: zooms by factor around the point between them (client coordinates), after moving the view by (dx, dy). */
   pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void;
+  /**
+   * Decides how the fit requested for the next layout fits. whole: the whole map like "Fit to view", and again on every layout
+   * for a while, until the user pans or zooms. Not whole: like a note opened for the first time, once.
+   */
+  fitOnLayout(whole: boolean): void;
   /** Stops a pan that is in motion. */
   stopPan(): void;
   /** Stops keeping the centered node centered. */
   releaseCenter(): void;
-  /** On the first layout after opening, restores the previous view state. If there is none, fits everything. */
+  /** On the first layout after opening or after a requested fit, restores the previous view state. If there is none, fits everything. */
   restoreOrFit(width: number, height: number): void;
   /** Reports the pane's size on every layout. If the size changed, the point seen at the center stays at the center. */
   resized(width: number, height: number): void;

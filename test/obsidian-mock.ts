@@ -12,6 +12,8 @@ export const log = {
   saves: 0,
   menus: [] as Menu[],
   opened: [] as string[],
+  /** The names of the files read with `Vault.readBinary`. */
+  read: [] as string[],
 };
 
 export class Component {

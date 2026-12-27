@@ -46,6 +46,11 @@
   visibility: hidden;
 }
 
+/* While the layout waits for rendering before it fits ("Expand all"), nodes it has not placed yet are not shown */
+.mind-sweeper-root.is-waiting .mind-sweeper-node.is-unplaced {
+  visibility: hidden;
+}
+
 /* ---- Branches. Not color-coded; drawn in one theme color ---- */
 
 .mind-sweeper-edges {

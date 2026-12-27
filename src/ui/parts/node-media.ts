@@ -17,9 +17,21 @@ type Needs = {
 
 /** The placeholder for where a thumbnail goes inside tables and quotes (a number between private-use characters). */
 const THUMB_MARK = /\uE000(\d+)\uE001/g;
+/** The height of the reduced copy kept for a thumbnail: four times the thumbnail, so it stays sharp when zoomed in on a dense screen. */
+const COPY_HEIGHT = 288;
+/** How many reduced copies are kept. The least recently used go first. */
+const COPY_LIMIT = 200;
 
 export class NodeMedia implements ThumbsPort {
   private viewer: MediaViewer;
+  /**
+   * Reduced copies of the thumbnails shown so far, by display URL (which changes when the file changes), least recently used first.
+   * A thumbnail drawn again (a branch unfolded, a node edited) is painted from its copy at once, at its final size,
+   * instead of loading and decoding the original again.
+   */
+  private copies = new Map<string, ImageBitmap>();
+  /** Copies being made. */
+  private making = new Set<string>();
 
   constructor(
     private stage: Stage,
@@ -48,6 +60,12 @@ export class NodeMedia implements ThumbsPort {
     this.viewer.close(false);
   }
 
+  /** Drops the reduced copies (on teardown). */
+  dropCopies(): void {
+    for (const copy of this.copies.values()) copy.close();
+    this.copies.clear();
+  }
+
   /** The displayable images and videos in a node's text. The root, code and comments are not covered. */
   mediaOf(node: ReadonlyNode): { rest: string; items: MediaItem[] } {
     if (!node.parent || isVerbatim(node)) return { rest: node.text, items: [] };
@@ -61,7 +79,7 @@ export class NodeMedia implements ThumbsPort {
           const url = this.to.resources.resolveMedia(ref.link);
           if (!url) continue;
           out += line.slice(at, ref.start) + "\uE000" + items.length + "\uE001";
-          items.push({ url, kind: ref.kind, name: mediaName(ref.link) });
+          items.push({ link: ref.link, url, kind: ref.kind, name: mediaName(ref.link) });
           at = ref.end;
         }
         return out + line.slice(at);
@@ -72,7 +90,7 @@ export class NodeMedia implements ThumbsPort {
     // A file that is not found is not treated as an embed; it is rendered as text
     const refs = findMedia(rest).filter((ref) => {
       const url = this.to.resources.resolveMedia(ref.link);
-      if (url) items.push({ url, kind: ref.kind, name: mediaName(ref.link) });
+      if (url) items.push({ link: ref.link, url, kind: ref.kind, name: mediaName(ref.link) });
       return !!url;
     });
     return { rest: stripMedia(rest, refs), items };
@@ -114,18 +132,32 @@ export class NodeMedia implements ThumbsPort {
     thumb.dataset.kind = item.kind;
     thumb.dataset.index = String(i);
     thumb.setAttribute("aria-label", item.name);
-    if (item.kind === "video") {
+    const copy = this.paintCopy(item.url);
+    if (copy) {
+      thumb.appendChild(copy);
+    } else if (item.kind === "video") {
       const video = doc.createElement("video");
       video.muted = true;
       video.preload = "metadata";
       video.playsInline = true;
       // Show the first frame
       video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
+      video.addEventListener(
+        "loadeddata",
+        () => {
+          const keep = () => void this.keepCopy(item.url, video.videoHeight, () => Promise.resolve(video));
+          if (video.seeking) video.addEventListener("seeked", keep, { once: true });
+          else keep();
+        },
+        { once: true },
+      );
       thumb.appendChild(video);
     } else {
       const img = doc.createElement("img");
       img.alt = item.name;
       img.draggable = false;
+      // The copy is made from the file itself: one made from this element could not be read back, and the export would leave it out
+      img.addEventListener("load", () => void this.keepCopy(item.url, img.naturalHeight, () => this.readImage(item.link)), { once: true });
       if (item.kind === "motion") {
         // Once a gif loads, its first frame is copied to a canvas to make a still thumbnail
         img.addEventListener("load", () => {
@@ -152,6 +184,60 @@ export class NodeMedia implements ThumbsPort {
       thumb.appendChild(play);
     }
     return thumb;
+  }
+
+  /** A canvas painted from the reduced copy of that thumbnail. null if there is no copy (the thumbnail is then loaded the usual way). */
+  private paintCopy(url: string): HTMLCanvasElement | null {
+    const copy = this.copies.get(url);
+    if (!copy) return null;
+    const canvas = this.stage.root.ownerDocument.createElement("canvas");
+    canvas.width = copy.width;
+    canvas.height = copy.height;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    try {
+      context.drawImage(copy, 0, 0);
+    } catch {
+      return null;
+    }
+    // Used just now
+    this.copies.delete(url);
+    this.copies.set(url, copy);
+    return canvas;
+  }
+
+  /** The file of an image embed, as something a copy can be made from. null for outside addresses and files not found. */
+  private async readImage(link: string): Promise<Blob | null> {
+    const data = await this.to.resources.readMedia(link);
+    return data ? new Blob([data]) : null;
+  }
+
+  /**
+   * Makes and keeps the reduced copy of a thumbnail that has just loaded. height is the original's height (a smaller original is not enlarged).
+   * When it cannot be made (an unreadable file, a format that cannot be decoded), nothing is kept and the thumbnail keeps loading the usual way.
+   */
+  private async keepCopy(url: string, height: number, source: () => Promise<ImageBitmapSource | null>): Promise<void> {
+    if (!height || this.copies.has(url) || this.making.has(url)) return;
+    this.making.add(url);
+    try {
+      const from = await source();
+      if (!from) return;
+      const copy = await this.stage.win.createImageBitmap(from, { resizeHeight: Math.min(COPY_HEIGHT, height), resizeQuality: "high" });
+      if (this.stage.destroyed) {
+        copy.close();
+        return;
+      }
+      this.copies.set(url, copy);
+      for (const oldest of this.copies.keys()) {
+        if (this.copies.size <= COPY_LIMIT) break;
+        this.copies.get(oldest)?.close();
+        this.copies.delete(oldest);
+      }
+    } catch {
+      // No copy; the thumbnail is loaded the usual way next time too
+    } finally {
+      this.making.delete(url);
+    }
   }
 
   /** The images and videos of the whole map, in document order (including inside folds). */

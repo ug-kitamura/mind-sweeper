@@ -207,7 +207,7 @@ Code in text (`` `xxx` ``) MUST be shown enclosed in the same pale rounded recta
 - **THEN** the whole text is a modest yellow and the rectangle of `abc` looks a slightly darker yellow
 
 ### Requirement: How the leading icon is shown
-The leading icon (`Leading icon` in `markdown-node-mapping`) MUST be shown on the map before the text as a line drawing of the same shape as in the panel, not as an emoji character. The line drawing MUST be in a single accent color, and the colors of the emoji MUST NOT be used. Its size MUST match the height of the text. On a node with a bullet circle, a number or a checkbox, it MUST come after them and before the text. While editing, the line drawing MUST be hidden and the input MUST show the emoji character. Emoji that are not at the head of the line, and emoji other than the 18, MUST be shown as characters.
+The leading icon (`Leading icon` in `markdown-node-mapping`) MUST be shown on the map before the text as a line drawing of the same shape as in the panel, not as an emoji character. The line drawing MUST be in a single accent color, and the colors of the emoji MUST NOT be used. Its size MUST match the height of the text. On a node with a bullet circle, a number or a checkbox, it MUST come after them and before the text. While editing, the line drawing MUST be hidden and the input MUST show the emoji character. Emoji that are not at the head of the line, and emoji other than the fixed ones of `Leading icon`, MUST be shown as characters.
 
 #### Scenario: A bullet with an icon
 - **WHEN** the node `- 💡 Idea` is shown
@@ -220,6 +220,10 @@ The leading icon (`Leading icon` in `markdown-node-mapping`) MUST be shown on th
 #### Scenario: An emoji in the middle
 - **WHEN** the node `- Idea 💡` is shown
 - **THEN** no line drawing appears and the text stays `Idea 💡`
+
+#### Scenario: An emoji outside the list
+- **WHEN** the node `- 🚀 Launch` is shown
+- **THEN** no line drawing appears and the text stays `🚀 Launch`
 
 ### Requirement: Width of the input of code, quotes and tables
 The width of the input of code, quotes and tables MUST be the width that fits the longest line inside (plus a little slack). It MUST be adjusted on every keystroke. The upper limit MUST be the smaller of the line length limit and 40em, and longer lines MUST wrap. The lower limit MUST be 8em.

@@ -15,7 +15,7 @@ export const MIN_SCALE = 0.2;
 const MAX_SCALE = 2.5;
 /** How long after the view state changes before the outside is told. */
 const VIEW_NOTIFY_MS = 400;
-/** How long to wait for the pane's size to settle after entering or leaving the presentation (switching to fullscreen changes the size a little later). */
+/** How long the map is kept fitted after entering or leaving the presentation (switching to fullscreen changes the pane's size a little later) and after "Expand all" (unfolded nodes render a little later). */
 const SETTLE_MS = 1500;
 
 export class Viewport implements ViewportPort {
@@ -32,7 +32,7 @@ export class Viewport implements ViewportPort {
   private viewTimer = 0;
   /** The pane's size at the last layout. If the size changes, the point seen at the center stays at the center. */
   private size: { width: number; height: number } | null = null;
-  /** Right after entering or leaving the presentation. Until this time, the whole map is fitted again whenever the pane's size changes. 0 means no refit. */
+  /** Right after entering or leaving the presentation, or after "Expand all". Until this time, the whole map is fitted again on every layout. 0 means no refit. */
   private refitUntil = 0;
   /** The zoom the outside has been told. */
   private shownScale = 0;
@@ -63,6 +63,8 @@ export class Viewport implements ViewportPort {
     this.viewTimer = 0;
     this.viewKey = null;
     this.pendingView = view;
+    // The new file is not kept fitted for what was asked on the previous one
+    this.refitUntil = 0;
   }
 
   /** Sends the pending view-state notification right now (before closing, before switching to another file). */
@@ -102,12 +104,12 @@ export class Viewport implements ViewportPort {
 
   /**
    * Receives the pane's size on every layout. If the size changed, the point seen at the center stays at the center.
-   * Right after entering or leaving the presentation, the whole map is fitted again instead (to match the pane once fully grown or shrunk).
+   * Right after entering or leaving the presentation or after "Expand all", the whole map is fitted again instead (to match the pane once fully grown or shrunk, and the nodes once rendered).
    */
   resized(width: number, height: number): void {
     const last = this.size;
     this.size = { width, height };
-    // Right after entering or leaving the presentation, refit on every re-placement (the pane's size changes, comment nodes hide or come back)
+    // While settling, refit on every re-placement (the pane's size changes, comment nodes hide or come back, unfolded nodes finish rendering)
     if (this.stage.now() < this.refitUntil) {
       this.fitView(MIN_SCALE, MAX_SCALE);
       return;
@@ -128,15 +130,26 @@ export class Viewport implements ViewportPort {
 
   /**
    * Enters or leaves the presentation. Either way, fits the whole map.
-   * The pane is about to grow or shrink (hiding or restoring the surroundings, entering or leaving fullscreen), so for a while refit whenever the size changes.
+   * The pane is about to grow or shrink (hiding or restoring the surroundings, entering or leaving fullscreen), so for a while refit on every layout.
    */
   fitAcrossPresentation(): void {
     this.fit();
-    this.refitUntil = this.stage.now() + SETTLE_MS;
+    this.fitOnLayout(true);
   }
 
-  /** The user panned or zoomed. Stop refitting right after entering the presentation. */
-  private touched(): void {
+  /**
+   * Decides how the fit that was requested for the next layout (`LayoutPort.requestFit`) fits.
+   * whole: the whole map like "Fit to view", and again on every layout for a while, since nodes that have just appeared
+   * change size a little later (rendering, thumbnails loading). For "Expand all".
+   * Not whole: like a note opened for the first time, once. For "Collapse all".
+   * Nothing is fitted here: the positions are still the ones from before the change, and fitting to them would show a wrong zoom for a frame.
+   */
+  fitOnLayout(whole: boolean): void {
+    this.refitUntil = whole ? this.stage.now() + SETTLE_MS : 0;
+  }
+
+  /** The user panned or zoomed, or the tree changed (a fold, an edit). Stop refitting, so the view does not jump under the user's hands. */
+  stopRefit(): void {
     this.refitUntil = 0;
   }
 
@@ -149,6 +162,9 @@ export class Viewport implements ViewportPort {
       this.panAnimation = null;
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
+    } else if (this.stage.now() < this.refitUntil) {
+      // "Expand all" asked for the whole map, the same way as "Fit to view"
+      this.fitView(MIN_SCALE, MAX_SCALE);
     } else {
       // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens).
       // On a phone it is not shrunk below 100% either: the text would be too small to read, and a pinch shows the rest
@@ -174,11 +190,11 @@ export class Viewport implements ViewportPort {
 
   releaseCenter(): void {
     this.centerKeep = null;
-    this.touched();
+    this.stopRefit();
   }
 
   panBy(dx: number, dy: number): void {
-    this.touched();
+    this.stopRefit();
     if (this.stage.options.animate) {
       const toX = (this.panAnimation?.toX ?? this.tx) + dx;
       const toY = (this.panAnimation?.toY ?? this.ty) + dy;
@@ -218,7 +234,7 @@ export class Viewport implements ViewportPort {
     this.noteView();
   }
 
-  /** Decides the position and zoom so that everything fits. If it does not fit, the root is centered. */
+  /** Decides the position and zoom so that everything fits. If it does not fit at minScale, see below. */
   private fitView(minScale: number, maxScale: number): void {
     const width = this.stage.root.clientWidth;
     const height = this.stage.root.clientHeight;
@@ -232,14 +248,12 @@ export class Viewport implements ViewportPort {
     this.panAnimation = null;
     // After fitting everything, stop keeping the selected node centered (as right after a jump from search or a link)
     this.centerKeep = null;
-    if (ideal >= minScale) {
-      this.tx = width / 2 - (b.x + b.w / 2) * this.scale;
-      this.ty = height / 2 - (b.y + b.h / 2) * this.scale;
-    } else {
-      // When it does not fit, put the root at the middle of the left edge
-      this.tx = pad;
-      this.ty = height / 2;
-    }
+    // Each direction is decided on its own: centered where the map fits. Where it does not fit even at the lowest zoom,
+    // the root goes to the left edge (the root is the leftmost node) or to the middle height (the root's center is y = 0)
+    const fitsAcross = b.w * this.scale <= width - pad * 2 + 0.5;
+    const fitsDown = b.h * this.scale <= height - pad * 2 + 0.5;
+    this.tx = fitsAcross ? width / 2 - (b.x + b.w / 2) * this.scale : pad - b.x * this.scale;
+    this.ty = fitsDown ? height / 2 - (b.y + b.h / 2) * this.scale : height / 2;
   }
 
   reveal(id: number, animate: boolean): void {
@@ -323,7 +337,7 @@ export class Viewport implements ViewportPort {
     if (field && field.scrollHeight > field.clientHeight) return;
     e.preventDefault();
     this.centerKeep = null;
-    this.touched();
+    this.stopRefit();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.stage.root.clientHeight : 1;
     if (e.ctrlKey || e.metaKey) {
       this.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * unit * 0.0015));

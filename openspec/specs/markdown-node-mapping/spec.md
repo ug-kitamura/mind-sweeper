@@ -326,7 +326,7 @@ There MUST be operations that wrap and unwrap the whole text of a node in bold (
 - **THEN** that line of the file becomes `- 💡 **Idea**`. Making it bold again returns it to `- 💡 Idea`
 
 ### Requirement: Leading icon
-When the text of a heading, bullet, numbered or text node starts with one of the fixed 18 emoji (💡 ⭐ ❗ ❓ ⚠️ ✔️ ❌ 👍 🙏 ❤️ 🔥 🤖 🙂 😃 😐 😞 🚩 📌) and whitespace or the end of the line follows right after, that emoji MUST be read as the leading icon. The presence or absence of the variation selector (U+FE0F) MUST NOT matter. The icon MUST stay in the Markdown as the emoji character, and no other marker or attribute MUST be added. When an icon is set, the emoji and one space MUST be inserted at the start of the text (after the leading marker `- `, `## `, `- [ ] `). If there is already a leading icon, it MUST be replaced (one leading icon per node). When the same icon is set again, the emoji and the space after it MUST be removed. It MUST NOT be set on the root (the file name) or on code, quotes and tables. Setting or removing an icon MUST NOT change other lines.
+When the text of a heading, bullet, numbered or text node starts with one of the fixed 21 emoji (💡 ⭐ ❤️ ❓ ❗ ⚠️ ✔️ ❌ ✏️ 🚩 📌 🔍 👍 🙏 🔥 🙂 😃 😐 😞 🤖 👤) and whitespace or the end of the line follows right after, that emoji MUST be read as the leading icon. The presence or absence of the variation selector (U+FE0F) MUST NOT matter. The icon MUST stay in the Markdown as the emoji character, and no other marker or attribute MUST be added. When an icon is set, the emoji and one space MUST be inserted at the start of the text (after the leading marker `- `, `## `, `- [ ] `). If there is already a leading icon, it MUST be replaced (one leading icon per node). When the same icon is set again, the emoji and the space after it MUST be removed. It MUST NOT be set on the root (the file name) or on code, quotes and tables. Setting or removing an icon MUST NOT change other lines.
 
 #### Scenario: Set
 - **WHEN** 💡 is set on the node `## Policy`
@@ -355,6 +355,14 @@ When the text of a heading, bullet, numbered or text node starts with one of the
 #### Scenario: An empty node
 - **WHEN** 💡 is set on the empty bullet `-`, which has only the marker
 - **THEN** that line of the file becomes `- 💡`
+
+#### Scenario: An icon added later
+- **WHEN** a note has the line `- 👤 Ask the librarian`, written before 👤 became one of the fixed emoji
+- **THEN** 👤 is read as the leading icon of that node, and the file is not changed
+
+#### Scenario: An emoji outside the list
+- **WHEN** 💡 is set on the node `- 🚀 Launch`
+- **THEN** the text becomes `💡 🚀 Launch` (🚀 is not one of the fixed emoji and stays as text)
 
 ### Requirement: Range formatting
 There MUST be operations that wrap and unwrap the range selected in the input while editing with the markers of bold (`**`), italic (`*`), highlight (`==`) and inline code (`` ` ``). Whitespace at both ends of the range MUST be left outside the markers (`** text**` does not become bold). When the range is already wrapped in that marker (the markers are just outside the range, or at both ends inside the range), the markers MUST be removed. For italic, a `*` that is part of `**` MUST NOT be seen as an italic marker. After the operation, the same text without the markers MUST stay selected. A whitespace-only range, and no selection, MUST do nothing. In the one-line input of headings, bullets and numbered items, format markers MUST NOT be inserted before the leading marker (`- `, `## `, `3. `, `- [ ] `); even if the range covers the leading marker, wrapping starts after it. It MUST be revertible with the undo of the input (`Ctrl+Z`).

@@ -64,6 +64,13 @@
 - [x] 10.6 `docs/design-notes.md`、`docs/verification.md`
 - [x] 10.7 7.1〜7.3 をもう一度
 
+## 11. 検索バーを狭いペインに収める（実機で試した結果）
+
+- [x] 11.1 仕様の差分: `search`（狭いペインでの検索バー）
+- [x] 11.2 `styles.css`: バーを左右 10px の間に収め、入力欄だけ縮める。スマホではバーの下にパネルを下げる
+- [x] 11.3 テスト: スマホの幅と広い幅での大きさと位置、パネルの位置
+- [x] 11.4 7.1〜7.3 をもう一度
+
 ## 7. 確かめ
 
 - [x] 7.1 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`

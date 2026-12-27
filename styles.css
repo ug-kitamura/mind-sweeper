@@ -824,6 +824,12 @@ textarea.mind-sweeper-block-field:focus {
   box-sizing: border-box;
 }
 
+/* On a phone the search bar spans the width, over the button that opens the panel. While the bar shows, the panel sits below it */
+.mind-sweeper-phone .mind-sweeper-root:has(.mind-sweeper-search:not([hidden])) .mind-sweeper-palette {
+  top: 56px;
+  max-height: calc(100% - 66px);
+}
+
 .mind-sweeper-touch .mind-sweeper-palette-body {
   min-height: 0;
   overflow-y: auto;
@@ -920,10 +926,16 @@ textarea.mind-sweeper-block-field:focus {
 
 /* ---- The search bar. Shown at the top center only when in use ---- */
 
+/* Centered between the two edges with 10px kept free on each side. In a pane narrower than the bar (a phone), the bar is as
+   wide as the pane allows and the input gives way; the count and the buttons stay whole */
 .mind-sweeper-search {
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 10px;
+  right: 10px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -932,6 +944,11 @@ textarea.mind-sweeper-block-field:focus {
 
 .mind-sweeper-search[hidden] {
   display: none;
+}
+
+.mind-sweeper-search-glass,
+.mind-sweeper-search-count {
+  flex: none;
 }
 
 .mind-sweeper-search-glass {
@@ -948,7 +965,9 @@ textarea.mind-sweeper-block-field:focus {
 .mind-sweeper-root input.mind-sweeper-search-input {
   all: unset;
   box-sizing: border-box;
+  flex: 0 1 220px;
   width: 220px;
+  min-width: 0;
   height: 26px;
   padding: 0 6px;
   color: var(--text-normal);
@@ -978,6 +997,7 @@ textarea.mind-sweeper-block-field:focus {
 .mind-sweeper-root .mind-sweeper-search-button {
   all: unset;
   box-sizing: border-box;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;

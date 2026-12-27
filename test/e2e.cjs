@@ -6244,6 +6244,42 @@ const step = async (name, fn) => {
     });
   });
 
+  await step("Search bar: on a phone it fits with 10px free on each side (the input gives way, the buttons keep their size) and the panel sits below it; a wide pane keeps the usual bar", async () => {
+    const measure = (t) =>
+      t.page.evaluate(() => {
+        const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+        const bar = document.querySelector(".mind-sweeper-search").getBoundingClientRect();
+        const panel = document.querySelector(".mind-sweeper-palette").getBoundingClientRect();
+        return {
+          left: Math.round(bar.left - root.left), right: Math.round(root.right - bar.right), bottom: bar.bottom - root.top,
+          input: Math.round(document.querySelector(".mind-sweeper-search-input").getBoundingClientRect().width),
+          buttons: [...document.querySelectorAll(".mind-sweeper-search-button")].map((b) => b.getBoundingClientRect().width),
+          panelTop: panel.top - root.top,
+        };
+      });
+    await withTouch(390, 844, "phone", async (t) => {
+      await t.page.evaluate(() => window.h.view.canvas.openSearch());
+      await t.wait();
+      const shown = await measure(t);
+      assert.deepEqual([shown.left, shown.right], [10, 10]);
+      assert.deepEqual(shown.buttons, [26, 26, 26]);
+      assert.ok(shown.input > 150 && shown.input < 220, "input " + shown.input);
+      assert.ok(shown.panelTop >= shown.bottom, `panel at ${shown.panelTop}, bar ends at ${shown.bottom}`);
+      await t.page.keyboard.press("Escape");
+      await t.wait();
+      assert.equal((await measure(t)).panelTop, 10);
+    });
+    await withTouch(1000, 700, "", async (t) => {
+      await t.page.evaluate(() => window.h.view.canvas.openSearch());
+      await t.wait();
+      const shown = await measure(t);
+      assert.equal(shown.input, 220);
+      assert.equal(shown.left, shown.right);
+      assert.ok(shown.left > 300, "centered: " + shown.left);
+      assert.equal(shown.panelTop, 10);
+    });
+  });
+
   await browser.close();
   assert.deepEqual(failures, [], "some checks failed");
   assert.deepEqual(errors, [], "errors in the console");

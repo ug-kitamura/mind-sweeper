@@ -14,7 +14,7 @@ The notes of what was decided in the early interviews are in "後続の変更" o
 - For the `[[` suggestions: specifying headings, blocks and aliases, and the inputs of code, quotes and tables
 - Reading setext headings (the form with `===` or `---` on the next line) as headings
 - A test that can fail by timing: the interaction step "Images and videos: a thumbnail shown before is drawn again at once from its reduced copy, at its final size" timed out once waiting for the four reduced copies (`copies.size === 4`) in a full run of `npm run test:e2e` (2026-12-27). It passed alone and in the three full runs after that. Which copy was not made is not known yet
-- A step of `test/compare-builds.cjs` that can differ by timing: "Phone and tablet: a node held and then moved is carried with its label above the finger …" ended 1px apart (430px and 431px) in one of two full comparisons (2026-12-27). The finger passes the edges of the map there, so the view scrolls for as long as it stays, in real time. The step is not in `REAL_TIME_STEPS`; whether to add it is not decided
+- A step of `test/compare-builds.cjs` that differs by timing: "Phone and tablet: a node held and then moved …" ended 1px apart in one of two comparisons (2026-12-27), because the view scrolls in real time while the finger passes an edge of the map. The comparison now allows for it (`REAL_TIME_STEPS`)
 
 ## Findings of the community review (0.1.0)
 

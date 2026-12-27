@@ -63,7 +63,7 @@
 
 - 3 つの端末すべての、すべての項目の今の値を、上の表のとおりに書いて比べる（表を書き換えたら、テストも書き換えないと通らない。意図しない変更を止める）。
 - `helpSections` が、PC・タブレット・スマホで、今と同じ並びを返す。
-- 画面なしの型検査（`tsconfig.core.json`）に通る。`package.json` の `test:unit` に足す。
+- 画面なしの型検査（`tsconfig.core.json`）に通る。`test:unit` に入る（`test/run-unit.mjs` が `test/*.test.ts` を全部流すので、`package.json` は変えない）。
 
 ### 6. 文書
 

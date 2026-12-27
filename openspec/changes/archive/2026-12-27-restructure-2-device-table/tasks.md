@@ -11,5 +11,5 @@
 - [x] 2.5 構成の確かめに足す: 端末の種類の文字が出てよい場所、`Platform` を読める場所。それぞれ、破ると失敗することを確かめる
 - [x] 2.5b 段 1 のレビューの残り: 構成の確かめで、`widgets/` が `editor` の層を読めないようにする（設計の表のとおり。今は読んでいる所が無い）。`docs/design-notes.md` の `test/` の行に、抜けている単体テストのファイル（momentum、touch-drag、privacy）を足す
 - [x] 2.6 文書: `docs/design-notes.md`（端末ごとの違いは表を見る）、`AGENTS.md`（端末の違いを足すときの決まり）、`docs/backlog.md`（`-touch` と `-mobile` が同じ端末に付くこと）
-- [ ] 2.7 確かめ一式が通る。PR を出し、GitHub Actions が通る
-- [ ] 2.8 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする
+- [x] 2.7 確かめ一式が通る。PR を出し、GitHub Actions が通る（確かめ一式は 2026-12-27 に手元で通った。実ノートの完全一致は、リポジトリの Markdown 363 件の写しで見た。前後の画面の比べは 185 件で違い 0。PR と GitHub Actions は、archive のあとに計画役が行う）
+- [x] 2.8 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする（マージは、GitHub Actions が通ったあとに計画役が行う）

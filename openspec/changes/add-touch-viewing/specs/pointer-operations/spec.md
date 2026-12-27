@@ -88,7 +88,7 @@ On Obsidian's mobile app, when a finger that is panning the view is lifted while
 
 #### Scenario: Flick the background on a phone
 - **WHEN** on a phone a finger moves 200px to the right over the background in 0.1 seconds and is lifted without stopping
-- **THEN** the view keeps moving to the right after the finger is lifted, more and more slowly, and stops within a second or two
+- **THEN** the view keeps moving to the right after the finger is lifted, more and more slowly, and stops within a second
 
 #### Scenario: Slow swipe on a phone
 - **WHEN** on a phone a finger moves 200px over the background in 2 seconds and is lifted
@@ -107,7 +107,7 @@ On Obsidian's mobile app, when a finger that is panning the view is lifted while
 - **THEN** the view does not move after the button is released
 
 ### Requirement: Momentum after a fast pinch
-On Obsidian's mobile app, when a pinch ends while the zoom is still changing fast (by 8% or more in 0.1 seconds), the zoom MUST keep changing in the same direction around the point where the fingers were, slow down gradually and stop. It MUST NOT go beyond the zoom limits (20% to 250%) and MUST NOT add more than about a third to the zoom. A pinch that ends slowly, or after the fingers have stopped, MUST leave the zoom where it is. Two fingers that only pan MUST NOT have momentum.
+On Obsidian's mobile app, when a pinch ends while the zoom is still changing fast (by 8% or more in 0.1 seconds), the zoom MUST keep changing in the same direction around the point where the fingers were, slow down gradually and stop. It MUST NOT go beyond the zoom limits (20% to 250%) and MUST NOT add more than about a sixth to the zoom. A pinch that ends slowly, or after the fingers have stopped, MUST leave the zoom where it is. Two fingers that only pan MUST NOT have momentum.
 
 #### Scenario: Fast pinch out on a phone
 - **WHEN** on a phone two fingers spread from 100px to 200px apart in 0.1 seconds and are lifted without stopping

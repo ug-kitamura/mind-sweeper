@@ -14,15 +14,15 @@ export const PAN_MIN_SPEED = 0.3;
 /** The fastest the view is carried on (px per ms). */
 export const PAN_MAX_SPEED = 3;
 /** How fast the carried-on pan dies away: the speed falls to about a third every this long (ms). */
-export const PAN_DECAY_MS = 250;
+export const PAN_DECAY_MS = 120;
 /** The carried-on pan ends when it has slowed down to this (px per ms). */
 export const PAN_STOP_SPEED = 0.01;
 /** Below this rate a finished pinch leaves the zoom where it is (change of the logarithm of the zoom per ms: 8% in 0.1 s). */
 export const ZOOM_MIN_RATE = Math.log(1.08) / 100;
-/** The fastest the zoom is carried on. With ZOOM_DECAY_MS this adds at most about a third to the zoom. */
-export const ZOOM_MAX_RATE = 0.002;
+/** The fastest the zoom is carried on. With ZOOM_DECAY_MS this adds at most about a sixth to the zoom. */
+export const ZOOM_MAX_RATE = 0.0015;
 /** How fast the carried-on zoom dies away (ms). */
-export const ZOOM_DECAY_MS = 150;
+export const ZOOM_DECAY_MS = 100;
 /** The carried-on zoom ends when it has slowed down to this. */
 export const ZOOM_STOP_RATE = 0.00005;
 

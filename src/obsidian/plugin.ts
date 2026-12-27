@@ -1,10 +1,10 @@
-import { MarkdownView, Plugin, TFile, WorkspaceLeaf, getLanguage } from "obsidian";
+import { MarkdownView, Plugin, TFile, WorkspaceLeaf, addIcon, getLanguage, removeIcon } from "obsidian";
 import { StringKey, resolveLanguage, translator } from "../ui/i18n";
 import { KeptHistories } from "./kept-histories";
 import { NoteButtons } from "./note-buttons";
 import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";
 import { PluginData, StoredData } from "./stored-data";
-import { MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner } from "./view";
+import { HELP_ICON, MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner, helpIconSvg } from "./view";
 
 /**
  * The plugin itself. Registers the view, the settings tab, commands and menu items with Obsidian, and
@@ -38,6 +38,9 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     await this.store.load();
     this.applyLanguage();
 
+    // The picture of the help button is our own; register it before any map view is built, and take it away when disabled
+    addIcon(HELP_ICON, helpIconSvg());
+    this.register(() => removeIcon(HELP_ICON));
     this.registerView(VIEW_TYPE, (leaf) => new MindMapView(leaf, this));
     this.addSettingTab(new MindSweeperSettingTab(this.app, this));
 

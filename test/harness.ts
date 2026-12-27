@@ -3,6 +3,10 @@
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/obsidian/view";
 import { FileSystemAdapter, TFile, log } from "./obsidian-mock";
+// The bytes of the picture fixtures (esbuild's binary loader), for `Vault.readBinary`
+import animGif from "./fixtures/anim.gif";
+import diagramPng from "./fixtures/diagram.png";
+import wideJpg from "./fixtures/wide.jpg";
 
 const SAMPLE = `---
 tags: [dx, tooling]
@@ -100,6 +104,14 @@ const MEDIA: Record<string, string> = {
   "demo.mp4": "fixtures/clip.webm",
 };
 
+/** What `Vault.readBinary` returns for the picture files in the vault. Imported files are added as they are created. */
+const BYTES: Record<string, ArrayBuffer> = Object.fromEntries(
+  Object.entries({ "構成図.png": diagramPng, "wide.jpg": wideJpg, "操作.gif": animGif }).map(([name, bytes]) => [
+    name,
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+  ]),
+);
+
 /** A note with image and video embeds. */
 const MEDIA_SAMPLE = `# 図
 
@@ -139,6 +151,11 @@ async function start() {
     },
     vault: {
       getResourcePath: (file: any) => file.resource,
+      readBinary: async (file: any) => {
+        log.read.push(file.name);
+        if (!BYTES[file.name]) throw new Error("not readable: " + file.name);
+        return BYTES[file.name];
+      },
       on: (name: string, fn: (...args: any[]) => void) => {
         state.vaultHandlers[name] = fn;
         return {};
@@ -151,6 +168,7 @@ async function start() {
         log.created.push(path);
         log.files[path] = data;
         MEDIA[name] = URL.createObjectURL(new Blob([data]));
+        BYTES[name] = data;
         return { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, "") };
       },
     },

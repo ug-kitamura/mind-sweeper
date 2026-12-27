@@ -68,6 +68,8 @@ export interface LinkSuggestion {
 
 /** One displayable image or video in a node. */
 export interface MediaItem {
+  /** The target as written in the embed (a link text or a path). */
+  link: string;
   url: string;
   kind: MediaKind;
   name: string;
@@ -94,6 +96,8 @@ export interface MarkdownPort {
 export interface ResourcePort {
   /** Gets the URL used to display the target of an image or video embed. null if not found. */
   resolveMedia(link: string): string | null;
+  /** Reads the image file an embed points to, to make the reduced copy kept for its thumbnail. null for outside addresses and files not found. */
+  readMedia(link: string): Promise<ArrayBuffer | null>;
 }
 
 export interface FilePort {

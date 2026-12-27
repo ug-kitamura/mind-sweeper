@@ -40,6 +40,8 @@ const step = async (name, fn) => {
     format: "iife",
     outfile: path.join(__dirname, ".out/harness.js"),
     alias: { obsidian: path.join(__dirname, "obsidian-mock.ts") },
+    // The picture fixtures are bundled as bytes, for `Vault.readBinary`
+    loader: { ".png": "binary", ".jpg": "binary", ".gif": "binary" },
     logLevel: "warning",
   });
 
@@ -3750,7 +3752,7 @@ const step = async (name, fn) => {
     await key("Control+z");
     assert.equal(await text(), MEDIA_SAMPLE);
     await page.evaluate(() => window.h.view.setViewData("- 図 ![[構成図.png]]\n", true));
-    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && document.querySelector(".mind-sweeper-thumb img")?.complete);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && (document.querySelector(".mind-sweeper-thumb canvas") || document.querySelector(".mind-sweeper-thumb img")?.complete));
     await page.waitForTimeout(300);
     const [only] = await thumbs("図");
     await page.mouse.click(only.x, only.y);
@@ -3762,6 +3764,62 @@ const step = async (name, fn) => {
     assert.equal(await viewer(), null);
   });
 
+
+  await step("Images and videos: a thumbnail shown before is drawn again at once from its reduced copy, at its final size", async () => {
+    await page.evaluate(() => (window.h.log.read.length = 0));
+    await page.evaluate(() => window.h.view.canvas.parts.thumbs.dropCopies());
+    await loadMedia();
+    // The copies are made once the thumbnails have loaded: one per file (the png is embedded twice), the video from its first frame
+    await page.waitForFunction(() => window.h.view.canvas.parts.thumbs.copies.size === 4);
+    assert.deepEqual((await page.evaluate(() => window.h.log.read)).sort(), ["wide.jpg", "操作.gif", "構成図.png"]);
+    // Sizes at 100%, whatever the zoom is
+    const sizes = async () => {
+      const zoom = (await fitInfo()).scale;
+      const out = {};
+      for (const title of ["構成の図", "写真 と", "デモ", "操作"]) out[title] = (await thumbs(title)).map((t) => [t.kind, t.play, Math.round(t.w / zoom), Math.round(t.h / zoom)]);
+      return out;
+    };
+    const first = await sizes();
+    // Fold everything and unfold: in the first frame that shows the nodes, the thumbnails are already painted, at the same size
+    await page.evaluate(() => window.h.view.canvas.collapseAll());
+    await settle();
+    assert.equal(await box("構成の図"), null);
+    const tags = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const look = () => {
+            const shown = [...document.querySelectorAll(".mind-sweeper-root:not(.is-waiting) .mind-sweeper-node:not(.is-unplaced) .mind-sweeper-thumb")];
+            if (shown.length < 5) return requestAnimationFrame(look);
+            resolve(shown.map((t) => t.firstElementChild.tagName + ":" + Math.round(t.getBoundingClientRect().width / new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a)));
+          };
+          window.h.view.canvas.expandAll();
+          requestAnimationFrame(look);
+        }),
+    );
+    assert.deepEqual(tags, ["CANVAS:96", "CANVAS:" + first["写真 と"][0][2], "CANVAS:96", "CANVAS:" + first["デモ"][0][2], "CANVAS:" + first["操作"][0][2]]);
+    // Nothing changes size afterwards
+    await page.waitForTimeout(500);
+    assert.deepEqual(await sizes(), first);
+    // Nothing was read again
+    assert.equal((await page.evaluate(() => window.h.log.read)).length, 3);
+    // A canvas made from the file can be read back, so the export keeps it
+    assert.deepEqual(
+      await page.evaluate(() =>
+        [...document.querySelectorAll('.mind-sweeper-thumb:not([data-kind="video"]) canvas')].map((c) => c.toDataURL().startsWith("data:image/png")),
+      ),
+      [true, true, true, true],
+    );
+    // A click opens the original in the viewer
+    const [one] = await thumbs("構成の図");
+    await page.mouse.click(one.x, one.y);
+    await settle();
+    assert.equal((await viewer()).count, "1 / 5");
+    assert.equal(await page.evaluate(() => document.querySelector(".mind-sweeper-viewer img").getAttribute("src")), "fixtures/diagram.png");
+    await key("Escape");
+    // An outside address is not read
+    assert.equal(await page.evaluate(() => window.h.view.readMedia("https://example.com/a.png")), null);
+    assert.equal(await text(), MEDIA_SAMPLE);
+  });
 
   await step("Images and videos: embeds inside tables and quotes also appear as thumbnails where they were written. Inside a code block they stay text", async () => {
     const BLOCKS = "- 前 ![[wide.jpg]]\n\n> 図 ![[構成図.png]] のとおり\n> 次の行\n\n| 場所 | 画像 |\n| --- | --- |\n| 表 | ![[構成図.png\\|80]] と ![[demo.mp4]] |\n\n```md\n![[構成図.png]]\n```\n";
@@ -3859,7 +3917,7 @@ const step = async (name, fn) => {
     // The copy is reported at the bottom right. For a copy that finishes at once, no progress is shown
     const toasts = () => page.evaluate(() => window.h.log.toasts.slice());
     assert.equal((await toasts()).at(-1), "コピーしました: 写真.png");
-    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
+    await page.waitForFunction(() => (document.querySelector(".mind-sweeper-thumb canvas") || document.querySelector(".mind-sweeper-thumb img")?.complete));
     await page.waitForTimeout(400);
     assert.equal(await page.locator(".mind-sweeper-thumb").count(), 1);
     // The same name is not overwritten; a number is added. Dropped where there is no node, it goes to the end of the selected node's children
@@ -3933,7 +3991,7 @@ const step = async (name, fn) => {
     const [name] = await page.evaluate(() => window.h.log.created.slice());
     assert.match(name, /^Pasted image \d{14}\.png$/);
     assert.equal(await text(), `- 資料\n  - ![[${name}]]\n- ほか\n`);
-    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
+    await page.waitForFunction(() => (document.querySelector(".mind-sweeper-thumb canvas") || document.querySelector(".mind-sweeper-thumb img")?.complete));
     await page.waitForTimeout(400);
     // While editing, no node is added; the embed text goes in at the caret
     await select("ほか");
@@ -4009,7 +4067,7 @@ const step = async (name, fn) => {
     assert.equal(await carry("drop", "資料", image), true);
     await added("- 資料\n  - ![[構成図.png]]\n- ほか\n" + TABLE);
     assert.ok(!(await need("資料")).cls.includes("mind-sweeper-drop-child"));
-    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
+    await page.waitForFunction(() => (document.querySelector(".mind-sweeper-thumb canvas") || document.querySelector(".mind-sweeper-thumb img")?.complete));
     await page.waitForTimeout(400);
     assert.equal(await page.locator(".mind-sweeper-thumb").count(), 1);
     // Note: becomes a link node. Dropped where there is no node, it goes to the end of the selected node's children

@@ -254,6 +254,7 @@ export class MindMap implements MapPort {
     p.panel.destroy();
     p.finder.destroy();
     p.thumbs.closeViewer();
+    p.thumbs.dropCopies();
     this.help.close(false);
     p.nodes.destroy();
     p.layout.destroy();

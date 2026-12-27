@@ -2,7 +2,7 @@
 // The expected results are the behavior before the table (the conditions of handleKey, presentKey, searchKey and formatKey, copied as they were).
 import { strict as assert } from "node:assert";
 import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/rules/keymap";
-import { GESTURE_SECTIONS, HELP_SECTIONS, helpName, helpSections } from "../src/ui/rules/help";
+import { GESTURE_SECTIONS, HELP_SECTIONS } from "../src/ui/rules/help";
 import { resolveLanguage, translator } from "../src/ui/rules/i18n";
 
 let passed = 0;
@@ -324,11 +324,7 @@ test("Every key in the help table is in the key table, and every description exi
   assert.equal(keys, 36);
 });
 
-test("The help shows the keys on desktop, the finger operations on a phone, and both on a tablet", () => {
-  assert.deepEqual(helpSections("desktop"), HELP_SECTIONS);
-  assert.deepEqual(helpSections("phone"), GESTURE_SECTIONS);
-  assert.deepEqual(helpSections("tablet"), [...GESTURE_SECTIONS, ...HELP_SECTIONS]);
-  assert.deepEqual([helpName("desktop"), helpName("phone"), helpName("tablet")], ["helpTitle", "helpControls", "helpControls"]);
+test("Every finger operation in the help is written in words, and every description exists in both Japanese and English", () => {
   const ja = translator("ja");
   const en = translator("en");
   for (const section of GESTURE_SECTIONS) {

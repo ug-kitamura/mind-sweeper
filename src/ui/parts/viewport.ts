@@ -172,9 +172,9 @@ export class Viewport implements ViewportPort {
       // "Expand all" asked for the whole map, the same way as "Fit to view"
       this.fitView(MIN_SCALE, MAX_SCALE);
     } else {
-      // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens).
-      // On a phone it is not shrunk below 100% either: the text would be too small to read, and a pinch shows the rest
-      this.fitView(this.stage.device === "phone" ? 1 : 0.5, 1);
+      // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens),
+      // nor shrunk below what can be read on the device
+      this.fitView(this.stage.profile.firstFitMin, 1);
     }
     this.size = { width, height };
   }
@@ -302,13 +302,13 @@ export class Viewport implements ViewportPort {
   }
 
   /**
-   * The height of the pane that can be seen. Less than the pane's own height while the on-screen keyboard of a phone or a tablet
-   * covers its lower part (the page keeps its size there; only the visual viewport shrinks).
+   * The height of the pane that can be seen. Less than the pane's own height while an on-screen keyboard covers its lower part
+   * (the page keeps its size there; only the visual viewport shrinks).
    */
   private visibleHeight(): number {
     const height = this.stage.root.clientHeight;
     const seen = this.stage.win.visualViewport;
-    if (!seen || this.stage.device === "desktop") return height;
+    if (!seen || !this.stage.profile.screenKeyboard) return height;
     const visible = seen.offsetTop + seen.height - this.stage.root.getBoundingClientRect().top;
     // A sliver is not a place to show a node in: then the pane is treated as it is
     return visible < 80 ? height : Math.min(height, visible);

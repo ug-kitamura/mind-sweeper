@@ -1,4 +1,4 @@
-import type { Device } from "./device";
+import type { DeviceProfile } from "./device";
 import type { StringKey } from "./i18n";
 
 /** One row of the table: the keys shown on the left (a list separated by " / "; null means a non-key word taken from text) and the description on the right. */
@@ -98,13 +98,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   },
 ];
 
-/** What the help shows on a device. A tablet may have a keyboard, so the keys follow the finger operations there. */
-export function helpSections(device: Device): readonly HelpSection[] {
-  if (device === "desktop") return HELP_SECTIONS;
-  return device === "phone" ? GESTURE_SECTIONS : [...GESTURE_SECTIONS, ...HELP_SECTIONS];
-}
-
-/** The name of the help on a device: its title, its button and its item in the menu. */
-export function helpName(device: Device): StringKey {
-  return device === "desktop" ? "helpTitle" : "helpControls";
+/** The sections of the tables the help shows on a device (`help` of the device table), one table after another. */
+export function helpSections(kinds: DeviceProfile["help"]): readonly HelpSection[] {
+  return kinds.flatMap((kind) => (kind === "gestures" ? GESTURE_SECTIONS : HELP_SECTIONS));
 }

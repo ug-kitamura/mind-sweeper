@@ -6,9 +6,9 @@
 
 ## What Changes
 
-- PC・タブレット・スマホで違う事（今は 17 項目）を 1 つの表（`src/ui/rules/device.ts`）にまとめ、ほかの場所では端末の種類を比べない。Obsidian の `Platform` を読むのは `src/obsidian/device.ts` だけにする。
+- PC・タブレット・スマホで違う事（今は 18 項目。`ui` で端末の種類を比べている 17 か所と、`obsidian` で `Platform` を読んでいる 15 行）を 1 つの表（`src/ui/rules/device.ts`）にまとめ、ほかの場所では端末の種類を比べない。Obsidian の `Platform` を読むのは `src/obsidian/device.ts` だけにする。
 - 動きは変えない。DOM、今あるクラス名、文言、Obsidian のコマンドの id はそのまま。
-- 設計は `openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md` の Decisions 5、10、12（4 と 5）。始めるときに、そのときの main と突き合わせて、この変更の `design.md` に直す所を書く。
+- 設計は `openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md` の Decisions 5、10、12（4 と 5）。段 1 が入った main と突き合わせた細目（項目の名前と値、読む所、構成の確かめ、単体テスト）は、この変更の `design.md`。
 
 ## Capabilities
 

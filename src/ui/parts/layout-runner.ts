@@ -33,7 +33,7 @@ export class LayoutRunner implements LayoutPort {
   private frame = 0;
   private animation: { start: number; from: Map<number, { x: number; y: number }> } | null = null;
   private rootObserver: ResizeObserver;
-  /** The part of the page that can be seen (the visual viewport) on a phone or a tablet. null on desktop and where the browser has none. */
+  /** The part of the page that can be seen (the visual viewport). null where there is no on-screen keyboard and where the browser has none. */
   private seen: VisualViewport | null;
 
   constructor(
@@ -42,9 +42,8 @@ export class LayoutRunner implements LayoutPort {
   ) {
     this.rootObserver = new stage.win.ResizeObserver(() => this.schedule());
     this.rootObserver.observe(stage.root);
-    // On a phone or a tablet the on-screen keyboard covers the lower part of the page without resizing it: only the visual
-    // viewport shrinks. The node being edited is then brought back into what can still be seen
-    this.seen = stage.device === "desktop" ? null : (stage.win.visualViewport ?? null);
+    // The on-screen keyboard shrinks only the visual viewport. The node being edited is then brought back into what can still be seen
+    this.seen = stage.profile.screenKeyboard ? (stage.win.visualViewport ?? null) : null;
     this.seen?.addEventListener("resize", this.onSeenResize);
   }
 

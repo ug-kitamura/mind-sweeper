@@ -30,9 +30,9 @@ export class Fingers {
     private undoPress: () => void,
   ) {}
 
-  /** Whether the pointer is a finger or a pen on a phone or a tablet, where touching the screen only looks. */
+  /** Whether the pointer is a finger or a pen that follows the rules of touch (touching the screen only looks). */
   touching(e: PointerEvent): boolean {
-    return e.pointerType !== "mouse" && this.stage.device !== "desktop";
+    return e.pointerType !== "mouse" && this.stage.profile.touch;
   }
 
   /** A pen landed on or left the map. */
@@ -41,7 +41,7 @@ export class Fingers {
     this.last = this.stage.now();
   }
 
-  /** Starts measuring a speed. Only a finger or a pen on a phone or a tablet carries the view on after it is lifted. */
+  /** Starts measuring a speed. Only a finger or a pen that follows the rules of touch carries the view on after it is lifted. */
   tracker(e: PointerEvent, values: number[]): Tracker | null {
     if (!this.touching(e)) return null;
     const tracker = new Tracker();
@@ -87,9 +87,9 @@ export class Fingers {
     return false;
   }
 
-  /** Whether a request for a menu comes from a finger on a phone or a tablet (a long press): one is on the map, or was a moment ago. */
+  /** Whether a request for a menu comes from a finger that follows the rules of touch (a long press): one is on the map, or was a moment ago. */
   askedMenu(e: MouseEvent): boolean {
-    if (this.stage.device === "desktop") return false;
+    if (!this.stage.profile.touch) return false;
     if ((e as PointerEvent).pointerType === "touch" || this.at.size > 0 || this.pen) return true;
     return this.stage.now() - this.last < FINGER_MENU_MS;
   }

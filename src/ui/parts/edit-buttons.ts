@@ -1,5 +1,5 @@
-// The edit button: "Edit" at the bottom left of the map, joined to the right of the history buttons, on a phone or a tablet
-// (where there is no F2 key, and a finger on a node does not edit). Adding and deleting are in the menu of a long press.
+// The edit button: "Edit" at the bottom left of the map, joined to the right of the history buttons, on the devices
+// that have buttons there. Adding and deleting are in the menu of a long press.
 import type { CommandsPort, EditBarPort, InputPort } from "../ports/parts";
 import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
@@ -13,7 +13,7 @@ type Needs = {
 };
 
 export class EditButtons implements EditBarPort {
-  /** The box holding the button. null on desktop, where it does not exist. */
+  /** The box holding the button. null on a device without it. */
   private el: HTMLElement | null = null;
   private button: HTMLButtonElement | null = null;
 
@@ -21,7 +21,7 @@ export class EditButtons implements EditBarPort {
     private stage: Stage,
     private to: Needs,
   ) {
-    if (stage.device === "desktop") return;
+    if (!stage.profile.mapButtons) return;
     const doc = stage.root.ownerDocument;
     const el = (this.el = doc.createElement("div"));
     el.className = "mind-sweeper-ui mind-sweeper-edit-buttons";

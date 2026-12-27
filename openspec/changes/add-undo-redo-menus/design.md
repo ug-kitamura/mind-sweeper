@@ -60,7 +60,7 @@ undo / redo は特定のノードに対する操作ではない。ノードの�
 ### 6. ペインの「…」メニュー
 
 - どの端末でも「元に戻す」「やり直す」を足す。スマホに入れるのと同じ作りで、PC では控えの入り口
-- `add-touch-viewing` の差分のシナリオ「The menu on desktop」（マップの項目は Open as Markdown だけ）は、「スマホ用の 5 つは無い」に直す
+- 仕様「Menu of the map on a phone」のシナリオ「The menu on desktop」（マップの項目は Open as Markdown だけ）は、「Open as Markdown と Undo / Redo があり、スマホ用の 5 つは無い」に直す（MODIFIED）
 
 ### 7. アイコン
 

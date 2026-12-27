@@ -6562,24 +6562,24 @@ const step = async (name, fn) => {
 
   await step("Phone: a fast swipe carries the view on and it slows down to a stop; a slow one and one that stopped before lifting do not; a touch stops it. No momentum for the mouse or a finger on desktop, or with animation off", async () => {
     await withTouch(390, 844, "phone", async (t) => {
-      // Up and to the left, from a node: 1.2 and 1.6px per ms, carried on by 250 times that. The node is not selected
+      // Up and to the left, from a node: 1.2 and 1.6px per ms, carried on by 120 times that. The node is not selected
       const b = await t.box("目的");
       let before = await t.state();
       await flick(t, [[b.x + 20, b.y + b.h / 2]], [[b.x - 100, b.y + b.h / 2 - 160]], 100);
       await t.wait(2000);
       let after = await t.state();
-      assert.ok(Math.abs(after.tx - before.tx + 120 + 300) < 8 && Math.abs(after.ty - before.ty + 160 + 400) < 8, `${after.tx - before.tx}, ${after.ty - before.ty}`);
+      assert.ok(Math.abs(after.tx - before.tx + 120 + 144) < 6 && Math.abs(after.ty - before.ty + 160 + 192) < 6, `${after.tx - before.tx}, ${after.ty - before.ty}`);
       assert.deepEqual(after.selected, before.selected);
 
       const [x, y] = await t.background();
-      // 200px in 0.1 seconds is 2px per ms: carried on by 2 × 250 = 500px (less the last crawl that is cut off)
+      // 200px in 0.1 seconds is 2px per ms: carried on by 2 × 120 = 240px (less the last crawl that is cut off)
       before = await t.state();
       await flick(t, [[x, y]], [[x + 200, y]], 100);
       const lifted = await t.state();
-      assert.ok(lifted.tx >= before.tx + 199 && lifted.tx < before.tx + 600, `at the lift ${lifted.tx - before.tx}`);
+      assert.ok(lifted.tx >= before.tx + 199 && lifted.tx < before.tx + 400, `at the lift ${lifted.tx - before.tx}`);
       await t.wait(2000);
       after = await t.state();
-      assert.ok(Math.abs(after.tx - before.tx - 700) < 8, `carried on to ${after.tx - before.tx}`);
+      assert.ok(Math.abs(after.tx - before.tx - 440) < 6, `carried on to ${after.tx - before.tx}`);
       assert.ok(Math.abs(after.ty - before.ty) < 1 && after.scale === before.scale);
       await t.wait(300);
       assert.equal((await t.state()).tx, after.tx, "it has stopped");
@@ -6604,7 +6604,7 @@ const step = async (name, fn) => {
       const held = await t.state();
       await t.wait(400);
       assert.equal((await t.state()).tx, held.tx, "a touch stops it");
-      assert.ok(held.tx > before.tx + 200 - 200 - 500 + 20, "it was stopped on the way");
+      assert.ok(held.tx > before.tx + 200 - 200 - 240 + 20, "it was stopped on the way");
       await t.fingers("touchEnd", []);
       await t.wait(300);
       assert.equal((await t.state()).tx, held.tx);
@@ -6631,7 +6631,7 @@ const step = async (name, fn) => {
       await flick(t, [[x, y]], [[x + 200, y]], 100);
       await t.wait(2000);
       const after = await t.state();
-      assert.ok(Math.abs(after.tx - before.tx - 700) < 8, `tablet: ${after.tx - before.tx}`);
+      assert.ok(Math.abs(after.tx - before.tx - 440) < 6, `tablet: ${after.tx - before.tx}`);
     });
     // On desktop neither a finger nor the mouse has it
     await withTouch(1000, 700, "", async (t) => {
@@ -6671,12 +6671,12 @@ const step = async (name, fn) => {
       let after = await settled();
       assert.ok(Math.abs(after.scale / before.scale - 0.5) < 0.005, `slow pinch: ${after.scale / before.scale}`);
 
-      // Fast from 100px to 200px: twice the zoom at the lift, then about a third more (the most a pinch adds)
+      // Fast from 100px to 200px: twice the zoom at the lift, then about a sixth more (the most a pinch adds)
       before = after;
       await flick(t, pair(100), pair(200), 100);
       after = await settled();
       const ratio = after.scale / before.scale;
-      assert.ok(ratio > 2 * 1.25 && ratio < 2 * 1.36, `fast pinch out: ${ratio}`);
+      assert.ok(ratio > 2 * 1.1 && ratio < 2 * 1.17, `fast pinch out: ${ratio}`);
       const [px, py] = under(before);
       const [qx, qy] = under(after);
       assert.ok(Math.abs(px - qx) < 1 && Math.abs(py - qy) < 1, `the point between the fingers moved: ${px - qx}, ${py - qy}`);
@@ -6692,7 +6692,7 @@ const step = async (name, fn) => {
       before = after;
       await flick(t, pair(200), pair(100), 100);
       after = await settled();
-      assert.ok(after.scale / before.scale < 0.5 / 1.25 && after.scale / before.scale > 0.5 / 1.36, `fast pinch in: ${after.scale / before.scale}`);
+      assert.ok(after.scale / before.scale < 0.5 / 1.1 && after.scale / before.scale > 0.5 / 1.17, `fast pinch in: ${after.scale / before.scale}`);
     });
   });
 

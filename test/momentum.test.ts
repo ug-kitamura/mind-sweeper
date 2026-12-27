@@ -85,8 +85,8 @@ test("Thresholds and limits of a pinch: 8% in 0.1 seconds starts it, both ways",
   assert.equal(zoomMomentum(-0.01), -ZOOM_MAX_RATE);
 });
 
-test("The most a pinch adds is about a third", () => {
-  assert.ok(Math.exp(ZOOM_MAX_RATE * ZOOM_DECAY_MS) < 1.36);
+test("The most a pinch adds is about a sixth", () => {
+  assert.ok(Math.exp(ZOOM_MAX_RATE * ZOOM_DECAY_MS) < 1.17);
 });
 
 test("The decay: the distance adds up to speed × decay however the frames are cut, and the speed only falls", () => {

@@ -21,7 +21,7 @@
 ## 4. ペインのメニュー
 
 - [x] 4.1 `obsidian/view.ts`: `onPaneMenu` に「元に戻す」「やり直す」（どの端末でも）
-- [x] 4.2 `add-touch-viewing` の差分のシナリオ「The menu on desktop」を直す
+- [x] 4.2 仕様 `obsidian-integration` の「Menu of the map on a phone」のシナリオ「The menu on desktop」を直す（MODIFIED）
 
 ## 5. テスト（操作）
 

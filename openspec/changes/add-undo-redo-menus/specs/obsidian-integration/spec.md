@@ -55,3 +55,24 @@ When "Undo" is asked for while the title of a newly added node is still being ty
 #### Scenario: Undo with a typed new node
 - **WHEN** a child is added, "Memo" is typed without committing, and "Undo" is pressed on a tablet
 - **THEN** the new child is gone
+
+## MODIFIED Requirements
+
+### Requirement: Menu of the map on a phone
+On a phone, the pane's menu (the three dots Obsidian draws in the header) MUST offer "Expand all", "Collapse all", "Start presentation mode", "Open right sidebar" and "Keyboard shortcuts", besides "Open as Markdown". The first three and the last MUST do what their header buttons do on desktop. "Open right sidebar" MUST open Obsidian's right sidebar (the outline and the properties are there). On a tablet and on desktop the menu MUST NOT gain these items.
+
+#### Scenario: Collapse all from the menu
+- **WHEN** on a phone "Collapse all" is chosen from the pane's menu
+- **THEN** every node below the root is folded
+
+#### Scenario: Open the right sidebar
+- **WHEN** on a phone "Open right sidebar" is chosen from the pane's menu
+- **THEN** Obsidian's right sidebar is opened
+
+#### Scenario: Start a presentation from the menu
+- **WHEN** on a phone "Start presentation mode" is chosen from the pane's menu
+- **THEN** presentation mode starts
+
+#### Scenario: The menu on desktop
+- **WHEN** the pane's menu is opened on desktop
+- **THEN** it has "Open as Markdown", "Undo" and "Redo", and none of the five items of the phone

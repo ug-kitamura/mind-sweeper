@@ -36,7 +36,7 @@
 
 ## Impact
 
-- この変更は `add-touch-viewing`（スマホ対応の最初の段、PR 42）の上に載る。端末の種類（`Device`、`MapHost.device`）を使うため。`add-touch-viewing` の差分のうち「PC のペインのメニューには Open as Markdown だけ」というシナリオを、この変更に合わせて直す
+- スマホ対応の最初の段（`add-touch-viewing`、PR 42）で入った端末の種類（`Device`、`MapHost.device`）を使う。その仕様「Menu of the map on a phone」のシナリオ「The menu on desktop」（マップの項目は Open as Markdown だけ）を、この変更に合わせて直す
 - `src/editor/history.ts`、`src/editor/state.ts`、`src/editor/input-rules.ts`（戻せるか・やり直せるか、打っている途中の扱い、`mapMenu`）
 - `src/ui/parts/history-buttons.ts`（新しい部品）、`src/ui/mind-map.ts`、`src/ui/ports.ts`、`src/ui/icon-svg.ts`、`src/ui/parts/pointer.ts`
 - `src/obsidian/menus.ts`、`src/obsidian/view.ts`

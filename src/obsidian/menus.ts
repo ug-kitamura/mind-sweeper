@@ -1,4 +1,4 @@
-import { Menu } from "obsidian";
+import { Menu, Platform } from "obsidian";
 import { isBlock } from "../domain/tree";
 import type { ReadonlyNode } from "../domain/tree";
 import type { ExportFormat } from "../ui/export-image";
@@ -75,7 +75,8 @@ export function showNodeMenu(ctx: MenuContext, node: ReadonlyNode, at: Point): v
     add(t("italic"), "italic", () => map.toggleFormat("italic"));
     add(t("highlight"), "highlighter", () => map.toggleFormat("highlight"));
   }
-  if (!many) {
+  // Saving the file is built for desktop only, so a phone and a tablet do not offer the export
+  if (!many && !Platform.isMobile) {
     // The whole map for the root, otherwise that node and below. PNG and PDF are separate items (so one click chooses)
     menu.addSeparator();
     add(t(node.parent ? "exportBranchPng" : "exportAllPng"), "image-down", () => ctx.exportNode(node, "png"));

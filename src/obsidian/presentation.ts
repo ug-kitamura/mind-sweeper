@@ -1,4 +1,5 @@
 import { setIcon } from "obsidian";
+import { IGNORE_SWIPE } from "../ui/dom";
 import type { Translate } from "../ui/ports";
 import { desktopWindow } from "./desktop";
 
@@ -10,8 +11,6 @@ const PRESENT_TARGET = "mind-sweeper-present-target";
 const PRESENT_BODY = "mind-sweeper-presenting";
 /** The marker of the buttons that stay in the header while presenting. */
 const PRESENT_KEEP = "mind-sweeper-present-keep";
-/** The attribute that tells Obsidian's mobile app not to start its own swipes (sidebars, back and forward) from inside the element. */
-export const IGNORE_SWIPE = "data-ignore-swipe";
 
 /**
  * The presentation screen. Shows just the pane across the whole window (hides the surroundings, goes fullscreen, changes the header buttons).

@@ -6,7 +6,7 @@ import { ReadonlyNode, isVerbatim } from "../../domain/tree";
 import type { PendingInput } from "../../editor/editor";
 import { carriedFiles } from "../dom";
 import type {
-  CommandsPort, Editing, InputPort, KeysPort, LayoutPort, MapPort, MessagesPort, NotePort, RangePort, SuggestPort, Translate,
+  CommandsPort, EditBarPort, Editing, InputPort, KeysPort, LayoutPort, MapPort, MessagesPort, NotePort, RangePort, SuggestPort, Translate,
   ViewportPort,
 } from "../ports";
 import type { NodeView, Stage } from "../stage";
@@ -20,6 +20,7 @@ type Needs = {
   suggest: SuggestPort;
   keys: Pick<KeysPort, "fieldKey">;
   commands: Pick<CommandsPort, "addChild">;
+  editBar: EditBarPort;
   messages: MessagesPort;
   note: NotePort;
   t: Translate;
@@ -27,6 +28,8 @@ type Needs = {
 
 export class InlineEditor implements InputPort {
   editing: Editing | null = null;
+  /** Commits the open input field as Enter does (for the "Edit" button on a phone or a tablet). */
+  private commitOpen: (() => void) | null = null;
 
   constructor(
     private stage: Stage,
@@ -35,6 +38,10 @@ export class InlineEditor implements InputPort {
 
   focus(): void {
     if (!this.editing) this.stage.root.focus({ preventScroll: true });
+  }
+
+  commit(): void {
+    this.commitOpen?.();
   }
 
   /** The input in progress. Set aside when the same file is changed outside, to continue on the same node after the reload. */
@@ -58,6 +65,7 @@ export class InlineEditor implements InputPort {
     if (!node || !view) return;
     if (kind === "title") this.startTitleEdit(node, view, initial, whole);
     else this.startBlockEdit(node, view, initial);
+    this.to.editBar.update();
     this.to.layout.show(node.id);
     this.to.layout.schedule();
   }
@@ -82,6 +90,7 @@ export class InlineEditor implements InputPort {
       if (done) return;
       done = true;
       this.editing = null;
+      this.commitOpen = null;
       this.stage.editor.endInput(input);
       this.to.range.release();
       this.to.suggest.close();
@@ -160,6 +169,7 @@ export class InlineEditor implements InputPort {
     const input: PendingInput = { id: node.id, finish: (commit) => finish(commit) };
     // Range marks are not offered on the root or on nodes whose text is only a comment
     this.editing = { id: node.id, kind: "title", field, formats: !!node.parent && node.kind !== "rule" && !commentInner(node.text) };
+    this.commitOpen = () => finish(true, true);
     this.stage.editor.beginInput(input);
 
     field.focus({ preventScroll: true });
@@ -202,11 +212,13 @@ export class InlineEditor implements InputPort {
       area.style.height = area.scrollHeight + 2 + "px";
     };
 
+    const touch = this.stage.device !== "desktop";
     let done = false;
     const finish = (commit: boolean) => {
       if (done) return;
       done = true;
       this.editing = null;
+      this.commitOpen = null;
       this.stage.editor.endInput(input);
       this.to.range.release();
       area.removeEventListener("blur", onBlur);
@@ -231,8 +243,9 @@ export class InlineEditor implements InputPort {
       if (e.key === "Escape") {
         e.preventDefault();
         finish(false);
-      } else if (e.key === "Enter" && (e.altKey || e.shiftKey) && !e.ctrlKey && !e.metaKey) {
-        // Alt+Enter (and Shift+Enter) is a line break inside the node
+      } else if (e.key === "Enter" && (e.altKey || e.shiftKey || touch) && !e.ctrlKey && !e.metaKey) {
+        // Alt+Enter (and Shift+Enter) is a line break inside the node. On a phone or a tablet plain Enter is too:
+        // the on-screen keyboard has neither Alt nor Shift+Enter, and the "Edit" button commits
         e.preventDefault();
         insertText(area, area.selectionStart, area.selectionEnd, "\n");
         resize();
@@ -247,6 +260,7 @@ export class InlineEditor implements InputPort {
     });
     const input: PendingInput = { id: node.id, finish };
     this.editing = { id: node.id, kind: "block", field: area, formats: !isVerbatim(node) };
+    this.commitOpen = () => finish(true);
     this.stage.editor.beginInput(input);
 
     area.focus({ preventScroll: true });

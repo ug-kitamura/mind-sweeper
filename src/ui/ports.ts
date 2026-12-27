@@ -294,6 +294,14 @@ export interface InputPort {
   focus(): void;
   /** Starts editing. initial is the field's initial content. */
   start(node: ReadonlyNode, kind: "title" | "block", initial?: string, whole?: boolean): void;
+  /** Commits the open input field as Enter does. Nothing when there is none. */
+  commit(): void;
+}
+
+/** The edit buttons at the bottom left on a phone or a tablet. */
+export interface EditBarPort {
+  /** Matches the buttons to the selection and to whether an input field is open. */
+  update(): void;
 }
 
 /** Suggestions for "[[". */

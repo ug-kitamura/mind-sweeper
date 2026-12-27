@@ -75,5 +75,5 @@
 
 - [x] 4.1 テスト: スマホの 4 つのボタン、薄い色、入力中、プレゼン中、PC には無い、複数行の Enter、キーボードの分
 - [x] 4.2 `docs/design-notes.md`、`docs/verification.md`
-- [ ] 4.3 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`、単体、操作のテスト、`openspec validate add-touch-editing --strict`
-- [ ] 4.4 試しのビルドを実機の iPhone で確かめる
+- [x] 4.3 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`、単体、操作のテスト、`openspec validate add-touch-editing --strict`
+- [x] 4.4 試しのビルドを実機の iPhone と iPad で確かめる（作者、2026-12-27: 3 つのボタン、長押しのメニュー、長押しして動かす、札の距離と大きさ、iPad のボタンの絵、プレゼン中のヘッダー。23:12「いい感じです。マージしても良いです」。画面のキーボード、日本語入力、Apple Pencil はまだで、`docs/verification.md` の 33 番と `docs/backlog.md` に残した）

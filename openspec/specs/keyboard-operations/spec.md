@@ -2,7 +2,9 @@
 
 ## Purpose
 Defines the key operations on the map (moving with arrows, adding nodes, editing with markers, deleting, reordering, chunking up and down, toggling checkboxes, the key that opens the menu, copy, cut and paste, selecting several nodes). With the same feel as FreeMind, the structure of a text can be rearranged with the keyboard alone.
+
 ## Requirements
+
 ### Requirement: Right arrow
 `→` MUST act as follows depending on the state of the selected node. If it is folded, it only unfolds and the selection does not move. A code, quote or table node cut at the configured height is only shown in full and the selection does not move. If it is unfolded and has children, the selection moves to the child that is vertically nearest on the screen. If it has no children (including code, quotes and tables shown in full), the whole view scrolls to the right (the map moves left).
 
@@ -128,7 +130,7 @@ On heading, bullet, numbered and text nodes, there MUST be the following two way
 - **THEN** the text of the node is as before and the file does not change
 
 ### Requirement: Editing code, quotes and tables
-Code, quote and table nodes MUST open a multi-line input with `F2` or `Alt+Enter` and be edited as Markdown. While editing, `Enter` MUST commit, `Alt+Enter` and `Shift+Enter` MUST insert a line break and `Esc` MUST cancel. `Ctrl+Enter` has no role. On these nodes, neither typing a character nor pressing `Backspace` MUST start editing.
+Code, quote and table nodes MUST open a multi-line input with `F2` or `Alt+Enter` and be edited as Markdown. While editing, `Enter` MUST commit, `Alt+Enter` and `Shift+Enter` MUST insert a line break and `Esc` MUST cancel. `Ctrl+Enter` has no role. On these nodes, neither typing a character nor pressing `Backspace` MUST start editing. On Obsidian's mobile app plain `Enter` MUST insert a line break instead of committing.
 
 #### Scenario: Fix a table
 - **WHEN** a table node is selected, `F2` is pressed, one cell is rewritten and `Enter` is pressed
@@ -141,6 +143,10 @@ Code, quote and table nodes MUST open a multi-line input with `F2` or `Alt+Enter
 #### Scenario: Typing on a table
 - **WHEN** a table node is selected and a character is typed
 - **THEN** the content of the table does not change
+
+#### Scenario: Enter on a phone
+- **WHEN** on a phone a quote is being edited, `Enter` is pressed, a second line is written and the "Edit" button is pressed
+- **THEN** the quote has two lines and is committed
 
 ### Requirement: Delete
 `Delete` MUST delete the selected node with its children. When several nodes are selected, all of them MUST be deleted with their children. There MUST be no confirmation, and one "Undo" MUST bring everything back. After deleting, the sibling below is selected, or the sibling above if there is none, or the parent if there is none. The root cannot be deleted.

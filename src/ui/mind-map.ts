@@ -127,7 +127,11 @@ export class MindMap implements MapPort {
       p.finder.updateCount();
       p.viewport.noteView();
     }
-    if (change.tree) this.refresh();
+    if (change.tree) {
+      // A change of the tree ends the refitting that follows "Expand all" and entering or leaving the presentation (those ask for it after their own change)
+      p.viewport.stopRefit();
+      this.refresh();
+    }
     if (change.restored) p.layout.show(this.editor.selectedId);
     if (change.content) p.store.onChange();
     if (change.folds) p.store.onFoldChange();
@@ -167,7 +171,6 @@ export class MindMap implements MapPort {
     if (reset) {
       p.layout.requestFit(600);
       p.viewport.reset(opts.view ?? null);
-      this.stage.win.setTimeout(() => p.layout.schedule(), 650);
       this.root.classList.add("is-loading");
     }
     this.editor.load(text, rootTitle, {

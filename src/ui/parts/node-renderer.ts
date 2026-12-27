@@ -158,6 +158,8 @@ export class NodeRenderer implements NodesPort {
       (node.children.some((c) => !c.hidden) ? " has-children" : "") +
       (node.collapsed ? " is-collapsed" : "") +
       (block && this.expanded.has(node.id) ? " is-expanded" : "") +
+      // Not placed by the layout yet. While the layout waits for rendering it is not shown (it would sit at the root's place)
+      (view.placed ? "" : " is-unplaced") +
       (el.classList.contains("is-long") ? " is-long" : "") +
       (editing ? " is-editing" : "") +
       (editing === "block" ? " is-editing-block" : "") +

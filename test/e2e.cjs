@@ -40,6 +40,8 @@ const step = async (name, fn) => {
     format: "iife",
     outfile: path.join(__dirname, ".out/harness.js"),
     alias: { obsidian: path.join(__dirname, "obsidian-mock.ts") },
+    // The picture fixtures are bundled as bytes, for `Vault.readBinary`
+    loader: { ".png": "binary", ".jpg": "binary", ".gif": "binary" },
     logLevel: "warning",
   });
 
@@ -1495,6 +1497,8 @@ const step = async (name, fn) => {
     assert.equal(await page.locator(".mind-sweeper-node").count(), count);
     assert.equal(await page.evaluate(() => window.h.plugin.data.folds["検討メモ.md"]), undefined);
     assert.equal(await text(), SAMPLE);
+    // 'Expand all' enlarges a small map like 'Fit to view'; the scenes after this one expect 100%
+    await resetView();
   });
 
   // ---------- pointer-operations ----------
@@ -2707,6 +2711,164 @@ const step = async (name, fn) => {
     assert.equal(await text(), source);
   });
 
+  // ---------- View after expand all and collapse all ----------
+  /** Where the root sits in the pane: its left edge and the height of its center. */
+  const rootSpot = () =>
+    page.evaluate(() => {
+      const view = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      const r = document.querySelector(".mind-sweeper-node").getBoundingClientRect();
+      return { left: r.left - view.left, middle: (r.top + r.bottom) / 2 - view.top };
+    });
+  const longSettle = () => page.waitForTimeout(450);
+
+  await open("?big=120");
+  await step("A tall note opened for the first time is centered across, with the root at the middle height", async () => {
+    // At 50% this map is narrower than the pane and a little taller
+    const f = await fitInfo();
+    assert.ok(Math.abs(f.scale - 0.5) < 0.001, "倍率: " + f.scale);
+    assert.ok(f.bottom - f.top > f.vh - 64 && f.right - f.left < f.vw - 64, "縦だけ入らない: " + JSON.stringify(f));
+    assert.ok(Math.abs((f.left + f.right) / 2 - f.vw / 2) < 2, "横は中央: " + JSON.stringify(f));
+    assert.ok(Math.abs((await rootSpot()).middle - f.vh / 2) < 2, "ルートは中央の高さ");
+  });
+
+  await step("Expand all fits the whole map the same way as fit to view", async () => {
+    await page.getByRole("button", { name: "すべて折りたたむ" }).click();
+    await longSettle();
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await longSettle();
+    const expanded = await fitInfo();
+    assertFitted(expanded, "すべて展開");
+    assert.ok(expanded.scale < 0.5, "50% より小さくして全体を入れる: " + expanded.scale);
+    // 'Fit to view' changes nothing after that
+    await page.getByRole("button", { name: "全体を表示" }).click();
+    await longSettle();
+    const fitted = await fitInfo();
+    for (const k of ["left", "right", "top", "bottom", "scale"]) {
+      assert.ok(Math.abs(expanded[k] - fitted[k]) < 0.5, k + ": " + JSON.stringify([expanded, fitted]));
+    }
+  });
+
+  await step("After expand all, the map is fitted again when a node grows a moment later, and not after the user moves the view", async () => {
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await settle();
+    // A node becomes much wider right after (as when a thumbnail loads)
+    const widen = (width) =>
+      page.evaluate((w) => {
+        const el = [...document.querySelectorAll(".mind-sweeper-node")].at(-1);
+        el.style.width = w;
+        el.style.maxWidth = w ? "none" : "";
+        window.h.view.canvas.parts.layout.schedule();
+      }, width);
+    await widen("2400px");
+    await longSettle();
+    assertFitted(await fitInfo(), "あとから大きくなったノード");
+    await widen("");
+    await longSettle();
+    assertFitted(await fitInfo(), "元に戻したあと");
+    // Once the user scrolls, a later layout leaves the view alone
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await settle();
+    await page.mouse.move(700, 400);
+    await page.mouse.wheel(0, 120);
+    const moved = await rootSpot();
+    await widen("2400px");
+    await longSettle();
+    const after = await rootSpot();
+    assert.ok(Math.abs(moved.left - after.left) < 1 && Math.abs(moved.middle - after.middle) < 1, "動かしたあとは合わせ直さない: " + JSON.stringify([moved, after]));
+    await widen("");
+    await longSettle();
+    // Folding a branch right after does not fit the map again either
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await settle();
+    const spot = await rootSpot();
+    const zoom = (await fitInfo()).scale;
+    await select("章 1");
+    await key("Space");
+    await longSettle();
+    assert.equal(await box("節 1-0"), null);
+    const folded = await rootSpot();
+    assert.ok(Math.abs((await fitInfo()).scale - zoom) < 0.001, "倍率は変わらない");
+    assert.ok(Math.abs(spot.left - folded.left) < 1 && Math.abs(spot.middle - folded.middle) < 1, "畳んだあとは合わせ直さない: " + JSON.stringify([spot, folded]));
+    await key("Space");
+    await select("検討メモ");
+    await longSettle();
+  });
+
+  await step("Expand all never shows a zoom fitted to the map as it was before unfolding", async () => {
+    await page.getByRole("button", { name: "すべて折りたたむ" }).click();
+    await longSettle();
+    // Record the zoom on every frame from the press
+    const zooms = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const seen = [];
+          const t0 = performance.now();
+          const snap = () => {
+            seen.push(new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a);
+            if (performance.now() - t0 < 500) requestAnimationFrame(snap);
+            else resolve(seen);
+          };
+          window.h.view.canvas.expandAll();
+          requestAnimationFrame(snap);
+        }),
+    );
+    const last = zooms.at(-1);
+    const others = zooms.filter((z) => Math.abs(z - 1) > 0.001 && Math.abs(z - last) > 0.001);
+    assert.deepEqual(others, [], "折りたたんだときの 100% と、合わせたあとの倍率だけが映る: " + JSON.stringify([...new Set(zooms)]));
+  });
+
+  await step("Collapse all shows what remains centered, not enlarged beyond 100%", async () => {
+    await page.getByRole("button", { name: "すべて折りたたむ" }).click();
+    await longSettle();
+    const f = await fitInfo();
+    assert.ok(Math.abs(f.scale - 1) < 0.001, "倍率: " + f.scale);
+    assert.ok(Math.abs((f.left + f.right) / 2 - f.vw / 2) < 2 && Math.abs((f.top + f.bottom) / 2 - f.vh / 2) < 2, "中央: " + JSON.stringify(f));
+  });
+
+  await step("Expand all during a presentation fits the same way", async () => {
+    await page.getByRole("button", { name: "プレゼンモードを開始" }).click();
+    await longSettle();
+    await page.getByRole("button", { name: "すべて折りたたむ" }).click();
+    await longSettle();
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await longSettle();
+    const f = await fitInfo();
+    assertFitted(f, "プレゼン中のすべて展開");
+    assert.ok(f.scale < 0.5, "倍率: " + f.scale);
+    await key("Escape");
+    await longSettle();
+  });
+
+  await open("?big=300");
+  await step("A map that does not fit even at 20% is centered in the direction that fits", async () => {
+    // Too tall, narrow enough: centered across, the root at the middle height
+    await page.getByRole("button", { name: "全体を表示" }).click();
+    await longSettle();
+    const tall = await fitInfo();
+    assert.ok(Math.abs(tall.scale - 0.2) < 0.001, "倍率: " + tall.scale);
+    assert.ok(tall.bottom - tall.top > tall.vh - 64 && tall.right - tall.left < tall.vw - 64, "縦だけ入らない: " + JSON.stringify(tall));
+    assert.ok(Math.abs((tall.left + tall.right) / 2 - tall.vw / 2) < 2, "横は中央: " + JSON.stringify(tall));
+    assert.ok(Math.abs((await rootSpot()).middle - tall.vh / 2) < 2, "ルートは中央の高さ");
+    // 'Expand all' ends at the same place
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await longSettle();
+    const expanded = await fitInfo();
+    assert.ok(Math.abs(expanded.left - tall.left) < 0.5 && Math.abs(expanded.top - tall.top) < 0.5 && Math.abs(expanded.scale - 0.2) < 0.001, JSON.stringify([tall, expanded]));
+    // Too wide and too tall: the root at the middle of the left edge
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 180, height: 420 });
+    await longSettle();
+    await page.evaluate(() => window.h.view.canvas.fit());
+    await longSettle();
+    const both = await fitInfo();
+    assert.ok(Math.abs(both.scale - 0.2) < 0.001, "倍率: " + both.scale);
+    assert.ok(both.right - both.left > both.vw - 64 && both.bottom - both.top > both.vh - 64, "縦も横も入らない: " + JSON.stringify(both));
+    const spot = await rootSpot();
+    assert.ok(Math.abs(spot.left - 32) < 1 && Math.abs(spot.middle - both.vh / 2) < 2, "ルートは左端の中央: " + JSON.stringify([spot, both]));
+    await page.setViewportSize(size);
+    await longSettle();
+  });
+
   // ---------- Large notes ----------
   await open("?big=1300");
   await step("Even in a note with more than 1000 nodes, keys respond at once", async () => {
@@ -3617,7 +3779,7 @@ const step = async (name, fn) => {
     await key("Control+z");
     assert.equal(await text(), MEDIA_SAMPLE);
     await page.evaluate(() => window.h.view.setViewData("- 図 ![[構成図.png]]\n", true));
-    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && document.querySelector(".mind-sweeper-thumb img")?.complete);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && (document.querySelector(".mind-sweeper-thumb canvas") || document.querySelector(".mind-sweeper-thumb img")?.complete));
     await page.waitForTimeout(300);
     const [only] = await thumbs("図");
     await page.mouse.click(only.x, only.y);
@@ -3629,6 +3791,62 @@ const step = async (name, fn) => {
     assert.equal(await viewer(), null);
   });
 
+
+  await step("Images and videos: a thumbnail shown before is drawn again at once from its reduced copy, at its final size", async () => {
+    await page.evaluate(() => (window.h.log.read.length = 0));
+    await page.evaluate(() => window.h.view.canvas.parts.thumbs.dropCopies());
+    await loadMedia();
+    // The copies are made once the thumbnails have loaded: one per file (the png is embedded twice), the video from its first frame
+    await page.waitForFunction(() => window.h.view.canvas.parts.thumbs.copies.size === 4);
+    assert.deepEqual((await page.evaluate(() => window.h.log.read)).sort(), ["wide.jpg", "操作.gif", "構成図.png"]);
+    // Sizes at 100%, whatever the zoom is
+    const sizes = async () => {
+      const zoom = (await fitInfo()).scale;
+      const out = {};
+      for (const title of ["構成の図", "写真 と", "デモ", "操作"]) out[title] = (await thumbs(title)).map((t) => [t.kind, t.play, Math.round(t.w / zoom), Math.round(t.h / zoom)]);
+      return out;
+    };
+    const first = await sizes();
+    // Fold everything and unfold: in the first frame that shows the nodes, the thumbnails are already painted, at the same size
+    await page.evaluate(() => window.h.view.canvas.collapseAll());
+    await settle();
+    assert.equal(await box("構成の図"), null);
+    const tags = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const look = () => {
+            const shown = [...document.querySelectorAll(".mind-sweeper-root:not(.is-waiting) .mind-sweeper-node:not(.is-unplaced) .mind-sweeper-thumb")];
+            if (shown.length < 5) return requestAnimationFrame(look);
+            resolve(shown.map((t) => t.firstElementChild.tagName + ":" + Math.round(t.getBoundingClientRect().width / new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a)));
+          };
+          window.h.view.canvas.expandAll();
+          requestAnimationFrame(look);
+        }),
+    );
+    assert.deepEqual(tags, ["CANVAS:96", "CANVAS:" + first["写真 と"][0][2], "CANVAS:96", "CANVAS:" + first["デモ"][0][2], "CANVAS:" + first["操作"][0][2]]);
+    // Nothing changes size afterwards
+    await page.waitForTimeout(500);
+    assert.deepEqual(await sizes(), first);
+    // Nothing was read again
+    assert.equal((await page.evaluate(() => window.h.log.read)).length, 3);
+    // A canvas made from the file can be read back, so the export keeps it
+    assert.deepEqual(
+      await page.evaluate(() =>
+        [...document.querySelectorAll('.mind-sweeper-thumb:not([data-kind="video"]) canvas')].map((c) => c.toDataURL().startsWith("data:image/png")),
+      ),
+      [true, true, true, true],
+    );
+    // A click opens the original in the viewer
+    const [one] = await thumbs("構成の図");
+    await page.mouse.click(one.x, one.y);
+    await settle();
+    assert.equal((await viewer()).count, "1 / 5");
+    assert.equal(await page.evaluate(() => document.querySelector(".mind-sweeper-viewer img").getAttribute("src")), "fixtures/diagram.png");
+    await key("Escape");
+    // An outside address is not read
+    assert.equal(await page.evaluate(() => window.h.view.readMedia("https://example.com/a.png")), null);
+    assert.equal(await text(), MEDIA_SAMPLE);
+  });
 
   await step("Images and videos: embeds inside tables and quotes also appear as thumbnails where they were written. Inside a code block they stay text", async () => {
     const BLOCKS = "- 前 ![[wide.jpg]]\n\n> 図 ![[構成図.png]] のとおり\n> 次の行\n\n| 場所 | 画像 |\n| --- | --- |\n| 表 | ![[構成図.png\\|80]] と ![[demo.mp4]] |\n\n```md\n![[構成図.png]]\n```\n";
@@ -3726,7 +3944,7 @@ const step = async (name, fn) => {
     // The copy is reported at the bottom right. For a copy that finishes at once, no progress is shown
     const toasts = () => page.evaluate(() => window.h.log.toasts.slice());
     assert.equal((await toasts()).at(-1), "コピーしました: 写真.png");
-    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
+    await page.waitForFunction(() => (document.querySelector(".mind-sweeper-thumb canvas") || document.querySelector(".mind-sweeper-thumb img")?.complete));
     await page.waitForTimeout(400);
     assert.equal(await page.locator(".mind-sweeper-thumb").count(), 1);
     // The same name is not overwritten; a number is added. Dropped where there is no node, it goes to the end of the selected node's children
@@ -3800,7 +4018,7 @@ const step = async (name, fn) => {
     const [name] = await page.evaluate(() => window.h.log.created.slice());
     assert.match(name, /^Pasted image \d{14}\.png$/);
     assert.equal(await text(), `- 資料\n  - ![[${name}]]\n- ほか\n`);
-    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
+    await page.waitForFunction(() => (document.querySelector(".mind-sweeper-thumb canvas") || document.querySelector(".mind-sweeper-thumb img")?.complete));
     await page.waitForTimeout(400);
     // While editing, no node is added; the embed text goes in at the caret
     await select("ほか");
@@ -3876,7 +4094,7 @@ const step = async (name, fn) => {
     assert.equal(await carry("drop", "資料", image), true);
     await added("- 資料\n  - ![[構成図.png]]\n- ほか\n" + TABLE);
     assert.ok(!(await need("資料")).cls.includes("mind-sweeper-drop-child"));
-    await page.waitForFunction(() => document.querySelector(".mind-sweeper-thumb img")?.complete);
+    await page.waitForFunction(() => (document.querySelector(".mind-sweeper-thumb canvas") || document.querySelector(".mind-sweeper-thumb img")?.complete));
     await page.waitForTimeout(400);
     assert.equal(await page.locator(".mind-sweeper-thumb").count(), 1);
     // Note: becomes a link node. Dropped where there is no node, it goes to the end of the selected node's children
@@ -5117,12 +5335,16 @@ const step = async (name, fn) => {
     await key("Control+Home");
     assert.equal(await selected(), "検討メモ");
     // Zoom
+    // 'Expand all' has just fitted the map, which may be at the upper limit, so zoom out first
     const zoom = await scale();
     await page.mouse.move(700, 600);
     await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 400);
+    const smaller = await scale();
+    assert.ok(smaller < zoom, "縮小: " + JSON.stringify([zoom, smaller]));
     await page.mouse.wheel(0, -200);
     await page.keyboard.up("Control");
-    assert.ok((await scale()) > zoom);
+    assert.ok((await scale()) > smaller);
     // Search. Esc closes only the search bar
     await key("Control+f");
     assert.equal(await searchOpen(), true);

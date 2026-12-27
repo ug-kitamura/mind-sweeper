@@ -10,7 +10,7 @@ import type { Stage } from "../stage";
 type Needs = {
   map: MapPort;
   layout: Pick<LayoutPort, "show" | "centerOn" | "schedule" | "requestFit">;
-  viewport: Pick<ViewportPort, "panBy">;
+  viewport: Pick<ViewportPort, "panBy" | "fitOnLayout">;
   nodes: Pick<NodesPort, "isLong" | "isOpen" | "expand" | "toggleExpanded">;
   input: Pick<InputPort, "start">;
   messages: MessagesPort;
@@ -19,6 +19,8 @@ type Needs = {
 
 /** How far the view scrolls when an arrow key reaches the edge. */
 const PAN_STEP = 24;
+/** The longest "Expand all" waits for the unfolded nodes to be rendered before it places and fits them. */
+const EXPAND_RENDER_WAIT_MS = 300;
 
 export class Commands implements CommandsPort {
   constructor(
@@ -114,18 +116,25 @@ export class Commands implements CommandsPort {
     this.to.layout.show(node.id);
   }
 
+  /** Unfolds everything and fits the whole map, the same way as "Fit to view". */
   expandAll(): void {
     this.setAllCollapsed(false);
   }
 
+  /** Folds everything but the root and shows what remains like a note opened for the first time (never enlarged beyond 100%). */
   collapseAll(): void {
     this.setAllCollapsed(true);
   }
 
   private setAllCollapsed(collapsed: boolean): void {
     this.stage.editor.settleInput("foldAll");
-    this.to.layout.requestFit(0);
+    // Unfolded nodes are rendered a moment later. Fitting before that would show one zoom and then another
+    this.to.layout.requestFit(collapsed ? 0 : EXPAND_RENDER_WAIT_MS);
     this.stage.editor.setAllCollapsed(collapsed);
+    // After the change of the tree, which ends an earlier refitting
+    this.to.viewport.fitOnLayout(!collapsed);
+    // When nothing was folded or unfolded, nothing asks for a layout, and the view would not be fitted
+    this.to.layout.schedule();
   }
 
   undo(): void {

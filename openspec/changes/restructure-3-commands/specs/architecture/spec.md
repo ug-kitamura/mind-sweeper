@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: One command catalog
-Every operation that a key, a menu, a button or an Obsidian command can start MUST have one name in a single catalog (`src/ui/rules/commands.ts`), with its wording, its icon, whether it changes the note, and when it is offered and enabled. These entry points MUST name the command and run it through the single entry of the commands part, and MUST NOT hold their own copy of the wording, the icon or the conditions. The menu of an open input field acts on the field's text and is not such an entry point.
+Every operation that a key, a menu, a button or an Obsidian command can start MUST have one name in a single catalog (`src/ui/rules/commands.ts`), with its wording, its icon, whether it changes the note, and when it is offered and enabled. These entry points MUST name the command and run it through the single entry of the commands part, and MUST NOT hold their own copy of the wording, the icon or the conditions. The menu of an open input field acts on the field's text and is not one of them.
 
 #### Scenario: The same operation from every entry
 - **WHEN** "Expand all" is started from the header, from the map menu, from the pane menu and from the Obsidian command

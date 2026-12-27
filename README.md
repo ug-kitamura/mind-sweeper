@@ -105,7 +105,7 @@ While you edit, the text field also shows the marker at the start of the line, l
 
 ### Reordering and changing levels
 
-- `Ctrl+↑` `Ctrl+↓` move a node up and down among its siblings.
+- `Ctrl+↑` `Ctrl+↓` move a node up and down among its siblings. At the top or the bottom, the same key moves it out of its parent: just above the parent, or just below it.
 - `Ctrl+→` moves it one level deeper (it becomes a child of the sibling just above), and `Ctrl+←` one level shallower (just below its parent).
 - You can also drag (step 5 of "First steps").
 - When the kind cannot be written at the new place, it is changed automatically to one that can (a heading put under a bullet becomes a bullet).

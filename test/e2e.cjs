@@ -1698,6 +1698,77 @@ const step = async (name, fn) => {
     assert.equal(await text(), SAMPLE);
   });
 
+  await step("Ctrl+down at the bottom of the siblings acts as Ctrl+←, and Ctrl+up at the top moves just above the parent", async () => {
+    // Down at the bottom: the sibling just below the parent, the same result as Ctrl+←
+    await select("Shift+Enter: 上に足す");
+    await key("Control+ArrowDown");
+    const below = await text();
+    assert.ok(below.includes("- Tab: 子ノード\n- Enter: 兄弟ノード\n- Shift+Enter: 上に足す\n- F2: 編集\n"), below);
+    assert.equal(await selected(), "Shift+Enter: 上に足す");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    await key("Control+ArrowLeft");
+    assert.equal(await text(), below);
+    await key("Control+z");
+    // Up at the top: the sibling just above the parent. One undo restores it
+    await key("Control+ArrowUp");
+    assert.ok((await text()).includes("- Tab: 子ノード\n- Shift+Enter: 上に足す\n- Enter: 兄弟ノード\n- F2: 編集\n"), await text());
+    assert.equal(await selected(), "Shift+Enter: 上に足す");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // Once out, the same key keeps reordering among the new siblings
+    await key("Control+ArrowDown");
+    await key("Control+ArrowDown");
+    assert.ok((await text()).includes("- Enter: 兄弟ノード\n- F2: 編集\n- Shift+Enter: 上に足す\n"), await text());
+    await undoAll();
+
+    // The kind follows the same rule as Ctrl+←: a bullet that lands in a run of headings becomes a heading
+    await select("ホイールでスクロール");
+    await key("Control+ArrowDown");
+    const raised = await text();
+    assert.ok(raised.includes("## マウス\n- ドラッグで移動\n\n## ホイールでスクロール\n\n# 今後\n"), raised);
+    assert.deepEqual(await shownMessages(), ["置いた場所に合わせて、バレットを見出しに変えました。"]);
+    await key("Control+z");
+    await key("Control+ArrowLeft");
+    assert.equal(await text(), raised);
+    await key("Control+z");
+    await select("ドラッグで移動");
+    await key("Control+ArrowUp");
+    assert.equal((await need("ドラッグで移動")).level, "2");
+    assert.ok((await text()).includes("- F2: 編集\n\n## ドラッグで移動\n\n## マウス\n\n- ホイールでスクロール\n"), await text());
+    await key("Control+z");
+    // Text raised to before the first heading stays text
+    await select("見出しと箇条書きと文。");
+    await key("Control+ArrowUp");
+    assert.ok((await text()).includes("# 仕様\n\n見出しと箇条書きと文。\n\n## ノードになるもの\n\nコードと表はまとめて 1 つ。\n"), await text());
+    assert.equal((await need("見出しと箇条書きと文。")).kind, "text");
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    await page.locator(".mind-sweeper-toast").click();
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-toast"));
+
+    // Under the root there is no level to go up to: nothing changes and nothing is saved
+    const n = await saves();
+    await select("社内向けマインドマップツールの検討メモ。");
+    await key("Control+ArrowUp");
+    await select("今後");
+    await key("Control+ArrowDown");
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await saves(), n);
+    assert.equal(await selected(), "今後");
+
+    // A quote cannot come after a heading: it stays, and the message shows at the bottom right
+    const m = await messages();
+    await select("引用はまとめて 1 つ");
+    await key("Control+ArrowDown");
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await messages(), m + 1);
+    assert.deepEqual(await shownMessages(), ["コード・引用・表は、見出しより後ろには置けません。"]);
+    assert.equal(await selected(), "引用はまとめて 1 つ");
+    await page.locator(".mind-sweeper-toast").click();
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-toast"));
+  });
+
   const menus = () => page.evaluate(() => window.h.log.menus.length);
   const lastMenu = () => page.evaluate(() => ({ items: window.h.log.menus.at(-1).items.map((i) => i.title), at: window.h.log.menus.at(-1).at }));
   /** Chooses an item of the menu opened last. */

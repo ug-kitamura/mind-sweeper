@@ -194,7 +194,10 @@ export class Commands implements CommandsPort {
     this.select(next, true);
   }
 
-  /** Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up. */
+  /**
+   * Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up.
+   * Up at the top and down at the bottom of the siblings move out of the parent, just above or just below it.
+   */
   shift(dir: Direction): void {
     const node = this.stage.editor.selected;
     const parent = node.parent;
@@ -203,9 +206,13 @@ export class Commands implements CommandsPort {
     const i = sibs.indexOf(node);
 
     if (dir === "Up" || dir === "Down") {
-      const other = sibs[i + (dir === "Up" ? -1 : 1)];
-      if (!other) return;
-      if (!this.stage.editor.reorder(node, dir === "Up" ? -1 : 1)) this.to.messages.show(this.to.t("cannotPlace"));
+      const up = dir === "Up";
+      if (sibs[i + (up ? -1 : 1)]) {
+        if (!this.stage.editor.reorder(node, up ? -1 : 1)) this.to.messages.show(this.to.t("cannotPlace"));
+      } else if (parent.parent) {
+        // At the top or bottom of its siblings: out of the parent, just above or just below it (down is the same as left)
+        this.moveNode(node, parent, up ? "before" : "after", true);
+      }
     } else if (dir === "Right") {
       // Make it the last child of the sibling above
       const prev = sibs[i - 1];

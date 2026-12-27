@@ -14,4 +14,4 @@
 
 - [x] 3.1 `README.md`、`README.ja.md`、`docs/design-notes.md`、`docs/verification.md`
 - [x] 3.2 Lint、ビルド、構成、単体、操作のテスト
-- [ ] 3.3 作者の確かめ（PC とスマホ）のあと、archive
+- [x] 3.3 作者の確かめ（PC とスマホ）のあと、archive

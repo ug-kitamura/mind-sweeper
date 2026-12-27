@@ -2,7 +2,7 @@
 import { strict as assert } from "node:assert";
 import {
   PAN_DECAY_MS, PAN_MAX_SPEED, Tracker, ZOOM_DECAY_MS, ZOOM_MAX_RATE, decay, panMomentum, zoomMomentum,
-} from "../src/ui/momentum";
+} from "../src/ui/rules/momentum";
 
 let passed = 0;
 function test(name: string, fn: () => void) {

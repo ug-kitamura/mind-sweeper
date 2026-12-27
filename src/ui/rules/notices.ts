@@ -1,8 +1,7 @@
 // The messages after a command (a kind changed automatically, a node came out somewhere other than where it was placed).
-import type { KindChange } from "../domain/kinds";
-import type { NodeKind } from "../domain/tree";
-import type { StringKey } from "./i18n";
-import type { Translate } from "./ports";
+import type { KindChange } from "../../domain/kinds";
+import type { NodeKind } from "../../domain/tree";
+import type { StringKey, Translate } from "./i18n";
 
 const KIND_NAMES: Record<NodeKind, StringKey> = {
   heading: "kindHeading",

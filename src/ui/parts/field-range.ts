@@ -1,8 +1,9 @@
 // The range and marks of the input field: reading, reselecting and rewriting the selected range. The input field's menu.
 import { RangeMark, parseLine, toggleMarkRange } from "../../domain/markdown";
-import type { EditAction, InputPort, MenuPort, RangePort } from "../ports";
+import type { EditAction, MenuPort } from "../ports/host";
+import type { InputPort, RangePort } from "../ports/parts";
 import type { Stage } from "../stage";
-import { execDelete, execInsert, insertText, rangeAt } from "../text-field";
+import { execDelete, execInsert, insertText, rangeAt } from "../widgets/text-field";
 
 type Needs = {
   input: Pick<InputPort, "editing">;

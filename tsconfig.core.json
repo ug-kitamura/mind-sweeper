@@ -1,9 +1,9 @@
-// Type-checks the domain and editor layers without DOM types, to prove they do not use the screen
+// Type-checks the domain and editor layers and the rules of the ui layer without DOM types, to prove they do not use the screen
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2020"],
     "types": []
   },
-  "include": ["src/domain/**/*.ts", "src/editor/**/*.ts"]
+  "include": ["src/domain/**/*.ts", "src/editor/**/*.ts", "src/ui/rules/**/*.ts"]
 }

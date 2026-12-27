@@ -1,9 +1,11 @@
 // Panel: the tools and icons panel at the top right, and reflecting the selected nodes on it.
 import { hasIcon, splitIcon } from "../../domain/icons";
 import { hasMark } from "../../domain/markdown";
-import { Palette, PaletteTool } from "../palette";
-import type { CommandsPort, InputPort, PanelPort, RangePort, StorePort, Translate } from "../ports";
+import type { StorePort } from "../ports/host";
+import type { CommandsPort, InputPort, PanelPort, RangePort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
+import { Palette, PaletteTool } from "../widgets/palette";
 
 type Needs = {
   input: Pick<InputPort, "editing">;

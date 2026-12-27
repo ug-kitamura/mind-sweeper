@@ -1,8 +1,8 @@
 // Export: the steps to turn a branch into a picture (wait for things to settle, remove the selection color, decide the range, restore). The drawing tool is export-image.
 import type { ReadonlyNode } from "../../domain/tree";
-import { ExportImage, renderWorld } from "../export-image";
-import type { EdgesPort, LayoutPort, MapPort, NodesPort } from "../ports";
+import type { EdgesPort, LayoutPort, MapPort, NodesPort } from "../ports/parts";
 import { Stage, isBoxed } from "../stage";
+import { ExportImage, renderWorld } from "../widgets/export-image";
 
 type Needs = {
   map: MapPort;

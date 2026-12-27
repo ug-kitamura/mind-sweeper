@@ -4,9 +4,11 @@ import { autolink, mapProseLines } from "../../domain/links";
 import { COMMENT_MARK, markComments } from "../../domain/comments";
 import { visibleKids } from "../../domain/navigation";
 import { ReadonlyNode, isBlock, isMultiline, levelOf } from "../../domain/tree";
-import { lineIcon, setSvg } from "../icon-svg";
-import type { EdgesPort, InputPort, LayoutPort, MarkdownPort, NodesPort, ThumbsPort, Translate } from "../ports";
+import type { MarkdownPort } from "../ports/host";
+import type { EdgesPort, InputPort, LayoutPort, NodesPort, ThumbsPort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
+import { lineIcon, setSvg } from "../widgets/icon-svg";
 
 type Needs = {
   layout: Pick<LayoutPort, "schedule">;

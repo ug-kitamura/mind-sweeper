@@ -1,0 +1,152 @@
+// The snapshots of the interaction tests (E2E_SNAPSHOT): what every open page shows after each step. test/compare-builds.cjs compares
+// two sets of them to see that two versions of the source behave the same.
+const path = require("node:path");
+const fs = require("node:fs");
+
+/** How far apart two looks at a page are, and how long it may take until they are the same (milliseconds). */
+const LOOK_AGAIN = 100;
+const GIVE_UP = 8000;
+
+/**
+ * Runs in the page before its own scripts. Looking takes time, and that time must change nothing in the steps that follow (the
+ * place of a note, for example, is remembered 400ms after the view moved, unless another note was loaded before that). So the long
+ * timers of the page can be stopped while it is looked at. The short ones, which belong to motions, run on.
+ * `new Date()` is always the same moment, because the name of a pasted picture is made from it.
+ */
+function prepare() {
+  const LONG = 300;
+  const { setTimeout, clearTimeout, Date } = window;
+  /** The long timers that have not run (the id the page knows → what runs, when it is due, how much was left when stopped). */
+  const waiting = new Map();
+  let stopped = false;
+  const start = (id, timer, ms) => {
+    timer.due = performance.now() + ms;
+    timer.real = setTimeout(() => {
+      waiting.delete(id);
+      timer.run();
+    }, ms);
+  };
+  window.setTimeout = (run, ms = 0, ...args) => {
+    if (ms < LONG) return setTimeout(run, ms, ...args);
+    // A number of the browser's own, so it is never the same as another timer's
+    const id = setTimeout(() => {}, 0);
+    const timer = { run: () => run(...args), left: ms };
+    waiting.set(id, timer);
+    if (!stopped) start(id, timer, ms);
+    return id;
+  };
+  window.clearTimeout = (id) => {
+    if (waiting.has(id)) clearTimeout(waiting.get(id).real);
+    waiting.delete(id);
+    clearTimeout(id);
+  };
+  window.snapshotTimers = {
+    stop() {
+      stopped = true;
+      for (const timer of waiting.values()) {
+        clearTimeout(timer.real);
+        timer.left = Math.max(0, timer.due - performance.now());
+      }
+    },
+    goOn() {
+      stopped = false;
+      for (const [id, timer] of waiting) start(id, timer, timer.left);
+    },
+  };
+  window.Date = class extends Date {
+    constructor(...args) {
+      super(...(args.length ? args : [2026, 0, 2, 3, 4, 5]));
+    }
+  };
+}
+
+/** Runs in the page: everything the snapshot holds, and whether something is still moving. */
+function look() {
+  const round = (n) => Math.round(n * 100) / 100;
+  // The address of a blob is made up anew on every load
+  const steady = (s) => s.replace(/blob:[^\s"')]+/g, "blob:");
+  const elements = [];
+  const visit = (el, depth) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    const attributes = {};
+    for (const { name, value } of el.attributes) if (name !== "class" && name !== "style") attributes[name] = steady(value);
+    elements.push({
+      depth,
+      tag: el.localName,
+      class: el.getAttribute("class") ?? "",
+      attributes,
+      style: steady(el.getAttribute("style") ?? ""),
+      // Its own text; the text of the elements inside is on their entries
+      text: [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join("|"),
+      ...(el.localName === "input" || el.localName === "textarea" ? { value: el.value } : {}),
+      box: [x, y, width, height].map(round),
+    });
+    for (const child of el.children) visit(child, depth + 1);
+  };
+  visit(document.body, 0);
+  const h = window.h;
+  return {
+    moving: document.getAnimations().some((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)),
+    page: {
+      address: location.search,
+      markdown: h ? h.text() : null,
+      menus: (h ? h.log.menus : []).slice(window.snapshotMenus ?? 0).map((menu) => ({
+        at: menu.at && { x: round(menu.at.x), y: round(menu.at.y) },
+        items: menu.items.map(({ title, icon, section, disabled }) => ({ title, icon, section, disabled })),
+        separators: menu.separators,
+      })),
+      elements,
+    },
+  };
+}
+
+/** Looks at a page until nothing moves and two looks in a row are the same. */
+async function settled(page) {
+  await page.evaluate(() => window.snapshotTimers.stop());
+  const until = Date.now() + GIVE_UP;
+  for (let last = null; ; ) {
+    const now = await page.evaluate(look);
+    const same = !now.moving && JSON.stringify(now.page) === last;
+    if (same || Date.now() > until) {
+      await page.evaluate(() => {
+        // The next step starts with no menus of its own
+        window.snapshotMenus = window.h?.log.menus.length;
+        window.snapshotTimers.goOn();
+      });
+      return { ...now.page, ...(same ? {} : { unsettled: true }) };
+    }
+    last = JSON.stringify(now.page);
+    await page.waitForTimeout(LOOK_AGAIN);
+  }
+}
+
+/** Takes the snapshots of a browser into a folder. Call it before the first page is opened. */
+function snapshots(browser, folder) {
+  fs.rmSync(folder, { recursive: true, force: true });
+  fs.mkdirSync(folder, { recursive: true });
+  /** What the pages closed during this step showed last. */
+  let closed = [];
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...options) => {
+    const context = await newContext(...options);
+    await context.addInitScript(prepare);
+    const close = context.close.bind(context);
+    // The steps with fingers open a page of their own and close it before they end
+    context.close = async (...args) => {
+      for (const page of context.pages()) closed.push(await settled(page));
+      await close(...args);
+    };
+    return context;
+  };
+  return {
+    /** Writes down what the pages show after a step. */
+    async take(number, step) {
+      const pages = closed;
+      closed = [];
+      for (const context of browser.contexts()) for (const page of context.pages()) pages.push(await settled(page));
+      fs.writeFileSync(path.join(folder, String(number).padStart(3, "0") + ".json"), JSON.stringify({ step, pages }, null, 1));
+    },
+  };
+}
+
+module.exports = { snapshots };

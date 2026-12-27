@@ -1,13 +1,13 @@
 // Pointer: press (select, fold, checkbox, edit), drag (move nodes, pan the view), long press, right-click, two fingers (pinch).
 import { commentInner, linePrefix } from "../../domain/markdown";
 import { ReadonlyNode, isAncestorOrSelf, isBlock } from "../../domain/tree";
-import type {
-  CommandsPort, InputPort, KeysPort, LayoutPort, MapPort, MenuPort, RangePort, ThumbsPort, Translate, ViewportPort,
-} from "../ports";
 import { Fingers } from "../fingers";
-import { Tracker, panMomentum } from "../momentum";
+import type { MenuPort } from "../ports/host";
+import type { CommandsPort, InputPort, KeysPort, LayoutPort, MapPort, RangePort, ThumbsPort, ViewportPort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
+import { Tracker, panMomentum } from "../rules/momentum";
+import { LABEL_ABOVE, LABEL_LEFT, LABEL_MARGIN, LABEL_START, RETURN_MS, edgeVelocity, labelHit } from "../rules/touch-drag";
 import type { Stage } from "../stage";
-import { LABEL_ABOVE, LABEL_LEFT, LABEL_MARGIN, LABEL_START, RETURN_MS, edgeVelocity, labelHit } from "../touch-drag";
 
 type Needs = {
   map: MapPort;

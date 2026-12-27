@@ -3,10 +3,12 @@ import { splitIcon } from "../../domain/icons";
 import { mapProseLines } from "../../domain/links";
 import { findMedia, mediaName, stripMedia } from "../../domain/media";
 import { ReadonlyNode, isMultiline, isVerbatim, walk } from "../../domain/tree";
-import { TOOL_SVG, lineIcon, setSvg } from "../icon-svg";
-import type { CommandsPort, InputPort, MediaItem, ResourcePort, ThumbsPort, Translate } from "../ports";
+import type { ResourcePort } from "../ports/host";
+import type { CommandsPort, InputPort, MediaItem, ThumbsPort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
-import { MediaViewer, ViewerItem } from "../viewer";
+import { TOOL_SVG, lineIcon, setSvg } from "../widgets/icon-svg";
+import { MediaViewer, ViewerItem } from "../widgets/viewer";
 
 type Needs = {
   commands: Pick<CommandsPort, "jumpTo">;

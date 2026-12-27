@@ -1,5 +1,5 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf, addIcon, getLanguage, removeIcon } from "obsidian";
-import { StringKey, resolveLanguage, translator } from "../ui/i18n";
+import { StringKey, resolveLanguage, translator } from "../ui/rules/i18n";
 import { KeptHistories } from "./kept-histories";
 import { NoteButtons } from "./note-buttons";
 import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";

@@ -1,8 +1,9 @@
 // History buttons: "Undo" and "Redo" at the bottom left of the map, on a phone or a tablet (where there is no Ctrl+Z).
-import { shield } from "../dom";
-import { TOOL_SVG, lineIcon, setSvg } from "../icon-svg";
-import type { CommandsPort, Translate } from "../ports";
+import type { CommandsPort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
+import { shield } from "../widgets/dom";
+import { TOOL_SVG, lineIcon, setSvg } from "../widgets/icon-svg";
 
 type Needs = {
   commands: Pick<CommandsPort, "undo" | "redo">;

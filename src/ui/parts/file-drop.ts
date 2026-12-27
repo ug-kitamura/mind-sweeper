@@ -1,8 +1,9 @@
 // Importing files and links: drag and drop, adding to a node, inserting into the input field.
 import { ReadonlyNode, isBlock } from "../../domain/tree";
-import { carriedFiles } from "../dom";
-import type { CommandsPort, DropPort, FilePort, InputPort, RangePort } from "../ports";
+import type { FilePort } from "../ports/host";
+import type { CommandsPort, DropPort, InputPort, RangePort } from "../ports/parts";
 import type { Stage } from "../stage";
+import { carriedFiles } from "../widgets/dom";
 
 type Needs = {
   input: Pick<InputPort, "editing" | "focus">;

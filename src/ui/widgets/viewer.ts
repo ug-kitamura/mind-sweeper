@@ -1,6 +1,6 @@
-import type { StringKey } from "./i18n";
+import type { MediaKind } from "../../domain/media";
+import type { StringKey } from "../rules/i18n";
 import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
-import type { MediaKind } from "../domain/media";
 
 export interface ViewerItem {
   url: string;

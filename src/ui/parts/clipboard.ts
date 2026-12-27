@@ -1,7 +1,7 @@
 // Clipboard: copy, cut, paste.
-import { carriedFiles } from "../dom";
-import type { CommandsPort, DropPort, InputPort, LayoutPort } from "../ports";
+import type { CommandsPort, DropPort, InputPort, LayoutPort } from "../ports/parts";
 import type { Stage } from "../stage";
+import { carriedFiles } from "../widgets/dom";
 
 type Needs = {
   layout: Pick<LayoutPort, "show">;

@@ -4,7 +4,8 @@ import type { Mark } from "../../domain/markdown";
 import { Direction, nearestChild, verticalNeighbour } from "../../domain/navigation";
 import { ReadonlyNode, Zone, isMultiline } from "../../domain/tree";
 import type { Failure } from "../../editor/editor";
-import type { CommandsPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, Translate, ViewportPort } from "../ports";
+import type { CommandsPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, ViewportPort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
 
 type Needs = {

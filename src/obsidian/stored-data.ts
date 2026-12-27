@@ -1,7 +1,7 @@
 import { debounce } from "obsidian";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
-import { LANGUAGE_SETTINGS, LanguageSetting } from "../ui/i18n";
-import type { MapOptions, ViewState } from "../ui/ports";
+import type { MapOptions, ViewState } from "../ui/ports/host";
+import { LANGUAGE_SETTINGS, LanguageSetting } from "../ui/rules/i18n";
 
 /** The export location. note: the same folder as the note; ask: show a save dialog every time. */
 export type ExportTarget = "note" | "ask";

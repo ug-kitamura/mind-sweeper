@@ -1,6 +1,6 @@
 // Unit tests for a node carried by a finger: the scroll of the view at an edge of the map, and the place its label chooses.
 import { strict as assert } from "node:assert";
-import { EDGE, EDGE_SPEED, edgeVelocity, labelHit } from "../src/ui/touch-drag";
+import { EDGE, EDGE_SPEED, edgeVelocity, labelHit } from "../src/ui/rules/touch-drag";
 
 let passed = 0;
 function test(name: string, fn: () => void) {

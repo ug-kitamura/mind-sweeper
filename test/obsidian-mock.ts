@@ -115,10 +115,15 @@ class MenuItem {
     this.title = title;
     return this;
   }
-  setIcon(): this {
+  /** The name of the icon and the section, as given (null when none was set). */
+  icon: string | null = null;
+  setIcon(icon: string | null): this {
+    this.icon = icon;
     return this;
   }
-  setSection(): this {
+  section: string | null = null;
+  setSection(section: string): this {
+    this.section = section;
     return this;
   }
   disabled = false;
@@ -140,7 +145,10 @@ export class Menu {
     this.items.push(item);
     return this;
   }
+  /** Where the separators are: for each, how many items stand above it. */
+  separators: number[] = [];
   addSeparator(): this {
+    this.separators.push(this.items.length);
     return this;
   }
   at: { x: number; y: number } | null = null;

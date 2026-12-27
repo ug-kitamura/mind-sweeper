@@ -3,8 +3,9 @@
 import type { Placed } from "../domain/layout";
 import type { NodeKind, ReadonlyNode } from "../domain/tree";
 import type { Editor } from "../editor/editor";
-import { SVG_NS } from "./dom";
-import type { Device, MapOptions } from "./ports";
+import type { MapOptions } from "./ports/host";
+import type { Device } from "./rules/device";
+import { SVG_NS } from "./widgets/dom";
 
 /** The elements of one node on screen, and a record of what is drawn in them. */
 export interface NodeView {

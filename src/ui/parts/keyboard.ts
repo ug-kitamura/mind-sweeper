@@ -1,12 +1,11 @@
-// Keys: dispatches a pressed key to an action from the table (keymap.ts) according to the current context. Also watches the menu key.
+// Keys: dispatches a pressed key to an action from the table (rules/keymap.ts) according to the current context. Also watches the menu key.
 import { Direction, lastVisible } from "../../domain/navigation";
 import { isMultiline } from "../../domain/tree";
-import { Command, KeyPress, findKey, mapKey } from "../keymap";
-import type {
-  CommandsPort, FinderPort, InputPort, KeysPort, MenuPort, NodesPort, PresentationPort, RangePort, ThumbsPort,
-} from "../ports";
+import type { MenuPort, PresentationPort } from "../ports/host";
+import type { CommandsPort, FinderPort, InputPort, KeysPort, NodesPort, RangePort, ThumbsPort } from "../ports/parts";
+import { Command, KeyPress, findKey, mapKey } from "../rules/keymap";
 import type { Stage } from "../stage";
-import { isImeKey } from "../text-field";
+import { isImeKey } from "../widgets/text-field";
 
 type Needs = {
   thumbs: Pick<ThumbsPort, "viewerOpen" | "viewerKey">;

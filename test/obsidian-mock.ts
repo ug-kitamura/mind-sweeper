@@ -95,6 +95,8 @@ export class TextFileView extends Component {
     button.textContent = title;
     button.className = "mock-action clickable-icon";
     button.dataset.icon = _icon;
+    const drawn = customIcon(_icon);
+    if (drawn) button.append(drawn);
     button.addEventListener("click", cb);
     this.containerEl.querySelector(".view-actions")!.prepend(button);
     return button;
@@ -324,6 +326,21 @@ export function addIcon(id: string, svg: string): void {
 }
 export function removeIcon(id: string): void {
   customIcons.delete(id);
+}
+/**
+ * Draws a registered icon the way Obsidian does: an `<svg>` with a 100 x 100 box, the registered content inside,
+ * and the classes `svg-icon` and the id of the icon. Null for names that were not registered (Obsidian's own icons are not drawn here).
+ */
+function customIcon(id: string): Element | null {
+  const content = customIcons.get(id);
+  if (content === undefined) return null;
+  const parsed = new DOMParser().parseFromString(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="18" height="18">${content}</svg>`,
+    "image/svg+xml",
+  );
+  const svg = document.importNode(parsed.documentElement, true);
+  svg.classList.add("svg-icon", id);
+  return svg;
 }
 export function setIcon(el: HTMLElement, icon: string): void {
   el.dataset.icon = icon;

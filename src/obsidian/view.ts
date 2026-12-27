@@ -42,8 +42,11 @@ export interface ViewOwner {
   showMarkdown(leaf: WorkspaceLeaf): Promise<void>;
 }
 
-/** The name under which the picture of the help button is registered with Obsidian (the plugin adds and removes it). */
-export const HELP_ICON = "mind-sweeper-help";
+/**
+ * The name under which the picture of the help button is registered with Obsidian (the plugin adds and removes it).
+ * Obsidian puts this name on the drawn `<svg>` as a class, so it must not be a class that `styles.css` styles.
+ */
+export const HELP_ICON = "mind-sweeper-help-icon";
 
 /**
  * The picture of the help button: a bare "?", the same drawing as the ❓ of the nodes. It is our own icon, not one of

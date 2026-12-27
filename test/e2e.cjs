@@ -6175,6 +6175,75 @@ const step = async (name, fn) => {
     });
   });
 
+  /** What shows in the header, from the left: the zoom as "zoom", buttons by their icon. */
+  const headerOf = (t) =>
+    t.page.evaluate(() =>
+      [...document.querySelector(".view-actions").children]
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => (el.classList.contains("mind-sweeper-zoom") ? "zoom" : el.dataset.icon)),
+    );
+  /** The titles of the pane's menu (the three dots Obsidian draws), and a way to choose one. */
+  const paneMenu = (t, choose) =>
+    t.page.evaluate((choose) => {
+      const items = [];
+      const menu = {
+        addItem(cb) {
+          const item = { title: "", run: () => {}, setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setSection() { return this; }, onClick(v) { this.run = v; return this; } };
+          cb(item);
+          items.push(item);
+          return this;
+        },
+        addSeparator() { return this; },
+      };
+      window.h.view.onPaneMenu(menu, "more-options");
+      if (choose) items.find((item) => item.title === choose).run();
+      return items.map((item) => item.title);
+    }, choose);
+
+  await step("Phone: the header shows only search, fit to view and Open as Markdown; a tablet and desktop keep the zoom and the seven buttons", async () => {
+    const all = ["zoom", "search", "play", "chevrons-up-down", "chevrons-down-up", "maximize", "file-text", "circle-help"];
+    await withTouch(390, 844, "phone", async (t) => assert.deepEqual(await headerOf(t), ["search", "maximize", "file-text"]));
+    await withTouch(820, 1180, "tablet", async (t) => assert.deepEqual(await headerOf(t), all));
+    await withTouch(1000, 700, "", async (t) => assert.deepEqual(await headerOf(t), all));
+  });
+
+  await step("Phone: the pane's menu has what left the header and Open right sidebar, and each item works. On desktop the menu does not change", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      assert.deepEqual(await paneMenu(t), ["Markdown として開く", "すべて展開", "すべて折りたたむ", "プレゼンモードを開始", "右サイドバーを開く", "ショートカットキー"]);
+      const before = await t.state();
+      await paneMenu(t, "すべて折りたたむ");
+      await t.wait(400);
+      const folded = await t.state();
+      assert.ok(folded.nodes < before.nodes, `collapse all: ${before.nodes} → ${folded.nodes}`);
+      await paneMenu(t, "すべて展開");
+      await t.wait(400);
+      assert.ok((await t.state()).nodes >= before.nodes, "expand all");
+      await paneMenu(t, "右サイドバーを開く");
+      assert.deepEqual((await asked(t)).sides, ["right"]);
+      await paneMenu(t, "ショートカットキー");
+      await t.wait();
+      assert.equal(await t.page.evaluate(() => !!document.querySelector(".mind-sweeper-help")), true, "the table of keys is shown");
+      await t.page.keyboard.press("Escape");
+      await paneMenu(t, "プレゼンモードを開始");
+      assert.equal(await t.page.evaluate(() => window.h.view.isPresenting), true);
+      await t.page.evaluate(() => window.h.view.setPresenting(false));
+    });
+    await withTouch(1000, 700, "", async (t) => assert.deepEqual(await paneMenu(t), ["Markdown として開く"]));
+    await withTouch(820, 1180, "tablet", async (t) => assert.deepEqual(await paneMenu(t), ["Markdown として開く"]));
+  });
+
+  await step("Phone: during a presentation the header shows search, the button that ends it and fit to view; ending brings the three buttons back", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      await t.page.evaluate(() => window.h.view.setPresenting(true));
+      await t.wait();
+      assert.deepEqual(await headerOf(t), ["search", "pause", "maximize"]);
+      await t.page.evaluate(() => document.querySelector('.view-actions [data-action="present"]').click());
+      await t.wait();
+      assert.equal(await t.page.evaluate(() => window.h.view.isPresenting), false);
+      assert.deepEqual(await headerOf(t), ["search", "maximize", "file-text"]);
+    });
+  });
+
   await browser.close();
   assert.deepEqual(failures, [], "some checks failed");
   assert.deepEqual(errors, [], "errors in the console");

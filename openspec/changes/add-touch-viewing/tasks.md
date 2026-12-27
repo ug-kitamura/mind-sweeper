@@ -54,6 +54,16 @@
 - [x] 9.4 `docs/design-notes.md`、`docs/verification.md`
 - [x] 9.5 7.1〜7.3 をもう一度
 
+## 10. スマホのヘッダー（実機で試した結果）
+
+- [x] 10.1 仕様の差分: `obsidian-integration`（スマホのヘッダーのボタン、スマホのメニュー）、`presentation`（スマホのプレゼン中のヘッダー）
+- [x] 10.2 `src/obsidian/view.ts`: スマホでは検索・全体を表示・Markdown だけをヘッダーに足す。残りと「右のサイドバーを開く」を `onPaneMenu` に
+- [x] 10.3 `src/obsidian/presentation.ts`、`styles.css`: スマホのプレゼン中は検索・⏸・全体を表示。⏸ のボタンはプレゼン中にだけ見せる
+- [x] 10.4 `src/ui/i18n.ts`: 「右のサイドバーを開く」（英語と日本語）
+- [x] 10.5 テスト: スマホとタブレットのヘッダー、メニューの項目と働き、プレゼン中と終了後
+- [x] 10.6 `docs/design-notes.md`、`docs/verification.md`
+- [x] 10.7 7.1〜7.3 をもう一度
+
 ## 7. 確かめ
 
 - [x] 7.1 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`

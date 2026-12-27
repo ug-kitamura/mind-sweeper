@@ -1357,6 +1357,12 @@ textarea.mind-sweeper-block-field:focus {
   pointer-events: none;
 }
 
+/* On a phone the header has room for three buttons. The one that starts a presentation is in the pane's menu there, and
+   it is shown in the header only while presenting, as the button that ends it */
+.mind-sweeper-phone:not(.mind-sweeper-present-target) .view-actions [data-action="present"] {
+  display: none;
+}
+
 /* While presenting, the header's text on the left (note name and path) and the buttons on the right are enlarged (to be readable from a distance).
    The sizes are set by just these 3 values. Obsidian's defaults are 13px text, 18px button icons and 40px height */
 .mind-sweeper-present-target {

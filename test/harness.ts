@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/obsidian/view";
-import { FileSystemAdapter, MarkdownView, TFile, log } from "./obsidian-mock";
+import { FileSystemAdapter, MarkdownView, TFile, customIcons, log } from "./obsidian-mock";
 // The bytes of the picture fixtures (esbuild's binary loader), for `Vault.readBinary`
 import animGif from "./fixtures/anim.gif";
 import diagramPng from "./fixtures/diagram.png";
@@ -241,7 +241,7 @@ async function start() {
       }
     }
   }).observe(document.body, { childList: true, subtree: true });
-  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData(), fire, openNote, showNote };
+  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData(), fire, openNote, showNote, customIcons };
 }
 
 void start();

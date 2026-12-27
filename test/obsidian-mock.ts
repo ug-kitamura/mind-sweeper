@@ -317,9 +317,13 @@ export function getLanguage(): string {
 }
 
 
-/** The icons the test Obsidian has (it pretends to be a version without the newer names). */
-export function getIcon(icon: string): SVGSVGElement | null {
-  return icon === "circle-question-mark" ? null : document.createElementNS("http://www.w3.org/2000/svg", "svg");
+/** The icons a plugin has registered itself (id → the inside of the SVG), as Obsidian keeps them. */
+export const customIcons = new Map<string, string>();
+export function addIcon(id: string, svg: string): void {
+  customIcons.set(id, svg);
+}
+export function removeIcon(id: string): void {
+  customIcons.delete(id);
 }
 export function setIcon(el: HTMLElement, icon: string): void {
   el.dataset.icon = icon;

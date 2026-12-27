@@ -8,9 +8,9 @@ import {
   TFile,
   TextFileView,
   WorkspaceLeaf,
-  getIcon,
   normalizePath,
 } from "obsidian";
+import { NODE_ICONS } from "../domain/icons";
 import { hasBadNameChars, joinPath } from "../domain/names";
 import type { ReadonlyNode } from "../domain/tree";
 import type { ExportFormat } from "../ui/export-image";
@@ -42,11 +42,17 @@ export interface ViewOwner {
   showMarkdown(leaf: WorkspaceLeaf): Promise<void>;
 }
 
+/** The name under which the picture of the help button is registered with Obsidian (the plugin adds and removes it). */
+export const HELP_ICON = "mind-sweeper-help";
+
 /**
- * The picture of the help button: a "?" in a circle. The names of Obsidian's built-in icons have changed across versions, so use one that exists.
+ * The picture of the help button: a bare "?", the same drawing as the ❓ of the nodes. It is our own icon, not one of
+ * Obsidian's, because older versions of Obsidian do not have the bare mark. Obsidian draws custom icons in a 100 x 100
+ * box, so the 24 x 24 drawing is scaled; the stroke width is left to Obsidian, to match the buttons next to it.
  */
-function helpIcon(): string {
-  return ["circle-question-mark", "circle-help", "help-circle"].find((id) => getIcon(id) !== null) ?? "help";
+export function helpIconSvg(): string {
+  const mark = NODE_ICONS.find((icon) => icon.id === "question")?.svg ?? "";
+  return `<g transform="scale(${100 / 24})" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${mark}</g>`;
 }
 
 /**
@@ -91,7 +97,7 @@ export class MindMapView extends TextFileView {
     const t = this.owner.t;
     this.ensureMap();
     // Buttons added later sit further left. From the left: search, present, expand all, collapse all, fit, Markdown, help
-    this.addAction(helpIcon(), t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
+    this.addAction(HELP_ICON, t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
     const collapse = this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll());

@@ -1493,8 +1493,11 @@ const step = async (name, fn) => {
     await setLanguage("auto");
     assert.deepEqual(await headers(), [one, one]);
     // Disabling the plugin takes the buttons away
+    assert.equal(await page.evaluate(() => window.h.customIcons.has("mind-sweeper-help")), true);
     await page.evaluate(() => window.h.plugin.unload());
     assert.deepEqual(await headers(), [["mode", "more"], ["mode", "more"]]);
+    // and the picture of the help button the plugin registered
+    assert.equal(await page.evaluate(() => window.h.customIcons.has("mind-sweeper-help")), false);
     await page.evaluate(() => void (window.h.state.noteLeaves.length = 0));
   });
 
@@ -4567,8 +4570,13 @@ const step = async (name, fn) => {
 
   await step("Header buttons: from the left, search, present, expand all, collapse all, fit, Markdown, help", async () => {
     const icons = await page.evaluate(() => [...document.querySelectorAll(".view-actions .mock-action")].map((b) => b.dataset.icon));
-    // On an Obsidian without the new name (circle-question-mark), the help icon uses the earlier name
-    assert.deepEqual(icons, ["search", "play", "chevrons-up-down", "chevrons-down-up", "maximize", "file-text", "circle-help"]);
+    // The help icon is the plugin's own drawing, not one of Obsidian's names
+    assert.deepEqual(icons, ["search", "play", "chevrons-up-down", "chevrons-down-up", "maximize", "file-text", "mind-sweeper-help"]);
+    // It is a bare "?": the drawing of the ❓ of the nodes, with no circle around it, scaled to the 100 x 100 box of custom icons
+    const drawing = await page.evaluate(() => window.h.customIcons.get("mind-sweeper-help"));
+    assert.ok(drawing.includes('<path d="M12 15c0-2.48 5-2.99 5-6.5a5 4.5 0 0 0-10 0"/><path d="M12 20h.01"/>'), drawing);
+    assert.ok(!drawing.includes("<circle"), drawing);
+    assert.ok(drawing.startsWith(`<g transform="scale(${100 / 24})"`), drawing);
     // The current zoom shows to the left of the buttons. When the zoom changes, the number changes
     const zoomText = () =>
       page.evaluate(() => {
@@ -4624,7 +4632,7 @@ const step = async (name, fn) => {
         };
       });
     assert.equal(await help(), null);
-    await action("circle-help").click();
+    await action("mind-sweeper-help").click();
     await settle();
     const open = await help();
     assert.equal(open.parent, true);
@@ -4652,13 +4660,13 @@ const step = async (name, fn) => {
     await settle();
     assert.equal(await selected(), "二");
     // Pressing the button again closes it. So do a click outside (on the backdrop) and ×. A click inside the table does not
-    await action("circle-help").click();
+    await action("mind-sweeper-help").click();
     assert.notEqual(await help(), null);
     await page.locator(".mind-sweeper-help-title").click();
     assert.notEqual(await help(), null);
     await page.mouse.click(6, 300);
     assert.equal(await help(), null);
-    await action("circle-help").click();
+    await action("mind-sweeper-help").click();
     await page.locator(".mind-sweeper-help-close").click();
     assert.equal(await help(), null);
     // Pressed while editing, it commits the input and then shows

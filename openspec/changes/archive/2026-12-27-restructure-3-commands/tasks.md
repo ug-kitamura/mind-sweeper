@@ -13,5 +13,5 @@
 - [x] 3.7 マップの上のボタン（元に戻す、やり直す、編集）を、並びから作る 1 つの部品にする（DOM は変えない）
 - [x] 3.8 `obsidian/plugin.ts` の Obsidian のコマンドを、表から登録する（`id` は変えない）
 - [x] 3.9 文書: `docs/design-notes.md`（操作を足すとき、入口を足すときに直す所）、`AGENTS.md`
-- [ ] 3.10 確かめ一式が通る。PR を出し、GitHub Actions が通る
-- [ ] 3.11 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする
+- [x] 3.10 確かめ一式が通る。PR を出し、GitHub Actions が通る（確かめ一式は通った。PR を出す事と GitHub Actions の確かめは、このあと計画役が行う）
+- [x] 3.11 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする（仕様の同期と archive は済んだ。GitHub Actions の確かめと PR のマージは、このあと計画役が行う）

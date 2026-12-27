@@ -22,4 +22,4 @@
 
 ## Impact
 
-- `src/ui/` と `src/obsidian/`、単体テスト、`test/check-structure.mjs`、`docs/design-notes.md`、`AGENTS.md`。細目は `tasks.md`。
+- `src/ui/` と `src/obsidian/`、単体テスト、`docs/design-notes.md`、`AGENTS.md`（`test/check-structure.mjs` に足す決まりは、この前半には無い）。細目は `tasks.md`。

@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: One command catalog
-Every operation that a key, a menu, a button or an Obsidian command can start MUST have one name in a single catalog (`src/ui/rules/commands.ts`), with its wording, its icon, whether it changes the note, and when it is offered and enabled. These entry points MUST name the command and run it through the single entry of the commands part, and MUST NOT hold their own copy of the wording, the icon or the conditions. The menu of an open input field acts on the field's text and is not one of them.
+Every operation of an open map that a key, a menu, a header or map button or an Obsidian command starts MUST have one name in a single catalog (`src/ui/rules/commands.ts`), with its conditions, whether it changes the note and, where shown, its wording and icon. These entry points MUST run it by that name through the commands part and MUST NOT copy the wording, icon or conditions. The input field's menu and the controls of the panel, search bar, viewer and help are not such entry points.
 
 #### Scenario: The same operation from every entry
 - **WHEN** "Expand all" is started from the header, from the map menu, from the pane menu and from the Obsidian command
 - **THEN** each runs the same command, and the wording and the icon shown come from the catalog
+
+#### Scenario: Opening a note as a map
+- **WHEN** the `toggle-view` command, the file menu item or the button on the Markdown view opens a note as a map or switches between the two
+- **THEN** it does not go through the catalog, which holds the operations of an open map
 
 #### Scenario: An unknown name
 - **WHEN** a row of the key table or a list of a menu names a command that is not in the catalog
@@ -20,7 +24,7 @@ The node menu, the map menu, the pane menu, the header buttons and the buttons o
 
 #### Scenario: Adding an item to a menu
 - **WHEN** the name of a command in the catalog is added to the list of the map menu
-- **THEN** the item appears there with the wording, the icon and the conditions of the catalog, and no other file is changed
+- **THEN** the item appears there with the wording, the icon and the conditions of the catalog, and no other file under `src/` is changed
 
 #### Scenario: A list out of order
 - **WHEN** a list puts "Fit" before "Expand all"

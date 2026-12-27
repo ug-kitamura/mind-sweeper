@@ -1,4 +1,4 @@
-// The catalog of commands: every operation that a key, a menu, a button or an Obsidian command can start, under one name
+// The catalog of commands: every operation of an open map that a key, a menu, a button or an Obsidian command can start, under one name
 // (openspec/specs/architecture). The key table (keymap.ts) and the lists of the menus and buttons (surfaces.ts, device.ts) name a command;
 // its wording, its icon and when it is offered and enabled are written only here. It does not use the screen (test/commands.test.ts).
 // What a command does is in parts/commands.ts (`by: "map"`) and in obsidian/host.ts (`by: "host"`).

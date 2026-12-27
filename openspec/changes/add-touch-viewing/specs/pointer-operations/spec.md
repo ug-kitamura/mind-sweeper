@@ -1,0 +1,57 @@
+## ADDED Requirements
+
+### Requirement: Pinch and two-finger pan
+With two fingers on the map, moving them apart or together (a pinch) MUST zoom around the point midway between them, and moving them together MUST pan the view by the movement of that point. The zoom MUST stay within the limits (20% to 250%). Both MUST work during a presentation too. Fingers on the panel, the search bar or an input field MUST NOT pinch the map.
+
+#### Scenario: Pinch out
+- **WHEN** two fingers are put on the background at 100% and moved apart until they are twice as far from each other
+- **THEN** the zoom is 200%, and the point of the map that was midway between the fingers is still midway between them
+
+#### Scenario: Pinch at the limit
+- **WHEN** two fingers are moved apart at 250%
+- **THEN** the zoom stays at 250%
+
+#### Scenario: Move two fingers together
+- **WHEN** two fingers are put on the map and both are moved 100px to the right without changing the distance between them
+- **THEN** the view moves 100px to the right and the zoom does not change
+
+#### Scenario: Pinch during a presentation
+- **WHEN** two fingers are moved apart on the map during a presentation
+- **THEN** the map is zoomed
+
+### Requirement: A second finger undoes the first
+When the second finger lands, whatever the first finger had started MUST be undone: a long press MUST NOT start editing, a node being dragged MUST NOT move, and the selection MUST return to what it was before the first finger landed. After a pinch, the finger that stays on the screen MUST NOT select, fold, drag or pan until every finger has been lifted.
+
+#### Scenario: The first finger is on a node
+- **WHEN** the root is selected, one finger is put on the node "Purpose", a second finger is put on the background and the two are moved apart
+- **THEN** the map is zoomed, the root is still selected, and "Purpose" is neither folded, edited nor moved
+
+#### Scenario: One finger stays after a pinch
+- **WHEN** after a pinch one finger is lifted and the other is moved 50px
+- **THEN** the view does not move and nothing is selected
+
+### Requirement: One finger acts as the left button
+A tap MUST act as a click and a drag with one finger MUST act as a drag with the left button, so that the rules of `Click`, `Moving the view` and `Long press to edit` apply to a finger as they are.
+
+#### Scenario: Drag the background with a finger
+- **WHEN** one finger is put on the background and moved 100px
+- **THEN** the view moves 100px
+
+#### Scenario: Tap a node
+- **WHEN** a node that is not selected is tapped
+- **THEN** that node is selected
+
+### Requirement: Size of touch targets
+On a device whose main input is a finger (Obsidian's mobile app, on phones and tablets), the things that are pressed MUST be large enough for a finger. The buttons of the panel MUST be at least 44px square. The area that takes a press on the circle at the right end of a node and on the box of a checkbox MUST be at least 32px square at 100% zoom (it grows and shrinks with the zoom), while the circle and the box MUST look the same as on desktop. On desktop the sizes MUST NOT change.
+
+#### Scenario: Panel buttons on a phone
+- **WHEN** the panel is opened on a phone
+- **THEN** each button of the panel is at least 44px wide and 44px high
+
+#### Scenario: Press near the circle
+- **WHEN** on a phone at 100%, the finger lands 12px to the right of the center of the circle of an unfolded node with children
+- **THEN** that node is folded
+
+#### Scenario: Desktop
+- **WHEN** a map is opened on desktop
+- **THEN** the buttons of the panel are 28px square, as before

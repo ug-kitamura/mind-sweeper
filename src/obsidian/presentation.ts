@@ -1,6 +1,6 @@
 import { setIcon } from "obsidian";
-import { IGNORE_SWIPE } from "../ui/dom";
-import type { Translate } from "../ui/ports";
+import type { Translate } from "../ui/rules/i18n";
+import { IGNORE_SWIPE } from "../ui/widgets/dom";
 import { desktopWindow } from "./desktop";
 
 /** The marker put on the ancestors from the pane up to just below body while presenting. Siblings without it are hidden by CSS. */

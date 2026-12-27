@@ -1,8 +1,7 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
-import { LANGUAGE_NAMES, LANGUAGE_SETTINGS } from "../ui/i18n";
-import type { Translate } from "../ui/ports";
+import { LANGUAGE_NAMES, LANGUAGE_SETTINGS, Translate } from "../ui/rules/i18n";
 import type { PluginData } from "./stored-data";
 
 /** What the settings tab asks of its surroundings (the plugin). */

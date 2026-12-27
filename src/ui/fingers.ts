@@ -1,7 +1,7 @@
 // Fingers: the fingers and the pen on the map. Two fingers pinch; after a pinch the finger that stays does nothing until all are
 // lifted; a menu asked for while a finger or a pen is down (or was a moment ago) comes from it. Used by the pointer part.
-import { Tracker, zoomMomentum } from "./momentum";
-import type { ViewportPort } from "./ports";
+import type { ViewportPort } from "./ports/parts";
+import { Tracker, zoomMomentum } from "./rules/momentum";
 import type { Stage } from "./stage";
 
 /** A menu asked for within this long after a finger left the map still comes from that finger (some systems ask on lifting). */

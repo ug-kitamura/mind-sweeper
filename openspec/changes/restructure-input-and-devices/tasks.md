@@ -13,11 +13,11 @@
 - [x] 1.1 始めるときの main で数え直す（ファイルと行数、端末の種類を比べる所、手で配線している操作、`editor` を直接書き換える所、操作のテストの件数と分け目）。`design.md` の Context、端末の表（Decisions 5）、ファイルの割り振り（Decisions 11）と、この一覧を直す。設計を大きく変える所があれば、始める前に作者に知らせる
 - [x] 1.2 組み替えの前後のソースを比べる道具を `test/` に足す（`design.md` の Decisions 14 の 5: `E2E_SNAPSHOT`、`E2E_SRC`、`test/compare-builds.cjs`。手順が終わるたびに、Markdown、DOM の形、全部の要素の位置と大きさ、開いたメニューの中身を控える）。テストの土台の `Menu` が、絵・区切り・節も記録するようにする（手順は変えない）。同じソースどうしで「同じ」と出ること、わざと 1 か所変えたソースで「違う」と出ることを確かめる。揺れる手順と、比べから外した項目を `design.md` に書く
 - [x] 1.3 操作のテストを、`test/e2e.cjs`（流す係）、`test/e2e/tools.cjs`（いくつもの機能が使う道具）、`test/e2e/` の機能ごとのファイルに分ける（`design.md` の Decisions 13）。分ける前後で、手順の名前の並びと中身が同じことを、`test/e2e-steps.cjs` で比べる。`node test/e2e.cjs --only <機能>` で、その機能だけが流れることを確かめる
-- [ ] 1.4 `src/ui/rules/` を作り、画面を使わない表と計算（`keymap.ts` `i18n.ts` `notices.ts` `momentum.ts` `touch-drag.ts`、`help.ts` の表）を移す（中身は変えない）。`Translate` の型を文言の表の隣へ移す。`tsconfig.core.json` の対象に `src/ui/rules/` を足し、そこに `document` を書くとビルドが失敗することを確かめる
-- [ ] 1.5 `src/ui/widgets/` を作り、小さな画面の道具（`palette.ts` `search-bar.ts` `viewer.ts` `text-field.ts` `dom.ts` `icon-svg.ts` `export-image.ts`、ヘルプのモーダル）を移す（中身は変えない）
-- [ ] 1.6 `src/ui/ports.ts` を、外に頼む物（`ports/host.ts`）と、部品どうしの物（`ports/parts.ts`）に分ける
-- [ ] 1.7 構成の確かめに足す: `rules/` が読める物、`widgets/` が読めない物、フォルダになった部品の中のファイルを読める場所。それぞれ、破ると失敗することを確かめる
-- [ ] 1.8 文書: `docs/design-notes.md` の「Source layout」、`AGENTS.md` の「Layout」と「Working rules」（キーの表の場所、3 つの置き場所）、`AGENTS.md` の「Commands」（操作のテストの選び方）
+- [x] 1.4 `src/ui/rules/` を作り、画面を使わない表と計算（`keymap.ts` `i18n.ts` `notices.ts` `momentum.ts` `touch-drag.ts`、`help.ts` の表）を移す（中身は変えない）。`Translate` の型を文言の表の隣へ移す。`tsconfig.core.json` の対象に `src/ui/rules/` を足し、そこに `document` を書くとビルドが失敗することを確かめる
+- [x] 1.5 `src/ui/widgets/` を作り、小さな画面の道具（`palette.ts` `search-bar.ts` `viewer.ts` `text-field.ts` `dom.ts` `icon-svg.ts` `export-image.ts`、ヘルプのモーダル）を移す（中身は変えない）
+- [x] 1.6 `src/ui/ports.ts` を、外に頼む物（`ports/host.ts`）と、部品どうしの物（`ports/parts.ts`）に分ける
+- [x] 1.7 構成の確かめに足す: `rules/` が読める物、`widgets/` が読めない物、フォルダになった部品の中のファイルを読める場所。それぞれ、破ると失敗することを確かめる
+- [x] 1.8 文書: `docs/design-notes.md` の「Source layout」、`AGENTS.md` の「Layout」と「Working rules」（キーの表の場所、3 つの置き場所）、`AGENTS.md` の「Commands」（操作のテストの選び方）
 - [ ] 1.9 確かめ一式が通る。PR を出し、GitHub Actions が通る
 - [ ] 1.10 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする
 

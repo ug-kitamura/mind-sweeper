@@ -4,13 +4,14 @@ import { commentInner, linePrefix } from "../../domain/markdown";
 import { pathOf } from "../../domain/navigation";
 import { ReadonlyNode, isVerbatim } from "../../domain/tree";
 import type { PendingInput } from "../../editor/editor";
-import { carriedFiles } from "../dom";
+import type { NotePort } from "../ports/host";
 import type {
-  CommandsPort, EditBarPort, Editing, InputPort, KeysPort, LayoutPort, MapPort, MessagesPort, NotePort, RangePort, SuggestPort, Translate,
-  ViewportPort,
-} from "../ports";
+  CommandsPort, EditBarPort, Editing, InputPort, KeysPort, LayoutPort, MapPort, MessagesPort, RangePort, SuggestPort, ViewportPort,
+} from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { NodeView, Stage } from "../stage";
-import { execInsert, indentLines, insertText, isImeKey, keepRangeOnRightPress } from "../text-field";
+import { carriedFiles } from "../widgets/dom";
+import { execInsert, indentLines, insertText, isImeKey, keepRangeOnRightPress } from "../widgets/text-field";
 
 type Needs = {
   map: MapPort;

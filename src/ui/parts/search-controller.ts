@@ -1,8 +1,9 @@
 // Search: showing and closing the bar, jumping to matches, the count, highlighting the keyword. The matching rules are in domain/search.
 import { findMatches, nextMatch } from "../../domain/search";
-import type { CommandsPort, FinderPort, InputPort, KeysPort, Translate } from "../ports";
-import { SearchBar } from "../search-bar";
+import type { CommandsPort, FinderPort, InputPort, KeysPort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
+import { SearchBar } from "../widgets/search-bar";
 
 type Needs = {
   input: Pick<InputPort, "editing" | "focus">;

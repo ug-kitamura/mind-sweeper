@@ -1,7 +1,8 @@
 import { App, TFile, getLinkpath, normalizePath } from "obsidian";
 import { mediaKind } from "../domain/media";
 import { importName } from "../domain/names";
-import type { MapMessage, Translate } from "../ui/ports";
+import type { MapMessage } from "../ui/ports/host";
+import type { Translate } from "../ui/rules/i18n";
 import { droppedFilePath } from "./desktop";
 import { folderOfFile, freePath, vaultBasePath } from "./vault-paths";
 

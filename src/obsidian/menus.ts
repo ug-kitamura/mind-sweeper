@@ -1,9 +1,10 @@
 import { Menu, Platform } from "obsidian";
 import { isBlock } from "../domain/tree";
 import type { ReadonlyNode } from "../domain/tree";
-import type { ExportFormat } from "../ui/export-image";
 import type { MindMap } from "../ui/mind-map";
-import type { EditMenu, Translate } from "../ui/ports";
+import type { EditMenu } from "../ui/ports/host";
+import type { Translate } from "../ui/rules/i18n";
+import type { ExportFormat } from "../ui/widgets/export-image";
 
 /** What the menus need. */
 export interface MenuContext {

@@ -1,4 +1,4 @@
-import type { StringKey } from "./i18n";
+import type { StringKey } from "../rules/i18n";
 import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
 import { shield } from "./dom";
 

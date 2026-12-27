@@ -1,76 +1,13 @@
-// Port types: the ports to the outside (what the map asks of the Obsidian view around it) and the ports between parts.
+// Port types between parts: what parts ask of each other. The ports to the outside are in host.ts.
 // Parts (src/ui/parts/) do not import other parts. They receive the other side through the types here.
 // Each part writes, in its Needs at the top, "who it uses and which of their methods" with Pick. The coordinator (mind-map.ts) creates the parts and passes them.
-import type { Mark, RangeMark } from "../domain/markdown";
-import type { MediaKind } from "../domain/media";
-import type { Direction } from "../domain/navigation";
-import type { IndentUnit, ReadonlyNode, Zone } from "../domain/tree";
-import type { StringKey } from "./i18n";
+import type { Mark, RangeMark } from "../../domain/markdown";
+import type { MediaKind } from "../../domain/media";
+import type { Direction } from "../../domain/navigation";
+import type { ReadonlyNode, Zone } from "../../domain/tree";
+import type { MapMessage } from "./host";
 
-// ------------------------------------------------------------------ Settings and values passed around
-
-export interface MapOptions {
-  /** The number of characters per line (full-width). Longer text wraps inside the node. */
-  nodeMaxChars: number;
-  /** 0 means no limit. */
-  bodyMaxHeight: number;
-  animate: boolean;
-  /** Whether the tools and icons panel is open. */
-  paletteOpen: boolean;
-  /** The indent used for newly written nested lines in a note that has none. */
-  defaultIndent: IndentUnit;
-}
-
-/**
- * The kind of device. `tablet` and `phone` are Obsidian's mobile app, where a finger is the main input.
- * It is not part of the options because it is not a setting (the options are stored as they are).
- */
-export type Device = "desktop" | "tablet" | "phone";
-
-/** The view state remembered per file. */
-export interface ViewState {
-  scale: number;
-  /** The point on the map seen at the center of the screen. */
-  x: number;
-  y: number;
-  /** The selected node: the list of child indexes from the root. */
-  selected: number[];
-}
-
-/** A message shown at the bottom right of the map. */
-export interface MapMessage {
-  /** Replaces the text in place. If ms is greater than 0, it starts to disappear after that time. */
-  set(message: string, ms?: number): void;
-  /** Dismisses it with a fade-out. */
-  hide(): void;
-}
-
-export type EditAction = "delete" | "selectAll" | RangeMark;
-
-/** The current state and operations passed to the menu of the input field being edited. */
-export interface EditMenu {
-  /** Whether a range is selected. If not, only "Select all" is enabled. */
-  hasSelection: boolean;
-  /** Whether bold, italic, highlight and inline code are offered (not in code blocks or on the root). */
-  formats: boolean;
-  /** The selected text (for cut and copy). */
-  selectedText: string;
-  run(action: EditAction): void;
-  /** Inserts text at the caret (paste). */
-  insert(text: string): void;
-  /** The menu closed. Return focus and the range to the input field. */
-  close(): void;
-}
-
-/** A link target suggested for "[[". */
-export interface LinkSuggestion {
-  /** The name shown in the list. */
-  title: string;
-  /** The dimmed note shown next to the name (a folder, for example). Empty if none. */
-  note: string;
-  /** The text that replaces from "[[" when chosen ([[name]] and so on). */
-  insert: string;
-}
+// ------------------------------------------------------------------ Values passed around
 
 /** One displayable image or video in a node. */
 export interface MediaItem {
@@ -88,90 +25,6 @@ export interface Editing {
   readonly field: HTMLElement;
   /** Whether range marks can be used (not in code blocks or on the root). */
   readonly formats: boolean;
-}
-
-export type Translate = (key: StringKey) => string;
-
-// ------------------------------------------------------------------ Ports to the outside (by purpose)
-
-export interface MarkdownPort {
-  /** Renders Markdown into el. done resolves when rendering finishes; dispose cleans up. */
-  renderMarkdown(markdown: string, el: HTMLElement): { done: Promise<unknown>; dispose: () => void };
-}
-
-export interface ResourcePort {
-  /** Gets the URL used to display the target of an image or video embed. null if not found. */
-  resolveMedia(link: string): string | null;
-  /** Reads the image file an embed points to, to make the reduced copy kept for its thumbnail. null for outside addresses and files not found. */
-  readMedia(link: string): Promise<ArrayBuffer | null>;
-}
-
-export interface FilePort {
-  /**
-   * Turns imported files into the text to write in a node, one per file (![[name.png]] for images and videos, [[name.pdf]] and the like for others).
-   * Files outside the vault are copied into the vault. pasted is whether they came from the clipboard (the naming differs).
-   */
-  importFiles(files: File[], pasted: boolean): Promise<string[]>;
-  /**
-   * The text to write in a node for vault files dragged from inside Obsidian (from the file explorer, for example).
-   * null if nothing like that is being dragged. Nothing is copied.
-   */
-  draggedLinks(event: DragEvent): string[] | null;
-}
-
-export interface MenuPort {
-  /** Opens the node menu at the screen position at. */
-  showNodeMenu(node: ReadonlyNode, at: { x: number; y: number }): void;
-  /** Opens the menu of the whole map (undo, redo, search, fit, folds, presentation, Markdown) at the screen position at. */
-  showMapMenu(at: { x: number; y: number }): void;
-  /** Opens the menu of the input field being edited at the screen position at. */
-  showEditMenu(menu: EditMenu, at: { x: number; y: number }): void;
-}
-
-export interface LinkPort {
-  /** Link targets matching query, the text typed after "[[". Returned best match first. */
-  suggestLinks(query: string): LinkSuggestion[];
-}
-
-/** What the outside remembers. */
-export interface StorePort {
-  /** The document's content changed (a save is needed). */
-  onChange(): void;
-  onFoldChange(): void;
-  /** The zoom, position or selection changed (once, batched after a short wait). */
-  onViewChange(): void;
-  /** The panel was opened or collapsed. */
-  onPaletteToggle(open: boolean): void;
-}
-
-export interface NotePort {
-  /** The title of the root (the file name) was edited. */
-  renameRoot(title: string): void;
-}
-
-export interface DisplayPort {
-  /** The zoom changed (1 is 100%). Used for the zoom display in the header. */
-  onScaleChange(scale: number): void;
-}
-
-export interface PresentationPort {
-  /** Esc was pressed while presenting (please end it). */
-  exit(): void;
-}
-
-/** What the map asks the outside (the Obsidian view) to do. */
-export interface MapHost {
-  markdown: MarkdownPort;
-  resources: ResourcePort;
-  files: FilePort;
-  menus: MenuPort;
-  links: LinkPort;
-  store: StorePort;
-  note: NotePort;
-  presentation: PresentationPort;
-  display: DisplayPort;
-  device: Device;
-  t: Translate;
 }
 
 // ------------------------------------------------------------------ Ports between parts

@@ -70,7 +70,7 @@ Obsidian のコマンド ─────┘                      ├─→ 画�
 
 | 置き場所 | 置く物 | 読める物 |
 | --- | --- | --- |
-| `src/ui/rules/` | 決める物。表と、状態を持たない関数。画面（DOM）を使わない | `domain`、`editor`、`rules` |
+| `src/ui/rules/` | 決める物。表と計算。画面（DOM）を使わず、マップの状態を持たない（計算のための小さなクラスは置ける。慣性の `Tracker` は、渡された指の位置だけを覚える） | `domain`、`editor`、`rules` |
 | `src/ui/parts/` | マップの状態や要素を持つ部品（今のまま） | `domain`、`editor`（型）、`rules`、`widgets`、土台、窓口の型。ほかの部品とまとめ役は読めない |
 | `src/ui/widgets/` | 部品が使う小さな画面の道具。マップの状態を持たない | `domain`、`rules`、`widgets`、配る物に入るライブラリ |
 

@@ -1,5 +1,5 @@
-import type { StringKey } from "./i18n";
-import { NODE_ICONS } from "../domain/icons";
+import { NODE_ICONS } from "../../domain/icons";
+import type { StringKey } from "../rules/i18n";
 import { shield } from "./dom";
 import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
 

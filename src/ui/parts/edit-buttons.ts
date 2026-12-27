@@ -1,9 +1,10 @@
 // The edit button: "Edit" at the bottom left of the map, joined to the right of the history buttons, on a phone or a tablet
 // (where there is no F2 key, and a finger on a node does not edit). Adding and deleting are in the menu of a long press.
-import { shield } from "../dom";
-import { TOOL_SVG, lineIcon, setSvg } from "../icon-svg";
-import type { CommandsPort, EditBarPort, InputPort, Translate } from "../ports";
+import type { CommandsPort, EditBarPort, InputPort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
+import { shield } from "../widgets/dom";
+import { TOOL_SVG, lineIcon, setSvg } from "../widgets/icon-svg";
 
 type Needs = {
   commands: Pick<CommandsPort, "edit">;

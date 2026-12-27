@@ -5,15 +5,13 @@ import { nodeAt } from "../domain/navigation";
 import { ReadonlyNode, isMultiline } from "../domain/tree";
 import { Editor, EditorChange } from "../editor/editor";
 import type { KeptHistory } from "../editor/history";
-import type { ExportImage } from "./export-image";
-import { HelpDialog } from "./help";
 import { Clipboard } from "./parts/clipboard";
 import { Commands } from "./parts/commands";
 import { Edges } from "./parts/edges";
+import { EditButtons } from "./parts/edit-buttons";
 import { Exporter } from "./parts/exporter";
 import { FieldRange } from "./parts/field-range";
 import { FileDrop } from "./parts/file-drop";
-import { EditButtons } from "./parts/edit-buttons";
 import { HistoryButtons } from "./parts/history-buttons";
 import { InlineEditor } from "./parts/inline-editor";
 import { Keyboard } from "./parts/keyboard";
@@ -26,9 +24,12 @@ import { Pointer } from "./parts/pointer";
 import { SearchController } from "./parts/search-controller";
 import { ToolPanel } from "./parts/tool-panel";
 import { Viewport } from "./parts/viewport";
-import type { MapHost, MapMessage, MapOptions, MapPort, ViewState } from "./ports";
-import { kindNotice, othersNotice, ruleNotice } from "./notices";
+import type { MapHost, MapMessage, MapOptions, ViewState } from "./ports/host";
+import type { MapPort } from "./ports/parts";
+import { kindNotice, othersNotice, ruleNotice } from "./rules/notices";
 import { Stage } from "./stage";
+import type { ExportImage } from "./widgets/export-image";
+import { HelpDialog } from "./widgets/help-dialog";
 
 /** The table of the parts and the ports to the outside. Every part gets this table (a part sees only what its own Needs lists). */
 type Wiring = MapHost & {

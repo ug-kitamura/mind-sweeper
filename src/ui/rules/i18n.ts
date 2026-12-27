@@ -168,6 +168,8 @@ const ja = {
 
 export type StringKey = keyof typeof ja;
 
+export type Translate = (key: StringKey) => string;
+
 const en: Record<StringKey, string> = {
   untitled: "(untitled)",
   cannotPlace: "Code, quote and table nodes cannot be placed after a heading.",

@@ -1,7 +1,8 @@
 // Suggestions for "[[". Typing "[[" in the input field shows link target suggestions.
-import type { LinkPort, LinkSuggestion, SuggestPort } from "../ports";
+import type { LinkPort, LinkSuggestion } from "../ports/host";
+import type { SuggestPort } from "../ports/parts";
 import type { Stage } from "../stage";
-import { caretOffset, execInsert, rangeAt } from "../text-field";
+import { caretOffset, execInsert, rangeAt } from "../widgets/text-field";
 
 type Needs = { links: LinkPort };
 

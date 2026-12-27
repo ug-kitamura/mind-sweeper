@@ -1,5 +1,5 @@
 import { App, TFile, prepareFuzzySearch } from "obsidian";
-import type { LinkSuggestion } from "../ui/ports";
+import type { LinkSuggestion } from "../ui/ports/host";
 import { folderOfFile } from "./vault-paths";
 
 /** The number of suggestions shown at once. */

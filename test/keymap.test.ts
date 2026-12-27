@@ -1,9 +1,9 @@
-// Unit tests for the table of keys and modes (src/ui/keymap.ts).
+// Unit tests for the table of keys and modes (src/ui/rules/keymap.ts).
 // The expected results are the behavior before the table (the conditions of handleKey, presentKey, searchKey and formatKey, copied as they were).
 import { strict as assert } from "node:assert";
-import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/keymap";
-import { GESTURE_SECTIONS, HELP_SECTIONS, helpName, helpSections } from "../src/ui/help";
-import { resolveLanguage, translator } from "../src/ui/i18n";
+import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/rules/keymap";
+import { GESTURE_SECTIONS, HELP_SECTIONS, helpName, helpSections } from "../src/ui/rules/help";
+import { resolveLanguage, translator } from "../src/ui/rules/i18n";
 
 let passed = 0;
 function test(name: string, fn: () => void) {

@@ -1,7 +1,7 @@
 // Layout: measures node sizes, decides positions (the rules are in domain/layout), places and animates them.
 import { DEFAULT_LAYOUT, layoutTree } from "../../domain/layout";
 import { visibleKids } from "../../domain/navigation";
-import type { EdgesPort, FinderPort, InputPort, LayoutPort, NodesPort, ViewportPort } from "../ports";
+import type { EdgesPort, FinderPort, InputPort, LayoutPort, NodesPort, ViewportPort } from "../ports/parts";
 import { ANIMATION_MS, Stage } from "../stage";
 
 type Needs = {

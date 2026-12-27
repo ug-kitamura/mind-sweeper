@@ -1,10 +1,11 @@
 // Viewport: zoom, pan, fit, the wheel, and the view state the outside remembers.
 import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
-import { r } from "../dom";
-import { PAN_DECAY_MS, PAN_STOP_SPEED, ZOOM_DECAY_MS, ZOOM_STOP_RATE, decay } from "../momentum";
-import type { DisplayPort, LayoutPort, StorePort, ViewState, ViewportPort } from "../ports";
+import type { DisplayPort, StorePort, ViewState } from "../ports/host";
+import type { LayoutPort, ViewportPort } from "../ports/parts";
+import { PAN_DECAY_MS, PAN_STOP_SPEED, ZOOM_DECAY_MS, ZOOM_STOP_RATE, decay } from "../rules/momentum";
 import { ANIMATION_MS, Stage } from "../stage";
+import { r } from "../widgets/dom";
 
 type Needs = {
   layout: Pick<LayoutPort, "needsFit" | "animate">;

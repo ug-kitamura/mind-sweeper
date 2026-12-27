@@ -53,6 +53,12 @@
 - [x] 3f.3 `src/ui/parts/pointer.ts`、`src/ui/i18n.ts`、`src/ui/touch-drag.ts`、`styles.css`
 - [x] 3f.4 テストと文書
 
+## 3h. 札が落とす先を決める（作者の案、2026-12-27 22:32。3f.2〜3f.4 の文字と枠はやめた）
+
+- [x] 3h.1 仕様と設計: 札は指の 20px 上・24px 左、札の枠が重なったノードが落とす先、印は PC と同じ、滑っただけの指では動かさない
+- [x] 3h.2 `src/ui/touch-drag.ts`（`labelHit`）、`src/ui/parts/pointer.ts`、`src/ui/i18n.ts`（行き先の文字を消す）、`styles.css`
+- [x] 3h.3 テストと文書
+
 ## 3g. プレゼン中のヘッダー（作者、2026-12-27 22:04）
 
 - [x] 3g.1 仕様の差分（`presentation`）: スマホとタブレットでは、プレゼン中もヘッダーの大きさを変えない

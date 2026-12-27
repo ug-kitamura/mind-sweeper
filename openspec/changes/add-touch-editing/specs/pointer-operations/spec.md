@@ -76,45 +76,56 @@ On Obsidian's mobile app, a finger or a pen held on a node for 0.5 seconds witho
 - **THEN** the node menu opens
 
 ### Requirement: Moving a node by a long press on mobile
-On Obsidian's mobile app, a node other than the root that a finger or a pen has lifted (held for 0.5 seconds) and then moves MUST be dragged as the mouse drags it on desktop: the same places take the drop (the right half of a node: its last child; the left half: just above it) and are marked the same way. The label of the dragged node MUST be shown above the finger, not under it. Moving before 0.5 seconds have passed MUST pan the view, and the root MUST pan it after the hold too.
+On Obsidian's mobile app, a node other than the root that a finger or a pen has lifted (held for 0.5 seconds) and then moves MUST be carried, and a drop MUST do what it does on desktop (on the right half of a node: its last child; on the left half: just above it), marked the same way. The label of the carried node MUST be shown above the finger and a little to its left, not under it. Moving before 0.5 seconds have passed MUST pan the view, and the root MUST pan it after the hold too.
 
 #### Scenario: Drop above a node
-- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved onto the left half of the sibling above it, and lifted
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved until the label lies on the left half of the sibling above it, and lifted
 - **THEN** the node is just above that sibling, it is selected, and no menu is shown
 
 #### Scenario: Drop as a child
-- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved onto the right half of another node, and lifted
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved until the label lies on the right half only of another node, and lifted
 - **THEN** the node is the last child of that node
 
 #### Scenario: The label
-- **WHEN** a node is being dragged by a finger
-- **THEN** its label is centered above the finger, with its lower edge 20px above the finger
+- **WHEN** a node is being carried by a finger away from the edges of the map
+- **THEN** the lower edge of its label is 20px above the finger and its middle is 24px to the left of the finger
 
 #### Scenario: Moved too early
 - **WHEN** on a phone a finger lands on a node and moves 60px after 0.2 seconds
 - **THEN** the view has moved 60px and no node is dragged
 
-### Requirement: A touch drag shows where the node will go
-The finger hides the place under it, so while a finger carries a node the destination MUST be readable without seeing that place: the label MUST say, under the name of the carried node, where a drop would put it ("Child of" or "Above", with the name of the node under the finger), and nothing when a drop there would do nothing; and the node that would take the drop MUST be framed all around, with a thick bar on its right edge (as a child) or its top edge (just above).
+### Requirement: The label of a touch drag chooses the place of the drop
+The finger hides what is under it, so while a finger or a pen carries a node on Obsidian's mobile app the label MUST choose the place, not the point under the finger: a node whose frame the label's frame overlaps takes the drop, as a child when the label covers its right half only, and just above it when the label covers its left half. Of several nodes under the label, the one at its left end MUST be chosen. The marks MUST be those of desktop, and MUST show through the label.
 
-#### Scenario: Over the right half of a node
-- **WHEN** on a phone a node is carried by a finger over the right half of the node "Purpose"
-- **THEN** the label says that it becomes a child of "Purpose", and "Purpose" is framed with a bar on its right edge
+#### Scenario: The label on the right half of a node
+- **WHEN** on a phone a node is carried until the left edge of its label is in the right half of the node "Purpose", while the finger is below "Purpose"
+- **THEN** "Purpose" is marked as on desktop for a drop as its child, and the label shows only the name of the carried node, at most 160px wide
 
-#### Scenario: Over the left half of a node
-- **WHEN** the finger moves to the left half of a sibling
-- **THEN** the label says that it goes above that sibling, and the sibling is framed with a bar on its top edge
+#### Scenario: The label on the left half of a node
+- **WHEN** the label is moved until it covers the left half of a sibling
+- **THEN** that sibling is marked for a drop just above it
 
-#### Scenario: Over the background
-- **WHEN** the finger is over the background
-- **THEN** the label shows only the name of the carried node and no node is framed
+#### Scenario: The label on several nodes
+- **WHEN** the left edge of the label is in the right half of "Purpose" and the rest of the label lies on children of "Purpose"
+- **THEN** "Purpose" is the one marked
+
+#### Scenario: The label on nothing
+- **WHEN** the label lies on no node, whatever is under the finger
+- **THEN** no node is marked
 
 #### Scenario: The mouse on desktop
 - **WHEN** a node is dragged with the mouse on desktop
-- **THEN** the label shows only the name, at the lower right of the pointer, and the place is marked as before
+- **THEN** the label is at the lower right of the pointer, and the node under the pointer takes the drop
+
+### Requirement: A finger that only slipped moves nothing
+At the start of a touch drag the label already lies near the neighbors of the carried node. Until the finger has gone 24px from where it landed, the label MUST NOT choose a place, so that a finger lifted there moves nothing; after that it chooses for the rest of the drag, also when the finger comes back.
+
+#### Scenario: Lifted after a slip
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moves 10px and is lifted
+- **THEN** no node was marked, the note is unchanged and the label goes back to the node
 
 ### Requirement: A touch drag that ends on nothing
-On Obsidian's mobile app, when a dragged node is dropped where it cannot go (the background, itself or one of its descendants, the left half of the root, the right half of code, a quote or a table), nothing MUST change, and the label MUST go back to the node and disappear (at once when animation is off). A second finger landing during the hold or the drag MUST cancel it: nothing moves and the selection is as it was before the first finger landed.
+On Obsidian's mobile app, when a carried node is dropped while its label chooses no place that can take it (the background, the node itself or one of its descendants, the left half of the root, the right half of code, a quote or a table), nothing MUST change, and the label MUST go back to the node and disappear (at once when animation is off). A second finger landing during the hold or the drag MUST cancel it: nothing moves and the selection is as it was before the first finger landed.
 
 #### Scenario: Dropped on the background
 - **WHEN** on a phone a node is dragged by a finger onto the background and the finger is lifted

@@ -7177,13 +7177,26 @@ const step = async (name, fn) => {
       const g = document.querySelector(".mind-sweeper-root > .mind-sweeper-ghost");
       if (!g) return null;
       const r = g.getBoundingClientRect();
-      const to = g.querySelector(".mind-sweeper-ghost-to");
       const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
       return {
-        text: to ? g.firstElementChild.textContent : g.textContent, to: to ? to.textContent : null, x: r.left + r.width / 2, w: r.width, bottom: r.bottom,
+        text: g.textContent, children: g.childElementCount, x: r.left + r.width / 2, w: r.width, h: r.height, bottom: r.bottom,
         left: r.left - root.left, right: root.right - r.right, returning: g.classList.contains("is-returning"),
       };
     });
+  // Where the finger must be for the left edge of the carried label to be at `part` of the width of a node, and its middle at the node's height
+  const fingerFor = async (t, title, part) => {
+    const [b, label] = [await t.box(title), await carried(t)];
+    return [Math.round(b.x + b.w * part + 24 + label.w / 2), Math.round(b.y + b.h / 2 + 20 + label.h / 2)];
+  };
+  // The nodes marked as the place of a drop, and whether the marks are the tints of desktop (no frame, no bar)
+  const marks = (t) =>
+    t.page.evaluate(() =>
+      [...document.querySelectorAll(".mind-sweeper-drop-before, .mind-sweeper-drop-child")].map((el) => {
+        const c = getComputedStyle(el);
+        const plain = c.outlineStyle === "none" && c.boxShadow === "none" && c.backgroundImage.includes("gradient");
+        return [el.children[3].textContent.trim().split("\n")[0], el.classList.contains("mind-sweeper-drop-child") ? "child" : "before", plain];
+      }),
+    );
   const lifted = (t) => t.page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node.is-lifted")].length);
   const center = async (t, title, part = 0.5) => {
     const b = await t.box(title);
@@ -7284,40 +7297,32 @@ const step = async (name, fn) => {
     }
   });
 
-  await step("Phone and tablet: a node held and then moved is carried with its label above the finger and dropped as on desktop; no menu opens after a move; dropped on nothing, the label goes back and nothing changes; a second finger cancels", async () => {
+  await step("Phone and tablet: a node held and then moved is carried with its label above the finger and a little to its left; the label, not the finger, chooses the place, marked as on desktop; no menu opens after a move; dropped on nothing, the label goes back and nothing changes; a second finger cancels", async () => {
     for (const device of ["phone", "tablet"]) {
       await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
         const original = await t.state();
         const [first, second] = ["Markdown をそのままマップで編集する", "Git の差分を小さく保つ"];
         const menus = (await menuOf(t)).count;
         const from = await center(t, second, 0.1);
-        // Onto the left half of the node above: it goes just above that node
-        const above = await center(t, first, 0.2);
         await t.fingers("touchStart", [from]);
         await t.wait(600);
-        await slide(t, [from], [above]);
+        // A finger that only slipped: the label is already over the sibling above, and chooses nothing yet
+        const slipped = [from[0] + 8, from[1] + 6];
+        await slide(t, [from], [slipped]);
         let label = await carried(t);
-        assert.ok(label && label.text === second && !label.returning, device + ": the label " + JSON.stringify(label));
-        // Centered on the finger where there is room; never out of the map (6px inside its edges)
+        assert.ok(label && label.text === second && label.children === 0 && !label.returning, device + ": the label " + JSON.stringify(label));
+        assert.deepEqual(await marks(t), [], device + ": nothing is chosen within 24px of the start");
+        // The label onto the left half of the node above: it goes just above that node. The finger is not on that node
+        const above = await fingerFor(t, first, 0.1);
+        await slide(t, [slipped], [above]);
+        label = await carried(t);
+        // 20px above the finger and 24px to its left where there is room; never out of the map (6px inside its edges)
         const room = await t.state();
-        const centered = Math.max(room.left + 6 + label.w / 2, Math.min(above[0], room.left + room.width - 6 - label.w / 2));
-        assert.ok(Math.abs(label.x - centered) <= 1 && label.left >= 5 && label.right >= 5 && Math.abs(label.bottom - (above[1] - 20)) <= 1, device + ": 20px above the finger " + JSON.stringify([label, above, centered]));
-        // The finger hides the place: the label names it, and the node that takes the drop is framed with a bar on its top edge
-        // A long name is cut so that what the drop does always shows
-        assert.equal(label.to, `「${first.slice(0, 12)}…」の上に入れる`, device);
-        const cut = await t.page.evaluate(() => {
-          const to = document.querySelector(".mind-sweeper-ghost-to");
-          return to.scrollWidth > to.clientWidth;
-        });
-        assert.equal(cut, false, device + ": the second line fits");
-        const mark = () =>
-          t.page.evaluate(() =>
-            [...document.querySelectorAll(".mind-sweeper-drop-before, .mind-sweeper-drop-child")].map((el) => {
-              const c = getComputedStyle(el);
-              return [el.classList.contains("mind-sweeper-drop-child") ? "child" : "before", c.outlineStyle, c.outlineWidth, c.boxShadow.replace(/^.*?\)\s*/, "")];
-            }),
-          );
-        assert.deepEqual(await mark(), [["before", "solid", "2px", "0px -8px 0px 0px"]], device + ": the place is marked");
+        const middle = Math.max(room.left + 6 + label.w / 2, Math.min(above[0] - 24, room.left + room.width - 6 - label.w / 2));
+        assert.ok(Math.abs(label.x - middle) <= 1 && label.left >= 5 && label.right >= 5 && Math.abs(label.bottom - (above[1] - 20)) <= 1, device + ": above and left of the finger " + JSON.stringify([label, above, middle]));
+        assert.deepEqual(await marks(t), [[first, "before", true]], device + ": the place is marked as on desktop");
+        const under = await t.page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".mind-sweeper-node")?.children[3].textContent.trim().split("\n")[0] ?? null, above);
+        assert.notEqual(under, first, device + ": the finger itself is not on the node that takes the drop");
         // Obsidian would not ask for a menu after a move; even if it did, none opens
         await obsidianAsksMenu(t, above[0], above[1]);
         await t.fingers("touchEnd", []);
@@ -7329,14 +7334,20 @@ const step = async (name, fn) => {
         await t.wait(400);
         assert.equal((await t.state()).text, original.text, device);
 
-        // Onto the right half of a node: it becomes its last child
+        // The left edge of the label in the right half of a node: it becomes its last child. The rest of the label lies on the
+        // children of that node, and the node at the left end of the label is the one chosen
         const start = await center(t, first, 0.1);
-        const onto = await center(t, "目的", 0.8);
         await t.fingers("touchStart", [start]);
         await t.wait(600);
+        const aside = [start[0] + 30, start[1] + 30];
+        await slide(t, [start], [aside]);
+        const onto = await fingerFor(t, "目的", 0.8);
+        await slide(t, [aside], [onto]);
+        assert.deepEqual(await marks(t), [["目的", "child", true]], device);
+        // Having gone far enough once, the label goes on choosing when the finger comes back to where it began
+        await slide(t, [onto], [start]);
         await slide(t, [start], [onto]);
-        assert.deepEqual(await mark(), [["child", "solid", "2px", "8px 0px 0px 0px"]], device);
-        assert.equal((await carried(t)).to, "「目的」の子にする", device);
+        assert.deepEqual(await marks(t), [["目的", "child", true]], device + ": back and forth");
         await t.fingers("touchEnd", []);
         await t.wait(500);
         now = await t.state();
@@ -7344,13 +7355,13 @@ const step = async (name, fn) => {
         await tapHistory(t, "undo");
         await t.wait(400);
 
-        // Dropped on the background: the label goes back to the node, nothing changes and no menu opens
+        // The label on no node: the label goes back to the node, nothing changes and no menu opens
         const again = await center(t, second, 0.1);
         const [gx, gy] = await t.background();
         await t.fingers("touchStart", [again]);
         await t.wait(600);
         await slide(t, [again], [[gx, gy]]);
-        assert.deepEqual([(await carried(t)).to, await mark()], ["", []], device + ": over the background the label names no place");
+        assert.deepEqual(await marks(t), [], device + ": over the background no place is marked");
         await t.fingers("touchEnd", []);
         await t.wait(60);
         label = await carried(t);
@@ -7358,6 +7369,18 @@ const step = async (name, fn) => {
         await t.wait(400);
         now = await t.state();
         assert.deepEqual([await carried(t), now.text === original.text, (await menuOf(t)).count, await lifted(t)], [null, true, menus, 0], device + ": dropped on nothing");
+
+        // Lifted after a slip: nothing moves, and the label goes back
+        await bringIn(t, second);
+        const slip = await center(t, second, 0.1);
+        await t.fingers("touchStart", [slip]);
+        await t.wait(600);
+        await slide(t, [slip], [[slip[0] + 8, slip[1] + 6]]);
+        assert.ok(await carried(t), device + ": carried after a slip");
+        await t.fingers("touchEnd", []);
+        await t.wait(500);
+        now = await t.state();
+        assert.deepEqual([await carried(t), now.text === original.text, (await menuOf(t)).count], [null, true, menus], device + ": a slip moves nothing");
 
         // Moved before half a second has passed: the view pans, as before
         await bringIn(t, second);

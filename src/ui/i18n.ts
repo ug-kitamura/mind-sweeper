@@ -1,7 +1,5 @@
 const ja = {
   untitled: "（無題）",
-  dropChild: "「{0}」の子にする",
-  dropBefore: "「{0}」の上に入れる",
   cannotPlace: "コード・引用・表は、見出しより後ろには置けません。",
   openAsMindmap: "マインドマップとして開く",
   openAsMarkdown: "Markdown として開く",
@@ -149,8 +147,6 @@ export type StringKey = keyof typeof ja;
 
 const en: Record<StringKey, string> = {
   untitled: "(untitled)",
-  dropChild: "Child of “{0}”",
-  dropBefore: "Above “{0}”",
   cannotPlace: "Code, quote and table nodes cannot be placed after a heading.",
   openAsMindmap: "Open as mind map",
   openAsMarkdown: "Open as Markdown",

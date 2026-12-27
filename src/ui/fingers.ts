@@ -1,6 +1,6 @@
 // Fingers: the fingers and the pen on the map. Two fingers pinch; after a pinch the finger that stays does nothing until all are
 // lifted; a menu asked for while a finger or a pen is down (or was a moment ago) comes from it. Used by the pointer part.
-import type { ViewportPort } from "./ports/parts";
+import type { CommandsPort, ViewportPort } from "./ports/parts";
 import { Tracker, zoomMomentum } from "./rules/momentum";
 import type { Stage } from "./stage";
 
@@ -27,6 +27,7 @@ export class Fingers {
   constructor(
     private stage: Stage,
     private viewport: Pick<ViewportPort, "pinch" | "glide" | "stopPan">,
+    private commands: Pick<CommandsPort, "restoreSelection">,
     private undoPress: () => void,
   ) {}
 
@@ -76,7 +77,7 @@ export class Fingers {
     // The second finger: the long press, the drag and the selection of the first one are undone
     this.undoPress();
     const before = this.selectionBefore.filter((id) => this.stage.editor.node(id));
-    if (before.length) this.stage.editor.select(before);
+    if (before.length) this.commands.restoreSelection(before);
     const [first, second] = [...this.at.keys()];
     this.pinching = [first, second];
     const [a, b] = [...this.at.values()];

@@ -3,6 +3,7 @@
 import { commentInner, linePrefix } from "../../domain/markdown";
 import { pathOf } from "../../domain/navigation";
 import { ReadonlyNode, isVerbatim } from "../../domain/tree";
+import type { InputSession } from "../../editor/access";
 import type { PendingInput } from "../../editor/editor";
 import type { NotePort } from "../ports/host";
 import type {
@@ -34,6 +35,8 @@ export class InlineEditor implements InputPort {
 
   constructor(
     private stage: Stage,
+    /** The entry points of an input: this part owns the field, so what is typed goes to the editor from here and not through the commands part. */
+    private session: InputSession,
     private to: Needs,
   ) {}
 
@@ -60,7 +63,7 @@ export class InlineEditor implements InputPort {
   start(target: ReadonlyNode, kind: "title" | "block", initial?: string, whole = false): void {
     if (this.editing?.id === target.id && this.editing.kind === kind) return;
     // Commit the input of another node, reveal the node if it is inside a fold, and select it
-    if (!this.stage.editor.prepareEdit(target)) return;
+    if (!this.session.prepareEdit(target)) return;
     const node = this.stage.editor.node(target.id);
     const view = this.stage.views.get(target.id);
     if (!node || !view) return;
@@ -92,7 +95,7 @@ export class InlineEditor implements InputPort {
       done = true;
       this.editing = null;
       this.commitOpen = null;
-      this.stage.editor.endInput(input);
+      this.session.endInput(input);
       this.to.range.release();
       this.to.suggest.close();
       field.removeEventListener("mousedown", keepRange);
@@ -103,7 +106,7 @@ export class InlineEditor implements InputPort {
       field.contentEditable = "false";
       field.classList.remove("mind-sweeper-field");
       view.el.classList.remove("is-editing");
-      const result = this.stage.editor.finishLine(node.id, { shown, text: field.textContent ?? "", commit, explicit });
+      const result = this.session.finishLine(node.id, { shown, text: field.textContent ?? "", commit, explicit });
       if (result.rename !== null) this.to.note.renameRoot(result.rename);
       if (result.failure) this.to.messages.show(this.to.t(result.failure));
       if (node.parent) this.to.layout.show(this.stage.editor.selectedId);
@@ -171,7 +174,7 @@ export class InlineEditor implements InputPort {
     // Range marks are not offered on the root or on nodes whose text is only a comment
     this.editing = { id: node.id, kind: "title", field, formats: !!node.parent && node.kind !== "rule" && !commentInner(node.text) };
     this.commitOpen = () => finish(true, true);
-    this.stage.editor.beginInput(input);
+    this.session.beginInput(input);
 
     field.focus({ preventScroll: true });
     // The caret goes at the end. When the text is only a comment, at the end of the content (before the closing marker)
@@ -220,14 +223,14 @@ export class InlineEditor implements InputPort {
       done = true;
       this.editing = null;
       this.commitOpen = null;
-      this.stage.editor.endInput(input);
+      this.session.endInput(input);
       this.to.range.release();
       area.removeEventListener("blur", onBlur);
       const text = area.value;
       area.remove();
       mirror.remove();
       view.el.classList.remove("is-editing", "is-editing-block");
-      this.stage.editor.finishBlock(node.id, { text, commit });
+      this.session.finishBlock(node.id, { text, commit });
       this.to.map.refresh();
       this.focus();
     };
@@ -262,7 +265,7 @@ export class InlineEditor implements InputPort {
     const input: PendingInput = { id: node.id, finish };
     this.editing = { id: node.id, kind: "block", field: area, formats: !isVerbatim(node) };
     this.commitOpen = () => finish(true);
-    this.stage.editor.beginInput(input);
+    this.session.beginInput(input);
 
     area.focus({ preventScroll: true });
     // The caret goes at the end. For a comment, at the end of the content (before the closing marker)

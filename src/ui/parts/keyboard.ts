@@ -10,7 +10,7 @@ type Needs = {
   thumbs: Pick<ThumbsPort, "viewerOpen" | "viewerKey">;
   finder: Pick<FinderPort, "isOpen" | "isField">;
   input: Pick<InputPort, "editing">;
-  commands: Pick<CommandsPort, "run" | "edit">;
+  commands: Pick<CommandsPort, "run" | "edit" | "clearPicked">;
   menus: Pick<MenuPort, "showNodeMenu">;
 };
 
@@ -110,14 +110,13 @@ export class Keyboard implements KeysPort {
 
   /** Keys in the normal context. */
   private mapKey(e: KeyboardEvent): boolean {
-    const { editor } = this.stage;
-    const node = editor.selected;
+    const node = this.stage.editor.selected;
     const typable = !isMultiline(node) && !!node.parent;
     const run = mapKey(pressOf(e), isImeKey(e) || e.key === "Process", typable);
     if (run === null) return false;
     if (run === "imeStart") {
       // Typing started with the Japanese IME. Empty the field and only move focus, letting the field receive the composing text
-      editor.clearPicked();
+      this.to.commands.clearPicked();
       this.to.commands.edit(node, "");
       return true;
     }
@@ -132,7 +131,7 @@ export class Keyboard implements KeysPort {
       this.to.commands.edit(node, e.key);
     } else if (!this.to.commands.run(run)) return false;
     e.preventDefault();
-    if (run === "type" || !KEEP_PICKED.has(run)) editor.clearPicked();
+    if (run === "type" || !KEEP_PICKED.has(run)) this.to.commands.clearPicked();
     return true;
   }
 

@@ -2,7 +2,7 @@
 // It is not a part (src/ui/parts/), so parts can read it. No rules that change state live here.
 import type { Placed } from "../domain/layout";
 import type { NodeKind, ReadonlyNode } from "../domain/tree";
-import type { Editor } from "../editor/editor";
+import type { EditorReader } from "../editor/access";
 import type { MapOptions } from "./ports/host";
 import type { DeviceProfile } from "./rules/device";
 import { SVG_NS } from "./widgets/dom";
@@ -59,8 +59,8 @@ export class Stage {
 
   constructor(
     container: HTMLElement,
-    /** The state of the open note and the commands that change it. Only here are the tree, selection and folds changed. */
-    readonly editor: Editor,
+    /** The state of the open note, to read. What changes it goes through the commands part (parts/commands.ts). */
+    readonly editor: EditorReader,
     public options: MapOptions,
     /** What is particular to the device it runs on. Parts read the entry they need; none asks for the kind of device. */
     readonly profile: DeviceProfile,

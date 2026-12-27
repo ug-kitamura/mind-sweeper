@@ -27,6 +27,15 @@ const UI_COORDINATOR = "src/ui/mind-map.ts";
 const UI_RULES = "src/ui/rules/";
 /** The folder of the small screen tools, which know nothing of the map. */
 const UI_WIDGETS = "src/ui/widgets/";
+/**
+ * The forms of the editor (src/editor/) that can change what it holds, and the only files of the ui layer that may import each (types too).
+ * Every other file of the ui layer reads the editor through `EditorReader`.
+ */
+const EDITOR_WRITERS = {
+  Editor: [UI_COORDINATOR, "src/ui/parts/commands.ts"],
+  EditorState: [],
+  InputSession: [UI_COORDINATOR, "src/ui/parts/inline-editor.ts"],
+};
 /** The kinds of device. Only these two files may write them: the table of what differs between the devices, and the reader of Obsidian's `Platform`. */
 const DEVICE_KINDS = ["desktop", "tablet", "phone"];
 const DEVICE_TABLE = "src/ui/rules/device.ts";
@@ -68,7 +77,7 @@ function partFolderOf(file) {
 /** The line of a node of the syntax tree. */
 const lineIn = (source, node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 
-/** Reads the imports of that file. Type-only imports are marked typeOnly. */
+/** Reads the imports of that file. Type-only imports are marked typeOnly. names is what is taken, by its name in the imported file ("*": all of it). */
 function importsOf(source) {
   const found = [];
   const lineOf = (node) => lineIn(source, node);
@@ -79,24 +88,30 @@ function importsOf(source) {
     if (clause.name || !named || !ts.isNamedImports(named)) return false;
     return named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly);
   };
+  const namesIn = (elements) => elements.map((e) => (e.propertyName ?? e.name).text);
   const visit = (node) => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      found.push({ spec: node.moduleSpecifier.text, line: lineOf(node), typeOnly: typeOnlyClause(node.importClause) });
+      const bindings = node.importClause?.namedBindings;
+      const names = !bindings ? [] : ts.isNamedImports(bindings) ? namesIn(bindings.elements) : ["*"];
+      found.push({ spec: node.moduleSpecifier.text, line: lineOf(node), typeOnly: typeOnlyClause(node.importClause), names });
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       const clause = node.exportClause;
       const typeOnly =
         node.isTypeOnly ||
         (!!clause && ts.isNamedExports(clause) && clause.elements.length > 0 && clause.elements.every((e) => e.isTypeOnly));
-      found.push({ spec: node.moduleSpecifier.text, line: lineOf(node), typeOnly });
+      const names = clause && ts.isNamedExports(clause) ? namesIn(clause.elements) : ["*"];
+      found.push({ spec: node.moduleSpecifier.text, line: lineOf(node), typeOnly, names });
     } else if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments.length === 1 &&
       ts.isStringLiteral(node.arguments[0])
     ) {
-      found.push({ spec: node.arguments[0].text, line: lineOf(node), typeOnly: false });
+      found.push({ spec: node.arguments[0].text, line: lineOf(node), typeOnly: false, names: ["*"] });
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
-      found.push({ spec: node.argument.literal.text, line: lineOf(node), typeOnly: true });
+      let first = node.qualifier;
+      while (first && ts.isQualifiedName(first)) first = first.left;
+      found.push({ spec: node.argument.literal.text, line: lineOf(node), typeOnly: true, names: [first ? first.text : "*"] });
     }
     ts.forEachChild(node, visit);
   };
@@ -151,7 +166,7 @@ for (const file of files) {
 
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.ES2020, true);
   reportDevice(file, source);
-  for (const { spec, line, typeOnly } of importsOf(source)) {
+  for (const { spec, line, typeOnly, names } of importsOf(source)) {
     if (!spec.startsWith(".")) {
       const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
       const home = PACKAGES[name];
@@ -170,6 +185,16 @@ for (const file of files) {
     if (!typeOnly) valueEdges.get(file).push({ target, line });
     if (target === TREE_WRITER && layer !== "domain" && layer !== "editor") {
       report(file, line, "tree writer", `only the editor layer may import the functions that change the tree (${TREE_WRITER})`);
+    }
+    if (layer === "ui" && layerOf(target) === "editor") {
+      if (names.includes("*")) {
+        report(file, line, "editor", `the ui layer imports from the editor layer by name, not a whole module (${target})`);
+      }
+      for (const [name, allowed] of Object.entries(EDITOR_WRITERS)) {
+        if (!names.includes(name) || allowed.includes(file)) continue;
+        const who = allowed.length ? `in the ui layer only ${allowed.join(" and ")} may import` : "the ui layer may not import";
+        report(file, line, "editor", `${who} ${name}, which can change the note. Read through EditorReader, and ask the commands part (CommandsPort) for the change`);
+      }
     }
     if (rankOf(target) > rankOf(file)) {
       report(file, line, "direction", `the ${layer} layer may not import the upper ${layerOf(target)} layer (${target})`);

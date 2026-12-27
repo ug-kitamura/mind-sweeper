@@ -8,7 +8,7 @@ import { SearchBar } from "../widgets/search-bar";
 type Needs = {
   input: Pick<InputPort, "editing" | "focus">;
   keys: Pick<KeysPort, "searchKey">;
-  commands: Pick<CommandsPort, "jumpTo">;
+  commands: Pick<CommandsPort, "settleInput" | "jumpTo">;
   t: Translate;
 };
 
@@ -61,7 +61,7 @@ export class SearchController implements FinderPort {
 
   /** Shows the search bar and focuses its input. If editing, commits first. */
   open(): void {
-    this.stage.editor.settleInput("openSearch");
+    this.to.commands.settleInput("openSearch");
     this.search.open();
     if (this.search.query) this.run(0);
     else this.updateCount();
@@ -87,7 +87,7 @@ export class SearchController implements FinderPort {
    */
   run(dir: 0 | 1 | -1): void {
     if (!this.search.isOpen) return;
-    this.stage.editor.settleInput("search");
+    this.to.commands.settleInput("search");
     this.findHits();
     if (this.hits.length) {
       const node = this.stage.editor.node(nextMatch(this.stage.editor.root, this.hits, this.stage.editor.selectedId, dir));

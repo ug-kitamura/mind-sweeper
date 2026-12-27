@@ -1,10 +1,12 @@
 // Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify).
 // `run` is the one way a command of the catalog (rules/commands.ts) is carried out, and `state` tells a menu or a button how it stands.
-// Keys, menus, buttons and Obsidian commands all go through them; the pointer and the panel call the same functions here.
+// Keys, menus, buttons and Obsidian commands all go through them; the pointer, the panel and the other parts call the functions here.
+// This is the only part that can change the note, the selection and the folds: the others see the editor as something to read.
 import type { Mark } from "../../domain/markdown";
 import { Direction, lastVisible, nearestChild, verticalNeighbour } from "../../domain/navigation";
 import { ReadonlyNode, Zone, isMultiline } from "../../domain/tree";
-import type { Failure } from "../../editor/editor";
+import type { Editor, Failure } from "../../editor/editor";
+import type { ActionName } from "../../editor/input-rules";
 import type { HostCommandPort, PresentationPort } from "../ports/host";
 import type {
   ClipboardPort, CommandsPort, FinderPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, RangePort, ViewportPort,
@@ -36,6 +38,7 @@ const EXPAND_RENDER_WAIT_MS = 300;
 export class Commands implements CommandsPort {
   constructor(
     private stage: Stage,
+    private editor: Editor,
     private to: Needs,
   ) {}
 
@@ -44,7 +47,7 @@ export class Commands implements CommandsPort {
    * Returns false when there was nothing to do and the key should go on (Esc with nothing to clear or close).
    */
   run(command: CommandName, target?: ReadonlyNode): boolean {
-    const { editor } = this.stage;
+    const { editor } = this;
     const { finder } = this.to;
     const node = target ?? editor.selected;
     if (isHostCommand(command)) {
@@ -67,7 +70,7 @@ export class Commands implements CommandsPort {
       case "addSiblingBefore": this.addSibling(node, true); break;
       case "edit": this.edit(node); break;
       case "toggleFold": this.toggleFold(node); break;
-      case "delete": this.deleteSelection(); break;
+      case "delete": this.deleteNodes(); break;
       case "cut": void this.to.clipboard.copySelection(true); break;
       case "copy": void this.to.clipboard.copySelection(false); break;
       case "paste": void this.to.clipboard.pasteInto(node); break;
@@ -123,7 +126,7 @@ export class Commands implements CommandsPort {
 
   /** How a command stands right now: whether it is offered and enabled, its wording and its icon. target as in `run`. */
   state(command: ShownCommand, target?: ReadonlyNode): CommandState {
-    const { editor, profile } = this.stage;
+    const { editor } = this;
     return commandState(command, {
       node: target ?? editor.selected,
       many: editor.selection().length > 1,
@@ -131,95 +134,123 @@ export class Commands implements CommandsPort {
       canUndo: editor.canUndo,
       canRedo: editor.canRedo,
       editing: !!this.to.input.editing,
-      profile,
+      profile: this.stage.profile,
     });
+  }
+
+  /**
+   * Settles the open input field before something that is not a command of the editor (a press, a menu, the search, an export).
+   * action is the name of that in the table (`INPUT_RULES`). The editor's commands settle it by themselves.
+   */
+  settleInput(action: ActionName): void {
+    this.editor.settleInput(action);
   }
 
   /** Selects just that node. */
   select(node: ReadonlyNode, reveal = false): void {
-    this.stage.editor.select([node.id]);
+    this.editor.select([node.id]);
     if (reveal) {
       this.to.layout.show(node.id);
       this.to.layout.schedule();
     }
   }
 
-  addChild(parent: ReadonlyNode = this.stage.editor.selected): void {
-    this.startDraft(this.stage.editor.addChild(parent));
+  /** Puts back a selection from before, in the order selected (a pinch began: what its first finger selected is undone). */
+  restoreSelection(ids: readonly number[]): void {
+    this.editor.select(ids);
+  }
+
+  /** Selects the visible nodes from the first selected node to this node. */
+  pickRange(node: ReadonlyNode): void {
+    this.editor.pickRange(node);
+  }
+
+  /** Adds the node to the selection, or removes it. */
+  togglePick(node: ReadonlyNode): void {
+    this.editor.togglePick(node);
+  }
+
+  /** If several are selected, goes back to only the last one being selected. */
+  clearPicked(): void {
+    this.editor.clearPicked();
+  }
+
+  addChild(parent: ReadonlyNode = this.editor.selected): void {
+    this.startDraft(this.editor.addChild(parent));
   }
 
   private addSibling(node: ReadonlyNode, before = false): void {
-    this.startDraft(this.stage.editor.addSibling(node, before));
+    this.startDraft(this.editor.addSibling(node, before));
   }
 
   /** Starts typing the title in the empty node just added. Reports when it could not be placed. */
   private startDraft(added: { id: number | null; failure: Failure | null }): void {
     if (added.failure) this.to.messages.show(this.to.t(added.failure));
-    const node = added.id === null ? undefined : this.stage.editor.node(added.id);
+    const node = added.id === null ? undefined : this.editor.node(added.id);
     if (node) this.to.input.start(node, "title");
   }
 
   /** Starts editing. A multi-line input field for code, quotes, tables and comments; a one-line field for the rest (rules too). */
-  edit(node: ReadonlyNode = this.stage.editor.selected, initial?: string): void {
+  edit(node: ReadonlyNode = this.editor.selected, initial?: string): void {
     this.to.input.start(node, isMultiline(node) ? "block" : "title", initial);
   }
 
-  /** Deletes all selected nodes with their children. */
-  private deleteSelection(): void {
-    if (this.stage.editor.remove()) this.to.layout.show(this.stage.editor.selectedId);
+  /** Deletes the nodes with their children. Without nodes, all selected nodes. */
+  deleteNodes(nodes?: ReadonlyNode[]): void {
+    if (this.editor.remove(nodes)) this.to.layout.show(this.editor.selectedId);
   }
 
   /** Toggles bold, italic or highlight on the whole text of the selected nodes (all of them when several). The rule is in `Editor.toggleFormat`. */
   toggleFormat(mark: Mark): void {
-    this.stage.editor.toggleFormat(mark);
+    this.editor.toggleFormat(mark);
   }
 
   /** Toggles the leading icon of the selected nodes (all of them when several). If editing, commits first. The rule is in `Editor.toggleIcon`. */
   toggleNodeIcon(id: string): void {
-    this.stage.editor.toggleIcon(id);
+    this.editor.toggleIcon(id);
   }
 
   /** The selected nodes. With several selected, descendants of other selected nodes are dropped and the rest are in document order. */
   selection(): ReadonlyNode[] {
-    return this.stage.editor.selection();
+    return this.editor.selection();
   }
 
   /** The text to put on the clipboard: the selected nodes with their children as Markdown. All nodes when the root is selected. */
   copyText(nodes?: ReadonlyNode[]): string {
-    return this.stage.editor.copy(nodes);
+    return this.editor.copy(nodes);
   }
 
   /** Copies and removes the selected nodes, and returns the text to put on the clipboard. The root cannot be cut (returns an empty string). */
   cutText(nodes?: ReadonlyNode[]): string {
-    const text = this.stage.editor.cut(nodes);
-    if (text) this.to.layout.show(this.stage.editor.selectedId);
+    const text = this.editor.cut(nodes);
+    if (text) this.to.layout.show(this.editor.selectedId);
     return text;
   }
 
   /** Pastes the clipboard text as the last children of the node. The result is the same as dropping on the right half. */
-  pasteText(text: string, node: ReadonlyNode = this.stage.editor.selected): void {
-    if (this.stage.editor.paste(text, node)) this.to.layout.show(this.stage.editor.selectedId);
+  pasteText(text: string, node: ReadonlyNode = this.editor.selected): void {
+    if (this.editor.paste(text, node)) this.to.layout.show(this.editor.selectedId);
   }
 
   /** Toggles the checkbox. A bullet or numbered item without a checkbox becomes an unchecked task item. */
-  toggleCheck(node: ReadonlyNode = this.stage.editor.selected): void {
-    this.stage.editor.toggleCheck(node);
+  toggleCheck(node: ReadonlyNode = this.editor.selected): void {
+    this.editor.toggleCheck(node);
   }
 
   /**
    * Toggles open and closed. A node with children folds; tall code, quotes and tables switch between showing everything and cutting at the maximum height.
    * Whether code, a quote or a table is expanded is remembered only while open (stored neither in the file nor in the plugin data).
    */
-  toggleFold(node: ReadonlyNode = this.stage.editor.selected): void {
+  toggleFold(node: ReadonlyNode = this.editor.selected): void {
     if (!node.children.length) {
       if (!this.to.nodes.isLong(node)) return;
-      this.stage.editor.settleInput("showWholeBlock");
+      this.editor.settleInput("showWholeBlock");
       this.to.nodes.toggleExpanded(node.id);
       this.to.map.refresh();
       this.to.layout.show(node.id);
       return;
     }
-    this.stage.editor.toggleFold(node);
+    this.editor.toggleFold(node);
     this.to.layout.show(node.id);
   }
 
@@ -234,10 +265,10 @@ export class Commands implements CommandsPort {
   }
 
   private setAllCollapsed(collapsed: boolean): void {
-    this.stage.editor.settleInput("foldAll");
+    this.editor.settleInput("foldAll");
     // Unfolded nodes are rendered a moment later. Fitting before that would show one zoom and then another
     this.to.layout.requestFit(collapsed ? 0 : EXPAND_RENDER_WAIT_MS);
-    this.stage.editor.setAllCollapsed(collapsed);
+    this.editor.setAllCollapsed(collapsed);
     // After the change of the tree, which ends an earlier refitting
     this.to.viewport.fitOnLayout(!collapsed);
     // When nothing was folded or unfolded, nothing asks for a layout, and the view would not be fitted
@@ -249,9 +280,19 @@ export class Commands implements CommandsPort {
    * Does nothing when it cannot be placed. notify is whether to report that (not for drags; yes for moves by key).
    */
   private moveNode(node: ReadonlyNode, target: ReadonlyNode, zone: Zone, notify = false): boolean {
-    const result = this.stage.editor.move(node, target, zone);
+    const result = this.editor.move(node, target, zone);
     if (result === "failed" && notify) this.to.messages.show(this.to.t("cannotPlace"));
     return result === "moved";
+  }
+
+  /**
+   * Moves the nodes that were dragged, together. zone is relative to target. When one node moved, selectAfter is selected; when several moved, they all stay selected.
+   * Says nothing when they cannot be placed.
+   */
+  moveNodes(nodes: ReadonlyNode[], target: ReadonlyNode, zone: Zone, selectAfter: number): void {
+    if (!this.editor.moveAll(nodes, target, zone, selectAfter)) return;
+    this.to.layout.show(this.editor.selectedId);
+    this.to.map.refresh();
   }
 
   /** Jumps to a node: unfolds its folded ancestors, selects it and centers it on screen. The zoom does not change. */
@@ -259,19 +300,19 @@ export class Commands implements CommandsPort {
     // Tall code, quotes and tables are shown in full, since the target may be in the part cut off
     if (isMultiline(node)) this.to.nodes.expand(node.id);
     this.to.layout.centerOn(node.id);
-    this.stage.editor.revealAndSelect(node, true);
+    this.editor.revealAndSelect(node, true);
   }
 
   /** Shift+↑↓: moves to the neighbor by the same rule as ↑↓ and adds the nodes passed to the selection. Going back the way it came removes them. */
   private extend(up: boolean): void {
-    const next = this.stage.editor.extendSelection(up);
+    const next = this.editor.extendSelection(up);
     if (next === null) return;
     this.to.layout.show(next);
     this.to.layout.schedule();
   }
 
   private navigate(dir: Direction): void {
-    const node = this.stage.editor.selected;
+    const node = this.editor.selected;
     let next: ReadonlyNode | null = null;
 
     if (dir === "Right") {
@@ -295,7 +336,7 @@ export class Commands implements CommandsPort {
 
   /** Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up. */
   private shift(dir: Direction): void {
-    const node = this.stage.editor.selected;
+    const node = this.editor.selected;
     const parent = node.parent;
     if (!parent) return;
     const sibs = parent.children;
@@ -304,7 +345,7 @@ export class Commands implements CommandsPort {
     if (dir === "Up" || dir === "Down") {
       const other = sibs[i + (dir === "Up" ? -1 : 1)];
       if (!other) return;
-      if (!this.stage.editor.reorder(node, dir === "Up" ? -1 : 1)) this.to.messages.show(this.to.t("cannotPlace"));
+      if (!this.editor.reorder(node, dir === "Up" ? -1 : 1)) this.to.messages.show(this.to.t("cannotPlace"));
     } else if (dir === "Right") {
       // Make it the last child of the sibling above
       const prev = sibs[i - 1];
@@ -314,7 +355,7 @@ export class Commands implements CommandsPort {
       // Make it the sibling right below the parent
       this.moveNode(node, parent, "after", true);
     }
-    this.to.layout.show(this.stage.editor.selectedId);
+    this.to.layout.show(this.editor.selectedId);
     this.to.map.refresh();
   }
 }

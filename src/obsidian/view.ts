@@ -3,7 +3,6 @@ import {
   Keymap,
   MarkdownRenderer,
   Menu,
-  Platform,
   Scope,
   TFile,
   TextFileView,
@@ -15,12 +14,12 @@ import { hasBadNameChars, joinPath } from "../domain/names";
 import type { ReadonlyNode } from "../domain/tree";
 import { MindMap } from "../ui/mind-map";
 import type { MapHost } from "../ui/ports/host";
-import type { Device } from "../ui/rules/device";
-import { helpName } from "../ui/rules/help";
+import { DEVICES } from "../ui/rules/device";
 import type { Translate } from "../ui/rules/i18n";
 import { registeredKeys } from "../ui/rules/keymap";
 import { IGNORE_SWIPE } from "../ui/widgets/dom";
 import type { ExportFormat } from "../ui/widgets/export-image";
+import { currentDevice, isMac } from "./device";
 import { exportNode } from "./export-save";
 import { draggedLinks, importFiles } from "./file-import";
 import type { KeptHistories } from "./kept-histories";
@@ -53,11 +52,6 @@ export interface ViewOwner {
  */
 export const HELP_ICON = "mind-sweeper-help-icon";
 
-/** The kind of device Obsidian reports. */
-function device(): Device {
-  return Platform.isPhone ? "phone" : Platform.isMobile ? "tablet" : "desktop";
-}
-
 /**
  * The picture of the help button: a bare "?", the same drawing as the ❓ of the nodes. It is our own icon, not one of
  * Obsidian's, because older versions of Obsidian do not have the bare mark. Obsidian draws custom icons in a 100 x 100
@@ -85,10 +79,10 @@ export class MindMapView extends TextFileView {
     private owner: ViewOwner,
   ) {
     super(leaf);
-    this.screen = new PresentationScreen(this.containerEl, owner.t, Platform.isMobile);
-    // On a phone or a tablet fingers always move and zoom the map: Obsidian's own swipes (sidebars with one finger, back and
-    // forward with two) are kept off the map. The header keeps them
-    if (Platform.isMobile) this.contentEl.setAttribute(IGNORE_SWIPE, "true");
+    const { keepsSwipesOff } = DEVICES[currentDevice()];
+    this.screen = new PresentationScreen(this.containerEl, owner.t, keepsSwipesOff);
+    // Obsidian's own swipes are kept off the map only. The header keeps them
+    if (keepsSwipesOff) this.contentEl.setAttribute(IGNORE_SWIPE, "true");
     this.scope = new Scope(this.app.scope);
     // Give the keys the map uses priority over Obsidian hotkeys on the same keys (F2 = rename, for example). The list is built from the key table
     for (const [modifiers, key] of registeredKeys()) {
@@ -113,15 +107,14 @@ export class MindMapView extends TextFileView {
     const t = this.owner.t;
     this.ensureMap();
     // Buttons added later sit further left. From the left: search, present, expand all, collapse all, fit, Markdown, help.
-    // A phone's header has room for three: search, fit and Markdown. The others are in the pane's menu there (`onPaneMenu`),
-    // and the present button is shown only while presenting (as ⏸; hidden by CSS otherwise)
-    const phone = Platform.isPhone;
-    this.containerEl.classList.toggle("mind-sweeper-phone", phone);
-    this.containerEl.classList.toggle("mind-sweeper-mobile", Platform.isMobile);
-    if (!phone) this.addAction(HELP_ICON, t(helpName(device())), () => this.canvas?.toggleHelp(Platform.isMacOS));
+    // What a short header leaves out is in the pane's menu (`onPaneMenu`); its present button is hidden by CSS until a presentation runs
+    const profile = DEVICES[currentDevice()];
+    const short = profile.header === "short";
+    this.containerEl.classList.add(...profile.paneClasses);
+    if (!short) this.addAction(HELP_ICON, t(profile.helpName), () => this.canvas?.toggleHelp(isMac()));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
-    const folds = phone
+    const folds = short
       ? []
       : [
           this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll()),
@@ -130,7 +123,7 @@ export class MindMapView extends TextFileView {
     const present = this.addAction("play", t("presentStart"), () => this.setPresenting(!this.isPresenting));
     const search = this.addAction("search", t("search"), () => this.canvas?.openSearch());
     const keep = [fit, ...folds, present, search];
-    if (!phone) {
+    if (profile.headerZoom) {
       // Show the current zoom to the left of the buttons (not clickable; it does not overlap the map)
       const zoom = (this.zoomEl = search.ownerDocument.createElement("span"));
       zoom.className = "mind-sweeper-zoom";
@@ -155,10 +148,10 @@ export class MindMapView extends TextFileView {
         if (leaf === this.leaf) this.canvas?.focus();
       }),
     );
-    // On a phone Obsidian's navigation bar floats over the bottom of the pane: keep what the map shows there above it.
+    // Keep what the map shows at its bottom above Obsidian's navigation bar, which floats over the bottom of the pane.
     // Obsidian hides the bar by a class on the body (while the keyboard is open, in full screen), and slides it in and out:
     // it is measured again when the body's classes change, and once more a little after
-    if (Platform.isMobile) {
+    if (profile.avoidsBottomBar) {
       this.registerEvent(this.app.workspace.on("layout-change", () => this.measureBottom()));
       this.registerEvent(this.app.workspace.on("css-change", () => this.measureBottom()));
       const body = this.contentEl.ownerDocument.body;
@@ -170,7 +163,7 @@ export class MindMapView extends TextFileView {
   }
 
   onResize(): void {
-    if (Platform.isMobile) this.measureBottom();
+    if (DEVICES[currentDevice()].avoidsBottomBar) this.measureBottom();
   }
 
   private measureBottom(): void {
@@ -261,19 +254,20 @@ export class MindMapView extends TextFileView {
     const t = this.owner.t;
     const add = (title: string, icon: string, run: () => void) =>
       menu.addItem((item) => item.setTitle(title).setIcon(icon).setSection("pane").onClick(run));
-    const phone = Platform.isPhone;
+    const profile = DEVICES[currentDevice()];
+    const full = profile.paneMenu === "full";
     // The items follow the order of the header buttons (present, expand all, collapse all, Markdown, help), after undo and
     // redo. Undo and redo are here on every device: a phone and a tablet have no Ctrl+Z, and on desktop it is one more way in
     if (this.canvas) addHistoryItems(menu, this.canvas, t, "pane");
-    // On a phone, what does not fit in the header is here too
-    if (phone) {
+    // What does not fit in a short header is here too
+    if (full) {
       add(t("presentStart"), "play", () => this.setPresenting(true));
       add(t("expandAll"), "chevrons-up-down", () => this.canvas?.expandAll());
       add(t("collapseAll"), "chevrons-down-up", () => this.canvas?.collapseAll());
     }
     add(t("openAsMarkdown"), "file-text", () => void this.owner.showMarkdown(this.leaf));
-    if (phone) {
-      add(t(helpName(device())), HELP_ICON, () => this.canvas?.toggleHelp(Platform.isMacOS));
+    if (full) {
+      add(t(profile.helpName), HELP_ICON, () => this.canvas?.toggleHelp(isMac()));
       // Not an operation of the map, so it is last. The right sidebar (outline, properties) is here because Obsidian's swipe
       // that opens it is kept off the map
       add(t("openRightSidebar"), "sidebar-right", () => this.app.workspace.rightSplit.expand());
@@ -355,7 +349,7 @@ export class MindMapView extends TextFileView {
       note: { renameRoot: (title) => void this.renameFile(title) },
       presentation: { exit: () => this.setPresenting(false) },
       display: { onScaleChange: (scale) => this.showScale(scale) },
-      device: device(),
+      device: currentDevice(),
       t,
     };
   }

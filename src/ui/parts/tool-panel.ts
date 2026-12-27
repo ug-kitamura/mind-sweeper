@@ -34,18 +34,18 @@ export class ToolPanel implements PanelPort {
           this.to.commands.toggleNodeIcon(id);
           this.pressOutside();
         },
-        // On a phone the panel opens only while it is used, so the remembered state (shared with other devices) is left alone
+        // A panel that opens only while it is used leaves the remembered state alone
         onToggle: (open) => {
           if (!this.temporary) this.to.store.onPaletteToggle(open);
         },
       },
-      stage.device !== "phone" && stage.options.paletteOpen,
+      stage.profile.panel === "remembered" && stage.options.paletteOpen,
     );
   }
 
-  /** On a phone the panel would cover the map, so it starts collapsed and collapses again after one use. */
+  /** Whether the panel opens only while it is used: it starts collapsed and collapses again after one use. */
   private get temporary(): boolean {
-    return this.stage.device === "phone";
+    return this.stage.profile.panel === "whileUsed";
   }
 
   pressOutside(): void {

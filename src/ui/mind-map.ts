@@ -26,6 +26,7 @@ import { ToolPanel } from "./parts/tool-panel";
 import { Viewport } from "./parts/viewport";
 import type { MapHost, MapMessage, MapOptions, ViewState } from "./ports/host";
 import type { MapPort } from "./ports/parts";
+import { DEVICES } from "./rules/device";
 import { kindNotice, othersNotice, ruleNotice } from "./rules/notices";
 import { Stage } from "./stage";
 import type { ExportImage } from "./widgets/export-image";
@@ -66,7 +67,8 @@ export class MindMap implements MapPort {
   constructor(container: HTMLElement, host: MapHost, options: MapOptions) {
     this.editor = new Editor((change) => this.onEditorChange(change));
     this.editor.setDefaultIndent(options.defaultIndent);
-    const stage = (this.stage = new Stage(container, this.editor, options, host.device));
+    const profile = DEVICES[host.device];
+    const stage = (this.stage = new Stage(container, this.editor, options, profile));
     this.root = stage.root;
 
     // The table is filled while the parts are created. A part calls another only after everything is created (when an event or command arrives),
@@ -92,7 +94,7 @@ export class MindMap implements MapPort {
     p.history = new HistoryButtons(stage, p);
     p.editBar = new EditButtons(stage, p);
 
-    this.help = new HelpDialog(stage.root.ownerDocument, { device: host.device, t: host.t, onClose: () => this.focus() });
+    this.help = new HelpDialog(stage.root.ownerDocument, { profile, t: host.t, onClose: () => this.focus() });
 
     // Hand the root element's events to the parts
     stage.listen("keydown", (e) => {
@@ -109,10 +111,9 @@ export class MindMap implements MapPort {
     stage.listen("copy", (e) => p.clipboard.copy(e, false));
     stage.listen("cut", (e) => p.clipboard.copy(e, true));
     stage.listen("paste", (e) => p.clipboard.paste(e));
-    // On a phone or a tablet a long press makes the system lift a link, a picture or selected text and carry it (drag and drop).
-    // Dropped on the map it would come back as a file to import. Nothing in the map can be lifted there
+    // Keeps the system from lifting a link, a picture or selected text out of the map (drag and drop)
     stage.listen("dragstart", (e) => {
-      if (stage.device !== "desktop") e.preventDefault();
+      if (stage.profile.stopsSystemDrag) e.preventDefault();
     });
     stage.listen("dragover", (e) => p.drop.dragOver(e));
     stage.listen("dragleave", (e) => {

@@ -1,4 +1,4 @@
-// History buttons: "Undo" and "Redo" at the bottom left of the map, on a phone or a tablet (where there is no Ctrl+Z).
+// History buttons: "Undo" and "Redo" at the bottom left of the map, on the devices that have buttons there.
 import type { CommandsPort } from "../ports/parts";
 import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
@@ -11,7 +11,7 @@ type Needs = {
 };
 
 export class HistoryButtons {
-  /** The box holding the two buttons. null on desktop, where they do not exist. */
+  /** The box holding the two buttons. null on a device without them. */
   private el: HTMLElement | null = null;
   private undoEl: HTMLButtonElement | null = null;
   private redoEl: HTMLButtonElement | null = null;
@@ -20,7 +20,7 @@ export class HistoryButtons {
     private stage: Stage,
     private to: Needs,
   ) {
-    if (stage.device === "desktop") return;
+    if (!stage.profile.mapButtons) return;
     const doc = stage.root.ownerDocument;
     const el = (this.el = doc.createElement("div"));
     el.className = "mind-sweeper-ui mind-sweeper-history";

@@ -27,6 +27,10 @@ const UI_COORDINATOR = "src/ui/mind-map.ts";
 const UI_RULES = "src/ui/rules/";
 /** The folder of the small screen tools, which know nothing of the map. */
 const UI_WIDGETS = "src/ui/widgets/";
+/** The kinds of device. Only these two files may write them: the table of what differs between the devices, and the reader of Obsidian's `Platform`. */
+const DEVICE_KINDS = ["desktop", "tablet", "phone"];
+const DEVICE_TABLE = "src/ui/rules/device.ts";
+const PLATFORM_READER = "src/obsidian/device.ts";
 /** Earlier prefixes of CSS classes and variables. It is `mind-sweeper-` now. They must not remain in source or styles. */
 const OLD_PREFIX = /(^|[^a-z])hmm-/;
 const STYLES = "styles.css";
@@ -61,11 +65,13 @@ function partFolderOf(file) {
   return rest.length > 0 ? `${UI_PARTS}${name}/` : null;
 }
 
+/** The line of a node of the syntax tree. */
+const lineIn = (source, node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+
 /** Reads the imports of that file. Type-only imports are marked typeOnly. */
-function importsOf(file, text) {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.ES2020, true);
+function importsOf(source) {
   const found = [];
-  const lineOf = (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  const lineOf = (node) => lineIn(source, node);
   const typeOnlyClause = (clause) => {
     if (!clause) return false;
     if (clause.isTypeOnly) return true;
@@ -96,6 +102,20 @@ function importsOf(file, text) {
   };
   visit(source);
   return found;
+}
+
+/** Reports a kind of device written outside its two files (in a value or in a type), and `Platform` read outside its one file (imported, or taken from the whole module). */
+function reportDevice(file, source) {
+  const visit = (node) => {
+    if (ts.isStringLiteralLike(node) && DEVICE_KINDS.includes(node.text) && file !== DEVICE_TABLE && file !== PLATFORM_READER) {
+      report(file, lineIn(source, node), "device", `the kind of device ("${node.text}") is written only in ${DEVICE_TABLE} and ${PLATFORM_READER}. Read an entry of the table instead`);
+    }
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === "Platform" && file !== PLATFORM_READER) {
+      report(file, lineIn(source, node), "platform", `only ${PLATFORM_READER} may read Obsidian's Platform`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
 }
 
 /** The file a relative import points to. null for anything outside src or not found. */
@@ -129,7 +149,9 @@ for (const file of files) {
   const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
   if (lines > MAX_LINES) report(file, lines, "size", `${lines} lines. A file may have at most ${MAX_LINES} lines`);
 
-  for (const { spec, line, typeOnly } of importsOf(file, text)) {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.ES2020, true);
+  reportDevice(file, source);
+  for (const { spec, line, typeOnly } of importsOf(source)) {
     if (!spec.startsWith(".")) {
       const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
       const home = PACKAGES[name];
@@ -158,6 +180,9 @@ for (const file of files) {
     }
     if (file.startsWith(UI_WIDGETS) && layerOf(target) === "ui" && !target.startsWith(UI_WIDGETS) && !target.startsWith(UI_RULES)) {
       report(file, line, "widget", `a widget may not import a part, the coordinator, the stage or the port types (${target})`);
+    }
+    if (file.startsWith(UI_WIDGETS) && layerOf(target) === "editor") {
+      report(file, line, "widget", `a widget may not import the editor layer (${target})`);
     }
     const folder = partFolderOf(target);
     const inside = folder !== null && partFolderOf(file) === folder;

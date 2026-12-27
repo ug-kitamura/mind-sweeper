@@ -33,9 +33,9 @@ export class FileDrop implements DropPort {
     }
   }
 
-  /** While presenting nothing is taken. Neither on a phone or a tablet, for now (see `No drag and drop on mobile` in the file-import spec). */
+  /** While presenting nothing is taken. Neither on a device that takes no drops. */
   private get closed(): boolean {
-    return this.stage.editor.readOnly || this.stage.device !== "desktop";
+    return this.stage.editor.readOnly || !this.stage.profile.acceptsDrops;
   }
 
   /** Changes the color of the node to drop on while files are being dragged. */

@@ -20,6 +20,8 @@ const REAL_TIME_STEPS = [
   "Phone: a fast pinch carries the zoom on",
   // The view scrolls for as long as a carried node is held at an edge
   "Phone: while a finger carries a node at an edge of the map the view scrolls slowly",
+  // Here too the finger passes the edges of the map while it carries the node, and the view scrolls for as long as it is there
+  "Phone and tablet: a node held and then moved is carried with its label above the finger",
 ];
 
 const NUMBER = /-?\d+(?:\.\d+)?/g;

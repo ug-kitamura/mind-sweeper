@@ -1,16 +1,16 @@
-import type { Device } from "../rules/device";
-import { helpName, helpSections } from "../rules/help";
+import type { DeviceProfile } from "../rules/device";
+import { helpSections } from "../rules/help";
 import type { StringKey } from "../rules/i18n";
 import { IGNORE_SWIPE } from "./dom";
 import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
 
 export interface HelpHost {
-  readonly device: Device;
+  readonly profile: DeviceProfile;
   t(key: StringKey): string;
   onClose(): void;
 }
 
-/** The keyboard shortcut table (on a phone and a tablet, the table of finger operations). Shown in the middle of the window over a very faint backdrop. */
+/** The help: the table of keyboard shortcuts, of finger operations, or both. Shown in the middle of the window over a very faint backdrop. */
 export class HelpDialog {
   private el: HTMLElement | null = null;
 
@@ -34,14 +34,12 @@ export class HelpDialog {
       if (text !== undefined) node.textContent = text;
       return node;
     };
-    const { device } = this.host;
-    const name = t(helpName(device));
+    const { profile } = this.host;
+    const name = t(profile.helpName);
     const el = make("div", "mind-sweeper-help");
-    if (device !== "desktop") {
-      el.classList.add("is-touch");
-      // A finger that moves on the table must not open Obsidian's sidebars
-      el.setAttribute(IGNORE_SWIPE, "true");
-    }
+    if (profile.touch) el.classList.add("is-touch");
+    // A finger that moves on the table must not open Obsidian's sidebars
+    if (profile.keepsSwipesOff) el.setAttribute(IGNORE_SWIPE, "true");
     el.tabIndex = -1;
     const panel = make("div", "mind-sweeper-help-panel");
     panel.setAttribute("role", "dialog");
@@ -55,7 +53,7 @@ export class HelpDialog {
     close.addEventListener("click", () => this.close());
     head.append(make("div", "mind-sweeper-help-title", name), close);
     const body = make("div", "mind-sweeper-help-body");
-    for (const section of helpSections(device)) {
+    for (const section of helpSections(profile.help)) {
       const box = make("div", "mind-sweeper-help-section");
       const table = doc.createElement("table");
       for (const [keys, text, label] of section.rows) {

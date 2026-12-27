@@ -1,4 +1,4 @@
-import { Platform } from "obsidian";
+import { hasElectron } from "./device";
 
 /**
  * Takes the APIs available only on desktop (Electron), typed for just the parts used.
@@ -52,7 +52,7 @@ function nodeRequire(win: Window | null): NodeRequire | null {
 }
 
 function electronModule(win: Window | null): ElectronModule | null {
-  if (!Platform.isDesktopApp) return null;
+  if (!hasElectron()) return null;
   try {
     return (nodeRequire(win)?.("electron") as ElectronModule | undefined) ?? null;
   } catch {
@@ -61,7 +61,7 @@ function electronModule(win: Window | null): ElectronModule | null {
 }
 
 function electronRemote(win: Window | null): ElectronRemote | null {
-  if (!Platform.isDesktopApp) return null;
+  if (!hasElectron()) return null;
   try {
     const require = nodeRequire(win);
     return electronModule(win)?.remote ?? (require?.("@electron/remote") as ElectronRemote | undefined) ?? null;
@@ -72,7 +72,7 @@ function electronRemote(win: Window | null): ElectronRemote | null {
 
 /** The Electron window of that window (popouts too). Used to toggle fullscreen. */
 export function desktopWindow(win: Window | null): DesktopWindow | null {
-  if (!Platform.isDesktopApp) return null;
+  if (!hasElectron()) return null;
   const own = (win as { electronWindow?: DesktopWindow } | null)?.electronWindow;
   const target = own ?? electronRemote(win)?.getCurrentWindow?.();
   return typeof target?.setFullScreen === "function" ? target : null;
@@ -83,7 +83,7 @@ export function desktopWindow(win: Window | null): DesktopWindow | null {
  * The returned function returns where it wrote. null when cancelled.
  */
 export function saveWithDialog(): ((options: SaveDialogOptions, bytes: ArrayBuffer) => Promise<string | null>) | null {
-  if (!Platform.isDesktopApp) return null;
+  if (!hasElectron()) return null;
   try {
     const remote = electronRemote(window);
     const dialog = remote?.dialog;

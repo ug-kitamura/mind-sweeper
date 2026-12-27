@@ -28,6 +28,7 @@ Keep this file small. Do not add specs, design reasons or history here; write th
 - When something is added to the build, or its version is raised, update `THIRD-PARTY-NOTICES.md` (name, copyright notice, full license text; copy the text from the original file).
 - Lint: zero errors, and at most the three warnings left on purpose. Warnings cannot be turned off with line comments (the official configuration does not allow it). Do not use `keyCode`, `execCommand` or `innerHTML` in new places.
 - When adding or changing a rule in `src/domain/` or a command in `src/editor/`, add unit tests too. When changing a rule in `src/ui/rules/`, add unit tests too; when changing behavior in `src/ui/`, add interaction tests too. When adding or changing a key, update the key table (`src/ui/rules/keymap.ts`).
+- When something is to differ between desktop, a tablet and a phone, add an entry to the table `src/ui/rules/device.ts` and read it; do not compare the kind of device anywhere else.
 - Before committing, pushing or posting (files, commit messages, pull request titles and descriptions, comments), an AI assistant reviews the text for personal information that the shape rules of `npm run check:privacy` cannot find, such as a real name in a sentence or in a screenshot. People without an AI skip this; the shape rules are the gate (`openspec/specs/privacy-checks`).
 - When adding or changing wording, update both tables (`en` and `ja`) in `src/ui/rules/i18n.ts`.
 

@@ -213,7 +213,7 @@ export class InlineEditor implements InputPort {
       area.style.height = area.scrollHeight + 2 + "px";
     };
 
-    const touch = this.stage.device !== "desktop";
+    const enterBreaks = this.stage.profile.enterInMultiline === "newline";
     let done = false;
     const finish = (commit: boolean) => {
       if (done) return;
@@ -244,9 +244,9 @@ export class InlineEditor implements InputPort {
       if (e.key === "Escape") {
         e.preventDefault();
         finish(false);
-      } else if (e.key === "Enter" && (e.altKey || e.shiftKey || touch) && !e.ctrlKey && !e.metaKey) {
-        // Alt+Enter (and Shift+Enter) is a line break inside the node. On a phone or a tablet plain Enter is too:
-        // the on-screen keyboard has neither Alt nor Shift+Enter, and the "Edit" button commits
+      } else if (e.key === "Enter" && (e.altKey || e.shiftKey || enterBreaks) && !e.ctrlKey && !e.metaKey) {
+        // Alt+Enter (and Shift+Enter) is a line break inside the node. Where the device says so plain Enter is too,
+        // and the "Edit" button commits
         e.preventDefault();
         insertText(area, area.selectionStart, area.selectionEnd, "\n");
         resize();

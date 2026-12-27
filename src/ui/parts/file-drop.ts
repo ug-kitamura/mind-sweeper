@@ -32,6 +32,11 @@ export class FileDrop implements DropPort {
     }
   }
 
+  /** While presenting nothing is taken. Neither on a phone or a tablet, for now (see `No drag and drop on mobile` in the file-import spec). */
+  private get closed(): boolean {
+    return this.stage.editor.readOnly || this.stage.device !== "desktop";
+  }
+
   /** Changes the color of the node to drop on while files are being dragged. */
   dragOver(e: DragEvent): void {
     if (this.stage.destroyed || !e.dataTransfer) return;
@@ -39,7 +44,7 @@ export class FileDrop implements DropPort {
     const inside = this.draggedLinks(e).length > 0;
     if (!inside && !Array.from(e.dataTransfer.types).includes("Files")) return;
     e.preventDefault();
-    if (this.stage.editor.readOnly) return void (e.dataTransfer.dropEffect = "none");
+    if (this.closed) return void (e.dataTransfer.dropEffect = "none");
     // For a drag inside Obsidian, leave the effect to what the source decided (a mismatch would prevent the drop)
     if (!inside) e.dataTransfer.dropEffect = "copy";
     const node = this.to.input.editing ? null : this.stage.nodeFrom(e.target);
@@ -63,7 +68,7 @@ export class FileDrop implements DropPort {
     e.preventDefault();
     e.stopPropagation();
     this.setFileDrop(null);
-    if (this.stage.editor.readOnly) return;
+    if (this.closed) return;
     const files = links.length ? [] : carriedFiles(e.dataTransfer);
     if (this.to.input.editing) {
       if (links.length) this.insertLinks(links);

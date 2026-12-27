@@ -71,6 +71,15 @@
 - [x] 11.3 テスト: スマホの幅と広い幅での大きさと位置、パネルの位置
 - [x] 11.4 7.1〜7.3 をもう一度
 
+## 12. 指で編集に入らない（実機で試した結果）
+
+- [x] 12.1 仕様の差分: `pointer-operations`（指は編集しない）、`file-import`（スマホとタブレットではドラッグ&ドロップしない）
+- [x] 12.2 `src/ui/parts/pointer.ts`: スマホとタブレットの指は、長押しで編集しない、選んだ葉をタップしても編集しない、ノードの上からなぞるとマップが動く、選ぶのは離したとき
+- [x] 12.3 `src/ui/mind-map.ts`、`src/ui/parts/file-drop.ts`、`styles.css`: `dragstart` を止める、落とされた物を受け取らない、長押しの吹き出しを出さない
+- [x] 12.4 テスト: タップ 2 回、長押し、ノードの上からなぞる、開閉、PC の指、スマホでのドロップと `dragstart`
+- [x] 12.5 `docs/design-notes.md`、`docs/verification.md`
+- [ ] 12.6 7.1〜7.3 をもう一度
+
 ## 7. 確かめ
 
 - [x] 7.1 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`

@@ -102,6 +102,11 @@ export class MindMap implements MapPort {
     stage.listen("copy", (e) => p.clipboard.copy(e, false));
     stage.listen("cut", (e) => p.clipboard.copy(e, true));
     stage.listen("paste", (e) => p.clipboard.paste(e));
+    // On a phone or a tablet a long press makes the system lift a link, a picture or selected text and carry it (drag and drop).
+    // Dropped on the map it would come back as a file to import. Nothing in the map can be lifted there
+    stage.listen("dragstart", (e) => {
+      if (stage.device !== "desktop") e.preventDefault();
+    });
     stage.listen("dragover", (e) => p.drop.dragOver(e));
     stage.listen("dragleave", (e) => {
       if (!stage.root.contains(e.relatedTarget as Node | null)) p.drop.setFileDrop(null);

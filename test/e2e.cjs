@@ -6280,6 +6280,94 @@ const step = async (name, fn) => {
     });
   });
 
+  await step("Phone: a finger does not edit or move a node. A second tap on a node without children and a long press only select, and a drag from a node pans the view", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const text = (await t.state()).text;
+      // A node without children that is on screen
+      const leaf = "Markdown をそのままマップで編集する";
+      const b = await t.box(leaf);
+      const [x, y] = [b.x + 20, b.y + b.h / 2];
+      await t.tap(x, y);
+      await t.tap(x, y);
+      let now = await t.state();
+      assert.deepEqual([now.selected, now.editing], [[leaf], false], "tapped twice");
+      await t.fingers("touchStart", [[x, y]]);
+      await t.wait(1000);
+      now = await t.state();
+      assert.equal(now.editing, false, "held for a second");
+      await t.fingers("touchEnd", []);
+      await t.wait();
+      now = await t.state();
+      assert.deepEqual([now.selected, now.editing, now.text === text], [[leaf], false, true], "after the long press");
+
+      // A drag that starts on another node pans, and that node is not selected or moved
+      const from = await t.box("目的");
+      const start = [from.x + 15, from.y + from.h / 2];
+      await t.fingers("touchStart", [start]);
+      for (let i = 1; i <= 10; i++) {
+        await t.fingers("touchMove", [[start[0] - i * 10, start[1]]]);
+        await t.wait(16);
+      }
+      const during = await t.state();
+      assert.equal(during.ghost, false, "no node is being dragged");
+      await t.fingers("touchEnd", []);
+      await t.wait();
+      const after = await t.state();
+      assert.ok(Math.abs(after.tx - now.tx + 100) < 1, `moved ${after.tx - now.tx}`);
+      assert.deepEqual([after.selected, after.editing, after.text === text], [[leaf], false, true], "after the drag");
+
+      // Folding still works: a tap selects, a second tap on a node with children folds it
+      await t.tapNode("目的");
+      assert.deepEqual((await t.state()).selected, ["目的"]);
+      const open = (await t.state()).nodes;
+      await t.tapNode("目的");
+      assert.ok((await t.state()).nodes < open, "folded");
+      assert.equal((await t.state()).text, text);
+    });
+    // On desktop a finger still edits on a long press
+    await withTouch(1000, 700, "", async (t) => {
+      const b = await t.box("Markdown をそのままマップで編集する");
+      await t.fingers("touchStart", [[b.x + 20, b.y + b.h / 2]]);
+      await t.wait(700);
+      assert.equal((await t.state()).editing, true);
+      await t.fingers("touchEnd", []);
+      await t.page.keyboard.press("Escape");
+    });
+  });
+
+  await step("Phone: nothing in the map can be lifted by the system's drag and drop, and what is dropped is not taken. On desktop both work", async () => {
+    const lifted = (t) =>
+      t.page.evaluate(() => {
+        const event = new DragEvent("dragstart", { bubbles: true, cancelable: true });
+        document.querySelector(".mind-sweeper-node").dispatchEvent(event);
+        return !event.defaultPrevented;
+      });
+    const dropped = (t) =>
+      t.page.evaluate(async () => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(4)], "Web Archive.webarchive"));
+        const target = document.querySelector(".mind-sweeper-node");
+        const r = target.getBoundingClientRect();
+        for (const type of ["dragover", "drop"]) {
+          target.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+        }
+        await new Promise((done) => setTimeout(done, 500));
+        return window.h.log.created.slice();
+      });
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const text = (await t.state()).text;
+        assert.equal(await lifted(t), false, device);
+        assert.deepEqual(await dropped(t), [], device);
+        assert.equal((await t.state()).text, text, device);
+      });
+    }
+    await withTouch(1000, 700, "", async (t) => {
+      assert.equal(await lifted(t), true);
+      assert.deepEqual(await dropped(t), ["Web Archive.webarchive"]);
+    });
+  });
+
   await browser.close();
   assert.deepEqual(failures, [], "some checks failed");
   assert.deepEqual(errors, [], "errors in the console");

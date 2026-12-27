@@ -35,7 +35,7 @@ When the second finger lands, whatever the first finger had started MUST be undo
 - **THEN** the view does not move and nothing is selected
 
 ### Requirement: One finger acts as the left button
-A tap MUST act as a click and a drag with one finger MUST act as a drag with the left button, so that the rules of `Click`, `Moving the view` and `Long press to edit` apply to a finger as they are.
+A tap MUST act as a click and a drag with one finger MUST act as a drag with the left button, so that the rules of `Click`, `Moving the view` and `Long press to edit` apply to a finger as they are, except on Obsidian's mobile app (`A finger does not edit on mobile`).
 
 #### Scenario: Drag the background with a finger
 - **WHEN** one finger is put on the background and moved 100px
@@ -59,3 +59,26 @@ On Obsidian's mobile app (phones and tablets), where a finger is the main input,
 #### Scenario: Desktop
 - **WHEN** a map is opened on desktop
 - **THEN** the buttons of the panel are 28px square, as before
+
+### Requirement: A finger does not edit on mobile
+On Obsidian's mobile app, a finger MUST NOT start editing and MUST NOT move a node. A tap on a selected node without children and a long press MUST do nothing more than select. A drag that starts on a node MUST pan the view like a drag on the background, without selecting that node. A tap MUST still select, fold and unfold, toggle a checkbox, open a link and open the viewer. A mouse or a pen on mobile, and a finger on desktop, MUST behave as before.
+
+#### Scenario: Tap a selected node without children on a phone
+- **WHEN** on a phone a node without children is tapped, and tapped again
+- **THEN** the node is selected and no input field is shown
+
+#### Scenario: Long press on a phone
+- **WHEN** on a phone a finger is held on a node for a second and lifted
+- **THEN** the node is selected, no input field is shown and the note is unchanged
+
+#### Scenario: Drag from a node on a phone
+- **WHEN** on a phone, with the root selected, a finger is put on the node "Purpose" and moved 100px
+- **THEN** the view has moved 100px, the root is still selected, and the note is unchanged
+
+#### Scenario: Tap a selected node with children on a phone
+- **WHEN** on a phone a selected node with children is tapped
+- **THEN** it is folded
+
+#### Scenario: A finger on desktop
+- **WHEN** on desktop a finger is held on a node for 0.5 seconds
+- **THEN** editing starts, as with the mouse

@@ -43,6 +43,8 @@ type Press =
       /** The index, within the node, of the thumbnail pressed. */
       mediaIndex: number;
       onLink: boolean;
+      /** A finger on a phone or a tablet: it selects on lifting, pans on moving, and never edits or moves a node. */
+      finger: boolean;
       /** The timer waiting for a long press. 0 where a long press does not start editing (the root, the dot, the checkbox, while presenting). */
       timer: number;
       ghost: HTMLElement | null;
@@ -98,7 +100,10 @@ export class Pointer {
       // When one of several selected nodes is pressed, leave the selection as it is so that a drag can move them all
       const group = this.stage.editor.picked.includes(current.id);
       const wasSelected = !group && current.id === this.stage.editor.selectedId;
-      if (!group) this.to.commands.select(current);
+      // On a phone or a tablet a finger only looks: it selects when lifted (a drag from a node pans, and must not change
+      // the selection), and it neither edits nor moves a node
+      const finger = e.pointerType === "touch" && this.stage.device !== "desktop";
+      if (!group && !finger) this.to.commands.select(current);
       const thumb = target.closest<HTMLElement>(".mind-sweeper-thumb");
       const zone = thumb
         ? "media"
@@ -109,12 +114,12 @@ export class Pointer {
             : "node";
       const press: Extract<Press, { kind: "node" }> = {
         kind: "node", pointerId: e.pointerId, id: current.id, ids: [current.id], x: e.clientX, y: e.clientY,
-        dragging: false, wasSelected, group, zone, mediaIndex: Number(thumb?.dataset.index ?? 0), onLink,
+        dragging: false, wasSelected, group, zone, mediaIndex: Number(thumb?.dataset.index ?? 0), onLink, finger,
         timer: 0, ghost: null, target: null,
       };
       this.press = press;
       // A long press starts editing. The root (the file name) is F2 only. The dot and the checkbox are buttons, so a long press does nothing
-      if (!this.stage.editor.readOnly && current.parent && zone !== "fold" && zone !== "check") {
+      if (!this.stage.editor.readOnly && !finger && current.parent && zone !== "fold" && zone !== "check") {
         press.timer = this.stage.win.setTimeout(() => this.onLongPress(press), LONG_PRESS_MS);
       }
       // Keep a drag from a thumbnail from becoming the browser's image drag
@@ -213,9 +218,9 @@ export class Pointer {
       // Once it moves, it is not a long press
       this.stage.win.clearTimeout(press.timer);
       const node = this.stage.editor.node(press.id);
-      if (!node || press.onLink) return this.cancel();
-      if (!node.parent || this.stage.editor.readOnly) {
-        // The root cannot be moved, so it is treated as panning the view. While presenting, no node can be moved
+      if (!node || (press.onLink && !press.finger)) return this.cancel();
+      if (!node.parent || this.stage.editor.readOnly || press.finger) {
+        // The root cannot be moved, so it is treated as panning the view. While presenting, and with a finger on a phone or a tablet, no node can be moved
         this.press = { kind: "pan", pointerId: e.pointerId, x: press.x, y: press.y, tx: this.to.viewport.tx, ty: this.to.viewport.ty };
         this.stage.root.setPointerCapture(e.pointerId);
         this.stage.root.classList.add("is-panning");
@@ -285,7 +290,7 @@ export class Pointer {
     } else if (clicked && e.button === 0) {
       const node = this.stage.editor.node(clicked.id);
       if (!node) return;
-      if (clicked.group) this.to.commands.select(node);
+      if (clicked.group || clicked.finger) this.to.commands.select(node);
       // A click on the checkbox toggles it; a click on the dot at the right end or the mark below toggles open and closed.
       // A click on a selected node toggles the fold if it has children, and edits otherwise (the root is F2 only)
       if (clicked.zone === "media") this.to.thumbs.openViewer(node, clicked.mediaIndex);
@@ -293,7 +298,7 @@ export class Pointer {
       else if (clicked.zone === "fold") this.to.commands.toggleFold(node);
       else if (clicked.wasSelected && !clicked.onLink) {
         if (node.children.length) this.to.commands.toggleFold(node);
-        else if (node.parent) this.to.commands.edit(node);
+        else if (node.parent && !clicked.finger) this.to.commands.edit(node);
       }
     }
   }

@@ -817,6 +817,11 @@ textarea.mind-sweeper-block-field:focus {
    The panel buttons are 44px. The fold dot and the checkbox keep their look and get a transparent area of about 32px around them
    (they scale with the map, so at a small zoom the map is pinched larger first) ---- */
 
+/* A long press must not bring up the system's bubble for links and pictures (open, share, copy) */
+.mind-sweeper-touch {
+  -webkit-touch-callout: none;
+}
+
 .mind-sweeper-touch .mind-sweeper-palette {
   display: flex;
   flex-direction: column;

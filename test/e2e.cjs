@@ -7083,6 +7083,54 @@ const step = async (name, fn) => {
     });
   });
 
+  await step("Tablet: Obsidian's padding for every button on a tablet does not shrink the drawings of the map's own buttons (panel, undo, redo, edit, search bar)", async () => {
+    const drawings = (t) =>
+      t.page.evaluate(() => {
+        const out = {};
+        for (const [name, sel] of [["panel", ".mind-sweeper-palette-button"], ["history", ".mind-sweeper-history-button"], ["edit", ".mind-sweeper-edit-button"], ["search", ".mind-sweeper-search-button"]]) {
+          const sizes = [...document.querySelectorAll(".mind-sweeper-root " + sel)].map((b) => {
+            const svg = b.querySelector("svg");
+            const [r, box] = [svg ? svg.getBoundingClientRect() : { width: 0, height: 0 }, b.getBoundingClientRect()];
+            return [Math.round(r.width), Math.round(r.height), Math.round(box.width), getComputedStyle(b).paddingLeft];
+          });
+          out[name] = { count: sizes.length, drawing: Math.min(...sizes.map((s) => Math.min(s[0], s[1]))), button: Math.min(...sizes.map((s) => s[2])), padding: [...new Set(sizes.map((s) => s[3]))] };
+        }
+        return out;
+      });
+    const sizes = {};
+    for (const device of ["tablet", "phone", ""]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        if (device === "tablet") {
+          // The harness carries Obsidian's rule: a button without the map's classes gets its padding there
+          const padded = await t.page.evaluate(() => {
+            const b = document.body.appendChild(document.createElement("button"));
+            const p = getComputedStyle(b).paddingLeft;
+            b.remove();
+            return p;
+          });
+          assert.equal(padded, "20px", "Obsidian's rule is in force");
+        }
+        if (device === "phone") {
+          // The panel is collapsed on a phone: open it to measure its buttons
+          await t.page.evaluate(() => document.querySelector(".mind-sweeper-palette-toggle")?.click());
+          await t.wait();
+        }
+        await t.page.evaluate(() => window.h.view.canvas.openSearch());
+        await t.wait();
+        sizes[device] = await drawings(t);
+      });
+    }
+    const tablet = sizes.tablet;
+    assert.ok(tablet.panel.count > 10 && tablet.history.count === 2 && tablet.edit.count === 1 && tablet.search.count >= 2, JSON.stringify(tablet));
+    for (const name of ["panel", "history", "edit", "search"]) {
+      assert.deepEqual(tablet[name].padding, ["0px"], name);
+      assert.ok(tablet[name].drawing >= 14, `${name}: the drawing is ${tablet[name].drawing}px in a ${tablet[name].button}px button`);
+    }
+    // The same drawings as on a phone (both are sized for fingers), and the panel and the search bar no smaller than on desktop
+    assert.deepEqual([tablet.history.drawing, tablet.edit.drawing], [sizes.phone.history.drawing, sizes.phone.edit.drawing]);
+    assert.ok(tablet.panel.drawing >= sizes[""].panel.drawing && tablet.search.drawing >= sizes[""].search.drawing, JSON.stringify(sizes));
+  });
+
   /** What Obsidian's mobile app does after a finger has been held still for 0.8 seconds: a contextmenu with no button, at the finger. true when it was refused. */
   const obsidianAsksMenu = (t, x, y) =>
     t.page.evaluate(

@@ -722,6 +722,21 @@ textarea.mind-sweeper-block-field:focus {
 
 /* ---- Parts laid over the map (the panel, the search bar) ---- */
 
+/* Obsidian pads every button on a tablet (`.is-tablet button:not(.clickable-icon, .stepper-button)`, 4px 20px), with a selector
+   stronger than the resets of the buttons below. In a 44px button that leaves 4px for the drawing (seen on a real iPad: the
+   drawings of the panel and of the buttons at the bottom left shrank to dots). None of the map's own buttons has padding */
+button:is(
+    .mind-sweeper-palette-button,
+    .mind-sweeper-history-button,
+    .mind-sweeper-edit-button,
+    .mind-sweeper-search-button,
+    .mind-sweeper-viewer-play,
+    .mind-sweeper-viewer-button,
+    .mind-sweeper-help-close
+  ):not(.clickable-icon):not(.stepper-button) {
+  padding: 0;
+}
+
 .mind-sweeper-ui {
   position: absolute;
   z-index: 5;

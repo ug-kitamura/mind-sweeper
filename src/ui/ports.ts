@@ -21,6 +21,12 @@ export interface MapOptions {
   defaultIndent: IndentUnit;
 }
 
+/**
+ * The kind of device. `tablet` and `phone` are Obsidian's mobile app, where a finger is the main input.
+ * It is not part of the options because it is not a setting (the options are stored as they are).
+ */
+export type Device = "desktop" | "tablet" | "phone";
+
 /** The view state remembered per file. */
 export interface ViewState {
   scale: number;
@@ -162,6 +168,7 @@ export interface MapHost {
   note: NotePort;
   presentation: PresentationPort;
   display: DisplayPort;
+  device: Device;
   t: Translate;
 }
 
@@ -184,12 +191,19 @@ export interface ViewportPort {
   moveTo(tx: number, ty: number): void;
   /** Pans the view (the map moves by dx, dy). */
   panBy(dx: number, dy: number): void;
+  /** Two fingers moved: zooms by factor around the point between them (client coordinates), after moving the view by (dx, dy). */
+  pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void;
   /**
    * Decides how the fit requested for the next layout fits. whole: the whole map like "Fit to view", and again on every layout
    * for a while, until the user pans or zooms. Not whole: like a note opened for the first time, once.
    */
   fitOnLayout(whole: boolean): void;
-  /** Stops a pan that is in motion. */
+  /**
+   * Carries the view on after a fast swipe or pinch: it keeps moving at (vx, vy) px per ms and zooming at zoom
+   * (change of the logarithm of the zoom per ms) around a client point, more and more slowly, until it stops.
+   */
+  glide(vx: number, vy: number, zoom: number, clientX: number, clientY: number): void;
+  /** Stops a pan that is in motion (animated, or carried on after a swipe or pinch). */
   stopPan(): void;
   /** Stops keeping the centered node centered. */
   releaseCenter(): void;
@@ -205,7 +219,7 @@ export interface ViewportPort {
   settleCenter(id: number | null, animate: boolean): void;
   /** Makes the view right after opening the baseline for notifications (merely opening does not notify the outside). */
   markBaseline(): void;
-  /** Advances the pan animation one frame. true if it continues. */
+  /** Advances the pan animation and what is carried on after a swipe or pinch one frame. true if either continues. */
   stepPan(now: number): boolean;
   /** If the view state differs from what was last reported, tells the outside after a short wait. */
   noteView(): void;
@@ -349,6 +363,8 @@ export interface FinderPort {
 export interface PanelPort {
   /** Reflects the icons and marks of the selected nodes on the panel. */
   update(): void;
+  /** The map outside the panel was pressed. On a phone the open panel collapses. */
+  pressOutside(): void;
 }
 
 /** Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify). */

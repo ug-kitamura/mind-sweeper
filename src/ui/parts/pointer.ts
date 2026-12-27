@@ -1,15 +1,16 @@
-// Pointer: press (select, fold, checkbox, edit), drag (move nodes, pan the view), long press, right-click.
+// Pointer: press (select, fold, checkbox, edit), drag (move nodes, pan the view), long press, right-click, two fingers (pinch).
 import { commentInner, linePrefix } from "../../domain/markdown";
 import { ReadonlyNode, isAncestorOrSelf, isBlock } from "../../domain/tree";
 import type {
   CommandsPort, InputPort, KeysPort, LayoutPort, MapPort, MenuPort, RangePort, ThumbsPort, Translate, ViewportPort,
 } from "../ports";
+import { Tracker, panMomentum, zoomMomentum } from "../momentum";
 import type { Stage } from "../stage";
 
 type Needs = {
   map: MapPort;
   layout: Pick<LayoutPort, "show">;
-  viewport: Pick<ViewportPort, "tx" | "ty" | "moveTo" | "stopPan" | "releaseCenter">;
+  viewport: Pick<ViewportPort, "tx" | "ty" | "moveTo" | "stopPan" | "releaseCenter" | "pinch" | "glide">;
   input: Pick<InputPort, "editing" | "focus">;
   range: Pick<RangePort, "setFieldRange" | "openEditMenu">;
   keys: Pick<KeysPort, "openMenuOnce">;
@@ -24,7 +25,11 @@ const DRAG_THRESHOLD = 6;
 const LONG_PRESS_MS = 500;
 
 type Press =
-  | { kind: "pan"; pointerId: number; x: number; y: number; tx: number; ty: number }
+  | {
+      kind: "pan"; pointerId: number; x: number; y: number; tx: number; ty: number;
+      /** How fast the finger is going, to carry the view on when it is lifted. null where there is no momentum (the mouse, the pen, desktop). */
+      track: Tracker | null;
+    }
   | {
       kind: "node";
       pointerId: number;
@@ -43,6 +48,8 @@ type Press =
       /** The index, within the node, of the thumbnail pressed. */
       mediaIndex: number;
       onLink: boolean;
+      /** A finger on a phone or a tablet: it selects on lifting, pans on moving, and never edits or moves a node. */
+      finger: boolean;
       /** The timer waiting for a long press. 0 where a long press does not start editing (the root, the dot, the checkbox, while presenting). */
       timer: number;
       ghost: HTMLElement | null;
@@ -56,6 +63,16 @@ interface DropTarget {
 
 export class Pointer {
   private press: Press | null = null;
+  /** The fingers on the map (pointer id → client position). The mouse and the pen are not kept here. */
+  private fingers = new Map<number, { x: number; y: number }>();
+  /** The two fingers of the pinch in progress. */
+  private pinching: [number, number] | null = null;
+  /** How fast the pinch is changing the zoom (the logarithm of the distance between the fingers), and the point between the fingers. */
+  private pinchTrack: { tracker: Tracker; x: number; y: number } | null = null;
+  /** After a pinch, fingers do nothing until all of them have been lifted (so the one that stays does not pan or select). */
+  private idle = false;
+  /** The selection before the first finger landed, in the order selected. A second finger puts it back. */
+  private selectionBefore: number[] = [];
 
   constructor(
     private stage: Stage,
@@ -72,6 +89,7 @@ export class Pointer {
     }
     this.to.viewport.releaseCenter();
     if (e.button === 2 || target.closest(".mind-sweeper-field, .mind-sweeper-suggest")) return;
+    if (e.pointerType === "touch" && !this.fingerDown(e)) return;
     const node = this.stage.nodeFrom(target);
     if (node && e.button === 0) {
       this.stage.editor.settleInput("pressNode");
@@ -89,7 +107,10 @@ export class Pointer {
       // When one of several selected nodes is pressed, leave the selection as it is so that a drag can move them all
       const group = this.stage.editor.picked.includes(current.id);
       const wasSelected = !group && current.id === this.stage.editor.selectedId;
-      if (!group) this.to.commands.select(current);
+      // On a phone or a tablet a finger only looks: it selects when lifted (a drag from a node pans, and must not change
+      // the selection), and it neither edits nor moves a node
+      const finger = e.pointerType === "touch" && this.stage.device !== "desktop";
+      if (!group && !finger) this.to.commands.select(current);
       const thumb = target.closest<HTMLElement>(".mind-sweeper-thumb");
       const zone = thumb
         ? "media"
@@ -100,12 +121,12 @@ export class Pointer {
             : "node";
       const press: Extract<Press, { kind: "node" }> = {
         kind: "node", pointerId: e.pointerId, id: current.id, ids: [current.id], x: e.clientX, y: e.clientY,
-        dragging: false, wasSelected, group, zone, mediaIndex: Number(thumb?.dataset.index ?? 0), onLink,
+        dragging: false, wasSelected, group, zone, mediaIndex: Number(thumb?.dataset.index ?? 0), onLink, finger,
         timer: 0, ghost: null, target: null,
       };
       this.press = press;
       // A long press starts editing. The root (the file name) is F2 only. The dot and the checkbox are buttons, so a long press does nothing
-      if (!this.stage.editor.readOnly && current.parent && zone !== "fold" && zone !== "check") {
+      if (!this.stage.editor.readOnly && !finger && current.parent && zone !== "fold" && zone !== "check") {
         press.timer = this.stage.win.setTimeout(() => this.onLongPress(press), LONG_PRESS_MS);
       }
       // Keep a drag from a thumbnail from becoming the browser's image drag
@@ -114,20 +135,116 @@ export class Pointer {
     }
     this.stage.editor.settleInput("pressCanvas");
     this.to.input.focus();
-    this.press = { kind: "pan", pointerId: e.pointerId, x: e.clientX, y: e.clientY, tx: this.to.viewport.tx, ty: this.to.viewport.ty };
+    this.press = {
+      kind: "pan", pointerId: e.pointerId, x: e.clientX, y: e.clientY, tx: this.to.viewport.tx, ty: this.to.viewport.ty,
+      track: this.tracker(e, [e.clientX, e.clientY]),
+    };
     this.stage.root.setPointerCapture(e.pointerId);
     this.stage.root.classList.add("is-panning");
     this.to.viewport.stopPan();
     e.preventDefault();
   }
 
+  /** Starts measuring a speed. Only a finger on a phone or a tablet carries the view on after it is lifted. */
+  private tracker(e: PointerEvent, values: number[]): Tracker | null {
+    if (e.pointerType !== "touch" || this.stage.device === "desktop") return null;
+    const tracker = new Tracker();
+    tracker.add(e.timeStamp, values);
+    return tracker;
+  }
+
+  /**
+   * A finger landed. false when it must not start a press of its own: it is the second finger (a pinch starts,
+   * and what the first finger had started is undone), a third one, or one that landed before all were lifted after a pinch.
+   */
+  private fingerDown(e: PointerEvent): boolean {
+    // The first finger of a new touch. Anything left over (a lift that never arrived) is forgotten
+    if (e.isPrimary) {
+      this.fingers.clear();
+      this.pinching = null;
+      this.idle = false;
+    }
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.idle || this.fingers.size > 2) return false;
+    if (this.fingers.size === 1) {
+      const picked = this.stage.editor.picked;
+      this.selectionBefore = picked.length ? [...picked] : [this.stage.editor.selectedId];
+      return true;
+    }
+    // The second finger: the long press, the drag and the selection of the first one are undone
+    this.cancel();
+    const before = this.selectionBefore.filter((id) => this.stage.editor.node(id));
+    if (before.length) this.stage.editor.select(before);
+    const [first, second] = [...this.fingers.keys()];
+    this.pinching = [first, second];
+    const [a, b] = [...this.fingers.values()];
+    const tracker = this.tracker(e, [Math.log(Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)))]);
+    this.pinchTrack = tracker && { tracker, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    this.to.viewport.stopPan();
+    e.preventDefault();
+    return false;
+  }
+
+  /** A finger moved. true when the move was a pinch or must be ignored (not a press of its own). */
+  private fingerMove(e: PointerEvent): boolean {
+    const at = this.fingers.get(e.pointerId);
+    if (!at) return false;
+    const pinch = this.pinching;
+    if (!pinch || !pinch.includes(e.pointerId)) {
+      at.x = e.clientX;
+      at.y = e.clientY;
+      return this.idle;
+    }
+    const other = this.fingers.get(pinch[0] === e.pointerId ? pinch[1] : pinch[0]);
+    if (!other) return true;
+    const before = { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2, span: Math.hypot(at.x - other.x, at.y - other.y) };
+    at.x = e.clientX;
+    at.y = e.clientY;
+    const x = (at.x + other.x) / 2;
+    const y = (at.y + other.y) / 2;
+    const span = Math.hypot(at.x - other.x, at.y - other.y);
+    // Fingers that touch each other give no usable ratio
+    const factor = before.span > 1 && span > 1 ? span / before.span : 1;
+    this.to.viewport.pinch(x, y, factor, x - before.x, y - before.y);
+    if (this.pinchTrack && span > 1) {
+      this.pinchTrack.tracker.add(e.timeStamp, [Math.log(span)]);
+      this.pinchTrack.x = x;
+      this.pinchTrack.y = y;
+    }
+    return true;
+  }
+
+  /** A finger was lifted (or lost: then nothing is carried on). true when it was part of a pinch or was being ignored. */
+  private fingerUp(e: PointerEvent, lifted: boolean): boolean {
+    if (!this.fingers.delete(e.pointerId)) return false;
+    const ignored = this.idle || !!this.pinching;
+    if (this.pinching?.includes(e.pointerId)) {
+      this.pinching = null;
+      // A pinch that was still changing the zoom fast when it ended carries the zoom on a little
+      const track = this.pinchTrack;
+      const rate = lifted && track ? zoomMomentum(track.tracker.velocity(e.timeStamp)?.[0] ?? 0) : 0;
+      if (track && rate) this.to.viewport.glide(0, 0, rate, track.x, track.y);
+      this.pinchTrack = null;
+    }
+    this.idle = ignored && this.fingers.size > 0;
+    return ignored;
+  }
+
+  /** The pointer was taken away (the system took over the touch, for example). Whatever was in progress is dropped. */
+  lost(e: PointerEvent): void {
+    if (e.pointerType === "touch" && this.fingerUp(e, false)) return;
+    if (!this.press || this.press.pointerId === e.pointerId) this.cancel();
+  }
+
   move(e: PointerEvent): void {
+    if (e.pointerType === "touch" && this.fingerMove(e)) return;
     const press = this.press;
     if (!press || press.pointerId !== e.pointerId) return;
     const dx = e.clientX - press.x;
     const dy = e.clientY - press.y;
     if (press.kind === "pan") {
       this.to.viewport.moveTo(press.tx + dx, press.ty + dy);
+      press.track?.add(e.timeStamp, [e.clientX, e.clientY]);
       return;
     }
     if (!press.dragging) {
@@ -135,10 +252,13 @@ export class Pointer {
       // Once it moves, it is not a long press
       this.stage.win.clearTimeout(press.timer);
       const node = this.stage.editor.node(press.id);
-      if (!node || press.onLink) return this.cancel();
-      if (!node.parent || this.stage.editor.readOnly) {
-        // The root cannot be moved, so it is treated as panning the view. While presenting, no node can be moved
-        this.press = { kind: "pan", pointerId: e.pointerId, x: press.x, y: press.y, tx: this.to.viewport.tx, ty: this.to.viewport.ty };
+      if (!node || (press.onLink && !press.finger)) return this.cancel();
+      if (!node.parent || this.stage.editor.readOnly || press.finger) {
+        // The root cannot be moved, so it is treated as panning the view. While presenting, and with a finger on a phone or a tablet, no node can be moved
+        this.press = {
+          kind: "pan", pointerId: e.pointerId, x: press.x, y: press.y, tx: this.to.viewport.tx, ty: this.to.viewport.ty,
+          track: this.tracker(e, [e.clientX, e.clientY]),
+        };
         this.stage.root.setPointerCapture(e.pointerId);
         this.stage.root.classList.add("is-panning");
         return;
@@ -188,13 +308,18 @@ export class Pointer {
   }
 
   up(e: PointerEvent): void {
+    if (e.pointerType === "touch" && this.fingerUp(e, true)) return;
     const press = this.press;
     if (!press || press.pointerId !== e.pointerId) return;
+    // A finger that was still panning fast when it was lifted carries the view on
+    const speed = press.kind === "pan" ? press.track?.velocity(e.timeStamp) : null;
+    const carry = speed ? panMomentum(speed[0], speed[1]) : null;
     const drop = press.kind === "node" && press.dragging ? press.target : null;
     const clicked = press.kind === "node" && !press.dragging ? press : null;
     const dragId = press.kind === "node" ? press.id : null;
     const dragIds = press.kind === "node" ? press.ids : [];
     this.cancel();
+    if (carry) this.to.viewport.glide(carry.vx, carry.vy, 0, e.clientX, e.clientY);
     if (drop && dragId !== null) {
       const nodes = dragIds.map((id) => this.stage.editor.node(id)).filter((n): n is ReadonlyNode => !!n);
       const target = this.stage.editor.node(drop.id);
@@ -206,7 +331,7 @@ export class Pointer {
     } else if (clicked && e.button === 0) {
       const node = this.stage.editor.node(clicked.id);
       if (!node) return;
-      if (clicked.group) this.to.commands.select(node);
+      if (clicked.group || clicked.finger) this.to.commands.select(node);
       // A click on the checkbox toggles it; a click on the dot at the right end or the mark below toggles open and closed.
       // A click on a selected node toggles the fold if it has children, and edits otherwise (the root is F2 only)
       if (clicked.zone === "media") this.to.thumbs.openViewer(node, clicked.mediaIndex);
@@ -214,7 +339,7 @@ export class Pointer {
       else if (clicked.zone === "fold") this.to.commands.toggleFold(node);
       else if (clicked.wasSelected && !clicked.onLink) {
         if (node.children.length) this.to.commands.toggleFold(node);
-        else if (node.parent) this.to.commands.edit(node);
+        else if (node.parent && !clicked.finger) this.to.commands.edit(node);
       }
     }
   }

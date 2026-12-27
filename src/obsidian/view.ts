@@ -22,7 +22,7 @@ import { draggedLinks, importFiles } from "./file-import";
 import type { KeptHistories } from "./kept-histories";
 import { suggestLinks } from "./link-suggestions";
 import { MenuContext, showEditMenu, showNodeMenu } from "./menus";
-import { PresentationScreen } from "./presentation";
+import { IGNORE_SWIPE, PresentationScreen } from "./presentation";
 import type { StoredData } from "./stored-data";
 import { folderOfFile } from "./vault-paths";
 
@@ -75,7 +75,10 @@ export class MindMapView extends TextFileView {
     private owner: ViewOwner,
   ) {
     super(leaf);
-    this.screen = new PresentationScreen(this.containerEl, owner.t);
+    this.screen = new PresentationScreen(this.containerEl, owner.t, Platform.isMobile);
+    // On a phone or a tablet fingers always move and zoom the map: Obsidian's own swipes (sidebars with one finger, back and
+    // forward with two) are kept off the map. The header keeps them
+    if (Platform.isMobile) this.contentEl.setAttribute(IGNORE_SWIPE, "true");
     this.scope = new Scope(this.app.scope);
     // Give the keys the map uses priority over Obsidian hotkeys on the same keys (F2 = rename, for example). The list is built from the key table
     for (const [modifiers, key] of registeredKeys()) {
@@ -99,22 +102,34 @@ export class MindMapView extends TextFileView {
     await super.onOpen();
     const t = this.owner.t;
     this.ensureMap();
-    // Buttons added later sit further left. From the left: search, present, expand all, collapse all, fit, Markdown, help
-    this.addAction(HELP_ICON, t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
+    // Buttons added later sit further left. From the left: search, present, expand all, collapse all, fit, Markdown, help.
+    // A phone's header has room for three: search, fit and Markdown. The others are in the pane's menu there (`onPaneMenu`),
+    // and the present button is shown only while presenting (as ⏸; hidden by CSS otherwise)
+    const phone = Platform.isPhone;
+    this.containerEl.classList.toggle("mind-sweeper-phone", phone);
+    if (!phone) this.addAction(HELP_ICON, t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
-    const collapse = this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll());
-    const expand = this.addAction("chevrons-up-down", t("expandAll"), () => this.canvas?.expandAll());
+    const folds = phone
+      ? []
+      : [
+          this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll()),
+          this.addAction("chevrons-up-down", t("expandAll"), () => this.canvas?.expandAll()),
+        ];
     const present = this.addAction("play", t("presentStart"), () => this.setPresenting(!this.isPresenting));
     const search = this.addAction("search", t("search"), () => this.canvas?.openSearch());
-    // Show the current zoom to the left of the buttons (not clickable; it does not overlap the map)
-    const zoom = (this.zoomEl = search.ownerDocument.createElement("span"));
-    zoom.className = "mind-sweeper-zoom";
-    zoom.setAttribute("aria-label", t("zoom"));
-    search.parentElement?.prepend(zoom);
-    this.showScale(this.scale);
+    const keep = [fit, ...folds, present, search];
+    if (!phone) {
+      // Show the current zoom to the left of the buttons (not clickable; it does not overlap the map)
+      const zoom = (this.zoomEl = search.ownerDocument.createElement("span"));
+      zoom.className = "mind-sweeper-zoom";
+      zoom.setAttribute("aria-label", t("zoom"));
+      search.parentElement?.prepend(zoom);
+      this.showScale(this.scale);
+      keep.push(zoom);
+    }
     // While presenting, only these stay in the header
-    this.screen.setButtons([fit, collapse, expand, present, search, zoom], present);
+    this.screen.setButtons(keep, present);
 
     // Make internal links in the text open on click
     this.registerDomEvent(this.contentEl, "click", (evt) => {
@@ -208,13 +223,19 @@ export class MindMapView extends TextFileView {
   }
 
   onPaneMenu(menu: Menu, source: string): void {
-    menu.addItem((item) =>
-      item
-        .setTitle(this.owner.t("openAsMarkdown"))
-        .setIcon("file-text")
-        .setSection("pane")
-        .onClick(() => void this.owner.showMarkdown(this.leaf)),
-    );
+    const t = this.owner.t;
+    const add = (title: string, icon: string, run: () => void) =>
+      menu.addItem((item) => item.setTitle(title).setIcon(icon).setSection("pane").onClick(run));
+    add(t("openAsMarkdown"), "file-text", () => void this.owner.showMarkdown(this.leaf));
+    // On a phone, what does not fit in the header. The right sidebar (outline, properties) is here because
+    // Obsidian's swipe that opens it is kept off the map
+    if (Platform.isPhone) {
+      add(t("expandAll"), "chevrons-up-down", () => this.canvas?.expandAll());
+      add(t("collapseAll"), "chevrons-down-up", () => this.canvas?.collapseAll());
+      add(t("presentStart"), "play", () => this.setPresenting(true));
+      add(t("openRightSidebar"), "sidebar-right", () => this.app.workspace.rightSplit.expand());
+      add(t("help"), HELP_ICON, () => this.canvas?.toggleHelp(Platform.isMacOS));
+    }
     super.onPaneMenu(menu, source);
   }
 
@@ -281,6 +302,7 @@ export class MindMapView extends TextFileView {
       note: { renameRoot: (title) => void this.renameFile(title) },
       presentation: { exit: () => this.setPresenting(false) },
       display: { onScaleChange: (scale) => this.showScale(scale) },
+      device: Platform.isPhone ? "phone" : Platform.isMobile ? "tablet" : "desktop",
       t,
     };
   }

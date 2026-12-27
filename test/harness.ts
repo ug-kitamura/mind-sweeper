@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/obsidian/view";
-import { FileSystemAdapter, MarkdownView, TFile, customIcons, log } from "./obsidian-mock";
+import { FileSystemAdapter, MarkdownView, Platform, TFile, customIcons, log } from "./obsidian-mock";
 // The bytes of the picture fixtures (esbuild's binary loader), for `Vault.readBinary`
 import animGif from "./fixtures/anim.gif";
 import diagramPng from "./fixtures/diagram.png";
@@ -132,6 +132,8 @@ async function start() {
   const state = {
     sidebar: false,
     viewStates: [] as any[],
+    /** The sidebars that were asked to open ("left", "right"), in order. */
+    expanded: [] as string[],
     vaultHandlers: {} as Record<string, (...args: any[]) => void>,
     /** The note panes in the Markdown view (none until a test opens one). */
     noteLeaves: [] as any[],
@@ -167,6 +169,8 @@ async function start() {
       getLastOpenFiles: () => ["議事録/2026-12-08 定例.md"],
       getLeaf: () => leaf,
       openLinkText: async (href: string) => void log.opened.push(href),
+      leftSplit: { expand: () => void state.expanded.push("left") },
+      rightSplit: { expand: () => void state.expanded.push("right") },
     },
     metadataCache: {
       // The images and videos in the vault. Looked up by the last name of the path
@@ -215,6 +219,11 @@ async function start() {
     setViewState: async (viewState: any) => void state.viewStates.push(viewState),
   };
   const params = new URLSearchParams(location.search);
+  // `?device=phone` or `?device=tablet`: what Obsidian's mobile app reports
+  const device = params.get("device");
+  if (device === "phone" || device === "tablet") {
+    Object.assign(Platform, { isDesktopApp: false, isDesktop: false, isMobileApp: true, isMobile: true, isPhone: device === "phone", isTablet: device === "tablet" });
+  }
   const plugin: any = new (MindSweeperPlugin as any)(app, { id: "mind-sweeper" });
   // Most e2e tests are written for the shape with the "Default indentation" setting at 2 spaces (the first nested line in a note without indentation gets 2 spaces).
   // `?indent=` sets another value. The default (tab) is checked with data that lacks the field (an earlier version)

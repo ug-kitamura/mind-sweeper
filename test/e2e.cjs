@@ -5965,6 +5965,738 @@ const step = async (name, fn) => {
     assert.deepEqual(items, ["Add child node", "Add sibling node", "Edit", "Fold", "Cut", "Copy", "Paste", "Bold", "Italic", "Highlight", "Export branch (PNG)", "Export branch (PDF)", "Delete"]);
   });
 
+  // ---- Fingers (touch). These use pages of their own with a touch screen; fingers are sent through the browser's debugging protocol.
+  // `device` is what Obsidian's mobile app reports: "phone", "tablet", or "" for desktop (a PC with a touch screen)
+  const withTouch = async (width, height, device, fn) => {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: true });
+    const tp = await context.newPage();
+    tp.on("pageerror", (e) => errors.push(String(e)));
+    tp.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    const cdp = await context.newCDPSession(tp);
+    await tp.goto(url + (device ? "?device=" + device : ""));
+    await tp.waitForFunction(() => window.h && !document.querySelector(".mind-sweeper-root.is-loading"));
+    await tp.waitForTimeout(300);
+    const t = {
+      page: tp,
+      /** Puts the fingers at these points (the first point is the first finger). An empty list lifts them all. */
+      /** at: when it happened (seconds, like Date.now() / 1000), where the speed of the fingers matters. Without it, now. */
+      fingers: (type, points, at) =>
+        cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })), ...(at ? { timestamp: at } : {}) }),
+      wait: (ms = 300) => tp.waitForTimeout(ms),
+      state: () =>
+        tp.evaluate(() => {
+          const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/.exec(document.querySelector(".mind-sweeper-world").style.transform);
+          const rect = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+          return {
+            tx: Number(m[1]), ty: Number(m[2]), scale: Number(m[3]), left: rect.left, top: rect.top, width: rect.width, height: rect.height,
+            selected: [...document.querySelectorAll(".mind-sweeper-node.is-selected")].map((n) => n.children[3].textContent.trim().split("\n")[0]),
+            editing: !!document.querySelector(".mind-sweeper-node.is-editing"),
+            nodes: document.querySelectorAll(".mind-sweeper-node").length,
+            ghost: !!document.querySelector(".mind-sweeper-ghost"),
+            panelClosed: document.querySelector(".mind-sweeper-palette").classList.contains("is-closed"),
+            text: window.h.text(),
+          };
+        }),
+      box: (title) =>
+        tp.evaluate((title) => {
+          const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
+          const r = el.getBoundingClientRect();
+          const fold = el.querySelector(".mind-sweeper-fold").getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width, h: r.height, fold: { x: fold.x, y: fold.y, w: fold.width, h: fold.height } };
+        }, title),
+      /** A point on the background (not on a node, the panel or the search bar) near the bottom left. */
+      background: async () => {
+        const at = await tp.evaluate(() => {
+          const root = document.querySelector(".mind-sweeper-root");
+          const rect = root.getBoundingClientRect();
+          for (let y = rect.bottom - 30; y > rect.top; y -= 20) {
+            for (let x = rect.left + 40; x < rect.right - 40; x += 20) {
+              if (document.elementFromPoint(x, y) === root && document.elementFromPoint(x + 100, y) === root) return [x, y];
+            }
+          }
+          return null;
+        });
+        assert.ok(at, "no free place on the background");
+        return at;
+      },
+    };
+    t.tap = async (x, y) => {
+      await t.fingers("touchStart", [[x, y]]);
+      await t.fingers("touchEnd", []);
+      await t.wait();
+    };
+    t.tapNode = async (title) => {
+      const b = await t.box(title);
+      await t.tap(b.x + Math.min(20, b.w / 2), b.y + b.h / 2);
+    };
+    try {
+      await fn(t);
+    } finally {
+      await context.close();
+    }
+  };
+  /** Moves two fingers in steps from one pair of points to another. */
+  const slide = async (t, from, to, steps = 8) => {
+    for (let i = 1; i <= steps; i++) {
+      await t.fingers("touchMove", from.map(([x, y], n) => [x + ((to[n][0] - x) * i) / steps, y + ((to[n][1] - y) * i) / steps]));
+      await t.wait(16);
+    }
+    // The fingers stop before they are lifted, so nothing is carried on (momentum has its own steps below)
+    await t.wait(120);
+  };
+
+  await step("Fingers: a tap selects and a drag on the background pans. Two fingers zoom around the point between them, stop at the limit, and pan together", async () => {
+    await withTouch(1000, 700, "", async (t) => {
+      await t.tapNode("目的");
+      assert.deepEqual((await t.state()).selected, ["目的"]);
+      const [x, y] = await t.background();
+      let before = await t.state();
+      await t.fingers("touchStart", [[x, y]]);
+      await slide(t, [[x, y]], [[x + 60, y - 40]]);
+      await t.fingers("touchEnd", []);
+      let after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 60) < 1 && Math.abs(after.ty - before.ty + 40) < 1, "one finger pans");
+      assert.equal(after.scale, before.scale);
+
+      // Pinch out to twice the distance: twice the zoom, and the point of the map between the fingers stays there
+      const [bx, by] = await t.background();
+      before = await t.state();
+      assert.ok(before.scale <= 1);
+      const mid = { x: bx + 50, y: by };
+      const mapPoint = (s) => [(mid.x - s.left - s.tx) / s.scale, (mid.y - s.top - s.ty) / s.scale];
+      await t.fingers("touchStart", [[bx + 25, by], [bx + 75, by]]);
+      await slide(t, [[bx + 25, by], [bx + 75, by]], [[bx, by], [bx + 100, by]]);
+      after = await t.state();
+      assert.ok(Math.abs(after.scale - before.scale * 2) < 0.01, `zoom ${before.scale} → ${after.scale}`);
+      const [p0, p1] = [mapPoint(before), mapPoint(after)];
+      assert.ok(Math.abs(p0[0] - p1[0]) < 1 && Math.abs(p0[1] - p1[1]) < 1, "the point between the fingers stays");
+      assert.deepEqual(after.selected, ["目的"]);
+      // Moving both fingers together pans and does not zoom
+      await slide(t, [[bx, by], [bx + 100, by]], [[bx + 80, by - 30], [bx + 180, by - 30]]);
+      const moved = await t.state();
+      assert.ok(Math.abs(moved.tx - after.tx - 80) < 1 && Math.abs(moved.ty - after.ty + 30) < 1, "two fingers pan");
+      assert.ok(Math.abs(moved.scale - after.scale) < 0.001);
+      // Further apart: the zoom stops at 250%
+      await slide(t, [[bx + 80, by - 30], [bx + 180, by - 30]], [[bx - 20, by - 30], [bx + 380, by - 30]]);
+      assert.equal((await t.state()).scale, 2.5);
+      await t.fingers("touchEnd", []);
+      assert.equal(await t.page.evaluate(() => window.h.text()), before.text);
+    });
+  });
+
+  await step("Fingers: the second finger undoes what the first one started (selection, long press, drag). The finger that stays after a pinch does nothing", async () => {
+    await withTouch(1000, 700, "", async (t) => {
+      const start = await t.state();
+      assert.deepEqual(start.selected, ["検討メモ"]);
+      const node = await t.box("目的");
+      const first = [node.x + 15, node.y + node.h / 2];
+      const [bx, by] = await t.background();
+      // The first finger is on a node (which selects it), the second lands on the background
+      await t.fingers("touchStart", [first]);
+      await t.wait(100);
+      assert.deepEqual((await t.state()).selected, ["目的"]);
+      await t.fingers("touchStart", [first, [bx, by]]);
+      await slide(t, [first, [bx, by]], [first, [bx + 120, by]]);
+      let now = await t.state();
+      assert.notEqual(now.scale, start.scale);
+      assert.deepEqual(now.selected, ["検討メモ"], "the selection is back");
+      // Past the long-press time: editing does not start
+      await t.wait(700);
+      now = await t.state();
+      assert.equal(now.editing, false);
+      assert.equal(now.nodes, start.nodes, "nothing folded");
+      // One finger is lifted; the one that stays neither pans nor selects
+      await t.fingers("touchEnd", [first]);
+      await slide(t, [first], [[first[0] + 50, first[1] + 20]]);
+      const stayed = await t.state();
+      assert.equal(stayed.tx, now.tx);
+      assert.equal(stayed.ty, now.ty);
+      assert.deepEqual(stayed.selected, ["検討メモ"]);
+      await t.fingers("touchEnd", []);
+      await t.wait();
+      assert.equal((await t.state()).text, start.text);
+      // Once all fingers are lifted, a tap works again
+      await t.tapNode("今後");
+      assert.deepEqual((await t.state()).selected, ["今後"]);
+
+      // A node being dragged: the second finger drops the drag, and the node does not move
+      const drag = await t.box("自動で開く設定");
+      const from = [drag.x + 15, drag.y + drag.h / 2];
+      await t.fingers("touchStart", [from]);
+      await slide(t, [from], [[from[0] + 10, from[1] - 60]]);
+      assert.equal((await t.state()).ghost, true);
+      const [cx, cy] = await t.background();
+      await t.fingers("touchStart", [[from[0] + 10, from[1] - 60], [cx, cy]]);
+      await t.wait(50);
+      assert.equal((await t.state()).ghost, false);
+      await t.fingers("touchEnd", []);
+      await t.wait();
+      const end = await t.state();
+      assert.equal(end.text, start.text);
+      assert.deepEqual(end.selected, ["今後"]);
+    });
+  });
+
+  await step("Fingers: a pinch works during a presentation", async () => {
+    await withTouch(1000, 700, "", async (t) => {
+      await t.page.evaluate(() => window.h.view.setPresenting(true));
+      await t.wait(1800);
+      const before = await t.state();
+      const [bx, by] = await t.background();
+      await t.fingers("touchStart", [[bx + 30, by], [bx + 70, by]]);
+      await slide(t, [[bx + 30, by], [bx + 70, by]], [[bx + 20, by], [bx + 80, by]]);
+      await t.fingers("touchEnd", []);
+      const after = await t.state();
+      assert.ok(Math.abs(after.scale - Math.min(2.5, before.scale * 1.5)) < 0.01, `zoom ${before.scale} → ${after.scale}`);
+      await t.page.evaluate(() => window.h.view.setPresenting(false));
+    });
+  });
+
+  await step("Phone: a note opened for the first time is not shrunk below 100% (the root is at the middle of the left edge). Fit to view still fits everything", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const s = await t.state();
+      assert.equal(s.scale, 1);
+      const root = await t.box("検討メモ");
+      assert.ok(Math.abs(root.x - s.left - 32) < 2, `root at the left edge: ${root.x - s.left}`);
+      assert.ok(Math.abs(root.y + root.h / 2 - s.top - s.height / 2) < 2, "root at the middle");
+      await t.page.evaluate(() => window.h.view.canvas.fit());
+      await t.wait();
+      const fitted = await t.state();
+      assert.ok(fitted.scale < 1);
+      const far = await t.box("Shift+Enter: 上に足す");
+      assert.ok(far.x + far.w <= fitted.left + fitted.width, "the whole map is inside");
+    });
+    // On desktop a narrow pane still shrinks to 50%
+    await withTouch(390, 844, "", async (t) => assert.equal((await t.state()).scale, 0.5));
+  });
+
+  await step("Phone: the panel starts collapsed, collapses after one choice and after a press outside, and leaves the remembered state alone. On a tablet it stays open", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const remembered = () => t.page.evaluate(() => window.h.plugin.data.paletteOpen);
+      const toggle = async () => {
+        const r = await t.page.evaluate(() => {
+          const b = document.querySelector(".mind-sweeper-palette-toggle").getBoundingClientRect();
+          return [b.x + b.width / 2, b.y + b.height / 2];
+        });
+        await t.tap(r[0], r[1]);
+      };
+      assert.equal(await remembered(), true);
+      assert.equal((await t.state()).panelClosed, true);
+      await t.tapNode("目的");
+      await toggle();
+      assert.equal((await t.state()).panelClosed, false);
+      // The buttons are large enough for a finger
+      const sizes = await t.page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-palette-button")].map((b) => b.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)));
+      assert.ok(sizes.length > 18 && sizes.every((size) => size >= 44), "44px buttons: " + sizes.join(","));
+      const bulb = await t.page.evaluate(() => {
+        const b = document.querySelector('.mind-sweeper-palette-button[data-icon="idea"]').getBoundingClientRect();
+        return [b.x + b.width / 2, b.y + b.height / 2];
+      });
+      await t.tap(bulb[0], bulb[1]);
+      let s = await t.state();
+      assert.ok(s.text.includes("# 💡 目的"), "the icon is set");
+      assert.equal(s.panelClosed, true, "collapsed after the choice");
+      // Open again and tap another node: it is selected and the panel collapses
+      await toggle();
+      assert.equal((await t.state()).panelClosed, false);
+      await t.tapNode("仕様");
+      s = await t.state();
+      assert.deepEqual(s.selected, ["仕様"]);
+      assert.equal(s.panelClosed, true);
+      // Opening and collapsing with the button does not change what is remembered
+      await toggle();
+      await toggle();
+      assert.equal((await t.state()).panelClosed, true);
+      assert.equal(await remembered(), true);
+    });
+    await withTouch(820, 1180, "tablet", async (t) => {
+      assert.equal((await t.state()).panelClosed, false);
+      await t.tapNode("目的");
+      const bulb = await t.page.evaluate(() => {
+        const b = document.querySelector('.mind-sweeper-palette-button[data-icon="idea"]').getBoundingClientRect();
+        return [b.x + b.width / 2, b.y + b.height / 2, b.width];
+      });
+      assert.ok(bulb[2] >= 44);
+      await t.tap(bulb[0], bulb[1]);
+      const s = await t.state();
+      assert.ok(s.text.includes("# 💡 目的"));
+      assert.equal(s.panelClosed, false);
+    });
+  });
+
+  await step("Phone: a press near the fold dot folds. On desktop the same place is outside the dot and the sizes are as before", async () => {
+    // 12px to the right of the dot's center (the dot's own area ends 9px from the center).
+    // Pressed with the mouse: the browser moves a finger that lands near something pressable onto it, which would hide the size of the area
+    const beside = (b) => [b.fold.x + 7 + 12, b.fold.y + b.fold.h / 2];
+    const press = async (t, x, y) => {
+      await t.page.mouse.click(x, y);
+      await t.wait();
+    };
+    await withTouch(390, 844, "phone", async (t) => {
+      const before = await t.state();
+      const [x, y] = beside(await t.box("目的"));
+      await press(t, x, y);
+      const after = await t.state();
+      assert.deepEqual(after.selected, ["目的"]);
+      assert.ok(after.nodes < before.nodes, "folded");
+      // The dot itself looks the same: its area grew through a transparent box around it
+      const area = await t.page.evaluate(() => {
+        const fold = [...document.querySelectorAll(".mind-sweeper-node.has-children .mind-sweeper-fold")][0];
+        const box = fold.getBoundingClientRect();
+        const extra = getComputedStyle(fold, "::after");
+        return [box.width, box.height, parseFloat(extra.width), parseFloat(extra.height)];
+      });
+      assert.deepEqual(area.slice(0, 2), [16, 15]);
+      assert.ok(area[2] >= 32 && area[3] >= 32, "area: " + area.join(","));
+    });
+    await withTouch(1000, 700, "", async (t) => {
+      const before = await t.state();
+      const [x, y] = beside(await t.box("目的"));
+      await press(t, x, y);
+      const after = await t.state();
+      assert.equal(after.nodes, before.nodes, "not folded");
+      const size = await t.page.evaluate(() => document.querySelector('.mind-sweeper-palette-button[data-icon="idea"]').getBoundingClientRect().width);
+      assert.equal(size, 28);
+    });
+  });
+
+  /** Puts two fingers on the map 40px apart, moves both sideways by dx in about `ms`, and lifts them. */
+  const twoFingerMove = async (t, dx, ms) => {
+    const [, by] = await t.background();
+    const { left, width } = await t.state();
+    const x = dx > 0 ? left + 60 : left + width - 100;
+    const from = [[x, by], [x + 40, by]];
+    const steps = Math.max(4, Math.round(ms / 100));
+    await t.fingers("touchStart", from);
+    for (let i = 1; i <= steps; i++) {
+      await t.fingers("touchMove", from.map(([fx, fy]) => [fx + (dx * i) / steps, fy]));
+      await t.wait(ms / steps);
+    }
+    await t.fingers("touchEnd", []);
+    await t.wait();
+  };
+  const asked = (t) => t.page.evaluate(() => ({ views: window.h.state.viewStates.map((v) => v.type), sides: window.h.state.expanded }));
+
+  await step("Phone: two fingers moved sideways pan the map, quickly or slowly, and neither switch the view nor open a sidebar (during a presentation too)", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      for (const [dx, ms] of [[120, 60], [-120, 60], [120, 900]]) {
+        const before = await t.state();
+        await twoFingerMove(t, dx, ms);
+        const after = await t.state();
+        assert.ok(Math.abs(after.tx - before.tx - dx) < 1, `moved ${after.tx - before.tx} for ${dx} in ${ms}ms`);
+        assert.equal(after.scale, before.scale);
+      }
+      await t.page.evaluate(() => window.h.view.setPresenting(true));
+      await t.wait(1800);
+      const shown = await t.state();
+      await twoFingerMove(t, 120, 60);
+      const after = await t.state();
+      assert.ok(Math.abs(after.tx - shown.tx - 120) < 1, `moved ${after.tx - shown.tx} while presenting`);
+      assert.equal(await t.page.evaluate(() => window.h.view.isPresenting), true);
+      await t.page.evaluate(() => window.h.view.setPresenting(false));
+      assert.deepEqual(await asked(t), { views: [], sides: [] });
+    });
+  });
+
+  await step("Phone: Obsidian's own swipes are kept off the map (and off the whole pane during a presentation). On desktop nothing is marked", async () => {
+    const marks = (t) =>
+      t.page.evaluate(() => {
+        const off = (el) => !!el.closest("[data-ignore-swipe]");
+        return [off(document.querySelector(".mind-sweeper-root")), off(document.querySelector(".view-header"))];
+      });
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        assert.deepEqual(await marks(t), [true, false], device);
+        await t.page.evaluate(() => window.h.view.setPresenting(true));
+        assert.deepEqual(await marks(t), [true, true], device + " presenting");
+        await t.page.evaluate(() => window.h.view.setPresenting(false));
+        assert.deepEqual(await marks(t), [true, false], device + " after");
+      });
+    }
+    await withTouch(1000, 700, "", async (t) => {
+      assert.deepEqual(await marks(t), [false, false]);
+      await t.page.evaluate(() => window.h.view.setPresenting(true));
+      assert.deepEqual(await marks(t), [false, false]);
+      await t.page.evaluate(() => window.h.view.setPresenting(false));
+    });
+  });
+
+  await step("Presentation: when the pane is taken out of its tab before the view is closed, nothing stays hidden", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const left = await t.page.evaluate(async () => {
+        const pane = window.h.view.containerEl;
+        // The test page has no tab around the pane, so one is put there (in Obsidian it is the `.workspace-leaf`)
+        const tab = document.createElement("div");
+        tab.style.cssText = "flex: 1; display: flex; flex-direction: column; min-height: 0";
+        pane.replaceWith(tab);
+        tab.appendChild(pane);
+        window.h.view.setPresenting(true);
+        const during = document.querySelectorAll(".mind-sweeper-present-path").length;
+        // What Obsidian does when it goes back in the history: the pane leaves the tab, then the view is closed
+        pane.remove();
+        await window.h.view.onClose();
+        const next = document.createElement("div");
+        next.className = "workspace-leaf-content";
+        next.textContent = "note";
+        tab.appendChild(next);
+        return {
+          during,
+          path: document.querySelectorAll(".mind-sweeper-present-path").length,
+          body: document.body.classList.contains("mind-sweeper-presenting"),
+          swipeOff: pane.hasAttribute("data-ignore-swipe"),
+          nextShown: getComputedStyle(next).display !== "none" && next.getBoundingClientRect().height > 0,
+        };
+      });
+      assert.ok(left.during > 0, "the ancestors were marked");
+      assert.deepEqual({ ...left, during: 0 }, { during: 0, path: 0, body: false, swipeOff: false, nextShown: true });
+    });
+  });
+
+  /** What shows in the header, from the left: the zoom as "zoom", buttons by their icon. */
+  const headerOf = (t) =>
+    t.page.evaluate(() =>
+      [...document.querySelector(".view-actions").children]
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => (el.classList.contains("mind-sweeper-zoom") ? "zoom" : el.dataset.icon)),
+    );
+  /** The titles of the pane's menu (the three dots Obsidian draws), and a way to choose one. */
+  const paneMenu = (t, choose) =>
+    t.page.evaluate((choose) => {
+      const items = [];
+      const menu = {
+        addItem(cb) {
+          const item = { title: "", run: () => {}, setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setSection() { return this; }, onClick(v) { this.run = v; return this; } };
+          cb(item);
+          items.push(item);
+          return this;
+        },
+        addSeparator() { return this; },
+      };
+      window.h.view.onPaneMenu(menu, "more-options");
+      if (choose) items.find((item) => item.title === choose).run();
+      return items.map((item) => item.title);
+    }, choose);
+
+  await step("Phone: the header shows only search, fit to view and Open as Markdown; a tablet and desktop keep the zoom and the seven buttons", async () => {
+    const all = ["zoom", "search", "play", "chevrons-up-down", "chevrons-down-up", "maximize", "file-text", "mind-sweeper-help-icon"];
+    await withTouch(390, 844, "phone", async (t) => assert.deepEqual(await headerOf(t), ["search", "maximize", "file-text"]));
+    await withTouch(820, 1180, "tablet", async (t) => assert.deepEqual(await headerOf(t), all));
+    await withTouch(1000, 700, "", async (t) => assert.deepEqual(await headerOf(t), all));
+  });
+
+  await step("Phone: the pane's menu has what left the header and Open right sidebar, and each item works. On desktop the menu does not change", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      assert.deepEqual(await paneMenu(t), ["Markdown として開く", "すべて展開", "すべて折りたたむ", "プレゼンモードを開始", "右サイドバーを開く", "ショートカットキー"]);
+      const before = await t.state();
+      await paneMenu(t, "すべて折りたたむ");
+      await t.wait(400);
+      const folded = await t.state();
+      assert.ok(folded.nodes < before.nodes, `collapse all: ${before.nodes} → ${folded.nodes}`);
+      await paneMenu(t, "すべて展開");
+      await t.wait(400);
+      assert.ok((await t.state()).nodes >= before.nodes, "expand all");
+      await paneMenu(t, "右サイドバーを開く");
+      assert.deepEqual((await asked(t)).sides, ["right"]);
+      await paneMenu(t, "ショートカットキー");
+      await t.wait();
+      assert.equal(await t.page.evaluate(() => !!document.querySelector(".mind-sweeper-help")), true, "the table of keys is shown");
+      await t.page.keyboard.press("Escape");
+      await paneMenu(t, "プレゼンモードを開始");
+      assert.equal(await t.page.evaluate(() => window.h.view.isPresenting), true);
+      await t.page.evaluate(() => window.h.view.setPresenting(false));
+    });
+    await withTouch(1000, 700, "", async (t) => assert.deepEqual(await paneMenu(t), ["Markdown として開く"]));
+    await withTouch(820, 1180, "tablet", async (t) => assert.deepEqual(await paneMenu(t), ["Markdown として開く"]));
+  });
+
+  await step("Phone: during a presentation the header shows search, the button that ends it and fit to view; ending brings the three buttons back", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      await t.page.evaluate(() => window.h.view.setPresenting(true));
+      await t.wait();
+      assert.deepEqual(await headerOf(t), ["search", "pause", "maximize"]);
+      await t.page.evaluate(() => document.querySelector('.view-actions [data-action="present"]').click());
+      await t.wait();
+      assert.equal(await t.page.evaluate(() => window.h.view.isPresenting), false);
+      assert.deepEqual(await headerOf(t), ["search", "maximize", "file-text"]);
+    });
+  });
+
+  await step("Search bar: on a phone it fits with 10px free on each side (the input gives way, the buttons keep their size) and the panel sits below it; a wide pane keeps the usual bar", async () => {
+    const measure = (t) =>
+      t.page.evaluate(() => {
+        const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+        const bar = document.querySelector(".mind-sweeper-search").getBoundingClientRect();
+        const panel = document.querySelector(".mind-sweeper-palette").getBoundingClientRect();
+        return {
+          left: Math.round(bar.left - root.left), right: Math.round(root.right - bar.right), bottom: bar.bottom - root.top,
+          input: Math.round(document.querySelector(".mind-sweeper-search-input").getBoundingClientRect().width),
+          buttons: [...document.querySelectorAll(".mind-sweeper-search-button")].map((b) => b.getBoundingClientRect().width),
+          panelTop: panel.top - root.top,
+        };
+      });
+    await withTouch(390, 844, "phone", async (t) => {
+      await t.page.evaluate(() => window.h.view.canvas.openSearch());
+      await t.wait();
+      const shown = await measure(t);
+      assert.deepEqual([shown.left, shown.right], [10, 10]);
+      assert.deepEqual(shown.buttons, [26, 26, 26]);
+      assert.ok(shown.input > 150 && shown.input < 220, "input " + shown.input);
+      assert.ok(shown.panelTop >= shown.bottom, `panel at ${shown.panelTop}, bar ends at ${shown.bottom}`);
+      await t.page.keyboard.press("Escape");
+      await t.wait();
+      assert.equal((await measure(t)).panelTop, 10);
+    });
+    await withTouch(1000, 700, "", async (t) => {
+      await t.page.evaluate(() => window.h.view.canvas.openSearch());
+      await t.wait();
+      const shown = await measure(t);
+      assert.equal(shown.input, 220);
+      assert.equal(shown.left, shown.right);
+      assert.ok(shown.left > 300, "centered: " + shown.left);
+      assert.equal(shown.panelTop, 10);
+    });
+  });
+
+  await step("Phone: a finger does not edit or move a node. A second tap on a node without children and a long press only select, and a drag from a node pans the view", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const text = (await t.state()).text;
+      // A node without children that is on screen
+      const leaf = "Markdown をそのままマップで編集する";
+      const b = await t.box(leaf);
+      const [x, y] = [b.x + 20, b.y + b.h / 2];
+      await t.tap(x, y);
+      await t.tap(x, y);
+      let now = await t.state();
+      assert.deepEqual([now.selected, now.editing], [[leaf], false], "tapped twice");
+      await t.fingers("touchStart", [[x, y]]);
+      await t.wait(1000);
+      now = await t.state();
+      assert.equal(now.editing, false, "held for a second");
+      await t.fingers("touchEnd", []);
+      await t.wait();
+      now = await t.state();
+      assert.deepEqual([now.selected, now.editing, now.text === text], [[leaf], false, true], "after the long press");
+
+      // A drag that starts on another node pans, and that node is not selected or moved
+      const from = await t.box("目的");
+      const start = [from.x + 15, from.y + from.h / 2];
+      await t.fingers("touchStart", [start]);
+      for (let i = 1; i <= 10; i++) {
+        await t.fingers("touchMove", [[start[0] - i * 10, start[1]]]);
+        await t.wait(16);
+      }
+      // The finger stops before it is lifted, so the view is not carried on
+      await t.wait(120);
+      const during = await t.state();
+      assert.equal(during.ghost, false, "no node is being dragged");
+      await t.fingers("touchEnd", []);
+      await t.wait();
+      const after = await t.state();
+      assert.ok(Math.abs(after.tx - now.tx + 100) < 1, `moved ${after.tx - now.tx}`);
+      assert.deepEqual([after.selected, after.editing, after.text === text], [[leaf], false, true], "after the drag");
+
+      // Folding still works: a tap selects, a second tap on a node with children folds it
+      await t.tapNode("目的");
+      assert.deepEqual((await t.state()).selected, ["目的"]);
+      const open = (await t.state()).nodes;
+      await t.tapNode("目的");
+      assert.ok((await t.state()).nodes < open, "folded");
+      assert.equal((await t.state()).text, text);
+    });
+    // On desktop a finger still edits on a long press
+    await withTouch(1000, 700, "", async (t) => {
+      const b = await t.box("Markdown をそのままマップで編集する");
+      await t.fingers("touchStart", [[b.x + 20, b.y + b.h / 2]]);
+      await t.wait(700);
+      assert.equal((await t.state()).editing, true);
+      await t.fingers("touchEnd", []);
+      await t.page.keyboard.press("Escape");
+    });
+  });
+
+  await step("Phone: nothing in the map can be lifted by the system's drag and drop, and what is dropped is not taken. On desktop both work", async () => {
+    const lifted = (t) =>
+      t.page.evaluate(() => {
+        const event = new DragEvent("dragstart", { bubbles: true, cancelable: true });
+        document.querySelector(".mind-sweeper-node").dispatchEvent(event);
+        return !event.defaultPrevented;
+      });
+    const dropped = (t) =>
+      t.page.evaluate(async () => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(4)], "Web Archive.webarchive"));
+        const target = document.querySelector(".mind-sweeper-node");
+        const r = target.getBoundingClientRect();
+        for (const type of ["dragover", "drop"]) {
+          target.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+        }
+        await new Promise((done) => setTimeout(done, 500));
+        return window.h.log.created.slice();
+      });
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const text = (await t.state()).text;
+        assert.equal(await lifted(t), false, device);
+        assert.deepEqual(await dropped(t), [], device);
+        assert.equal((await t.state()).text, text, device);
+      });
+    }
+    await withTouch(1000, 700, "", async (t) => {
+      assert.equal(await lifted(t), true);
+      assert.deepEqual(await dropped(t), ["Web Archive.webarchive"]);
+    });
+  });
+
+  /**
+   * Moves the fingers from one set of points to another in ms milliseconds and lifts them hold milliseconds later.
+   * The times are given to the browser (in the past, ending now), so the speed the map sees does not depend on how fast the test runs.
+   */
+  const flick = async (t, from, to, ms, hold = 5, steps = 5) => {
+    const start = Date.now() / 1000 - (ms + hold) / 1000;
+    await t.fingers("touchStart", from, start);
+    for (let i = 1; i <= steps; i++) {
+      const at = from.map(([x, y], n) => [x + ((to[n][0] - x) * i) / steps, y + ((to[n][1] - y) * i) / steps]);
+      await t.fingers("touchMove", at, start + (ms * i) / steps / 1000);
+    }
+    await t.fingers("touchEnd", [], start + (ms + hold) / 1000);
+  };
+
+  await step("Phone: a fast swipe carries the view on and it slows down to a stop; a slow one and one that stopped before lifting do not; a touch stops it. No momentum for the mouse or a finger on desktop, or with animation off", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      // Up and to the left, from a node: 1.2 and 1.6px per ms, carried on by 120 times that. The node is not selected
+      const b = await t.box("目的");
+      let before = await t.state();
+      await flick(t, [[b.x + 20, b.y + b.h / 2]], [[b.x - 100, b.y + b.h / 2 - 160]], 100);
+      await t.wait(2000);
+      let after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx + 120 + 144) < 6 && Math.abs(after.ty - before.ty + 160 + 192) < 6, `${after.tx - before.tx}, ${after.ty - before.ty}`);
+      assert.deepEqual(after.selected, before.selected);
+
+      const [x, y] = await t.background();
+      // 200px in 0.1 seconds is 2px per ms: carried on by 2 × 120 = 240px (less the last crawl that is cut off)
+      before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100);
+      const lifted = await t.state();
+      assert.ok(lifted.tx >= before.tx + 199 && lifted.tx < before.tx + 400, `at the lift ${lifted.tx - before.tx}`);
+      await t.wait(2000);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 440) < 6, `carried on to ${after.tx - before.tx}`);
+      assert.ok(Math.abs(after.ty - before.ty) < 1 && after.scale === before.scale);
+      await t.wait(300);
+      assert.equal((await t.state()).tx, after.tx, "it has stopped");
+
+      // Slowly: where the finger was lifted
+      before = await t.state();
+      await flick(t, [[x, y]], [[x - 200, y]], 2000, 5, 20);
+      await t.wait(400);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx + 200) < 1, `slow: ${after.tx - before.tx}`);
+
+      // Fast, but the finger stopped for 0.2 seconds before it was lifted
+      before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100, 200);
+      await t.wait(400);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 200) < 1, `stopped first: ${after.tx - before.tx}`);
+
+      // A finger put on the map stops it there
+      await flick(t, [[x, y]], [[x - 200, y]], 100);
+      await t.fingers("touchStart", [[x, y]]);
+      const held = await t.state();
+      await t.wait(400);
+      assert.equal((await t.state()).tx, held.tx, "a touch stops it");
+      assert.ok(held.tx > before.tx + 200 - 200 - 240 + 20, "it was stopped on the way");
+      await t.fingers("touchEnd", []);
+      await t.wait(300);
+      assert.equal((await t.state()).tx, held.tx);
+
+      // With animation off nothing is carried on
+      await t.page.evaluate(async () => {
+        window.h.plugin.data.animate = false;
+        await window.h.plugin.saveSettings();
+      });
+      before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100);
+      await t.wait(400);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 200) < 1, `animation off: ${after.tx - before.tx}`);
+      await t.page.evaluate(async () => {
+        window.h.plugin.data.animate = true;
+        await window.h.plugin.saveSettings();
+      });
+    });
+    // A tablet has it too
+    await withTouch(1024, 768, "tablet", async (t) => {
+      const [x, y] = await t.background();
+      const before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100);
+      await t.wait(2000);
+      const after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 440) < 6, `tablet: ${after.tx - before.tx}`);
+    });
+    // On desktop neither a finger nor the mouse has it
+    await withTouch(1000, 700, "", async (t) => {
+      const [x, y] = await t.background();
+      let before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100);
+      await t.wait(400);
+      let after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 200) < 1, `finger on desktop: ${after.tx - before.tx}`);
+      before = after;
+      await t.page.mouse.move(x, y);
+      await t.page.mouse.down();
+      await t.page.mouse.move(x + 100, y);
+      await t.page.mouse.move(x + 200, y);
+      await t.page.mouse.up();
+      await t.wait(400);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 200) < 1, `mouse: ${after.tx - before.tx}`);
+    });
+  });
+
+  await step("Phone: a fast pinch carries the zoom on a little around the point between the fingers and stops at the limit; a slow pinch does not", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const { left, top, width, height } = await t.state();
+      const [cx, cy] = [left + width / 2, top + height / 2];
+      const pair = (span) => [[cx - span / 2, cy], [cx + span / 2, cy]];
+      /** The point of the map under the middle of the two fingers. */
+      const under = (s) => [(cx - s.left - s.tx) / s.scale, (cy - s.top - s.ty) / s.scale];
+      const settled = async () => {
+        await t.wait(1200);
+        return t.state();
+      };
+
+      // Slowly from 200px apart to 100px: half the zoom, and it stays there
+      let before = await t.state();
+      await flick(t, pair(200), pair(100), 2000, 5, 20);
+      let after = await settled();
+      assert.ok(Math.abs(after.scale / before.scale - 0.5) < 0.005, `slow pinch: ${after.scale / before.scale}`);
+
+      // Fast from 100px to 200px: twice the zoom at the lift, then about a sixth more (the most a pinch adds)
+      before = after;
+      await flick(t, pair(100), pair(200), 100);
+      after = await settled();
+      const ratio = after.scale / before.scale;
+      assert.ok(ratio > 2 * 1.1 && ratio < 2 * 1.17, `fast pinch out: ${ratio}`);
+      const [px, py] = under(before);
+      const [qx, qy] = under(after);
+      assert.ok(Math.abs(px - qx) < 1 && Math.abs(py - qy) < 1, `the point between the fingers moved: ${px - qx}, ${py - qy}`);
+      await t.wait(300);
+      assert.equal((await t.state()).scale, after.scale, "it has stopped");
+
+      // Fast again: it stops at 250%
+      await flick(t, pair(100), pair(200), 100);
+      after = await settled();
+      assert.equal(after.scale, 2.5);
+
+      // Fast from 200px to 100px: half, then smaller still
+      before = after;
+      await flick(t, pair(200), pair(100), 100);
+      after = await settled();
+      assert.ok(after.scale / before.scale < 0.5 / 1.1 && after.scale / before.scale > 0.5 / 1.17, `fast pinch in: ${after.scale / before.scale}`);
+    });
+  });
+
   await browser.close();
   assert.deepEqual(failures, [], "some checks failed");
   assert.deepEqual(errors, [], "errors in the console");

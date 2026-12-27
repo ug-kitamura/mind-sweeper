@@ -43,6 +43,8 @@ npm run check:versions   # the version is the same in manifest.json and package.
 npm run check:privacy    # shapes of personal information and secrets in the tracked files (email addresses, home folder paths, phone numbers, keys)
 npm run test:unit  # tests without a screen (Markdown, tree, drop targets, selection, search, editing commands, key table; includes random tests)
 npm run test:e2e   # interaction tests in a browser; needs `npx playwright install chromium` the first time
+npm run test:e2e -- --only search,panel  # only these areas (test/e2e/<area>.cjs)
+node test/compare-builds.cjs <git ref>   # what the pages show after every step of the interaction tests, compared with that version of src/ and styles.css (about 20 minutes; --only as above)
 ```
 
 - After a change, pass `npm run lint`, `npm run build`, `npm run check:structure` and both test suites. Always run `npm run lint` before committing (the git hooks that `npm install` turns on run only the privacy check, on the staged files and the commit message).

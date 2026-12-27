@@ -80,7 +80,7 @@ The source is divided into four layers (`domain`, `editor`, `ui`, `obsidian`). I
   - `desktop.ts` Takes out, with types, the APIs available only on desktop (Electron): full screen, the save dialog, the location of a dropped file
 - `src/main.ts` — The build entry point. It only exports the plugin of `obsidian/plugin.ts`
 - `styles.css` — Colors and font sizes use Obsidian's theme variables
-- `test/` — Unit tests (`markdown.test.ts`, `domain.test.ts`, `editor.test.ts`, `keymap.test.ts`; `run-unit.mjs` runs them together), the structure check (`check-structure.mjs`), browser interaction tests (`e2e.cjs`; they run on `obsidian-mock.ts`, a stand-in for the Obsidian API, so they do not guarantee behavior in Obsidian itself), the exact round-trip check with real notes (`roundtrip-files.ts`)
+- `test/` — Unit tests (`markdown.test.ts`, `domain.test.ts`, `editor.test.ts`, `keymap.test.ts`; `run-unit.mjs` runs them together), the structure check (`check-structure.mjs`), browser interaction tests (`e2e.cjs` runs the areas in `e2e/`; they run on `obsidian-mock.ts`, a stand-in for the Obsidian API, so they do not guarantee behavior in Obsidian itself), the exact round-trip check with real notes (`roundtrip-files.ts`)
 
 The files mainly responsible for each spec (`openspec/specs/`):
 

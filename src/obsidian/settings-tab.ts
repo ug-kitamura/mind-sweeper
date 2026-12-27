@@ -1,4 +1,5 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+import type { SettingDefinitionItem } from "obsidian";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
 import { LANGUAGE_NAMES, LANGUAGE_SETTINGS } from "../ui/i18n";
 import type { Translate } from "../ui/ports";
@@ -13,8 +14,19 @@ export interface SettingsOwner {
   saveSettings(): Promise<void>;
 }
 
-// The declarative settings API (getSettingDefinitions) exists since Obsidian 1.13. The current style is kept so settings show on earlier versions too
-// (the lint warning is left on purpose)
+const SETTING_KEYS = ["language", "nodeMaxChars", "bodyMaxHeight", "animate", "exportTo", "defaultIndent"] as const;
+type SettingKey = (typeof SETTING_KEYS)[number];
+
+/** One setting, described once. Both ways of drawing the tab are built from these rows, so they cannot fall out of step. */
+type SettingRow = { key: SettingKey; name: string; desc: string } & (
+  | { kind: "choice"; options: Record<string, string> }
+  | { kind: "number"; min: number; max: number }
+  | { kind: "toggle" }
+);
+
+// The tab is drawn in two ways from the same rows.
+// Obsidian 1.13 or later draws it from getSettingDefinitions() (and so finds the settings in its settings search); it never calls display() there.
+// Earlier versions know only display().
 export class MindSweeperSettingTab extends PluginSettingTab {
   constructor(
     app: App,
@@ -23,88 +35,131 @@ export class MindSweeperSettingTab extends PluginSettingTab {
     super(app, plugin);
   }
 
+  private rows(): SettingRow[] {
+    const t = this.plugin.t;
+    return [
+      // Language goes at the top so it can be found even when the current language cannot be read
+      {
+        key: "language",
+        name: t("settingLanguage"),
+        desc: t("settingLanguageDesc"),
+        kind: "choice",
+        options: { auto: t("settingLanguageAuto"), en: LANGUAGE_NAMES.en, ja: LANGUAGE_NAMES.ja },
+      },
+      { key: "nodeMaxChars", name: t("settingWidth"), desc: t("settingWidthDesc"), kind: "number", min: 10, max: 200 },
+      {
+        key: "bodyMaxHeight",
+        name: t("settingBodyHeight"),
+        desc: t("settingBodyHeightDesc"),
+        kind: "number",
+        min: 0,
+        max: 2000,
+      },
+      { key: "animate", name: t("settingAnimate"), desc: t("settingAnimateDesc"), kind: "toggle" },
+      {
+        key: "exportTo",
+        name: t("settingExportTo"),
+        desc: t("settingExportToDesc"),
+        kind: "choice",
+        options: { note: t("settingExportToNote"), ask: t("settingExportToAsk") },
+      },
+      {
+        key: "defaultIndent",
+        name: t("settingIndent"),
+        desc: t("settingIndentDesc"),
+        kind: "choice",
+        options: { tab: t("settingIndentTab"), space4: t("settingIndentSpace4"), space2: t("settingIndentSpace2") },
+      },
+    ];
+  }
+
+  /**
+   * Puts a value from either way of drawing into the stored data and saves it.
+   * An unknown choice goes back to the default, a number is rounded and kept within its range, and something that is not a number is ignored.
+   * (The same rules as when `data.json` is loaded, in `stored-data.ts`.)
+   */
+  private async write(key: SettingKey, value: unknown): Promise<void> {
+    const data = this.plugin.data;
+    const row = this.rows().find((one) => one.key === key);
+    if (!row) return;
+    if (row.kind === "number") {
+      // A number from Obsidian's number control, or the text of the input on the earlier way. An empty input changes nothing
+      const typed = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+      if (typeof typed !== "number" || !Number.isFinite(typed)) return;
+      const rounded = Math.min(row.max, Math.max(row.min, Math.round(typed)));
+      if (key === "nodeMaxChars") data.nodeMaxChars = rounded;
+      else if (key === "bodyMaxHeight") data.bodyMaxHeight = rounded;
+    } else if (key === "language") {
+      data.language = LANGUAGE_SETTINGS.find((one) => one === value) ?? "auto";
+    } else if (key === "animate") {
+      data.animate = value === true;
+    } else if (key === "exportTo") {
+      data.exportTo = value === "ask" ? "ask" : "note";
+    } else if (key === "defaultIndent") {
+      data.defaultIndent = INDENT_UNITS.find((unit) => unit === value) ?? DEFAULT_INDENT;
+    }
+    await this.plugin.saveSettings();
+  }
+
+  // ---- Obsidian 1.13 or later: Obsidian draws the rows, and reads and writes values through the two methods below
+
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return this.rows().map((row) => {
+      const { key, name, desc } = row;
+      // Obsidian keeps a row whose id is unchanged when the tab is redrawn (the id defaults to the key), and it left the
+      // "Language" row in the previous language after that row's own change (seen in Obsidian 1.16.2).
+      // An id that changes with the wording makes it build the row again.
+      // min and max make Obsidian refuse a number outside the range, with its own message beside the field
+      const base = { id: `${key}:${name}`, name, desc };
+      if (row.kind === "choice") return { ...base, control: { type: "dropdown", key, options: row.options } };
+      if (row.kind === "number") return { ...base, control: { type: "number", key, min: row.min, max: row.max, step: 1 } };
+      return { ...base, control: { type: "toggle", key } };
+    });
+  }
+
+  /** The values are in the plugin's stored data, not in `plugin.settings` where Obsidian looks by default. */
+  getControlValue(key: string): unknown {
+    const known = SETTING_KEYS.find((one) => one === key);
+    return known ? this.plugin.data[known] : undefined;
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    const known = SETTING_KEYS.find((one) => one === key);
+    if (!known) return;
+    await this.write(known, value);
+    // Redraw in the chosen language, after Obsidian has finished handling the change (it still is when this returns).
+    // The ids of the rows change with the wording, which is what makes every row come out in the new language
+    if (known === "language") this.containerEl.win.setTimeout(() => this.update(), 0);
+  }
+
+  // ---- Obsidian before 1.13: the tab draws the rows itself
+
   display(): void {
     const { containerEl, plugin } = this;
-    const t = plugin.t;
     containerEl.empty();
-
-    const numberSetting = (
-      name: string,
-      desc: string,
-      key: "nodeMaxChars" | "bodyMaxHeight",
-      min: number,
-      max: number,
-    ) =>
-      new Setting(containerEl)
-        .setName(name)
-        .setDesc(desc)
-        .addText((text) => {
+    for (const row of this.rows()) {
+      const setting = new Setting(containerEl).setName(row.name).setDesc(row.desc);
+      const { key } = row;
+      if (row.kind === "choice") {
+        setting.addDropdown((dropdown) =>
+          dropdown
+            .addOptions(row.options)
+            .setValue(String(plugin.data[key]))
+            .onChange(async (value) => {
+              await this.write(key, value);
+              if (key === "language") this.display(); // Redraw in the chosen language
+            }),
+        );
+      } else if (row.kind === "number") {
+        setting.addText((text) => {
           text.inputEl.type = "number";
-          text.setValue(String(plugin.data[key])).onChange(async (value) => {
-            const n = Number(value);
-            if (value.trim() === "" || !Number.isFinite(n)) return;
-            plugin.data[key] = Math.min(max, Math.max(min, Math.round(n)));
-            await plugin.saveSettings();
-          });
+          text.setValue(String(plugin.data[key])).onChange((value) => this.write(key, value));
         });
-
-    // Language goes at the top so it can be found even when the current language cannot be read
-    new Setting(containerEl)
-      .setName(t("settingLanguage"))
-      .setDesc(t("settingLanguageDesc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("auto", t("settingLanguageAuto"))
-          .addOption("en", LANGUAGE_NAMES.en)
-          .addOption("ja", LANGUAGE_NAMES.ja)
-          .setValue(plugin.data.language)
-          .onChange(async (value) => {
-            plugin.data.language = LANGUAGE_SETTINGS.find((one) => one === value) ?? "auto";
-            await plugin.saveSettings();
-            this.display(); // Redraw in the chosen language
-          }),
-      );
-
-    numberSetting(t("settingWidth"), t("settingWidthDesc"), "nodeMaxChars", 10, 200);
-    numberSetting(t("settingBodyHeight"), t("settingBodyHeightDesc"), "bodyMaxHeight", 0, 2000);
-
-    new Setting(containerEl)
-      .setName(t("settingAnimate"))
-      .setDesc(t("settingAnimateDesc"))
-      .addToggle((toggle) =>
-        toggle.setValue(plugin.data.animate).onChange(async (value) => {
-          plugin.data.animate = value;
-          await plugin.saveSettings();
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("settingExportTo"))
-      .setDesc(t("settingExportToDesc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("note", t("settingExportToNote"))
-          .addOption("ask", t("settingExportToAsk"))
-          .setValue(plugin.data.exportTo)
-          .onChange(async (value) => {
-            plugin.data.exportTo = value === "ask" ? "ask" : "note";
-            await plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("settingIndent"))
-      .setDesc(t("settingIndentDesc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("tab", t("settingIndentTab"))
-          .addOption("space4", t("settingIndentSpace4"))
-          .addOption("space2", t("settingIndentSpace2"))
-          .setValue(plugin.data.defaultIndent)
-          .onChange(async (value) => {
-            plugin.data.defaultIndent = INDENT_UNITS.find((unit) => unit === value) ?? DEFAULT_INDENT;
-            await plugin.saveSettings();
-          }),
-      );
+      } else {
+        setting.addToggle((toggle) =>
+          toggle.setValue(plugin.data[key] === true).onChange((value) => this.write(key, value)),
+        );
+      }
+    }
   }
 }

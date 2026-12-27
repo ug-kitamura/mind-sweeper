@@ -44,12 +44,19 @@ The picture above shows the following note (`Book club prep.md`) opened as a map
 
 ## Installation
 
-Mind Sweeper is not in Obsidian's list of community plugins yet. For now, place the files by hand.
+Mind Sweeper is in Obsidian's list of community plugins.
 
-1. Download `mind-sweeper-<version>.zip` from [Releases](../../releases) and unzip it. You get a folder named `mind-sweeper`.
-2. Put that folder into `.obsidian/plugins/` in your vault.
-3. In Obsidian, open "Settings → Community plugins". If community plugins are still turned off (restricted mode), turn them on first.
-4. Enable Mind Sweeper in the list of installed plugins. If it is not in the list, press the reload button beside the list, or restart Obsidian.
+1. In Obsidian, open "Settings → Community plugins". If community plugins are still turned off (restricted mode), turn them on first.
+2. Press "Browse" and search for "Mind Sweeper".
+3. Press "Install", then "Enable".
+
+It needs Obsidian 1.8.7 or later.
+
+If you cannot use the list, you can place the files by hand instead.
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the latest of [Releases](../../releases).
+2. Make a folder named `mind-sweeper` in `.obsidian/plugins/` in your vault, and put the three files into it.
+3. In Obsidian, open "Settings → Community plugins" and enable Mind Sweeper in the list of installed plugins. If it is not in the list, press the reload button beside the list, or restart Obsidian.
 
 ## First steps
 
@@ -245,6 +252,7 @@ The detailed rules (such as the cases in which a kind is changed automatically) 
 - Files outside the vault are read only when you drop or paste an outside file (an image, a video or any other file) onto the map. The file is copied into the same folder as the note.
 - Files are written outside the vault only when you set "Export location" to "Ask every time" and choose a place outside the vault.
 - Copy, cut and paste read and write the clipboard.
+- While you type `[[` in a node, the names of the notes in your vault are listed to suggest link targets. The list is only shown to you; it is not stored or sent anywhere.
 - The folded state and the view position are not written into notes. They are stored in the plugin's data (`data.json`) per note location (for the 300 most recent notes). A folded node is remembered by its text, so this data contains the text of folded nodes.
 
 ## License

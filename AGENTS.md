@@ -26,7 +26,7 @@ Keep this file small. Do not add specs, design reasons or history here; write th
 - Add points that only the real Obsidian can tell to `docs/verification.md`.
 - The source has four layers. The layer rules (dependency direction, where outside things are touched, imports between parts, 500 lines per file) and the prefix of CSS classes and variables (`mind-sweeper-`) are checked by `npm run check:structure`, with no exceptions. The rules are in the spec `architecture`, and the reasons for the division in "Source layout" of `docs/design-notes.md`.
 - When something is added to the build, or its version is raised, update `THIRD-PARTY-NOTICES.md` (name, copyright notice, full license text; copy the text from the original file).
-- Lint: zero errors, and at most the four warnings left on purpose. Warnings cannot be turned off with line comments (the official configuration does not allow it). Do not use `keyCode`, `execCommand` or `innerHTML` in new places.
+- Lint: zero errors, and at most the three warnings left on purpose. Warnings cannot be turned off with line comments (the official configuration does not allow it). Do not use `keyCode`, `execCommand` or `innerHTML` in new places.
 - When adding or changing a rule in `src/domain/` or a command in `src/editor/`, add unit tests too. When changing behavior in `src/ui/`, add interaction tests too. When adding or changing a key, update the key table (`src/ui/keymap.ts`).
 - Before committing, pushing or posting (files, commit messages, pull request titles and descriptions, comments), an AI assistant reviews the text for personal information that the shape rules of `npm run check:privacy` cannot find, such as a real name in a sentence or in a screenshot. People without an AI skip this; the shape rules are the gate (`openspec/specs/privacy-checks`).
 - When adding or changing wording, update both tables (`en` and `ja`) in `src/ui/i18n.ts`.
@@ -37,7 +37,7 @@ Keep this file small. Do not add specs, design reasons or history here; write th
 npm install
 npm run build      # type check + output of main.js
 npm run dev        # watch build
-npm run lint       # Obsidian's official rules; zero errors, at most 4 warnings
+npm run lint       # Obsidian's official rules; zero errors, at most 3 warnings
 npm run check:structure  # source layout rules (layers, dependency direction, imports between parts, 500 lines per file, CSS prefix)
 npm run check:versions   # the version is the same in manifest.json and package.json, and versions.json has its entry
 npm run check:privacy    # shapes of personal information and secrets in the tracked files (email addresses, home folder paths, phone numbers, keys)

@@ -1,8 +1,8 @@
 {
   "id": "mind-sweeper",
   "name": "Mind Sweeper",
-  "version": "0.1.0",
-  "minAppVersion": "1.5.7",
+  "version": "0.1.1",
+  "minAppVersion": "1.8.7",
   "description": "Edit notes as a mind map. Headings, lists and text become nodes, and every change is written straight back to the Markdown file.",
   "author": "ug-kitamura",
   "isDesktopOnly": true

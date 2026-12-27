@@ -23,6 +23,8 @@ type Needs = {
 const DRAG_THRESHOLD = 6;
 /** Holding a node without moving for this long starts editing (long press). */
 const LONG_PRESS_MS = 500;
+/** A menu asked for within this long after a finger left the map still comes from that finger (some systems ask on lifting). */
+const FINGER_MENU_MS = 700;
 
 type Press =
   | {
@@ -69,6 +71,8 @@ export class Pointer {
   private pinching: [number, number] | null = null;
   /** How fast the pinch is changing the zoom (the logarithm of the distance between the fingers), and the point between the fingers. */
   private pinchTrack: { tracker: Tracker; x: number; y: number } | null = null;
+  /** When a finger last landed on or left the map. A menu asked for right after that comes from the finger (a long press). */
+  private lastFinger = -Infinity;
   /** After a pinch, fingers do nothing until all of them have been lifted (so the one that stays does not pan or select). */
   private idle = false;
   /** The selection before the first finger landed, in the order selected. A second finger puts it back. */
@@ -165,6 +169,7 @@ export class Pointer {
       this.idle = false;
     }
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.lastFinger = this.stage.now();
     if (this.idle || this.fingers.size > 2) return false;
     if (this.fingers.size === 1) {
       const picked = this.stage.editor.picked;
@@ -183,6 +188,13 @@ export class Pointer {
     this.to.viewport.stopPan();
     e.preventDefault();
     return false;
+  }
+
+  /** Whether a request for a menu comes from a finger on a phone or a tablet: one is on the map, or was a moment ago. */
+  private fromFinger(e: MouseEvent): boolean {
+    if (this.stage.device === "desktop") return false;
+    if ((e as PointerEvent).pointerType === "touch" || this.fingers.size > 0) return true;
+    return this.stage.now() - this.lastFinger < FINGER_MENU_MS;
   }
 
   /** A finger moved. true when the move was a pinch or must be ignored (not a press of its own). */
@@ -217,6 +229,7 @@ export class Pointer {
   /** A finger was lifted (or lost: then nothing is carried on). true when it was part of a pinch or was being ignored. */
   private fingerUp(e: PointerEvent, lifted: boolean): boolean {
     if (!this.fingers.delete(e.pointerId)) return false;
+    this.lastFinger = this.stage.now();
     const ignored = this.idle || !!this.pinching;
     if (this.pinching?.includes(e.pointerId)) {
       this.pinching = null;
@@ -398,6 +411,9 @@ export class Pointer {
   contextMenu(e: MouseEvent): void {
     // While presenting, no menu is shown
     if (this.stage.editor.readOnly) return void e.preventDefault();
+    // On a phone or a tablet a long press of a finger asks for a menu. A finger does not edit there, and a long press is
+    // kept for moving a node, so no menu is shown (a mouse on a tablet still opens it)
+    if (this.fromFinger(e)) return void e.preventDefault();
     const target = e.target as HTMLElement;
     const field = target.closest<HTMLElement>(".mind-sweeper-field");
     if (field) {

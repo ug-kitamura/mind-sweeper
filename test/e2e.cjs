@@ -6950,6 +6950,335 @@ const step = async (name, fn) => {
     }
   });
 
+  /** The edit buttons at the bottom left: where they are (from the map's edges), their size, which are dimmed and which is on. null when they do not exist. */
+  const editButtons = (t) =>
+    t.page.evaluate(() => {
+      const box = document.querySelector(".mind-sweeper-root > .mind-sweeper-edit-buttons");
+      if (!box) return null;
+      const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      const r = box.getBoundingClientRect();
+      const history = document.querySelector(".mind-sweeper-root > .mind-sweeper-history").getBoundingClientRect();
+      const buttons = [...box.querySelectorAll("button")].map((b) => {
+        const rect = b.getBoundingClientRect();
+        return { key: b.dataset.key, label: b.getAttribute("aria-label"), off: b.classList.contains("is-off"), on: b.classList.contains("is-on"), w: rect.width, h: rect.height, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      });
+      return { shown: getComputedStyle(box).display !== "none", gap: r.left - history.right, right: root.right - r.right, below: root.bottom - r.bottom, level: r.top - history.top, buttons };
+    });
+  const tapEdit = async (t, key) => {
+    const b = (await editButtons(t)).buttons.find((b) => b.key === key);
+    await t.tap(b.x, b.y);
+  };
+  const editOff = async (t) => (await editButtons(t)).buttons.filter((b) => b.off).map((b) => b.key);
+  /** What the open input field holds. null when none is open. */
+  const openField = (t) =>
+    t.page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || !el.classList.contains("mind-sweeper-field")) return null;
+      return el.tagName === "TEXTAREA" ? el.value : el.textContent;
+    });
+  /** Pans with one finger until the node is well inside the screen (the finger stops before it is lifted). */
+  const bringIn = async (t, title) => {
+    for (let i = 0; i < 6; i++) {
+      const b = await t.box(title);
+      const s = await t.state();
+      const dx = b.x < s.left + 20 ? s.left + 60 - b.x : b.x + Math.min(b.w, 120) > s.left + s.width - 20 ? s.left + s.width - 160 - b.x : 0;
+      const dy = b.y < s.top + 90 ? s.top + 200 - b.y : b.y + b.h > s.top + s.height - 120 ? s.top + s.height - 300 - b.y : 0;
+      if (!dx && !dy) return;
+      const [x, y] = await t.background();
+      const to = [x + Math.max(-220, Math.min(220, dx)), y + Math.max(-300, Math.min(300, dy))];
+      await t.fingers("touchStart", [[x, y]]);
+      await slide(t, [[x, y]], [to]);
+      await t.fingers("touchEnd", []);
+      await t.wait(200);
+    }
+    assert.fail("could not bring " + title + " into the screen");
+  };
+
+  await step("Phone and tablet: Edit, Add child, Add sibling and Delete sit right of Undo and Redo, 44px each; Delete is dimmed on the root; hidden during a presentation; desktop has none", async () => {
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const e = await editButtons(t);
+        assert.ok(e && e.shown, device);
+        assert.ok(e.gap >= 4 && e.gap <= 16 && e.level === 0 && e.below >= 0 && e.below <= 20 && e.right >= 10, device + JSON.stringify(e));
+        assert.deepEqual(e.buttons.map((b) => [b.key, b.label, b.off, b.on]), [["edit", "編集", false, false], ["addChild", "子ノードを追加", false, false], ["addSibling", "兄弟ノードを追加", false, false], ["remove", "削除", true, false]], device);
+        for (const b of e.buttons) assert.ok(b.w >= 44 && b.h >= 44, device + JSON.stringify(b));
+        // The root cannot be deleted: a press changes nothing
+        const before = await t.state();
+        await tapEdit(t, "remove");
+        assert.deepEqual(await t.state(), before, device);
+        // Another node can
+        await t.tapNode("目的");
+        assert.deepEqual(await editOff(t), [], device);
+
+        await t.page.evaluate(() => window.h.view.setPresenting(true));
+        await t.wait();
+        assert.equal((await editButtons(t)).shown, false, device);
+        await t.page.evaluate(() => window.h.view.setPresenting(false));
+        await t.wait();
+        assert.equal((await editButtons(t)).shown, true, device);
+      });
+    }
+    // The narrowest phones: nothing is cut off
+    await withTouch(320, 568, "phone", async (t) => assert.ok((await editButtons(t)).right >= 10));
+    await withTouch(1000, 700, "", async (t) => assert.equal(await editButtons(t), null));
+  });
+
+  await step("Phone: Edit opens the input field of the selected node and commits it when pressed again; a tap on the node alone still does not edit", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const original = (await t.state()).text;
+      const leaf = "Markdown をそのままマップで編集する";
+      await t.tapNode(leaf);
+      await t.tapNode(leaf);
+      assert.equal((await t.state()).editing, false);
+      const view = await t.state();
+      await tapEdit(t, "edit");
+      await t.wait();
+      let now = await t.state();
+      assert.equal(now.editing, true);
+      assert.equal(await openField(t), "- " + leaf);
+      let e = await editButtons(t);
+      assert.deepEqual([e.buttons.find((b) => b.key === "edit").on, e.buttons.filter((b) => b.off).map((b) => b.key)], [true, ["remove"]]);
+      // Delete does nothing while typing
+      await tapEdit(t, "remove");
+      assert.deepEqual([(await t.state()).editing, (await t.state()).text], [true, original]);
+      await t.page.keyboard.type("（追記）");
+      await tapEdit(t, "edit");
+      await t.wait();
+      now = await t.state();
+      assert.equal(now.editing, false);
+      assert.equal(now.text, original.replace("- " + leaf, "- " + leaf + "（追記）"));
+      assert.deepEqual(now.selected, [leaf + "（追記）"]);
+      e = await editButtons(t);
+      assert.deepEqual([e.buttons.find((b) => b.key === "edit").on, e.buttons.filter((b) => b.off).map((b) => b.key)], [false, []]);
+      assert.deepEqual([now.scale], [view.scale]);
+      await tapHistory(t, "undo");
+      assert.equal((await t.state()).text, original);
+    });
+  });
+
+  await step("Phone: Add child and Add sibling add an empty node and open its input field, and commit an open one first; Delete removes a node with its children and Undo brings it back", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const original = await t.state();
+      await t.tapNode("目的");
+      await tapEdit(t, "addChild");
+      await t.wait();
+      let now = await t.state();
+      assert.deepEqual([now.editing, now.nodes], [true, original.nodes + 1]);
+      await t.page.keyboard.type("子A");
+      // While typing: the input is committed and a sibling is added just below
+      await tapEdit(t, "addSibling");
+      await t.wait();
+      now = await t.state();
+      assert.deepEqual([now.editing, now.nodes], [true, original.nodes + 2]);
+      assert.ok(now.text.includes("子A"), "the first input was committed");
+      await t.page.keyboard.type("子B");
+      await tapEdit(t, "edit");
+      await t.wait();
+      now = await t.state();
+      assert.equal(now.editing, false);
+      const [a, b] = [now.text.indexOf("子A"), now.text.indexOf("子B")];
+      assert.ok(a > 0 && b > a && now.text.slice(a, b).split("\n").length === 2, "子B is the line after 子A: " + now.text.slice(a - 20, b + 5));
+      assert.deepEqual(now.selected, ["子B"]);
+      // Delete the node just added, and take that back
+      await tapEdit(t, "remove");
+      await t.wait();
+      let after = await t.state();
+      assert.ok(!after.text.includes("子B") && after.text.includes("子A"));
+      await tapHistory(t, "undo");
+      assert.equal((await t.state()).text, now.text);
+
+      // A node with children goes with them
+      await bringIn(t, "マウス");
+      await t.tapNode("マウス");
+      const withMouse = await t.state();
+      await tapEdit(t, "remove");
+      await t.wait();
+      after = await t.state();
+      assert.ok(!after.text.includes("### マウス") && !after.text.includes("ドラッグ") && after.nodes < withMouse.nodes - 1, "the children went too");
+      await tapHistory(t, "undo");
+      assert.equal((await t.state()).text, withMouse.text);
+
+      // An empty new node that is given no text leaves nothing behind when another node is tapped
+      await t.tapNode("目的");
+      await tapEdit(t, "addSibling");
+      await t.wait();
+      assert.equal((await t.state()).editing, true);
+      await t.tapNode("目的");
+      after = await t.state();
+      assert.deepEqual([after.editing, after.text], [false, withMouse.text]);
+    });
+  });
+
+  await step("Phone: on a quote Add child is dimmed, Enter in the multi-line field adds a line and Edit commits", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const original = await t.state();
+      const quote = "引用はまとめて 1 つ";
+      await bringIn(t, quote);
+      await t.tapNode(quote);
+      assert.deepEqual((await t.state()).selected, [quote]);
+      assert.deepEqual(await editOff(t), ["addChild"]);
+      await tapEdit(t, "addChild");
+      await t.wait();
+      assert.deepEqual([(await t.state()).nodes, (await t.state()).editing], [original.nodes, false]);
+      await tapEdit(t, "edit");
+      await t.wait();
+      assert.equal(await openField(t), "> " + quote);
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("> 二行目");
+      assert.equal((await t.state()).editing, true, "Enter did not commit");
+      await tapEdit(t, "edit");
+      await t.wait();
+      const now = await t.state();
+      assert.equal(now.editing, false);
+      assert.equal(now.text, original.text.replace("> " + quote, "> " + quote + "\n> 二行目"));
+    });
+  });
+
+  await step("Phone: when the on-screen keyboard covers the node being edited, the view moves it above the keyboard, and does not jump back when the keyboard goes", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const low = "モバイル対応";
+      await t.tapNode(low);
+      const b = await t.box(low);
+      assert.ok(b.y > 500, "the node is in the lower half: " + b.y);
+      await tapEdit(t, "edit");
+      await t.wait();
+      const before = await t.state();
+      assert.equal(before.editing, true);
+      // The keyboard comes up: the page keeps its size, only what can be seen shrinks to the upper 420px
+      const keyboard = (height) =>
+        t.page.evaluate((height) => {
+          if (height) Object.defineProperty(window.visualViewport, "height", { get: () => height, configurable: true });
+          else delete window.visualViewport.height;
+          window.visualViewport.dispatchEvent(new Event("resize"));
+        }, height);
+      await keyboard(420);
+      await t.wait(600);
+      const up = await t.state();
+      const bottom = b.y + b.h + (up.ty - before.ty);
+      assert.ok(bottom <= 420 - 20 && bottom > 200, `the node ends at ${bottom}`);
+      assert.equal(up.editing, true);
+      await keyboard(0);
+      await t.wait(600);
+      const down = await t.state();
+      assert.deepEqual([down.tx, down.ty], [up.tx, up.ty], "no jump back");
+    });
+    // Without an input field the view is left alone
+    await withTouch(390, 844, "phone", async (t) => {
+      const before = await t.state();
+      await t.page.evaluate(() => {
+        Object.defineProperty(window.visualViewport, "height", { get: () => 420, configurable: true });
+        window.visualViewport.dispatchEvent(new Event("resize"));
+      });
+      await t.wait(400);
+      const after = await t.state();
+      assert.deepEqual([after.tx, after.ty], [before.tx, before.ty]);
+    });
+  });
+
+  await step("Phone: the buttons at the bottom left and the messages sit above Obsidian's navigation bar when it floats over the pane, and come down when it is hidden or absent", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const bottoms = () =>
+        t.page.evaluate(() => {
+          const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+          // The box of the messages is made with the first message: an empty one stands in for it
+          const host = document.querySelector(".mind-sweeper-root");
+          if (!host.querySelector(":scope > .mind-sweeper-toasts")) host.appendChild(Object.assign(document.createElement("div"), { className: "mind-sweeper-toasts" }));
+          const of = (sel) => Math.round(root.bottom - host.querySelector(":scope > " + sel).getBoundingClientRect().bottom);
+          return { history: of(".mind-sweeper-history"), edit: of(".mind-sweeper-edit-buttons"), toasts: of(".mind-sweeper-toasts"), root: Math.round(root.bottom) };
+        });
+      const plain = await bottoms();
+      assert.deepEqual([plain.history, plain.edit, plain.toasts], [12, 12, 44], "no bar");
+      // Obsidian's bar: 52px high, floating 33px above the bottom of the screen, over the pane
+      await t.page.evaluate(() => {
+        const bar = document.createElement("div");
+        bar.className = "mobile-navbar";
+        bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:33px;height:52px;transition:translate .1s";
+        document.body.appendChild(bar);
+        document.body.classList.add("is-floating-nav");
+      });
+      await t.wait(100);
+      const lifted = await bottoms();
+      const covered = lifted.root - (844 - 33 - 52);
+      assert.ok(covered >= 52, "the pane runs behind the bar: " + covered);
+      assert.deepEqual([lifted.history, lifted.edit, lifted.toasts], [12 + covered, 12 + covered, 44 + covered], "above the bar");
+      // The buttons still work up there
+      await t.tapNode("モバイル対応");
+      await tapEdit(t, "edit");
+      await t.wait();
+      assert.equal((await t.state()).editing, true, "Edit pressed above the bar");
+      await tapEdit(t, "edit");
+      await t.wait();
+      // Obsidian slides the bar out (as it does while the keyboard is open): measured again once it has gone
+      await t.page.evaluate(() => {
+        document.querySelector(".mobile-navbar").style.translate = "0 85px";
+        document.body.classList.add("is-hidden-nav");
+      });
+      await t.wait(700);
+      const hidden = await bottoms();
+      assert.deepEqual([hidden.history, hidden.edit, hidden.toasts], [12, 12, 44], "the bar is hidden");
+      await t.page.evaluate(() => {
+        document.querySelector(".mobile-navbar").style.translate = "";
+        document.body.classList.remove("is-hidden-nav");
+      });
+      await t.wait(700);
+      assert.equal((await bottoms()).history, 12 + covered, "the bar is back");
+      // A bar that is not displayed (a tablet) covers nothing
+      await t.page.evaluate(() => {
+        document.querySelector(".mobile-navbar").style.display = "none";
+        document.body.classList.add("is-tablet");
+      });
+      await t.wait(100);
+      assert.equal((await bottoms()).history, 12, "the bar is not displayed");
+    });
+  });
+
+  await step("Phone and tablet: a long press of a finger opens no menu, on a node or on the background; a mouse on a tablet still opens it; desktop is unchanged", async () => {
+    const menus = (t) => t.page.evaluate(() => window.h.log.menus.length);
+    const ask = (t, x, y, button) =>
+      t.page.evaluate(
+        ([x, y, button]) => {
+          const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button });
+          document.elementFromPoint(x, y).dispatchEvent(e);
+          return e.defaultPrevented;
+        },
+        [x, y, button],
+      );
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const b = await t.box("目的");
+        const [x, y] = [b.x + 20, b.y + b.h / 2];
+        const start = await menus(t);
+        // The system asks for a menu while the finger is held on a node (either as a right button or as none)
+        await t.fingers("touchStart", [[x, y]]);
+        await t.wait(600);
+        assert.equal(await ask(t, x, y, 2), true, device + ": the system's own menu is refused");
+        assert.equal(await ask(t, x, y, 0), true);
+        await t.fingers("touchEnd", []);
+        // ...or right after it is lifted
+        assert.equal(await ask(t, x, y, 2), true);
+        await t.wait();
+        assert.equal(await menus(t), start, device + ": no menu on a node");
+        const now = await t.state();
+        assert.deepEqual([now.selected, now.editing], [["目的"], false], device + ": the long press selects");
+        // The background
+        const [gx, gy] = await t.background();
+        await t.fingers("touchStart", [[gx, gy]]);
+        await t.wait(600);
+        await ask(t, gx, gy, 2);
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        assert.equal(await menus(t), start, device + ": no menu on the background");
+        if (device === "tablet") {
+          // A mouse right-click, well after the finger left
+          await t.wait(800);
+          await t.page.mouse.click(x, y, { button: "right" });
+          await t.wait();
+          assert.equal(await menus(t), start + 1, "tablet: the mouse opens the node menu");
+        }
+      });
+    }
+  });
+
   await browser.close();
   assert.deepEqual(failures, [], "some checks failed");
   assert.deepEqual(errors, [], "errors in the console");

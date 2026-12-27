@@ -889,7 +889,8 @@ textarea.mind-sweeper-block-field:focus {
 
 .mind-sweeper-history {
   left: 10px;
-  bottom: 12px;
+  /* Obsidian's phone app floats its navigation bar over the bottom of the pane: the view measures how much it covers */
+  bottom: calc(12px + var(--mind-sweeper-bottom-inset, 0px));
   display: flex;
   overflow: hidden;
 }
@@ -927,13 +928,62 @@ textarea.mind-sweeper-block-field:focus {
   cursor: default;
 }
 
+/* ---- The edit buttons at the bottom left of the map on a phone or a tablet, right of undo and redo (two 44px buttons and
+   their borders, then a gap): edit, add a child, add a sibling, delete. One that cannot act on the selected node is dimmed;
+   "Edit" is tinted while an input field is open. Hidden while presenting ---- */
+
+.mind-sweeper-edit-buttons {
+  left: 108px;
+  bottom: calc(12px + var(--mind-sweeper-bottom-inset, 0px));
+  display: flex;
+  overflow: hidden;
+}
+
+.mind-sweeper-root .mind-sweeper-edit-button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.mind-sweeper-root .mind-sweeper-edit-button + .mind-sweeper-edit-button {
+  border-left: 1px solid var(--background-modifier-border);
+}
+
+.mind-sweeper-edit-button .mind-sweeper-line-icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.75;
+}
+
+.mind-sweeper-root .mind-sweeper-edit-button:active,
+.mind-sweeper-root .mind-sweeper-edit-button.is-on {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.mind-sweeper-root .mind-sweeper-edit-button.is-off {
+  color: var(--text-faint);
+  background: none;
+  cursor: default;
+}
+
+.mind-sweeper-root.is-presenting .mind-sweeper-edit-buttons {
+  display: none;
+}
+
 /* ---- Bottom-right messages (export progress and results). They stack upward. The look follows Obsidian's notices.
    Space is left below so they do not overlap Obsidian's status bar (at the bottom right of the window, about 25px high) ---- */
 
 .mind-sweeper-toasts {
   position: absolute;
   right: 16px;
-  bottom: 44px;
+  bottom: calc(44px + var(--mind-sweeper-bottom-inset, 0px));
   z-index: 6;
   display: flex;
   flex-direction: column;

@@ -1,0 +1,31 @@
+## 1. 仕様
+
+- [x] 1.1 提案、設計、仕様の差分（`pointer-operations`）を書く
+- [x] 1.2 作者の返事（ボタンは 4 つか、鉛筆だけか）を設計に写す
+
+## 2. 編集のボタン
+
+- [x] 2.1 `src/ui/icon-svg.ts`: 編集、子、兄弟、削除の絵
+- [x] 2.2 `src/ui/parts/edit-buttons.ts`: 4 つのボタン、薄い色、入力中の印。`InputPort.commit`（Enter と同じ確定）
+- [x] 2.3 `src/ui/mind-map.ts`: 組み立て、選択・木・入力の変化で `update`
+- [x] 2.4 `styles.css`: 左下の並び、プレゼン中は隠す
+- [x] 2.5 `src/ui/parts/inline-editor.ts`: スマホとタブレットでは、複数行の入力欄の Enter を改行にする
+
+## 3. 画面のキーボード
+
+- [x] 3.1 `src/ui/parts/viewport.ts`: 見える範囲に `visualViewport` を使う
+- [x] 3.2 `src/ui/parts/layout-runner.ts`: 入力中に `visualViewport` が変わったら、編集中のノードを見える範囲へ
+
+## 3b. 実機で分かった 2 点（2026-12-27 20:14）
+
+- [x] 3b.1 仕様の差分と設計に書き足す（下のバーの上に出す、指の長押しではメニューを出さない）
+- [x] 3b.2 `src/obsidian/bottom-inset.ts`、`src/obsidian/view.ts`、`styles.css`: Obsidian の下のバーが覆う分だけ、左下のボタンとメッセージを上げる
+- [x] 3b.3 `src/ui/parts/pointer.ts`: スマホとタブレットの指から来た `contextmenu` を止める
+- [x] 3b.4 テスト: バーがある・隠れた・無い、指の長押し（ノード、背景）、タブレットのマウス
+
+## 4. テストと文書
+
+- [x] 4.1 テスト: スマホの 4 つのボタン、薄い色、入力中、プレゼン中、PC には無い、複数行の Enter、キーボードの分
+- [x] 4.2 `docs/design-notes.md`、`docs/verification.md`
+- [ ] 4.3 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`、単体、操作のテスト、`openspec validate add-touch-editing --strict`
+- [ ] 4.4 試しのビルドを実機の iPhone で確かめる

@@ -88,11 +88,30 @@ On Obsidian's mobile app, a node other than the root that a finger or a pen has 
 
 #### Scenario: The label
 - **WHEN** a node is being dragged by a finger
-- **THEN** its label is centered above the finger, with its lower edge 20px to 40px above the finger
+- **THEN** its label is centered above the finger, with its lower edge 20px above the finger
 
 #### Scenario: Moved too early
 - **WHEN** on a phone a finger lands on a node and moves 60px after 0.2 seconds
 - **THEN** the view has moved 60px and no node is dragged
+
+### Requirement: A touch drag shows where the node will go
+The finger hides the place under it, so while a finger carries a node the destination MUST be readable without seeing that place: the label MUST say, under the name of the carried node, where a drop would put it ("Child of" or "Above", with the name of the node under the finger), and nothing when a drop there would do nothing; and the node that would take the drop MUST be framed all around, with a thick bar on its right edge (as a child) or its top edge (just above).
+
+#### Scenario: Over the right half of a node
+- **WHEN** on a phone a node is carried by a finger over the right half of the node "Purpose"
+- **THEN** the label says that it becomes a child of "Purpose", and "Purpose" is framed with a bar on its right edge
+
+#### Scenario: Over the left half of a node
+- **WHEN** the finger moves to the left half of a sibling
+- **THEN** the label says that it goes above that sibling, and the sibling is framed with a bar on its top edge
+
+#### Scenario: Over the background
+- **WHEN** the finger is over the background
+- **THEN** the label shows only the name of the carried node and no node is framed
+
+#### Scenario: The mouse on desktop
+- **WHEN** a node is dragged with the mouse on desktop
+- **THEN** the label shows only the name, at the lower right of the pointer, and the place is marked as before
 
 ### Requirement: A touch drag that ends on nothing
 On Obsidian's mobile app, when a dragged node is dropped where it cannot go (the background, itself or one of its descendants, the left half of the root, the right half of code, a quote or a table), nothing MUST change, and the label MUST go back to the node and disappear (at once when animation is off). A second finger landing during the hold or the drag MUST cancel it: nothing moves and the selection is as it was before the first finger landed.

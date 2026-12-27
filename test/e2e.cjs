@@ -7083,6 +7083,36 @@ const step = async (name, fn) => {
     });
   });
 
+  await step("Tablet and phone: during a presentation the header keeps the sizes of the normal view (text, buttons, height)", async () => {
+    for (const device of ["tablet", "phone"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const header = () =>
+          t.page.evaluate(() => {
+            const head = document.querySelector(".view-header");
+            const icon = document.querySelector(".view-actions .clickable-icon.mind-sweeper-present-keep") ?? document.querySelector(".view-actions .clickable-icon");
+            return {
+              height: getComputedStyle(head).height,
+              title: getComputedStyle(document.querySelector(".view-header-title")).fontSize,
+              pad: getComputedStyle(icon).padding,
+              iconSize: getComputedStyle(icon).getPropertyValue("--icon-size"),
+            };
+          });
+        const before = await header();
+        await t.page.evaluate(() => window.h.view.setPresenting(true));
+        await t.wait();
+        assert.equal(await t.page.evaluate(() => !!document.querySelector(".mind-sweeper-present-target.mind-sweeper-mobile")), true, device + ": presenting");
+        // The stand-in header has no height of its own (it follows its buttons, and fewer are shown now): what must not
+        // happen is the 56px, the 20px text and the 28px drawings of desktop
+        const during = await header();
+        assert.deepEqual([during.title, during.pad, during.iconSize], [before.title, before.pad, before.iconSize], device);
+        assert.ok(during.height !== "56px" && before.title !== "20px", device + JSON.stringify(during));
+        await t.page.evaluate(() => window.h.view.setPresenting(false));
+        await t.wait();
+        assert.deepEqual(await header(), before, device);
+      });
+    }
+  });
+
   await step("Tablet: Obsidian's padding for every button on a tablet does not shrink the drawings of the map's own buttons (panel, undo, redo, edit, search bar)", async () => {
     const drawings = (t) =>
       t.page.evaluate(() => {
@@ -7147,7 +7177,12 @@ const step = async (name, fn) => {
       const g = document.querySelector(".mind-sweeper-root > .mind-sweeper-ghost");
       if (!g) return null;
       const r = g.getBoundingClientRect();
-      return { text: g.textContent, x: r.left + r.width / 2, bottom: r.bottom, returning: g.classList.contains("is-returning") };
+      const to = g.querySelector(".mind-sweeper-ghost-to");
+      const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      return {
+        text: to ? g.firstElementChild.textContent : g.textContent, to: to ? to.textContent : null, x: r.left + r.width / 2, w: r.width, bottom: r.bottom,
+        left: r.left - root.left, right: root.right - r.right, returning: g.classList.contains("is-returning"),
+      };
     });
   const lifted = (t) => t.page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node.is-lifted")].length);
   const center = async (t, title, part = 0.5) => {
@@ -7263,8 +7298,26 @@ const step = async (name, fn) => {
         await slide(t, [from], [above]);
         let label = await carried(t);
         assert.ok(label && label.text === second && !label.returning, device + ": the label " + JSON.stringify(label));
-        assert.ok(Math.abs(label.x - above[0]) <= 2 && label.bottom <= above[1] - 20 && label.bottom >= above[1] - 40, device + ": above the finger " + JSON.stringify([label, above]));
-        assert.equal(await t.page.evaluate(() => document.querySelectorAll(".mind-sweeper-drop-before").length), 1, device + ": the place is marked");
+        // Centered on the finger where there is room; never out of the map (6px inside its edges)
+        const room = await t.state();
+        const centered = Math.max(room.left + 6 + label.w / 2, Math.min(above[0], room.left + room.width - 6 - label.w / 2));
+        assert.ok(Math.abs(label.x - centered) <= 1 && label.left >= 5 && label.right >= 5 && Math.abs(label.bottom - (above[1] - 20)) <= 1, device + ": 20px above the finger " + JSON.stringify([label, above, centered]));
+        // The finger hides the place: the label names it, and the node that takes the drop is framed with a bar on its top edge
+        // A long name is cut so that what the drop does always shows
+        assert.equal(label.to, `「${first.slice(0, 12)}…」の上に入れる`, device);
+        const cut = await t.page.evaluate(() => {
+          const to = document.querySelector(".mind-sweeper-ghost-to");
+          return to.scrollWidth > to.clientWidth;
+        });
+        assert.equal(cut, false, device + ": the second line fits");
+        const mark = () =>
+          t.page.evaluate(() =>
+            [...document.querySelectorAll(".mind-sweeper-drop-before, .mind-sweeper-drop-child")].map((el) => {
+              const c = getComputedStyle(el);
+              return [el.classList.contains("mind-sweeper-drop-child") ? "child" : "before", c.outlineStyle, c.outlineWidth, c.boxShadow.replace(/^.*?\)\s*/, "")];
+            }),
+          );
+        assert.deepEqual(await mark(), [["before", "solid", "2px", "0px -8px 0px 0px"]], device + ": the place is marked");
         // Obsidian would not ask for a menu after a move; even if it did, none opens
         await obsidianAsksMenu(t, above[0], above[1]);
         await t.fingers("touchEnd", []);
@@ -7282,7 +7335,8 @@ const step = async (name, fn) => {
         await t.fingers("touchStart", [start]);
         await t.wait(600);
         await slide(t, [start], [onto]);
-        assert.equal(await t.page.evaluate(() => document.querySelectorAll(".mind-sweeper-drop-child").length), 1, device);
+        assert.deepEqual(await mark(), [["child", "solid", "2px", "8px 0px 0px 0px"]], device);
+        assert.equal((await carried(t)).to, "「目的」の子にする", device);
         await t.fingers("touchEnd", []);
         await t.wait(500);
         now = await t.state();
@@ -7296,6 +7350,7 @@ const step = async (name, fn) => {
         await t.fingers("touchStart", [again]);
         await t.wait(600);
         await slide(t, [again], [[gx, gy]]);
+        assert.deepEqual([(await carried(t)).to, await mark()], ["", []], device + ": over the background the label names no place");
         await t.fingers("touchEnd", []);
         await t.wait(60);
         label = await carried(t);

@@ -1,7 +1,11 @@
 // Moving a node with a finger: the numbers, and how fast the view scrolls when the finger carries a node to an edge.
 
 /** How far above the finger the label of the carried node is drawn (px), so the finger does not hide it. */
-export const LABEL_ABOVE = 28;
+export const LABEL_ABOVE = 20;
+/** The label is kept this far inside the edges of the map (px). */
+export const LABEL_MARGIN = 6;
+/** How many characters of the name of the node under the finger the label shows before cutting it. */
+export const LABEL_NAME = 12;
 /** The finger is "at an edge" within this distance of it (px). */
 export const EDGE = 56;
 /** How fast the view scrolls while the finger is at an edge (px per second): slow and constant, so a node is not carried away. */

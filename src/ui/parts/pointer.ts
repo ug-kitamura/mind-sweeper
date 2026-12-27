@@ -7,7 +7,7 @@ import type {
 import { Fingers } from "../fingers";
 import { Tracker, panMomentum } from "../momentum";
 import type { Stage } from "../stage";
-import { LABEL_ABOVE, RETURN_MS, edgeVelocity } from "../touch-drag";
+import { LABEL_ABOVE, LABEL_MARGIN, LABEL_NAME, RETURN_MS, edgeVelocity } from "../touch-drag";
 
 type Needs = {
   map: MapPort;
@@ -188,22 +188,40 @@ export class Pointer {
       this.stage.root.setPointerCapture(e.pointerId);
       this.stage.root.classList.add("is-dragging");
       for (const id of press.ids) this.stage.views.get(id)?.el.classList.add("is-dragging");
-      const ghost = this.stage.root.ownerDocument.createElement("div");
+      const doc = this.stage.root.ownerDocument;
+      const ghost = doc.createElement("div");
       ghost.className = "mind-sweeper-ghost";
-      ghost.textContent =
-        (node.text.split("\n")[0] || this.to.t("untitled")) + (press.ids.length > 1 ? "  +" + (press.ids.length - 1) : "");
+      const name = (node.text.split("\n")[0] || this.to.t("untitled")) + (press.ids.length > 1 ? "  +" + (press.ids.length - 1) : "");
+      if (press.finger) {
+        // A finger hides the place under it: the label also says where a drop would put the node (a second line, filled in `setDropTarget`)
+        ghost.classList.add("is-touch");
+        ghost.appendChild(doc.createElement("div")).textContent = name;
+        ghost.appendChild(doc.createElement("div")).className = "mind-sweeper-ghost-to";
+      } else ghost.textContent = name;
       this.stage.root.appendChild(ghost);
       press.ghost = ghost;
     }
     press.px = e.clientX;
     press.py = e.clientY;
-    const rect = this.stage.root.getBoundingClientRect();
-    // The label follows the mouse at its lower right; a finger would hide it there, so it is centered above the finger
-    press.ghost!.style.transform = press.finger
-      ? `translate(${e.clientX - rect.left}px, ${e.clientY - rect.top - LABEL_ABOVE}px) translate(-50%, -100%)`
-      : `translate(${e.clientX - rect.left + 12}px, ${e.clientY - rect.top + 12}px)`;
     this.setDropTarget(press, this.findDropTarget(press.ids, e.clientX, e.clientY));
+    this.placeLabel(press);
     if (press.finger) this.scrollAtEdge(press);
+  }
+
+  /**
+   * Puts the label of the carried nodes at the pointer. It follows the mouse at its lower right; a finger would hide it there,
+   * so it is centered above the finger, and kept inside the map (its words change with the place, so it is measured each time).
+   */
+  private placeLabel(press: Extract<Press, { kind: "node" }>): void {
+    const ghost = press.ghost;
+    if (!ghost) return;
+    const rect = this.stage.root.getBoundingClientRect();
+    const [x, y] = [press.px - rect.left, press.py - rect.top];
+    if (!press.finger) return void (ghost.style.transform = `translate(${x + 12}px, ${y + 12}px)`);
+    const within = (at: number, size: number, room: number) => Math.max(LABEL_MARGIN, Math.min(at, room - size - LABEL_MARGIN));
+    const left = within(x - ghost.offsetWidth / 2, ghost.offsetWidth, rect.width);
+    const top = within(y - LABEL_ABOVE - ghost.offsetHeight, ghost.offsetHeight, rect.height);
+    ghost.style.transform = `translate(${left}px, ${top}px)`;
   }
 
   /** A finger has held a node without moving: the node is marked as lifted. */
@@ -228,6 +246,7 @@ export class Pointer {
       this.to.viewport.moveTo(this.to.viewport.tx + vx * dt, this.to.viewport.ty + vy * dt);
       // The map moved under the finger
       this.setDropTarget(press, this.findDropTarget(press.ids, press.px, press.py));
+      this.placeLabel(press);
       press.frame = this.stage.win.requestAnimationFrame(step);
     };
     press.frame = this.stage.win.requestAnimationFrame(step);
@@ -276,10 +295,22 @@ export class Pointer {
     return { id: target.id, zone };
   }
 
+  /** Where a drop would put the carried node, in words ("Child of …", "Above …"). Empty where it cannot be dropped. */
+  private destination(target: DropTarget | null): string {
+    const node = target && this.stage.editor.node(target.id);
+    if (!target || !node) return "";
+    // A long name is cut, so the words after it (what the drop does) always fit in the label
+    const name = node.text.split("\n")[0] || this.to.t("untitled");
+    const short = name.length > LABEL_NAME ? name.slice(0, LABEL_NAME) + "…" : name;
+    return this.to.t(target.zone === "child" ? "dropChild" : "dropBefore").replace("{0}", short);
+  }
+
   private setDropTarget(press: Extract<Press, { kind: "node" }>, target: DropTarget | null): void {
     if (press.target) this.stage.views.get(press.target.id)?.el.classList.remove("mind-sweeper-drop-before", "mind-sweeper-drop-child");
     press.target = target;
     if (target) this.stage.views.get(target.id)?.el.classList.add("mind-sweeper-drop-" + target.zone);
+    const to = press.finger ? press.ghost?.querySelector(".mind-sweeper-ghost-to") : null;
+    if (to) to.textContent = this.destination(target);
   }
 
   up(e: PointerEvent): void {

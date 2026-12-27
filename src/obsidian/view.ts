@@ -108,6 +108,7 @@ export class MindMapView extends TextFileView {
     // and the present button is shown only while presenting (as ⏸; hidden by CSS otherwise)
     const phone = Platform.isPhone;
     this.containerEl.classList.toggle("mind-sweeper-phone", phone);
+    this.containerEl.classList.toggle("mind-sweeper-mobile", Platform.isMobile);
     if (!phone) this.addAction(HELP_ICON, t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());

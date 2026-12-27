@@ -78,7 +78,17 @@
 - [x] 12.3 `src/ui/mind-map.ts`、`src/ui/parts/file-drop.ts`、`styles.css`: `dragstart` を止める、落とされた物を受け取らない、長押しの吹き出しを出さない
 - [x] 12.4 テスト: タップ 2 回、長押し、ノードの上からなぞる、開閉、PC の指、スマホでのドロップと `dragstart`
 - [x] 12.5 `docs/design-notes.md`、`docs/verification.md`
-- [ ] 12.6 7.1〜7.3 をもう一度
+- [x] 12.6 7.1〜7.3 をもう一度
+
+## 13. 速く払ったあと、速くつまんだあとの慣性（作者の求め）
+
+- [x] 13.1 仕様の差分: `pointer-operations`（速く払ったあとの慣性、速くつまんだあとの慣性）
+- [x] 13.2 `src/ui/momentum.ts`: 離す直前の速さを出す `Tracker` と、減り方の計算。単体テスト
+- [x] 13.3 `src/ui/parts/viewport.ts`: `glide`、`stepPan` でコマ送り、ほかの操作で止める
+- [x] 13.4 `src/ui/parts/pointer.ts`: 指の移動とピンチの速さを測り、離したときに `glide` を頼む
+- [x] 13.5 テスト: 速く払う、ゆっくり動かす、止めてから離す、動いている間に触る、速いピンチ、上限、PC のマウス
+- [x] 13.6 `docs/design-notes.md`、`docs/verification.md`
+- [x] 13.7 7.1〜7.3 をもう一度
 
 ## 7. 確かめ
 

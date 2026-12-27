@@ -2,6 +2,7 @@
 import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
 import { r } from "../dom";
+import { PAN_DECAY_MS, PAN_STOP_SPEED, ZOOM_DECAY_MS, ZOOM_STOP_RATE, decay } from "../momentum";
 import type { DisplayPort, LayoutPort, StorePort, ViewState, ViewportPort } from "../ports";
 import { ANIMATION_MS, Stage } from "../stage";
 
@@ -23,6 +24,8 @@ export class Viewport implements ViewportPort {
   ty = 0;
   scale = 1;
   private panAnimation: { start: number; fromX: number; fromY: number; toX: number; toY: number } | null = null;
+  /** What is carried on after a fast swipe or pinch: the speeds left (px per ms, logarithm of the zoom per ms) and the client point the zoom goes around. */
+  private gliding: { last: number; vx: number; vy: number; zoom: number; x: number; y: number } | null = null;
   /** Keep a centered node centered for a while (thumbnails loading at the destination change sizes). */
   private centerKeep: { id: number; until: number } | null = null;
   /** The previous view state, applied on the first layout after loading. */
@@ -63,6 +66,7 @@ export class Viewport implements ViewportPort {
     this.viewTimer = 0;
     this.viewKey = null;
     this.pendingView = view;
+    this.gliding = null;
     // The new file is not kept fitted for what was asked on the previous one
     this.refitUntil = 0;
   }
@@ -160,6 +164,7 @@ export class Viewport implements ViewportPort {
       // Restore the previous zoom and position: put the point that was at the center of the screen at the center of the current screen
       this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));
       this.panAnimation = null;
+      this.gliding = null;
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
     } else if (this.stage.now() < this.refitUntil) {
@@ -186,11 +191,48 @@ export class Viewport implements ViewportPort {
 
   stopPan(): void {
     this.panAnimation = null;
+    this.gliding = null;
   }
 
   releaseCenter(): void {
     this.centerKeep = null;
+    this.gliding = null;
     this.stopRefit();
+  }
+
+  glide(vx: number, vy: number, zoom: number, clientX: number, clientY: number): void {
+    if (!this.stage.options.animate) return;
+    this.panAnimation = null;
+    this.gliding = { last: this.stage.now(), vx, vy, zoom, x: clientX, y: clientY };
+    this.to.layout.animate();
+  }
+
+  /** One frame of what is carried on after a swipe or pinch. Anything else that moves the view ends it. */
+  private stepGlide(now: number): boolean {
+    const g = this.gliding;
+    if (!g || this.panAnimation) {
+      this.gliding = null;
+      return false;
+    }
+    const dt = now - g.last;
+    g.last = now;
+    const x = decay(g.vx, dt, PAN_DECAY_MS);
+    const y = decay(g.vy, dt, PAN_DECAY_MS);
+    const zoom = decay(g.zoom, dt, ZOOM_DECAY_MS);
+    g.vx = x.v;
+    g.vy = y.v;
+    g.zoom = zoom.v;
+    this.tx += x.moved;
+    this.ty += y.moved;
+    const scale = this.scale;
+    if (zoom.moved) {
+      this.zoomAt(g.x, g.y, Math.exp(zoom.moved));
+      // At the zoom limit there is nothing left to carry on
+      if (this.scale === scale) g.zoom = 0;
+    } else this.applyTransform();
+    if (Math.hypot(g.vx, g.vy) >= PAN_STOP_SPEED || Math.abs(g.zoom) >= ZOOM_STOP_RATE) return true;
+    this.gliding = null;
+    return false;
   }
 
   panBy(dx: number, dy: number): void {
@@ -208,6 +250,7 @@ export class Viewport implements ViewportPort {
   }
 
   stepPan(now: number): boolean {
+    if (this.stepGlide(now)) return true;
     const pan = this.panAnimation;
     if (!pan) return false;
     const t = Math.min(1, (now - pan.start) / ANIMATION_MS);
@@ -246,6 +289,7 @@ export class Viewport implements ViewportPort {
     const ideal = Math.min((width - pad * 2) / b.w, (height - pad * 2) / b.h, maxScale);
     this.scale = Math.max(minScale, ideal);
     this.panAnimation = null;
+    this.gliding = null;
     // After fitting everything, stop keeping the selected node centered (as right after a jump from search or a link)
     this.centerKeep = null;
     // Each direction is decided on its own: centered where the map fits. Where it does not fit even at the lowest zoom,
@@ -304,6 +348,7 @@ export class Viewport implements ViewportPort {
       this.to.layout.animate();
     } else {
       this.panAnimation = null;
+      this.gliding = null;
       this.tx = toX;
       this.ty = toY;
     }
@@ -323,6 +368,7 @@ export class Viewport implements ViewportPort {
 
   /** Two fingers moved. The point of the map between them stays between them: first follow that point, then zoom around it. */
   pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void {
+    this.gliding = null;
     this.centerKeep = null;
     this.stopRefit();
     this.tx += dx;
@@ -336,6 +382,7 @@ export class Viewport implements ViewportPort {
     const field = (e.target as HTMLElement).closest?.("textarea");
     if (field && field.scrollHeight > field.clientHeight) return;
     e.preventDefault();
+    this.gliding = null;
     this.centerKeep = null;
     this.stopRefit();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.stage.root.clientHeight : 1;

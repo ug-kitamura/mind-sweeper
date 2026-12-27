@@ -5806,7 +5806,9 @@ const step = async (name, fn) => {
     const t = {
       page: tp,
       /** Puts the fingers at these points (the first point is the first finger). An empty list lifts them all. */
-      fingers: (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) }),
+      /** at: when it happened (seconds, like Date.now() / 1000), where the speed of the fingers matters. Without it, now. */
+      fingers: (type, points, at) =>
+        cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })), ...(at ? { timestamp: at } : {}) }),
       wait: (ms = 300) => tp.waitForTimeout(ms),
       state: () =>
         tp.evaluate(() => {
@@ -5866,6 +5868,8 @@ const step = async (name, fn) => {
       await t.fingers("touchMove", from.map(([x, y], n) => [x + ((to[n][0] - x) * i) / steps, y + ((to[n][1] - y) * i) / steps]));
       await t.wait(16);
     }
+    // The fingers stop before they are lifted, so nothing is carried on (momentum has its own steps below)
+    await t.wait(120);
   };
 
   await step("Fingers: a tap selects and a drag on the background pans. Two fingers zoom around the point between them, stop at the limit, and pan together", async () => {
@@ -6308,6 +6312,8 @@ const step = async (name, fn) => {
         await t.fingers("touchMove", [[start[0] - i * 10, start[1]]]);
         await t.wait(16);
       }
+      // The finger stops before it is lifted, so the view is not carried on
+      await t.wait(120);
       const during = await t.state();
       assert.equal(during.ghost, false, "no node is being dragged");
       await t.fingers("touchEnd", []);
@@ -6365,6 +6371,156 @@ const step = async (name, fn) => {
     await withTouch(1000, 700, "", async (t) => {
       assert.equal(await lifted(t), true);
       assert.deepEqual(await dropped(t), ["Web Archive.webarchive"]);
+    });
+  });
+
+  /**
+   * Moves the fingers from one set of points to another in ms milliseconds and lifts them hold milliseconds later.
+   * The times are given to the browser (in the past, ending now), so the speed the map sees does not depend on how fast the test runs.
+   */
+  const flick = async (t, from, to, ms, hold = 5, steps = 5) => {
+    const start = Date.now() / 1000 - (ms + hold) / 1000;
+    await t.fingers("touchStart", from, start);
+    for (let i = 1; i <= steps; i++) {
+      const at = from.map(([x, y], n) => [x + ((to[n][0] - x) * i) / steps, y + ((to[n][1] - y) * i) / steps]);
+      await t.fingers("touchMove", at, start + (ms * i) / steps / 1000);
+    }
+    await t.fingers("touchEnd", [], start + (ms + hold) / 1000);
+  };
+
+  await step("Phone: a fast swipe carries the view on and it slows down to a stop; a slow one and one that stopped before lifting do not; a touch stops it. No momentum for the mouse or a finger on desktop, or with animation off", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      // Up and to the left, from a node: 1.2 and 1.6px per ms, carried on by 250 times that. The node is not selected
+      const b = await t.box("目的");
+      let before = await t.state();
+      await flick(t, [[b.x + 20, b.y + b.h / 2]], [[b.x - 100, b.y + b.h / 2 - 160]], 100);
+      await t.wait(2000);
+      let after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx + 120 + 300) < 8 && Math.abs(after.ty - before.ty + 160 + 400) < 8, `${after.tx - before.tx}, ${after.ty - before.ty}`);
+      assert.deepEqual(after.selected, before.selected);
+
+      const [x, y] = await t.background();
+      // 200px in 0.1 seconds is 2px per ms: carried on by 2 × 250 = 500px (less the last crawl that is cut off)
+      before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100);
+      const lifted = await t.state();
+      assert.ok(lifted.tx >= before.tx + 199 && lifted.tx < before.tx + 600, `at the lift ${lifted.tx - before.tx}`);
+      await t.wait(2000);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 700) < 8, `carried on to ${after.tx - before.tx}`);
+      assert.ok(Math.abs(after.ty - before.ty) < 1 && after.scale === before.scale);
+      await t.wait(300);
+      assert.equal((await t.state()).tx, after.tx, "it has stopped");
+
+      // Slowly: where the finger was lifted
+      before = await t.state();
+      await flick(t, [[x, y]], [[x - 200, y]], 2000, 5, 20);
+      await t.wait(400);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx + 200) < 1, `slow: ${after.tx - before.tx}`);
+
+      // Fast, but the finger stopped for 0.2 seconds before it was lifted
+      before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100, 200);
+      await t.wait(400);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 200) < 1, `stopped first: ${after.tx - before.tx}`);
+
+      // A finger put on the map stops it there
+      await flick(t, [[x, y]], [[x - 200, y]], 100);
+      await t.fingers("touchStart", [[x, y]]);
+      const held = await t.state();
+      await t.wait(400);
+      assert.equal((await t.state()).tx, held.tx, "a touch stops it");
+      assert.ok(held.tx > before.tx + 200 - 200 - 500 + 20, "it was stopped on the way");
+      await t.fingers("touchEnd", []);
+      await t.wait(300);
+      assert.equal((await t.state()).tx, held.tx);
+
+      // With animation off nothing is carried on
+      await t.page.evaluate(async () => {
+        window.h.plugin.data.animate = false;
+        await window.h.plugin.saveSettings();
+      });
+      before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100);
+      await t.wait(400);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 200) < 1, `animation off: ${after.tx - before.tx}`);
+      await t.page.evaluate(async () => {
+        window.h.plugin.data.animate = true;
+        await window.h.plugin.saveSettings();
+      });
+    });
+    // A tablet has it too
+    await withTouch(1024, 768, "tablet", async (t) => {
+      const [x, y] = await t.background();
+      const before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100);
+      await t.wait(2000);
+      const after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 700) < 8, `tablet: ${after.tx - before.tx}`);
+    });
+    // On desktop neither a finger nor the mouse has it
+    await withTouch(1000, 700, "", async (t) => {
+      const [x, y] = await t.background();
+      let before = await t.state();
+      await flick(t, [[x, y]], [[x + 200, y]], 100);
+      await t.wait(400);
+      let after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 200) < 1, `finger on desktop: ${after.tx - before.tx}`);
+      before = after;
+      await t.page.mouse.move(x, y);
+      await t.page.mouse.down();
+      await t.page.mouse.move(x + 100, y);
+      await t.page.mouse.move(x + 200, y);
+      await t.page.mouse.up();
+      await t.wait(400);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 200) < 1, `mouse: ${after.tx - before.tx}`);
+    });
+  });
+
+  await step("Phone: a fast pinch carries the zoom on a little around the point between the fingers and stops at the limit; a slow pinch does not", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const { left, top, width, height } = await t.state();
+      const [cx, cy] = [left + width / 2, top + height / 2];
+      const pair = (span) => [[cx - span / 2, cy], [cx + span / 2, cy]];
+      /** The point of the map under the middle of the two fingers. */
+      const under = (s) => [(cx - s.left - s.tx) / s.scale, (cy - s.top - s.ty) / s.scale];
+      const settled = async () => {
+        await t.wait(1200);
+        return t.state();
+      };
+
+      // Slowly from 200px apart to 100px: half the zoom, and it stays there
+      let before = await t.state();
+      await flick(t, pair(200), pair(100), 2000, 5, 20);
+      let after = await settled();
+      assert.ok(Math.abs(after.scale / before.scale - 0.5) < 0.005, `slow pinch: ${after.scale / before.scale}`);
+
+      // Fast from 100px to 200px: twice the zoom at the lift, then about a third more (the most a pinch adds)
+      before = after;
+      await flick(t, pair(100), pair(200), 100);
+      after = await settled();
+      const ratio = after.scale / before.scale;
+      assert.ok(ratio > 2 * 1.25 && ratio < 2 * 1.36, `fast pinch out: ${ratio}`);
+      const [px, py] = under(before);
+      const [qx, qy] = under(after);
+      assert.ok(Math.abs(px - qx) < 1 && Math.abs(py - qy) < 1, `the point between the fingers moved: ${px - qx}, ${py - qy}`);
+      await t.wait(300);
+      assert.equal((await t.state()).scale, after.scale, "it has stopped");
+
+      // Fast again: it stops at 250%
+      await flick(t, pair(100), pair(200), 100);
+      after = await settled();
+      assert.equal(after.scale, 2.5);
+
+      // Fast from 200px to 100px: half, then smaller still
+      before = after;
+      await flick(t, pair(200), pair(100), 100);
+      after = await settled();
+      assert.ok(after.scale / before.scale < 0.5 / 1.25 && after.scale / before.scale > 0.5 / 1.36, `fast pinch in: ${after.scale / before.scale}`);
     });
   });
 

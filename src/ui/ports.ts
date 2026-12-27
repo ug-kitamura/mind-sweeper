@@ -198,7 +198,12 @@ export interface ViewportPort {
    * for a while, until the user pans or zooms. Not whole: like a note opened for the first time, once.
    */
   fitOnLayout(whole: boolean): void;
-  /** Stops a pan that is in motion. */
+  /**
+   * Carries the view on after a fast swipe or pinch: it keeps moving at (vx, vy) px per ms and zooming at zoom
+   * (change of the logarithm of the zoom per ms) around a client point, more and more slowly, until it stops.
+   */
+  glide(vx: number, vy: number, zoom: number, clientX: number, clientY: number): void;
+  /** Stops a pan that is in motion (animated, or carried on after a swipe or pinch). */
   stopPan(): void;
   /** Stops keeping the centered node centered. */
   releaseCenter(): void;
@@ -214,7 +219,7 @@ export interface ViewportPort {
   settleCenter(id: number | null, animate: boolean): void;
   /** Makes the view right after opening the baseline for notifications (merely opening does not notify the outside). */
   markBaseline(): void;
-  /** Advances the pan animation one frame. true if it continues. */
+  /** Advances the pan animation and what is carried on after a swipe or pinch one frame. true if either continues. */
   stepPan(now: number): boolean;
   /** If the view state differs from what was last reported, tells the outside after a short wait. */
   noteView(): void;

@@ -263,7 +263,8 @@ export function getLinkpath(linktext: string): string {
 }
 export class FileSystemAdapter {}
 /** The test browser stands in for desktop Obsidian (the tests put the Electron API on window). */
-export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isMacOS: false };
+/** The harness changes these with `?device=phone` or `?device=tablet` before the view is created. */
+export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isPhone: false, isTablet: false, isMacOS: false };
 /** A note pane in the Markdown view. Each view has its own header, as in Obsidian. */
 export class MarkdownView {
   file: any = null;

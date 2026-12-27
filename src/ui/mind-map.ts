@@ -61,7 +61,7 @@ export class MindMap implements MapPort {
   constructor(container: HTMLElement, host: MapHost, options: MapOptions) {
     this.editor = new Editor((change) => this.onEditorChange(change));
     this.editor.setDefaultIndent(options.defaultIndent);
-    const stage = (this.stage = new Stage(container, this.editor, options));
+    const stage = (this.stage = new Stage(container, this.editor, options, host.device));
     this.root = stage.root;
 
     // The table is filled while the parts are created. A part calls another only after everything is created (when an event or command arrives),
@@ -91,14 +91,22 @@ export class MindMap implements MapPort {
     stage.listen("keydown", (e) => {
       if (p.keys.handle(e)) e.stopPropagation();
     });
-    stage.listen("pointerdown", (e) => p.pointer.down(e));
+    stage.listen("pointerdown", (e) => {
+      p.panel.pressOutside();
+      p.pointer.down(e);
+    });
     stage.listen("pointermove", (e) => p.pointer.move(e));
     stage.listen("pointerup", (e) => p.pointer.up(e));
-    stage.listen("pointercancel", () => p.pointer.cancel());
+    stage.listen("pointercancel", (e) => p.pointer.lost(e));
     stage.listen("contextmenu", (e) => p.pointer.contextMenu(e));
     stage.listen("copy", (e) => p.clipboard.copy(e, false));
     stage.listen("cut", (e) => p.clipboard.copy(e, true));
     stage.listen("paste", (e) => p.clipboard.paste(e));
+    // On a phone or a tablet a long press makes the system lift a link, a picture or selected text and carry it (drag and drop).
+    // Dropped on the map it would come back as a file to import. Nothing in the map can be lifted there
+    stage.listen("dragstart", (e) => {
+      if (stage.device !== "desktop") e.preventDefault();
+    });
     stage.listen("dragover", (e) => p.drop.dragOver(e));
     stage.listen("dragleave", (e) => {
       if (!stage.root.contains(e.relatedTarget as Node | null)) p.drop.setFileDrop(null);

@@ -24,12 +24,30 @@ export class ToolPanel implements PanelPort {
       stage.root,
       {
         t: (key) => this.to.t(key),
-        onTool: (tool) => this.useTool(tool),
-        onIcon: (id) => this.to.commands.toggleNodeIcon(id),
-        onToggle: (open) => this.to.store.onPaletteToggle(open),
+        onTool: (tool) => {
+          this.useTool(tool);
+          this.pressOutside();
+        },
+        onIcon: (id) => {
+          this.to.commands.toggleNodeIcon(id);
+          this.pressOutside();
+        },
+        // On a phone the panel opens only while it is used, so the remembered state (shared with other devices) is left alone
+        onToggle: (open) => {
+          if (!this.temporary) this.to.store.onPaletteToggle(open);
+        },
       },
-      stage.options.paletteOpen,
+      stage.device !== "phone" && stage.options.paletteOpen,
     );
+  }
+
+  /** On a phone the panel would cover the map, so it starts collapsed and collapses again after one use. */
+  private get temporary(): boolean {
+    return this.stage.device === "phone";
+  }
+
+  pressOutside(): void {
+    if (this.temporary && this.palette.isOpen) this.palette.setOpen(false, false);
   }
 
   destroy(): void {
@@ -38,6 +56,7 @@ export class ToolPanel implements PanelPort {
 
   /** The settings changed. Open or close it to match the setting (the outside is not told). */
   syncOpen(): void {
+    if (this.temporary) return;
     const open = this.stage.options.paletteOpen;
     if (this.palette.isOpen !== open) this.palette.setOpen(open, false);
   }

@@ -2805,7 +2805,7 @@ const step = async (name, fn) => {
     await settle();
   };
 
-  await step("There is a panel at the top right: 3 tools in one row, and below them 18 icons in 3 columns. Line drawings; no emoji is shown", async () => {
+  await step("There is a panel at the top right: 3 tools in one row, and below them 21 icons in 3 columns and 7 rows, one category per row. Line drawings; no emoji is shown", async () => {
     const info = await page.evaluate(() => {
       const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
       const panel = document.querySelector(".mind-sweeper-palette").getBoundingClientRect();
@@ -2824,12 +2824,27 @@ const step = async (name, fn) => {
         svgs: document.querySelectorAll(".mind-sweeper-palette-button svg").length,
         labels: [...document.querySelectorAll(".mind-sweeper-palette-tools .mind-sweeper-palette-button")].map((b) => b.getAttribute("aria-label")),
         color: getComputedStyle(document.querySelector('.mind-sweeper-palette-button[data-key="idea"]')).color,
+        order: [...document.querySelectorAll(".mind-sweeper-palette-icons .mind-sweeper-palette-button")].map((b) => b.dataset.icon),
+        names: ["person", "magnifier", "pencil"].map((id) => document.querySelector(`.mind-sweeper-palette-button[data-icon="${id}"]`).getAttribute("aria-label")),
+        circles: ["important", "question"].map((id) => document.querySelectorAll(`.mind-sweeper-palette-button[data-icon="${id}"] circle`).length),
       };
     });
     assert.ok(info.right >= 0 && info.right < 20 && info.top >= 0 && info.top < 20, JSON.stringify(info));
-    assert.deepEqual([info.tools, info.toolRows, info.icons, info.columns, info.rows], [3, 1, 18, 3, 6]);
+    assert.deepEqual([info.tools, info.toolRows, info.icons, info.columns, info.rows], [3, 1, 21, 3, 7]);
+    assert.deepEqual(info.order, [
+      "idea", "star", "heart",
+      "question", "important", "warning",
+      "check", "no", "pencil",
+      "flag", "pin", "magnifier",
+      "good", "thanks", "hot",
+      "smile", "laugh", "meh",
+      "frown", "robot", "person",
+    ]);
+    assert.deepEqual(info.names, ["人", "虫めがね", "えんぴつ"]);
+    // The drawings of ❗ and ❓ have no circle around the mark
+    assert.deepEqual(info.circles, [0, 0]);
     assert.equal(info.text, "");
-    assert.equal(info.svgs, 22);
+    assert.equal(info.svgs, 25);
     assert.equal(await page.locator('.mind-sweeper-palette-button[data-key="search"]').count(), 0);
     assert.deepEqual(info.labels, ["太字", "斜体", "ハイライト"]);
     assert.equal(info.color, "rgb(92, 92, 92)");
@@ -2881,6 +2896,18 @@ const step = async (name, fn) => {
     assert.equal(await nodeIcon("マウス"), "warning");
     await key("Control+z");
     await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // The person, the magnifying glass and the pencil: written as the emoji, shown as a line drawing
+    await select("F2: 編集");
+    for (const [id, emoji] of [["person", "👤"], ["magnifier", "🔍"], ["pencil", "\u270F\uFE0F"]]) {
+      await press(id);
+      assert.ok((await text()).includes("- " + emoji + " F2: 編集\n"), await text());
+      assert.equal(await nodeIcon("F2: 編集"), id);
+      assert.deepEqual(await active(), [id]);
+    }
+    // The magnifying glass is a node icon; it does not open the search
+    assert.equal(await page.locator(".mind-sweeper-search").isVisible(), false);
+    for (let i = 0; i < 3; i++) await key("Control+z");
     assert.equal(await text(), SAMPLE);
   });
 

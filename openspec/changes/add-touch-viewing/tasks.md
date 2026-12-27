@@ -35,6 +35,17 @@
 - [x] 6.2 `docs/verification.md`: 実機（iPhone、iPad）で見る点（つまみの手ざわり、ヘッダー、プレゼン、ノッチとホームバー）
 - [x] 6.3 `docs/backlog.md`: 「Tablets」の行を issue 38 に向ける
 
+## 8. 実機で分かったこと（スワイプと白い画面）
+
+- [x] 8.1 仕様の差分: `pointer-operations`（2 本指のスワイプ）、`obsidian-integration`（Obsidian のスワイプを切る）、`presentation`（ビューが入れ替わったときの復元）
+- [x] 8.2 `src/ui/swipe.ts`: スワイプの見分け（関数 1 つ）と単体テスト
+- [x] 8.3 `src/ui/ports.ts`、`src/ui/parts/pointer.ts`、`src/ui/parts/viewport.ts`: 2 本指を離したときに見分け、画面を戻して `MapHost.swipe` を呼ぶ。プレゼン中と PC では呼ばない
+- [x] 8.4 `src/obsidian/view.ts`: `data-ignore-swipe`、右は Markdown の表示、左は右のサイドバー
+- [x] 8.5 `src/obsidian/presentation.ts`: 目印を付けた要素を覚えて外す。プレゼン中はペイン全体に `data-ignore-swipe`
+- [x] 8.6 テスト: 右と左のスワイプ、ゆっくり動かす、プレゼン中、PC、属性の有無、ビューを外してから閉じる
+- [x] 8.7 `docs/design-notes.md`、`docs/verification.md`
+- [x] 8.8 7.1〜7.3 をもう一度
+
 ## 7. 確かめ
 
 - [x] 7.1 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`

@@ -129,7 +129,13 @@ const MEDIA_SAMPLE = `# 図
 async function start() {
   const containerEl = document.querySelector<HTMLElement>(".workspace-leaf-content")!;
   /** Puts it in the state where the active pane is not a note, as after touching the sidebar. */
-  const state = { sidebar: false, viewStates: [] as any[], vaultHandlers: {} as Record<string, (...args: any[]) => void> };
+  const state = {
+    sidebar: false,
+    viewStates: [] as any[],
+    /** The sidebars that were asked to open ("left", "right"), in order. */
+    expanded: [] as string[],
+    vaultHandlers: {} as Record<string, (...args: any[]) => void>,
+  };
   const app: any = {
     scope: {},
     workspace: {
@@ -140,6 +146,8 @@ async function start() {
       getLastOpenFiles: () => ["議事録/2026-12-08 定例.md"],
       getLeaf: () => leaf,
       openLinkText: async (href: string) => void log.opened.push(href),
+      leftSplit: { expand: () => void state.expanded.push("left") },
+      rightSplit: { expand: () => void state.expanded.push("right") },
     },
     metadataCache: {
       // The images and videos in the vault. Looked up by the last name of the path

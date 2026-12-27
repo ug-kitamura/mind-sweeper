@@ -6083,6 +6083,119 @@ const step = async (name, fn) => {
     });
   });
 
+  /** Puts two fingers on the map 40px apart, moves both sideways by dx in about `ms`, and lifts them. */
+  const twoFingerMove = async (t, dx, ms) => {
+    const [, by] = await t.background();
+    const { left, width } = await t.state();
+    const x = dx > 0 ? left + 60 : left + width - 100;
+    const from = [[x, by], [x + 40, by]];
+    const steps = Math.max(4, Math.round(ms / 100));
+    await t.fingers("touchStart", from);
+    for (let i = 1; i <= steps; i++) {
+      await t.fingers("touchMove", from.map(([fx, fy]) => [fx + (dx * i) / steps, fy]));
+      await t.wait(ms / steps);
+    }
+    await t.fingers("touchEnd", []);
+    await t.wait();
+  };
+  const asked = (t) => t.page.evaluate(() => ({ views: window.h.state.viewStates.map((v) => v.type), sides: window.h.state.expanded }));
+
+  await step("Phone: two fingers swiped quickly to the right switch to the Markdown view, to the left open the right sidebar, and the map goes back to where it was", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const before = await t.state();
+      await twoFingerMove(t, 120, 60);
+      assert.deepEqual(await asked(t), { views: ["markdown"], sides: [] });
+      let after = await t.state();
+      assert.deepEqual([after.tx, after.ty, after.scale], [before.tx, before.ty, before.scale]);
+      assert.deepEqual(after.selected, before.selected);
+      await twoFingerMove(t, -120, 60);
+      assert.deepEqual(await asked(t), { views: ["markdown"], sides: ["right"] });
+      after = await t.state();
+      assert.deepEqual([after.tx, after.ty, after.scale], [before.tx, before.ty, before.scale]);
+    });
+  });
+
+  await step("Phone: two fingers moved slowly pan the map (not a swipe). During a presentation, and on desktop, a quick move is a pan too", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const before = await t.state();
+      await twoFingerMove(t, 120, 900);
+      let after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 120) < 1, `moved ${after.tx - before.tx}`);
+      assert.deepEqual(await asked(t), { views: [], sides: [] });
+
+      await t.page.evaluate(() => window.h.view.setPresenting(true));
+      await t.wait(1800);
+      const shown = await t.state();
+      await twoFingerMove(t, 120, 60);
+      after = await t.state();
+      assert.ok(Math.abs(after.tx - shown.tx - 120) < 1, `moved ${after.tx - shown.tx} while presenting`);
+      assert.deepEqual(await asked(t), { views: [], sides: [] });
+      assert.equal(await t.page.evaluate(() => window.h.view.isPresenting), true);
+      await t.page.evaluate(() => window.h.view.setPresenting(false));
+    });
+    await withTouch(1000, 700, "", async (t) => {
+      const before = await t.state();
+      await twoFingerMove(t, 120, 60);
+      const after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 120) < 1, `moved ${after.tx - before.tx} on desktop`);
+      assert.deepEqual(await asked(t), { views: [], sides: [] });
+    });
+  });
+
+  await step("Phone: Obsidian's own swipes are kept off the map (and off the whole pane during a presentation). On desktop nothing is marked", async () => {
+    const marks = (t) =>
+      t.page.evaluate(() => {
+        const off = (el) => !!el.closest("[data-ignore-swipe]");
+        return [off(document.querySelector(".mind-sweeper-root")), off(document.querySelector(".view-header"))];
+      });
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        assert.deepEqual(await marks(t), [true, false], device);
+        await t.page.evaluate(() => window.h.view.setPresenting(true));
+        assert.deepEqual(await marks(t), [true, true], device + " presenting");
+        await t.page.evaluate(() => window.h.view.setPresenting(false));
+        assert.deepEqual(await marks(t), [true, false], device + " after");
+      });
+    }
+    await withTouch(1000, 700, "", async (t) => {
+      assert.deepEqual(await marks(t), [false, false]);
+      await t.page.evaluate(() => window.h.view.setPresenting(true));
+      assert.deepEqual(await marks(t), [false, false]);
+      await t.page.evaluate(() => window.h.view.setPresenting(false));
+    });
+  });
+
+  await step("Presentation: when the pane is taken out of its tab before the view is closed, nothing stays hidden", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const left = await t.page.evaluate(async () => {
+        const pane = window.h.view.containerEl;
+        // The test page has no tab around the pane, so one is put there (in Obsidian it is the `.workspace-leaf`)
+        const tab = document.createElement("div");
+        tab.style.cssText = "flex: 1; display: flex; flex-direction: column; min-height: 0";
+        pane.replaceWith(tab);
+        tab.appendChild(pane);
+        window.h.view.setPresenting(true);
+        const during = document.querySelectorAll(".mind-sweeper-present-path").length;
+        // What Obsidian does when it goes back in the history: the pane leaves the tab, then the view is closed
+        pane.remove();
+        await window.h.view.onClose();
+        const next = document.createElement("div");
+        next.className = "workspace-leaf-content";
+        next.textContent = "note";
+        tab.appendChild(next);
+        return {
+          during,
+          path: document.querySelectorAll(".mind-sweeper-present-path").length,
+          body: document.body.classList.contains("mind-sweeper-presenting"),
+          swipeOff: pane.hasAttribute("data-ignore-swipe"),
+          nextShown: getComputedStyle(next).display !== "none" && next.getBoundingClientRect().height > 0,
+        };
+      });
+      assert.ok(left.during > 0, "the ancestors were marked");
+      assert.deepEqual({ ...left, during: 0 }, { during: 0, path: 0, body: false, swipeOff: false, nextShown: true });
+    });
+  });
+
   await browser.close();
   assert.deepEqual(failures, [], "some checks failed");
   assert.deepEqual(errors, [], "errors in the console");

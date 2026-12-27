@@ -22,7 +22,7 @@ import { draggedLinks, importFiles } from "./file-import";
 import type { KeptHistories } from "./kept-histories";
 import { suggestLinks } from "./link-suggestions";
 import { MenuContext, showEditMenu, showNodeMenu } from "./menus";
-import { PresentationScreen } from "./presentation";
+import { IGNORE_SWIPE, PresentationScreen } from "./presentation";
 import type { StoredData } from "./stored-data";
 import { folderOfFile } from "./vault-paths";
 
@@ -66,7 +66,10 @@ export class MindMapView extends TextFileView {
     private owner: ViewOwner,
   ) {
     super(leaf);
-    this.screen = new PresentationScreen(this.containerEl, owner.t);
+    this.screen = new PresentationScreen(this.containerEl, owner.t, Platform.isMobile);
+    // On a phone or a tablet one finger always moves the map: Obsidian's own swipes (sidebars with one finger, back and
+    // forward with two) are kept off the map. The header keeps them. Two-finger swipes are told apart by the map (`gestures`)
+    if (Platform.isMobile) this.contentEl.setAttribute(IGNORE_SWIPE, "true");
     this.scope = new Scope(this.app.scope);
     // Give the keys the map uses priority over Obsidian hotkeys on the same keys (F2 = rename, for example). The list is built from the key table
     for (const [modifiers, key] of registeredKeys()) {
@@ -272,6 +275,13 @@ export class MindMapView extends TextFileView {
       note: { renameRoot: (title) => void this.renameFile(title) },
       presentation: { exit: () => this.setPresenting(false) },
       display: { onScaleChange: (scale) => this.showScale(scale) },
+      // To the right: back to the note as Markdown (where the map was opened from). To the left: the right sidebar (the outline, for example)
+      gestures: {
+        swipe: (direction) => {
+          if (direction === "right") void this.owner.showMarkdown(this.leaf);
+          else this.app.workspace.rightSplit.expand();
+        },
+      },
       device: Platform.isPhone ? "phone" : Platform.isMobile ? "tablet" : "desktop",
       t,
     };

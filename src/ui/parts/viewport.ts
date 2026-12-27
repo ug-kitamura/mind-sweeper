@@ -324,10 +324,18 @@ export class Viewport implements ViewportPort {
   /** Two fingers moved. The point of the map between them stays between them: first follow that point, then zoom around it. */
   pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void {
     this.centerKeep = null;
-    this.touched();
+    this.stopRefit();
     this.tx += dx;
     this.ty += dy;
     this.zoomAt(clientX, clientY, factor);
+  }
+
+  restore(tx: number, ty: number, scale: number): void {
+    this.panAnimation = null;
+    this.tx = tx;
+    this.ty = ty;
+    this.scale = scale;
+    this.applyTransform();
   }
 
   /** The wheel. Plain scrolls; with Ctrl/Cmd it zooms around the pointer. */

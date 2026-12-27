@@ -150,8 +150,9 @@ export class Viewport implements ViewportPort {
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
     } else {
-      // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens)
-      this.fitView(0.5, 1);
+      // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens).
+      // On a phone it is not shrunk below 100% either: the text would be too small to read, and a pinch shows the rest
+      this.fitView(this.stage.device === "phone" ? 1 : 0.5, 1);
     }
     this.size = { width, height };
   }
@@ -304,6 +305,15 @@ export class Viewport implements ViewportPort {
     this.scale = next;
     this.panAnimation = null;
     this.applyTransform();
+  }
+
+  /** Two fingers moved. The point of the map between them stays between them: first follow that point, then zoom around it. */
+  pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void {
+    this.centerKeep = null;
+    this.touched();
+    this.tx += dx;
+    this.ty += dy;
+    this.zoomAt(clientX, clientY, factor);
   }
 
   /** The wheel. Plain scrolls; with Ctrl/Cmd it zooms around the pointer. */

@@ -8,7 +8,7 @@ The notes of what was decided in the early interviews are in "後続の変更" o
 - A setting for where imported files are copied (an option that follows Obsidian's "Default location for new attachments"). Copying large files (currently the whole file is read into memory)
 - Export: a PDF with selectable text (using Electron's printing), an option to export everything behind folds too, a setting for the destination folder, speed on large maps (300 nodes take 7 seconds)
 - The community listing: screenshots for the listing page (up to five, 1200×800) are not registered yet
-- Tablets: viewing and presenting a map on an iPad (the first release is desktop only, `isDesktopOnly: true`). Needs checking in the real mobile app, and touch operation (pinch zoom, dragging by long press)
+- Phones and tablets (issue 38; still desktop only, `isDesktopOnly: true`). Viewing by touch is in (pinch, sizes for fingers, the first view and the panel on a phone) but not checked on a real device. Next: editing by touch (an action bar for the selected node, long press to move a node, the on-screen keyboard), the header buttons on a phone, export and file import on mobile
 - For the `[[` suggestions: specifying headings, blocks and aliases, and the inputs of code, quotes and tables
 - Reading setext headings (the form with `===` or `---` on the next line) as headings
 

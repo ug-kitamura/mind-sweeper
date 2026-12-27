@@ -1,4 +1,4 @@
-// Pointer: press (select, fold, checkbox, edit), drag (move nodes, pan the view), long press, right-click.
+// Pointer: press (select, fold, checkbox, edit), drag (move nodes, pan the view), long press, right-click, two fingers (pinch).
 import { commentInner, linePrefix } from "../../domain/markdown";
 import { ReadonlyNode, isAncestorOrSelf, isBlock } from "../../domain/tree";
 import type {
@@ -9,7 +9,7 @@ import type { Stage } from "../stage";
 type Needs = {
   map: MapPort;
   layout: Pick<LayoutPort, "show">;
-  viewport: Pick<ViewportPort, "tx" | "ty" | "moveTo" | "stopPan" | "releaseCenter">;
+  viewport: Pick<ViewportPort, "tx" | "ty" | "moveTo" | "stopPan" | "releaseCenter" | "pinch">;
   input: Pick<InputPort, "editing" | "focus">;
   range: Pick<RangePort, "setFieldRange" | "openEditMenu">;
   keys: Pick<KeysPort, "openMenuOnce">;
@@ -56,6 +56,14 @@ interface DropTarget {
 
 export class Pointer {
   private press: Press | null = null;
+  /** The fingers on the map (pointer id → client position). The mouse and the pen are not kept here. */
+  private fingers = new Map<number, { x: number; y: number }>();
+  /** The two fingers of the pinch in progress. */
+  private pinching: [number, number] | null = null;
+  /** After a pinch, fingers do nothing until all of them have been lifted (so the one that stays does not pan or select). */
+  private idle = false;
+  /** The selection before the first finger landed, in the order selected. A second finger puts it back. */
+  private selectionBefore: number[] = [];
 
   constructor(
     private stage: Stage,
@@ -72,6 +80,7 @@ export class Pointer {
     }
     this.to.viewport.releaseCenter();
     if (e.button === 2 || target.closest(".mind-sweeper-field, .mind-sweeper-suggest")) return;
+    if (e.pointerType === "touch" && !this.fingerDown(e)) return;
     const node = this.stage.nodeFrom(target);
     if (node && e.button === 0) {
       this.stage.editor.settleInput("pressNode");
@@ -121,7 +130,76 @@ export class Pointer {
     e.preventDefault();
   }
 
+  /**
+   * A finger landed. false when it must not start a press of its own: it is the second finger (a pinch starts,
+   * and what the first finger had started is undone), a third one, or one that landed before all were lifted after a pinch.
+   */
+  private fingerDown(e: PointerEvent): boolean {
+    // The first finger of a new touch. Anything left over (a lift that never arrived) is forgotten
+    if (e.isPrimary) {
+      this.fingers.clear();
+      this.pinching = null;
+      this.idle = false;
+    }
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.idle || this.fingers.size > 2) return false;
+    if (this.fingers.size === 1) {
+      const picked = this.stage.editor.picked;
+      this.selectionBefore = picked.length ? [...picked] : [this.stage.editor.selectedId];
+      return true;
+    }
+    // The second finger: the long press, the drag and the selection of the first one are undone
+    this.cancel();
+    const before = this.selectionBefore.filter((id) => this.stage.editor.node(id));
+    if (before.length) this.stage.editor.select(before);
+    const [first, second] = [...this.fingers.keys()];
+    this.pinching = [first, second];
+    this.to.viewport.stopPan();
+    e.preventDefault();
+    return false;
+  }
+
+  /** A finger moved. true when the move was a pinch or must be ignored (not a press of its own). */
+  private fingerMove(e: PointerEvent): boolean {
+    const at = this.fingers.get(e.pointerId);
+    if (!at) return false;
+    const pinch = this.pinching;
+    if (!pinch || !pinch.includes(e.pointerId)) {
+      at.x = e.clientX;
+      at.y = e.clientY;
+      return this.idle;
+    }
+    const other = this.fingers.get(pinch[0] === e.pointerId ? pinch[1] : pinch[0]);
+    if (!other) return true;
+    const before = { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2, span: Math.hypot(at.x - other.x, at.y - other.y) };
+    at.x = e.clientX;
+    at.y = e.clientY;
+    const x = (at.x + other.x) / 2;
+    const y = (at.y + other.y) / 2;
+    const span = Math.hypot(at.x - other.x, at.y - other.y);
+    // Fingers that touch each other give no usable ratio
+    const factor = before.span > 1 && span > 1 ? span / before.span : 1;
+    this.to.viewport.pinch(x, y, factor, x - before.x, y - before.y);
+    return true;
+  }
+
+  /** A finger was lifted (or lost). true when it was part of a pinch or was being ignored. */
+  private fingerUp(e: PointerEvent): boolean {
+    if (!this.fingers.delete(e.pointerId)) return false;
+    const ignored = this.idle || !!this.pinching;
+    if (this.pinching?.includes(e.pointerId)) this.pinching = null;
+    this.idle = ignored && this.fingers.size > 0;
+    return ignored;
+  }
+
+  /** The pointer was taken away (the system took over the touch, for example). Whatever was in progress is dropped. */
+  lost(e: PointerEvent): void {
+    if (e.pointerType === "touch" && this.fingerUp(e)) return;
+    if (!this.press || this.press.pointerId === e.pointerId) this.cancel();
+  }
+
   move(e: PointerEvent): void {
+    if (e.pointerType === "touch" && this.fingerMove(e)) return;
     const press = this.press;
     if (!press || press.pointerId !== e.pointerId) return;
     const dx = e.clientX - press.x;
@@ -188,6 +266,7 @@ export class Pointer {
   }
 
   up(e: PointerEvent): void {
+    if (e.pointerType === "touch" && this.fingerUp(e)) return;
     const press = this.press;
     if (!press || press.pointerId !== e.pointerId) return;
     const drop = press.kind === "node" && press.dragging ? press.target : null;

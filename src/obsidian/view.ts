@@ -272,6 +272,7 @@ export class MindMapView extends TextFileView {
       note: { renameRoot: (title) => void this.renameFile(title) },
       presentation: { exit: () => this.setPresenting(false) },
       display: { onScaleChange: (scale) => this.showScale(scale) },
+      device: Platform.isPhone ? "phone" : Platform.isMobile ? "tablet" : "desktop",
       t,
     };
   }

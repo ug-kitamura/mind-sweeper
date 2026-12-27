@@ -42,7 +42,7 @@ A tap MUST act as a click and a drag with one finger MUST act as a drag with the
 - **THEN** that node is selected
 
 ### Requirement: Size of touch targets
-On a device whose main input is a finger (Obsidian's mobile app, on phones and tablets), the things that are pressed MUST be large enough for a finger. The buttons of the panel MUST be at least 44px square. The area that takes a press on the circle at the right end of a node and on the box of a checkbox MUST be at least 32px square at 100% zoom (it grows and shrinks with the zoom), while the circle and the box MUST look the same as on desktop. On desktop the sizes MUST NOT change.
+On Obsidian's mobile app (phones and tablets), where a finger is the main input, the buttons of the panel, the one that opens and collapses it included, MUST be at least 44px square. The area that takes a press on the circle at the right end of a node and on the box of a checkbox MUST be at least 32px square at 100% zoom (it scales with the zoom), while both MUST look the same as on desktop. On desktop the sizes MUST NOT change.
 
 #### Scenario: Panel buttons on a phone
 - **WHEN** the panel is opened on a phone

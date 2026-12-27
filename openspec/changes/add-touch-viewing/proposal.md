@@ -42,8 +42,8 @@ Mind Sweeper は PC 専用（`isDesktopOnly: true`）で、スマホとタブレ
 ## Impact
 
 - `src/ui/parts/pointer.ts`、`src/ui/parts/viewport.ts`（2 本指の扱い。`pointer.ts` は今 303 行、上限 500 行）
-- `src/ui/palette.ts`、`src/ui/parts/tool-panel.ts`、`src/ui/ports.ts`（`MapOptions` に `touch` と `phone`）
-- `src/obsidian/view.ts`（`Platform.isMobile`、`Platform.isPhone` を渡す）
+- `src/ui/palette.ts`、`src/ui/parts/tool-panel.ts`、`src/ui/ports.ts`（端末の種類 `Device` と `MapHost.device`）
+- `src/ui/stage.ts`、`src/obsidian/view.ts`（`Platform.isMobile`、`Platform.isPhone` から端末の種類を決めて渡す）
 - `styles.css`（タッチのときの大きさ）
 - `test/e2e.cjs`、`test/harness.ts`（指の操作のテスト。Chromium の `Input.dispatchTouchEvent` を使う）
 - `docs/design-notes.md`、`docs/verification.md`、`docs/backlog.md`

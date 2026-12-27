@@ -21,6 +21,12 @@ export interface MapOptions {
   defaultIndent: IndentUnit;
 }
 
+/**
+ * The kind of device. `tablet` and `phone` are Obsidian's mobile app, where a finger is the main input.
+ * It is not part of the options because it is not a setting (the options are stored as they are).
+ */
+export type Device = "desktop" | "tablet" | "phone";
+
 /** The view state remembered per file. */
 export interface ViewState {
   scale: number;
@@ -158,6 +164,7 @@ export interface MapHost {
   note: NotePort;
   presentation: PresentationPort;
   display: DisplayPort;
+  device: Device;
   t: Translate;
 }
 
@@ -180,6 +187,8 @@ export interface ViewportPort {
   moveTo(tx: number, ty: number): void;
   /** Pans the view (the map moves by dx, dy). */
   panBy(dx: number, dy: number): void;
+  /** Two fingers moved: zooms by factor around the point between them (client coordinates), after moving the view by (dx, dy). */
+  pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void;
   /** Stops a pan that is in motion. */
   stopPan(): void;
   /** Stops keeping the centered node centered. */
@@ -340,6 +349,8 @@ export interface FinderPort {
 export interface PanelPort {
   /** Reflects the icons and marks of the selected nodes on the panel. */
   update(): void;
+  /** The map outside the panel was pressed. On a phone the open panel collapses. */
+  pressOutside(): void;
 }
 
 /** Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify). */

@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/obsidian/view";
-import { FileSystemAdapter, TFile, log } from "./obsidian-mock";
+import { FileSystemAdapter, Platform, TFile, log } from "./obsidian-mock";
 
 const SAMPLE = `---
 tags: [dx, tooling]
@@ -170,6 +170,11 @@ async function start() {
     setViewState: async (viewState: any) => void state.viewStates.push(viewState),
   };
   const params = new URLSearchParams(location.search);
+  // `?device=phone` or `?device=tablet`: what Obsidian's mobile app reports
+  const device = params.get("device");
+  if (device === "phone" || device === "tablet") {
+    Object.assign(Platform, { isDesktopApp: false, isDesktop: false, isMobileApp: true, isMobile: true, isPhone: device === "phone", isTablet: device === "tablet" });
+  }
   const plugin: any = new (MindSweeperPlugin as any)(app, { id: "mind-sweeper" });
   // Most e2e tests are written for the shape with the "Default indentation" setting at 2 spaces (the first nested line in a note without indentation gets 2 spaces).
   // `?indent=` sets another value. The default (tab) is checked with data that lacks the field (an earlier version)

@@ -16,7 +16,7 @@ On a phone the panel MUST start collapsed every time a map is opened, whatever s
 - **THEN** the panel is open
 
 ### Requirement: Panel collapses after use on a phone
-While the panel is open on a phone, pressing an icon button or a format button that takes effect MUST collapse it. Pressing the map outside the panel MUST collapse it too, and that press MUST also do what it usually does.
+While the panel is open on a phone, pressing an icon button or a format button MUST collapse it. Pressing the map outside the panel MUST collapse it too, and that press MUST also do what it usually does.
 
 #### Scenario: Choose an icon on a phone
 - **WHEN** on a phone a node is selected, the panel is opened and the light bulb button is pressed

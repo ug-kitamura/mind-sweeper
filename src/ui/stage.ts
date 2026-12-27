@@ -4,7 +4,7 @@ import type { Placed } from "../domain/layout";
 import type { NodeKind, ReadonlyNode } from "../domain/tree";
 import type { Editor } from "../editor/editor";
 import { SVG_NS } from "./dom";
-import type { MapOptions } from "./ports";
+import type { Device, MapOptions } from "./ports";
 
 /** The elements of one node on screen, and a record of what is drawn in them. */
 export interface NodeView {
@@ -61,10 +61,13 @@ export class Stage {
     /** The state of the open note and the commands that change it. Only here are the tree, selection and folds changed. */
     readonly editor: Editor,
     public options: MapOptions,
+    /** Where it runs. On a tablet or a phone the things that are pressed are larger (`mind-sweeper-touch`). */
+    readonly device: Device = "desktop",
   ) {
     const doc = container.ownerDocument;
     this.root = doc.createElement("div");
     this.root.className = "mind-sweeper-root is-loading";
+    if (device !== "desktop") this.root.classList.add("mind-sweeper-touch");
     this.root.tabIndex = 0;
     this.world = doc.createElement("div");
     this.world.className = "mind-sweeper-world";

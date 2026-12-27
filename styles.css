@@ -808,6 +808,66 @@ textarea.mind-sweeper-block-field:focus {
   height: 17px;
 }
 
+/* ---- Tablets and phones (Obsidian's mobile app): a finger is the main input, so what is pressed is larger.
+   The panel buttons are 44px. The fold dot and the checkbox keep their look and get a transparent area of about 32px around them
+   (they scale with the map, so at a small zoom the map is pinched larger first) ---- */
+
+.mind-sweeper-touch .mind-sweeper-palette {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 20px);
+  box-sizing: border-box;
+}
+
+.mind-sweeper-touch .mind-sweeper-palette-body {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.mind-sweeper-touch .mind-sweeper-palette-grid {
+  grid-template-columns: repeat(3, 44px);
+}
+
+.mind-sweeper-root.mind-sweeper-touch .mind-sweeper-palette-button {
+  width: 44px;
+  height: 44px;
+}
+
+.mind-sweeper-touch .mind-sweeper-palette-button .mind-sweeper-line-icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* While open, the button that collapses the panel sits in a row of its own above the tools, instead of hanging off the left edge */
+.mind-sweeper-root.mind-sweeper-touch .mind-sweeper-palette-toggle {
+  position: static;
+  flex: none;
+  align-self: flex-end;
+  border: none;
+}
+
+.mind-sweeper-root.mind-sweeper-touch .mind-sweeper-palette.is-closed .mind-sweeper-palette-toggle {
+  width: 44px;
+  height: 44px;
+}
+
+.mind-sweeper-touch .mind-sweeper-fold::after {
+  content: "";
+  position: absolute;
+  inset: -8px -7px -9px -9px;
+}
+
+.mind-sweeper-touch .mind-sweeper-check {
+  position: relative;
+}
+
+.mind-sweeper-touch .mind-sweeper-check::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px -6px -12px;
+}
+
 /* ---- Bottom-right messages (export progress and results). They stack upward. The look follows Obsidian's notices.
    Space is left below so they do not overlap Obsidian's status bar (at the bottom right of the window, about 25px high) ---- */
 

@@ -1,9 +1,9 @@
 ## 1. 先に確かめる
 
 - [x] 1.1 今の版を指の操作で確かめる（テストの土台、幅 390px、Chromium のタッチ）: タッチ、背景のなぞり、長押しは動く。つまんでも拡大しない
-- [ ] 1.2 PC の Obsidian の `this.app.emulateMobile(true)` で今の版を開き、壊れる所とヘッダーの並びを書き出す
+- [ ] 1.2 PC の Obsidian の `this.app.emulateMobile(true)` で今の版を開き、壊れる所とヘッダーの並びを書き出す（行っていない。実機の iPhone で確かめた。`docs/verification.md` の 30 番に残す）
 - [x] 1.3 作者と決めた: タブレットのパネルは PC と同じ、スマホのパネルは使うときだけ開く（2026-12-27）
-- [ ] 1.4 実機を見てから作者と決める: ヘッダーのボタン、スマホで初めて開いたときの倍率、プレゼンの終わり方（`design.md` の Open Questions）
+- [x] 1.4 実機を見てから作者と決める: ヘッダーのボタン（決まった、`design.md` の 9）。スマホで初めて開いたときの倍率とプレゼンの終わり方は、作者から直しの求めが無く、今のまま。`docs/backlog.md` に残す
 
 ## 2. ピンチと 2 本指の移動
 
@@ -95,4 +95,5 @@
 - [x] 7.1 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`
 - [x] 7.2 `npm run test:unit`、`npm run test:e2e`
 - [x] 7.3 仕様の差分を英語にそろえ、`openspec validate add-touch-viewing --strict`
-- [ ] 7.4 `isDesktopOnly` を `false` にした試しのビルドを実機（iPhone と iPad）で確かめる
+- [x] 7.4 `isDesktopOnly` を `false` にした試しのビルドを実機の iPhone で確かめる（2026-12-27、作者。見つかった点は 8〜13 で直し、作者が了承）
+- [x] 7.5 iPad と `emulateMobile` での確かめは、この変更では行わず、`docs/verification.md` の 30 番に残す（`isDesktopOnly` を外す前に行う）

@@ -104,11 +104,11 @@ The manual MUST also be available in Japanese as `README.ja.md`. `README.md` and
 - **THEN** the same change updates the key reference of `README.ja.md`
 
 ### Requirement: The README states where the plugin works
-The README MUST state that the plugin works on the desktop app only, as long as `isDesktopOnly` in `manifest.json` is `true`.
+The README MUST state on which devices the plugin works, from which version it works on phones and tablets, and on which systems it has been checked. As long as `isDesktopOnly` in `manifest.json` is `true`, it MUST also say that earlier versions work on the desktop app only.
 
 #### Scenario: Someone wants to use it on a phone
 - **WHEN** someone reads the README to learn whether the plugin works on a phone or tablet
-- **THEN** it says that the plugin is for the desktop app only
+- **THEN** it says from which version it does, and that earlier versions are for the desktop app only
 
 ### Requirement: Installation from the community plugin list
 "Installation" in `README.md` and `README.ja.md` MUST first describe installing from Obsidian's list of community plugins (search for the name, install, enable). After that it MUST describe placing the files by hand as the alternative: download `main.js`, `manifest.json` and `styles.css` from the release and put them in a folder named `mind-sweeper` under `.obsidian/plugins/`.
@@ -120,3 +120,14 @@ The README MUST state that the plugin works on the desktop app only, as long as 
 #### Scenario: Installing by hand
 - **WHEN** someone cannot use the community plugin list and reads on
 - **THEN** they find which three files to download and where to put them
+
+### Requirement: The README has one section for phones and tablets
+`README.md` and `README.ja.md` MUST NOT be divided by device. What is particular to phones and tablets MUST be in one short section at the end of "What you can do": a table of the finger operations (the same operations as the help on mobile), what differs from desktop, what cannot be done there yet, and one picture of the screen of a phone.
+
+#### Scenario: Someone opens a note as a map on a phone
+- **WHEN** someone who knows the plugin on desktop reads the section
+- **THEN** they learn how to select, edit, add, move and undo with a finger, and that exporting and bringing in files are for desktop only
+
+#### Scenario: A finger operation changes
+- **WHEN** a change alters what a finger does on a phone or a tablet
+- **THEN** the same change updates this section and the help on mobile

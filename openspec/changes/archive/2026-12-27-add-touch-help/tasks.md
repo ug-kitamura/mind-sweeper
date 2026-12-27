@@ -14,4 +14,4 @@
 - [x] 3.1 単体と操作のテスト
 - [x] 3.2 `docs/design-notes.md`、`docs/verification.md`、`docs/backlog.md`
 - [x] 3.3 Lint、構成、単体、操作のテスト、`openspec validate add-touch-help --strict`
-- [ ] 3.4 実機の iPhone と iPad で見る（作者）
+- [x] 3.4 実機で見る（作者、2026-12-27 23:51「ok です。マージして」）

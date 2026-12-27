@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/obsidian/view";
-import { FileSystemAdapter, TFile, log } from "./obsidian-mock";
+import { FileSystemAdapter, MarkdownView, TFile, log } from "./obsidian-mock";
 // The bytes of the picture fixtures (esbuild's binary loader), for `Vault.readBinary`
 import animGif from "./fixtures/anim.gif";
 import diagramPng from "./fixtures/diagram.png";
@@ -129,12 +129,39 @@ const MEDIA_SAMPLE = `# 図
 async function start() {
   const containerEl = document.querySelector<HTMLElement>(".workspace-leaf-content")!;
   /** Puts it in the state where the active pane is not a note, as after touching the sidebar. */
-  const state = { sidebar: false, viewStates: [] as any[], vaultHandlers: {} as Record<string, (...args: any[]) => void> };
+  const state = {
+    sidebar: false,
+    viewStates: [] as any[],
+    vaultHandlers: {} as Record<string, (...args: any[]) => void>,
+    /** The note panes in the Markdown view (none until a test opens one). */
+    noteLeaves: [] as any[],
+    workspaceHandlers: {} as Record<string, (() => void)[]>,
+  };
+  /** What Obsidian tells the plugin about the workspace ("layout-change", "active-leaf-change"). */
+  const fire = (name: string) => (state.workspaceHandlers[name] ?? []).forEach((fn) => fn());
+  /** Gives a note pane a new Markdown view, as Obsidian does when a note is opened or a pane comes back from the map. */
+  const showNote = (noteLeaf: any, path: string) => {
+    noteLeaf.view = new MarkdownView(noteLeaf);
+    noteLeaf.view.file = { path, basename: path.replace(/\.md$/, ""), extension: "md" };
+    fire("layout-change");
+    return noteLeaf.view;
+  };
+  /** Opens a note in a new pane in the Markdown view. */
+  const openNote = (path: string) => {
+    const noteLeaf: any = { app, asked: [] as any[], setViewState: async (viewState: any) => void noteLeaf.asked.push(viewState) };
+    state.noteLeaves.push(noteLeaf);
+    showNote(noteLeaf, path);
+    return noteLeaf;
+  };
   const app: any = {
     scope: {},
     workspace: {
-      on: () => ({}),
-      getLeavesOfType: () => [leaf],
+      on: (name: string, fn: () => void) => {
+        (state.workspaceHandlers[name] ??= []).push(fn);
+        return {};
+      },
+      onLayoutReady: (fn: () => void) => fn(),
+      getLeavesOfType: (type: string) => (type === "markdown" ? state.noteLeaves : [leaf]),
       getActiveViewOfType: (type: any) => (!state.sidebar && leaf.view instanceof type ? leaf.view : null),
       getMostRecentLeaf: () => leaf,
       getLastOpenFiles: () => ["議事録/2026-12-08 定例.md"],
@@ -214,7 +241,7 @@ async function start() {
       }
     }
   }).observe(document.body, { childList: true, subtree: true });
-  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData() };
+  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData(), fire, openNote, showNote };
 }
 
 void start();

@@ -6991,7 +6991,6 @@ const step = async (name, fn) => {
     const b = (await editButtons(t)).buttons.find((b) => b.key === key);
     await t.tap(b.x, b.y);
   };
-  const editOff = async (t) => (await editButtons(t)).buttons.filter((b) => b.off).map((b) => b.key);
   /** What the open input field holds. null when none is open. */
   const openField = (t) =>
     t.page.evaluate(() => {
@@ -7017,21 +7016,27 @@ const step = async (name, fn) => {
     assert.fail("could not bring " + title + " into the screen");
   };
 
-  await step("Phone and tablet: Edit, Add child, Add sibling and Delete sit right of Undo and Redo, 44px each; Delete is dimmed on the root; hidden during a presentation; desktop has none", async () => {
+  await step("Phone and tablet: Edit sits right of Undo and Redo with no gap, as one block of three 44px buttons; hidden during a presentation; desktop has none", async () => {
     for (const device of ["phone", "tablet"]) {
       await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
         const e = await editButtons(t);
         assert.ok(e && e.shown, device);
-        assert.ok(e.gap >= 4 && e.gap <= 16 && e.level === 0 && e.below >= 0 && e.below <= 20 && e.right >= 10, device + JSON.stringify(e));
-        assert.deepEqual(e.buttons.map((b) => [b.key, b.label, b.off, b.on]), [["edit", "編集", false, false], ["addChild", "子ノードを追加", false, false], ["addSibling", "兄弟ノードを追加", false, false], ["remove", "削除", true, false]], device);
+        // The two boxes share one border, the corners where they meet are square, and they stand on one line
+        assert.deepEqual([e.gap, e.level, e.below], [-1, 0, 12], device + JSON.stringify(e));
+        assert.deepEqual(e.buttons.map((b) => [b.key, b.label, b.off, b.on]), [["edit", "編集", false, false]], device);
         for (const b of e.buttons) assert.ok(b.w >= 44 && b.h >= 44, device + JSON.stringify(b));
-        // The root cannot be deleted: a press changes nothing
-        const before = await t.state();
-        await tapEdit(t, "remove");
-        assert.deepEqual(await t.state(), before, device);
-        // Another node can
-        await t.tapNode("目的");
-        assert.deepEqual(await editOff(t), [], device);
+        const corners = await t.page.evaluate(() => {
+          const of = (sel) => getComputedStyle(document.querySelector(".mind-sweeper-root > " + sel));
+          const [h, b] = [of(".mind-sweeper-history"), of(".mind-sweeper-edit-buttons")];
+          return [h.borderTopRightRadius, h.borderBottomRightRadius, h.borderTopLeftRadius, b.borderTopLeftRadius, b.borderBottomLeftRadius, b.borderTopRightRadius];
+        });
+        assert.deepEqual(corners, ["0px", "0px", "8px", "0px", "0px", "8px"], device);
+        // The root can be edited too
+        await tapEdit(t, "edit");
+        await t.wait();
+        assert.equal((await t.state()).editing, true, device + ": the root");
+        await tapEdit(t, "edit");
+        await t.wait();
 
         await t.page.evaluate(() => window.h.view.setPresenting(true));
         await t.wait();
@@ -7041,8 +7046,6 @@ const step = async (name, fn) => {
         assert.equal((await editButtons(t)).shown, true, device);
       });
     }
-    // The narrowest phones: nothing is cut off
-    await withTouch(320, 568, "phone", async (t) => assert.ok((await editButtons(t)).right >= 10));
     await withTouch(1000, 700, "", async (t) => assert.equal(await editButtons(t), null));
   });
 
@@ -7060,10 +7063,7 @@ const step = async (name, fn) => {
       assert.equal(now.editing, true);
       assert.equal(await openField(t), "- " + leaf);
       let e = await editButtons(t);
-      assert.deepEqual([e.buttons.find((b) => b.key === "edit").on, e.buttons.filter((b) => b.off).map((b) => b.key)], [true, ["remove"]]);
-      // Delete does nothing while typing
-      await tapEdit(t, "remove");
-      assert.deepEqual([(await t.state()).editing, (await t.state()).text], [true, original]);
+      assert.deepEqual([e.buttons[0].on, e.buttons[0].off], [true, false]);
       await t.page.keyboard.type("（追記）");
       await tapEdit(t, "edit");
       await t.wait();
@@ -7072,77 +7072,101 @@ const step = async (name, fn) => {
       assert.equal(now.text, original.replace("- " + leaf, "- " + leaf + "（追記）"));
       assert.deepEqual(now.selected, [leaf + "（追記）"]);
       e = await editButtons(t);
-      assert.deepEqual([e.buttons.find((b) => b.key === "edit").on, e.buttons.filter((b) => b.off).map((b) => b.key)], [false, []]);
+      assert.deepEqual([e.buttons[0].on, e.buttons[0].off], [false, false]);
       assert.deepEqual([now.scale], [view.scale]);
       await tapHistory(t, "undo");
       assert.equal((await t.state()).text, original);
     });
   });
 
-  await step("Phone: Add child and Add sibling add an empty node and open its input field, and commit an open one first; Delete removes a node with its children and Undo brings it back", async () => {
-    await withTouch(390, 844, "phone", async (t) => {
-      const original = await t.state();
-      await t.tapNode("目的");
-      await tapEdit(t, "addChild");
-      await t.wait();
-      let now = await t.state();
-      assert.deepEqual([now.editing, now.nodes], [true, original.nodes + 1]);
-      await t.page.keyboard.type("子A");
-      // While typing: the input is committed and a sibling is added just below
-      await tapEdit(t, "addSibling");
-      await t.wait();
-      now = await t.state();
-      assert.deepEqual([now.editing, now.nodes], [true, original.nodes + 2]);
-      assert.ok(now.text.includes("子A"), "the first input was committed");
-      await t.page.keyboard.type("子B");
-      await tapEdit(t, "edit");
-      await t.wait();
-      now = await t.state();
-      assert.equal(now.editing, false);
-      const [a, b] = [now.text.indexOf("子A"), now.text.indexOf("子B")];
-      assert.ok(a > 0 && b > a && now.text.slice(a, b).split("\n").length === 2, "子B is the line after 子A: " + now.text.slice(a - 20, b + 5));
-      assert.deepEqual(now.selected, ["子B"]);
-      // Delete the node just added, and take that back
-      await tapEdit(t, "remove");
-      await t.wait();
-      let after = await t.state();
-      assert.ok(!after.text.includes("子B") && after.text.includes("子A"));
-      await tapHistory(t, "undo");
-      assert.equal((await t.state()).text, now.text);
+  await step("Phone and tablet: a finger held on a node opens that node's menu (not the selected node's) and selects it; held on the background, the menu of the whole map; lifting afterwards does nothing; a mouse on a tablet is unchanged", async () => {
+    // What Obsidian's mobile app does after a finger has been held for 0.8 seconds: a contextmenu with no button, at the finger
+    const held = (t, x, y) =>
+      t.page.evaluate(
+        ([x, y]) => {
+          const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 0 });
+          document.elementFromPoint(x, y).dispatchEvent(e);
+          return e.defaultPrevented;
+        },
+        [x, y],
+      );
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const original = await t.state();
+        await t.tapNode("目的");
+        const start = (await menuOf(t)).count;
+        // Another node than the selected one
+        const leaf = "Markdown をそのままマップで編集する";
+        const b = await t.box(leaf);
+        const [x, y] = [Math.round(b.x + 20), Math.round(b.y + b.h / 2)];
+        await t.fingers("touchStart", [[x, y]]);
+        await t.wait(850);
+        assert.equal(await held(t, x, y), true, device + ": the system's own menu is refused");
+        await t.wait();
+        let menu = await menuOf(t);
+        assert.equal(menu.count, start + 1, device + ": one menu");
+        assert.ok(menu.items.includes("子ノードを追加") && menu.items.includes("削除"), device + ": the node menu " + menu.items);
+        assert.deepEqual([menu.at.x, menu.at.y], [x, y], device + ": at the finger");
+        assert.deepEqual((await t.state()).selected, [leaf], device + ": the node under the finger is selected");
+        // Lifting the finger afterwards does nothing more
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        let now = await t.state();
+        assert.deepEqual([now.selected, now.editing, now.text === original.text, (await menuOf(t)).count], [[leaf], false, true, start + 1], device + ": after the lift");
+        // Delete from the menu, and take it back with the button
+        await choose(t, "削除");
+        now = await t.state();
+        assert.ok(!now.text.includes(leaf), device + ": deleted from the menu");
+        await tapHistory(t, "undo");
+        assert.equal((await t.state()).text, original.text, device);
+        // Add a child from the menu: its input field opens
+        await t.fingers("touchStart", [[x, y]]);
+        await t.wait(850);
+        await held(t, x, y);
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        await choose(t, "子ノードを追加");
+        now = await t.state();
+        assert.deepEqual([now.editing, now.nodes], [true, original.nodes + 1], device + ": a child from the menu");
+        await t.page.keyboard.press("Escape");
+        await t.wait();
+        assert.equal((await t.state()).text, original.text, device);
 
-      // A node with children goes with them
-      await bringIn(t, "マウス");
-      await t.tapNode("マウス");
-      const withMouse = await t.state();
-      await tapEdit(t, "remove");
-      await t.wait();
-      after = await t.state();
-      assert.ok(!after.text.includes("### マウス") && !after.text.includes("ドラッグ") && after.nodes < withMouse.nodes - 1, "the children went too");
-      await tapHistory(t, "undo");
-      assert.equal((await t.state()).text, withMouse.text);
+        // The background: the menu of the whole map, and the selection stays
+        const before = (await t.state()).selected;
+        const count = (await menuOf(t)).count;
+        const [gx, gy] = await t.background();
+        await t.fingers("touchStart", [[gx, gy]]);
+        await t.wait(850);
+        await held(t, gx, gy);
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        menu = await menuOf(t);
+        assert.equal(menu.count, count + 1, device + ": one menu on the background");
+        assert.ok(menu.items.includes("元に戻す") && !menu.items.includes("削除"), device + ": the map menu " + menu.items);
+        assert.deepEqual((await t.state()).selected, before, device);
 
-      // An empty new node that is given no text leaves nothing behind when another node is tapped
-      await t.tapNode("目的");
-      await tapEdit(t, "addSibling");
-      await t.wait();
-      assert.equal((await t.state()).editing, true);
-      await t.tapNode("目的");
-      after = await t.state();
-      assert.deepEqual([after.editing, after.text], [false, withMouse.text]);
-    });
+        if (device === "tablet") {
+          // A mouse: the right button opens the node menu, and the menu key the menu of the selected node, as on desktop
+          await t.wait(800);
+          const p = await t.box("目的");
+          await t.page.mouse.click(p.x + 20, p.y + p.h / 2, { button: "right" });
+          await t.wait();
+          menu = await menuOf(t);
+          assert.equal(menu.count, count + 2, "tablet: the mouse");
+          assert.deepEqual((await t.state()).selected, ["目的"]);
+        }
+      });
+    }
   });
 
-  await step("Phone: on a quote Add child is dimmed, Enter in the multi-line field adds a line and Edit commits", async () => {
+  await step("Phone: on a quote Enter in the multi-line field adds a line and Edit commits", async () => {
     await withTouch(390, 844, "phone", async (t) => {
       const original = await t.state();
       const quote = "引用はまとめて 1 つ";
       await bringIn(t, quote);
       await t.tapNode(quote);
       assert.deepEqual((await t.state()).selected, [quote]);
-      assert.deepEqual(await editOff(t), ["addChild"]);
-      await tapEdit(t, "addChild");
-      await t.wait();
-      assert.deepEqual([(await t.state()).nodes, (await t.state()).editing], [original.nodes, false]);
       await tapEdit(t, "edit");
       await t.wait();
       assert.equal(await openField(t), "> " + quote);
@@ -7253,53 +7277,6 @@ const step = async (name, fn) => {
       await t.wait(100);
       assert.equal((await bottoms()).history, 12, "the bar is not displayed");
     });
-  });
-
-  await step("Phone and tablet: a long press of a finger opens no menu, on a node or on the background; a mouse on a tablet still opens it; desktop is unchanged", async () => {
-    const menus = (t) => t.page.evaluate(() => window.h.log.menus.length);
-    const ask = (t, x, y, button) =>
-      t.page.evaluate(
-        ([x, y, button]) => {
-          const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button });
-          document.elementFromPoint(x, y).dispatchEvent(e);
-          return e.defaultPrevented;
-        },
-        [x, y, button],
-      );
-    for (const device of ["phone", "tablet"]) {
-      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
-        const b = await t.box("目的");
-        const [x, y] = [b.x + 20, b.y + b.h / 2];
-        const start = await menus(t);
-        // The system asks for a menu while the finger is held on a node (either as a right button or as none)
-        await t.fingers("touchStart", [[x, y]]);
-        await t.wait(600);
-        assert.equal(await ask(t, x, y, 2), true, device + ": the system's own menu is refused");
-        assert.equal(await ask(t, x, y, 0), true);
-        await t.fingers("touchEnd", []);
-        // ...or right after it is lifted
-        assert.equal(await ask(t, x, y, 2), true);
-        await t.wait();
-        assert.equal(await menus(t), start, device + ": no menu on a node");
-        const now = await t.state();
-        assert.deepEqual([now.selected, now.editing], [["目的"], false], device + ": the long press selects");
-        // The background
-        const [gx, gy] = await t.background();
-        await t.fingers("touchStart", [[gx, gy]]);
-        await t.wait(600);
-        await ask(t, gx, gy, 2);
-        await t.fingers("touchEnd", []);
-        await t.wait();
-        assert.equal(await menus(t), start, device + ": no menu on the background");
-        if (device === "tablet") {
-          // A mouse right-click, well after the finger left
-          await t.wait(800);
-          await t.page.mouse.click(x, y, { button: "right" });
-          await t.wait();
-          assert.equal(await menus(t), start + 1, "tablet: the mouse opens the node menu");
-        }
-      });
-    }
   });
 
   await browser.close();

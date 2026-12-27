@@ -71,7 +71,7 @@ export class Pointer {
   private pinching: [number, number] | null = null;
   /** How fast the pinch is changing the zoom (the logarithm of the distance between the fingers), and the point between the fingers. */
   private pinchTrack: { tracker: Tracker; x: number; y: number } | null = null;
-  /** When a finger last landed on or left the map. A menu asked for right after that comes from the finger (a long press). */
+  /** When a finger last landed on or left the map. A menu asked for right after that comes from the finger. */
   private lastFinger = -Infinity;
   /** After a pinch, fingers do nothing until all of them have been lifted (so the one that stays does not pan or select). */
   private idle = false;
@@ -190,7 +190,7 @@ export class Pointer {
     return false;
   }
 
-  /** Whether a request for a menu comes from a finger on a phone or a tablet: one is on the map, or was a moment ago. */
+  /** Whether a request for a menu comes from a finger on a phone or a tablet (a long press): one is on the map, or was a moment ago. */
   private fromFinger(e: MouseEvent): boolean {
     if (this.stage.device === "desktop") return false;
     if ((e as PointerEvent).pointerType === "touch" || this.fingers.size > 0) return true;
@@ -411,9 +411,9 @@ export class Pointer {
   contextMenu(e: MouseEvent): void {
     // While presenting, no menu is shown
     if (this.stage.editor.readOnly) return void e.preventDefault();
-    // On a phone or a tablet a long press of a finger asks for a menu. A finger does not edit there, and a long press is
-    // kept for moving a node, so no menu is shown (a mouse on a tablet still opens it)
-    if (this.fromFinger(e)) return void e.preventDefault();
+    // On a phone or a tablet Obsidian asks for a menu when a finger is held (with no button, like a key): it is the menu of
+    // what is under the finger, as a right-click there
+    const finger = this.fromFinger(e);
     const target = e.target as HTMLElement;
     const field = target.closest<HTMLElement>(".mind-sweeper-field");
     if (field) {
@@ -425,13 +425,18 @@ export class Pointer {
       return;
     }
     const node = this.stage.nodeFrom(target);
-    if (e.button !== 2) {
+    if (e.button !== 2 && !finger) {
       // A contextmenu fired by a key. Open the menu of the selected node, just one per key press
       e.preventDefault();
       this.to.keys.openMenuOnce();
       return;
     }
     e.preventDefault();
+    if (finger) {
+      // The press ends with the menu: lifting the finger must not select, open a link or pan
+      this.cancel();
+      this.idle = this.fingers.size > 0;
+    }
     if (!node) {
       // The background: the menu of the whole map. The input is committed first, so the menu knows what can be undone.
       // The selection stays as it is

@@ -928,15 +928,24 @@ textarea.mind-sweeper-block-field:focus {
   cursor: default;
 }
 
-/* ---- The edit buttons at the bottom left of the map on a phone or a tablet, right of undo and redo (two 44px buttons and
-   their borders, then a gap): edit, add a child, add a sibling, delete. One that cannot act on the selected node is dimmed;
-   "Edit" is tinted while an input field is open. Hidden while presenting ---- */
+/* ---- The edit button at the bottom left of the map on a phone or a tablet, joined to the right of undo and redo so the
+   three read as one block: its box starts on the right border of theirs (10px + a border + two 44px buttons), the corners where the two boxes meet are square, and its shadow is cut off on that side. Tinted while an input field is open. Hidden while
+   presenting ---- */
 
 .mind-sweeper-edit-buttons {
-  left: 108px;
+  left: 99px;
   bottom: calc(12px + var(--mind-sweeper-bottom-inset, 0px));
   display: flex;
   overflow: hidden;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  /* Its shadow must not fall on undo and redo: the line between the boxes stays as thin as the one between those two */
+  clip-path: inset(-12px -12px -12px 0);
+}
+
+.mind-sweeper-root:not(.is-presenting) > .mind-sweeper-history {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .mind-sweeper-root .mind-sweeper-edit-button {
@@ -949,10 +958,6 @@ textarea.mind-sweeper-block-field:focus {
   height: 44px;
   color: var(--text-normal);
   cursor: pointer;
-}
-
-.mind-sweeper-root .mind-sweeper-edit-button + .mind-sweeper-edit-button {
-  border-left: 1px solid var(--background-modifier-border);
 }
 
 .mind-sweeper-edit-button .mind-sweeper-line-icon {

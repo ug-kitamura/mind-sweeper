@@ -23,9 +23,6 @@ export const TOOL_SVG = {
   redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>',
   /** The edit buttons on a phone or a tablet: edit (a pencil), a child (a branch to the right with a plus), a sibling (a line with a plus below), delete (a bin). */
   edit: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
-  addChild: '<rect x="2" y="4" width="9" height="5" rx="1.5"/><path d="M6.5 9v5a2 2 0 0 0 2 2H12"/><path d="M18 12v8"/><path d="M14 16h8"/>',
-  addSibling: '<rect x="2" y="3" width="12" height="5" rx="1.5"/><path d="M8 13v8"/><path d="M4 17h8"/>',
-  remove: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
   play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
 };
 

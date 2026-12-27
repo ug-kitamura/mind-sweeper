@@ -8,9 +8,9 @@ import {
   TFile,
   TextFileView,
   WorkspaceLeaf,
-  getIcon,
   normalizePath,
 } from "obsidian";
+import { NODE_ICONS } from "../domain/icons";
 import { hasBadNameChars, joinPath } from "../domain/names";
 import type { ReadonlyNode } from "../domain/tree";
 import type { ExportFormat } from "../ui/export-image";
@@ -43,10 +43,19 @@ export interface ViewOwner {
 }
 
 /**
- * The picture of the help button: a "?" in a circle. The names of Obsidian's built-in icons have changed across versions, so use one that exists.
+ * The name under which the picture of the help button is registered with Obsidian (the plugin adds and removes it).
+ * Obsidian puts this name on the drawn `<svg>` as a class, so it must not be a class that `styles.css` styles.
  */
-function helpIcon(): string {
-  return ["circle-question-mark", "circle-help", "help-circle"].find((id) => getIcon(id) !== null) ?? "help";
+export const HELP_ICON = "mind-sweeper-help-icon";
+
+/**
+ * The picture of the help button: a bare "?", the same drawing as the ❓ of the nodes. It is our own icon, not one of
+ * Obsidian's, because older versions of Obsidian do not have the bare mark. Obsidian draws custom icons in a 100 x 100
+ * box, so the 24 x 24 drawing is scaled; the stroke width is left to Obsidian, to match the buttons next to it.
+ */
+export function helpIconSvg(): string {
+  const mark = NODE_ICONS.find((icon) => icon.id === "question")?.svg ?? "";
+  return `<g transform="scale(${100 / 24})" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${mark}</g>`;
 }
 
 /**
@@ -98,7 +107,7 @@ export class MindMapView extends TextFileView {
     // and the present button is shown only while presenting (as ⏸; hidden by CSS otherwise)
     const phone = Platform.isPhone;
     this.containerEl.classList.toggle("mind-sweeper-phone", phone);
-    if (!phone) this.addAction(helpIcon(), t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
+    if (!phone) this.addAction(HELP_ICON, t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
     const folds = phone
@@ -225,7 +234,7 @@ export class MindMapView extends TextFileView {
       add(t("collapseAll"), "chevrons-down-up", () => this.canvas?.collapseAll());
       add(t("presentStart"), "play", () => this.setPresenting(true));
       add(t("openRightSidebar"), "sidebar-right", () => this.app.workspace.rightSplit.expand());
-      add(t("help"), helpIcon(), () => this.canvas?.toggleHelp(Platform.isMacOS));
+      add(t("help"), HELP_ICON, () => this.canvas?.toggleHelp(Platform.isMacOS));
     }
     super.onPaneMenu(menu, source);
   }

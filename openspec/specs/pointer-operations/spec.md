@@ -428,11 +428,11 @@ On Obsidian's mobile app, when a pinch ends while the zoom is still changing fas
 - **THEN** the zoom stops at 250%
 
 ### Requirement: Right-click menu on the background
-Right-clicking the background of the map (neither a node nor the input field) MUST open a menu with these items in this order: "Undo", "Redo", "Search", "Fit to view", "Expand all", "Collapse all", "Start presentation mode" and "Open as Markdown". The last six MUST do what the header buttons of the same names do. The right-click MUST NOT change the selection. During a presentation the menu MUST NOT be shown.
+Right-clicking the background of the map (neither a node nor the input field) MUST open a menu with these items in this order: "Undo", "Redo", "Search", "Start presentation mode", "Expand all", "Collapse all", "Fit to view" and "Open as Markdown". The last six MUST do what the header buttons of the same names do, and MUST come in the order of the header. The right-click MUST NOT change the selection. During a presentation the menu MUST NOT be shown.
 
 #### Scenario: Items of the menu
 - **WHEN** the background is right-clicked
-- **THEN** a menu opens with "Undo", "Redo", "Search", "Fit to view", "Expand all", "Collapse all", "Start presentation mode" and "Open as Markdown", in this order
+- **THEN** a menu opens with "Undo", "Redo", "Search", "Start presentation mode", "Expand all", "Collapse all", "Fit to view" and "Open as Markdown", in this order
 
 #### Scenario: Collapse all from the menu
 - **WHEN** the background is right-clicked and "Collapse all" is chosen

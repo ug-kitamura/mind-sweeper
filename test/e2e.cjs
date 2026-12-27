@@ -6411,7 +6411,7 @@ const step = async (name, fn) => {
   await step("Phone: the pane's menu has what left the header and Open right sidebar, and each item works. On a tablet and on desktop the menu does not gain them", async () => {
     await withTouch(390, 844, "phone", async (t) => {
       // The order of the header buttons, after undo and redo; the right sidebar, which is not an operation of the map, is last
-      assert.deepEqual(await paneMenu(t), ["元に戻す", "やり直す", "プレゼンモードを開始", "すべて展開", "すべて折りたたむ", "Markdown として開く", "ショートカットキー", "右サイドバーを開く"]);
+      assert.deepEqual(await paneMenu(t), ["元に戻す", "やり直す", "プレゼンモードを開始", "すべて展開", "すべて折りたたむ", "Markdown として開く", "操作の一覧", "右サイドバーを開く"]);
       const before = await t.state();
       await paneMenu(t, "すべて折りたたむ");
       await t.wait(400);
@@ -6422,9 +6422,9 @@ const step = async (name, fn) => {
       assert.ok((await t.state()).nodes >= before.nodes, "expand all");
       await paneMenu(t, "右サイドバーを開く");
       assert.deepEqual((await asked(t)).sides, ["right"]);
-      await paneMenu(t, "ショートカットキー");
+      await paneMenu(t, "操作の一覧");
       await t.wait();
-      assert.equal(await t.page.evaluate(() => !!document.querySelector(".mind-sweeper-help")), true, "the table of keys is shown");
+      assert.equal(await t.page.evaluate(() => !!document.querySelector(".mind-sweeper-help")), true, "the help is shown");
       await t.page.keyboard.press("Escape");
       await paneMenu(t, "プレゼンモードを開始");
       assert.equal(await t.page.evaluate(() => window.h.view.isPresenting), true);
@@ -6433,6 +6433,59 @@ const step = async (name, fn) => {
     // Undo and redo are in the menu on every device; the five items of the phone are not
     await withTouch(1000, 700, "", async (t) => assert.deepEqual(await paneMenu(t), ["元に戻す", "やり直す", "Markdown として開く"]));
     await withTouch(820, 1180, "tablet", async (t) => assert.deepEqual(await paneMenu(t), ["元に戻す", "やり直す", "Markdown として開く"]));
+  });
+
+  await step("Phone and tablet: the help shows the finger operations (a tablet the keys below them), fits the screen, and a tap on the backdrop or on × closes it; desktop with a touch screen shows only the keys", async () => {
+    const help = (t) =>
+      t.page.evaluate(() => {
+        const el = document.querySelector(".mind-sweeper-help");
+        if (!el) return null;
+        const rect = (q) => el.querySelector(q).getBoundingClientRect();
+        const [panel, close, body] = [rect(".mind-sweeper-help-panel"), rect(".mind-sweeper-help-close"), el.querySelector(".mind-sweeper-help-body")];
+        return {
+          title: el.querySelector(".mind-sweeper-help-title").textContent,
+          rows: [...el.querySelectorAll("tr")].map((r) => [r.children[0].textContent, r.children[1].textContent]),
+          keys: el.querySelectorAll("kbd").length,
+          fits: panel.left >= 0 && panel.top >= 0 && panel.right <= window.innerWidth && panel.bottom <= window.innerHeight && body.scrollWidth <= body.clientWidth,
+          scrolls: body.scrollHeight > body.clientHeight,
+          close: { x: close.x + close.width / 2, y: close.y + close.height / 2, w: close.width, h: close.height },
+          swipe: el.hasAttribute("data-ignore-swipe"),
+        };
+      });
+    for (const [device, w, h] of [["phone", 375, 667], ["tablet", 820, 1180]]) {
+      await withTouch(w, h, device, async (t) => {
+        const open = () => t.page.evaluate(() => window.h.view.canvas.toggleHelp());
+        await t.tapNode("目的");
+        const before = await t.state();
+        if (device === "phone") await open();
+        else await t.page.locator('.mock-action[data-icon="mind-sweeper-help-icon"]').tap();
+        await t.wait();
+        const shown = await help(t);
+        assert.equal(shown.title, "操作の一覧", device);
+        assert.deepEqual(shown.rows[0], ["タップ", "ノードを選ぶ"], device);
+        assert.ok(shown.rows.some((r) => r[0] === "長押しして離す" && r[1].startsWith("メニュー")), device);
+        assert.deepEqual(shown.rows.slice(8, 10), [["ノードの右半分に重ねる", "子にする"], ["ノードの左半分に重ねる", "すぐ上に入れる"]], device);
+        assert.deepEqual([shown.keys > 0, shown.rows.length > 10], device === "phone" ? [false, false] : [true, true], device + ": the keys");
+        assert.ok(shown.fits && shown.swipe, device + ": " + JSON.stringify(shown));
+        if (device === "phone") assert.equal(shown.scrolls, false, "the whole table is on the screen of a small phone");
+        assert.ok(shown.close.w >= 44 && shown.close.h >= 44, device + ": the size of ×");
+        // A tap on a row does not close it; the backdrop and × do. The map behind stays as it was
+        await t.tap(w / 2, h / 2);
+        assert.ok(await help(t), device);
+        await t.tap(w / 2, 6);
+        assert.equal(await help(t), null, device + ": the backdrop");
+        await open();
+        await t.tap(shown.close.x, shown.close.y);
+        assert.equal(await help(t), null, device + ": ×");
+        const after = await t.state();
+        assert.deepEqual([after.selected, after.tx, after.ty, after.scale, after.text], [before.selected, before.tx, before.ty, before.scale, before.text], device);
+      });
+    }
+    await withTouch(1000, 700, "", async (t) => {
+      await t.page.evaluate(() => window.h.view.canvas.toggleHelp());
+      const shown = await help(t);
+      assert.deepEqual([shown.title, shown.rows[0][0], shown.close.w, shown.swipe], ["ショートカットキー", "↑ / ↓", 28, false]);
+    });
   });
 
   await step("Phone: during a presentation the header shows search, the button that ends it and fit to view; ending brings the three buttons back", async () => {

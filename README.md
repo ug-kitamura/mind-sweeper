@@ -156,7 +156,7 @@ A comment cannot have children, formatting (such as bold) or icons (a bullet who
 
 ### Showing it to others (presentation mode)
 
-Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. The note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
+Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
 
 ### Exporting as a picture (PNG, PDF)
 
@@ -170,6 +170,28 @@ Right-click a node and choose "Export branch (PNG)" or "Export branch (PDF)" to 
 - The mouse's "back" and "forward" buttons work as Obsidian's "back" and "forward". You can return from a note opened through a link to the note you came from (`Ctrl+Alt+←` works too).
 - The folded state, and the zoom, position and selected node, are remembered per note. The next time you open the note, it opens with the same view.
 - When you open or close a sidebar, or resize the window, what was in the middle stays in the middle.
+
+### On a phone or a tablet
+
+From version 0.2.0, Mind Sweeper also works in Obsidian's mobile app. Almost everything is the same as on desktop, with a finger in place of the mouse and the keys.
+
+<img src="assets/screenshot-phone.png" alt="The map on a phone. Undo, redo and edit are at the bottom left" width="300">
+
+| Operation | Action |
+| --- | --- |
+| Tap | Select a node. Tapping the selected node again folds or unfolds its children |
+| Drag with one finger | Move the map |
+| Pinch | Zoom in and out |
+| The pencil at the bottom left | Edit the selected node. Press it again to confirm |
+| Hold a node, then lift the finger | Menu of the node (add, delete, copy and more) |
+| Hold a node, then drag | Carry the node. Its name follows just above the finger: lay it on the right half of another node to make it a child, or on the left half to place it just above |
+| Hold the background | Menu for the whole map |
+
+- "Undo" and "Redo" are next to the pencil. The arrow keys and other keys also work if you connect a keyboard.
+- On a phone, the top bar has only search, fit to view and "Open as Markdown". The rest (presentation mode, expand all, collapse all and more) is in the three-dot menu.
+- Exporting as a picture and dropping files onto the map work on desktop only for now.
+
+The same list is in "Controls": in the three-dot menu on a phone, and behind the "?" button on a tablet.
 
 ## Key reference
 
@@ -234,7 +256,7 @@ You can assign hotkeys of your choice in Obsidian's settings to switching to the
 
 ## Things to know
 
-- Mind Sweeper is for the desktop version of Obsidian only. It does not work on phones and tablets. It has been checked on Windows.
+- Phones and tablets are supported from version 0.2.0. Earlier versions work in the desktop version of Obsidian only. It has been checked on Windows, iPhone and iPad (not on Android).
 - Code, quote, table, comment and rule nodes cannot have children. To add a description to a table, make a node for the description and put the table under it as a child.
 - Under a heading, text and list items come first and child headings come after (this is how Markdown works).
 - Only `[ ]` and `[x]` are read as checkboxes. Others such as `[/]` are shown as text.

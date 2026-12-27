@@ -1487,6 +1487,21 @@ button:is(
   font-size: 12px;
 }
 
+/* Words instead of keys on the left (the finger operations) may take more than one line */
+.mind-sweeper-help-section .mind-sweeper-help-words {
+  white-space: normal;
+}
+
+/* On a phone and a tablet the × is large enough for a finger */
+.mind-sweeper-help.is-touch .mind-sweeper-help-close {
+  width: 44px;
+  height: 44px;
+}
+
+.mind-sweeper-help.is-touch .mind-sweeper-help-section :is(th, td) {
+  padding-block: 5px;
+}
+
 /* ---- Presentation mode. Only that pane is shown across the whole window ----
    .mind-sweeper-present-path is put on the ancestors from the pane up to just below body. Hiding their children without the marker (sidebars, the ribbon,
    tab headers, the status bar, other panes) lets the remaining pane grow within the flex layout */

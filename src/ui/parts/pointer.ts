@@ -16,7 +16,7 @@ type Needs = {
   keys: Pick<KeysPort, "openMenuOnce">;
   thumbs: Pick<ThumbsPort, "openViewer">;
   commands: Pick<CommandsPort, "select" | "selection" | "edit" | "toggleCheck" | "toggleFold">;
-  menus: Pick<MenuPort, "showNodeMenu">;
+  menus: Pick<MenuPort, "showNodeMenu" | "showMapMenu">;
   t: Translate;
 };
 
@@ -415,8 +415,15 @@ export class Pointer {
       this.to.keys.openMenuOnce();
       return;
     }
-    if (!node) return;
     e.preventDefault();
+    if (!node) {
+      // The background: the menu of the whole map. The input is committed first, so the menu knows what can be undone.
+      // The selection stays as it is
+      this.stage.editor.settleInput("mapMenu");
+      this.to.input.focus();
+      this.to.menus.showMapMenu({ x: e.clientX, y: e.clientY });
+      return;
+    }
     this.stage.editor.settleInput("nodeMenu");
     const current = this.stage.editor.node(node.id);
     if (!current) return;

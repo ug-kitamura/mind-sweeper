@@ -122,6 +122,8 @@ export interface FilePort {
 export interface MenuPort {
   /** Opens the node menu at the screen position at. */
   showNodeMenu(node: ReadonlyNode, at: { x: number; y: number }): void;
+  /** Opens the menu of the whole map (undo, redo, search, fit, folds, presentation, Markdown) at the screen position at. */
+  showMapMenu(at: { x: number; y: number }): void;
   /** Opens the menu of the input field being edited at the screen position at. */
   showEditMenu(menu: EditMenu, at: { x: number; y: number }): void;
 }

@@ -21,7 +21,7 @@ import { exportNode } from "./export-save";
 import { draggedLinks, importFiles } from "./file-import";
 import type { KeptHistories } from "./kept-histories";
 import { suggestLinks } from "./link-suggestions";
-import { MenuContext, showEditMenu, showNodeMenu } from "./menus";
+import { MenuContext, addHistoryItems, showEditMenu, showMapMenu, showNodeMenu } from "./menus";
 import { IGNORE_SWIPE, PresentationScreen } from "./presentation";
 import type { StoredData } from "./stored-data";
 import { folderOfFile } from "./vault-paths";
@@ -227,6 +227,8 @@ export class MindMapView extends TextFileView {
     const add = (title: string, icon: string, run: () => void) =>
       menu.addItem((item) => item.setTitle(title).setIcon(icon).setSection("pane").onClick(run));
     add(t("openAsMarkdown"), "file-text", () => void this.owner.showMarkdown(this.leaf));
+    // Undo and redo are here on every device: a phone and a tablet have no Ctrl+Z, and on desktop it is one more way in
+    if (this.canvas) addHistoryItems(menu, this.canvas, t, "pane");
     // On a phone, what does not fit in the header. The right sidebar (outline, properties) is here because
     // Obsidian's swipe that opens it is kept off the map
     if (Platform.isPhone) {
@@ -258,7 +260,14 @@ export class MindMapView extends TextFileView {
       const map = this.canvas;
       if (!map) return null;
       const win = this.contentEl.ownerDocument.defaultView ?? window;
-      return { map, t, win, exportNode: (node, format) => void this.exportNode(node, format) };
+      return {
+        map,
+        t,
+        win,
+        exportNode: (node, format) => void this.exportNode(node, format),
+        present: () => this.setPresenting(true),
+        openAsMarkdown: () => void this.owner.showMarkdown(this.leaf),
+      };
     };
     return {
       markdown: {
@@ -280,6 +289,10 @@ export class MindMapView extends TextFileView {
         showNodeMenu: (node, at) => {
           const ctx = menus();
           if (ctx) showNodeMenu(ctx, node, at);
+        },
+        showMapMenu: (at) => {
+          const ctx = menus();
+          if (ctx) showMapMenu(ctx, at);
         },
         showEditMenu: (edit, at) => {
           const ctx = menus();

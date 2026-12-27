@@ -433,7 +433,11 @@ On a phone, the map header MUST show only three of the map's buttons: search, fi
 - **THEN** the header shows the zoom and the seven buttons, as on desktop
 
 ### Requirement: Menu of the map on a phone
-On a phone, the pane's menu (the three dots Obsidian draws in the header) MUST offer "Expand all", "Collapse all", "Start presentation mode", "Open right sidebar" and "Keyboard shortcuts", besides "Open as Markdown". The first three and the last MUST do what their header buttons do on desktop. "Open right sidebar" MUST open Obsidian's right sidebar (the outline and the properties are there). On a tablet and on desktop the menu MUST NOT gain these items.
+The map's items in the pane's menu (the three dots Obsidian draws in the header) MUST follow the order of the header buttons, after "Undo" and "Redo". On a phone they MUST be "Undo", "Redo", "Start presentation mode", "Expand all", "Collapse all", "Open as Markdown", "Keyboard shortcuts" and "Open right sidebar", in this order. On a tablet and on desktop they MUST be "Undo", "Redo" and "Open as Markdown".
+
+#### Scenario: The order on a phone
+- **WHEN** the pane's menu is opened on a phone
+- **THEN** the map's items are "Undo", "Redo", "Start presentation mode", "Expand all", "Collapse all", "Open as Markdown", "Keyboard shortcuts" and "Open right sidebar", in this order
 
 #### Scenario: Collapse all from the menu
 - **WHEN** on a phone "Collapse all" is chosen from the pane's menu
@@ -441,7 +445,7 @@ On a phone, the pane's menu (the three dots Obsidian draws in the header) MUST o
 
 #### Scenario: Open the right sidebar
 - **WHEN** on a phone "Open right sidebar" is chosen from the pane's menu
-- **THEN** Obsidian's right sidebar is opened
+- **THEN** Obsidian's right sidebar is opened (the outline and the properties are there)
 
 #### Scenario: Start a presentation from the menu
 - **WHEN** on a phone "Start presentation mode" is chosen from the pane's menu
@@ -449,7 +453,7 @@ On a phone, the pane's menu (the three dots Obsidian draws in the header) MUST o
 
 #### Scenario: The menu on desktop
 - **WHEN** the pane's menu is opened on desktop
-- **THEN** it has "Open as Markdown", "Undo" and "Redo", and none of the five items of the phone
+- **THEN** the map's items are "Undo", "Redo" and "Open as Markdown", in this order, and none of the other items of the phone
 
 ### Requirement: Undo and redo in the pane's menu
 On every device (desktop, tablet and phone), the pane's menu (the three dots Obsidian draws in the header) MUST offer "Undo" and "Redo". They MUST do what `Ctrl+Z` and `Ctrl+Shift+Z` do, and each MUST be shown disabled when there is nothing to undo or nothing to redo. The header MUST NOT gain buttons for them.

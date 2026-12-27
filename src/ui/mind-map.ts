@@ -13,6 +13,7 @@ import { Edges } from "./parts/edges";
 import { Exporter } from "./parts/exporter";
 import { FieldRange } from "./parts/field-range";
 import { FileDrop } from "./parts/file-drop";
+import { EditButtons } from "./parts/edit-buttons";
 import { HistoryButtons } from "./parts/history-buttons";
 import { InlineEditor } from "./parts/inline-editor";
 import { Keyboard } from "./parts/keyboard";
@@ -50,6 +51,7 @@ type Wiring = MapHost & {
   commands: Commands;
   panel: ToolPanel;
   history: HistoryButtons;
+  editBar: EditButtons;
 };
 
 export class MindMap implements MapPort {
@@ -87,6 +89,7 @@ export class MindMap implements MapPort {
     p.drop = new FileDrop(stage, p);
     p.exporter = new Exporter(stage, p);
     p.history = new HistoryButtons(stage, p);
+    p.editBar = new EditButtons(stage, p);
 
     this.help = new HelpDialog(stage.root.ownerDocument, { t: host.t, onClose: () => this.focus() });
 
@@ -135,6 +138,7 @@ export class MindMap implements MapPort {
       // The selection was replaced. Sync the node marks, the panel and the search count, and remember that the view state changed
       p.nodes.paintSelection(change.selectionBefore);
       p.panel.update();
+      p.editBar.update();
       p.finder.updateCount();
       p.viewport.noteView();
     }
@@ -158,6 +162,7 @@ export class MindMap implements MapPort {
     p.nodes.syncAll();
     p.finder.recount();
     p.panel.update();
+    p.editBar.update();
     p.layout.schedule();
   }
 
@@ -266,6 +271,7 @@ export class MindMap implements MapPort {
     p.keys.stopMenuKey();
     p.panel.destroy();
     p.history.destroy();
+    p.editBar.destroy();
     p.finder.destroy();
     p.thumbs.closeViewer();
     p.thumbs.dropCopies();

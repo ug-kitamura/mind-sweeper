@@ -223,6 +223,12 @@ async function start() {
   const device = params.get("device");
   if (device === "phone" || device === "tablet") {
     Object.assign(Platform, { isDesktopApp: false, isDesktop: false, isMobileApp: true, isMobile: true, isPhone: device === "phone", isTablet: device === "tablet" });
+    // The classes Obsidian puts on the body there, and the rules of its own CSS that reach the map's elements (copied from the
+    // app.css of 1.16.2; add one here when a real device shows another)
+    document.body.classList.add("is-mobile", device === "phone" ? "is-phone" : "is-tablet");
+    const css = document.createElement("style");
+    css.textContent = ".is-tablet button:not(.clickable-icon,.stepper-button){padding:4px 20px}";
+    document.head.prepend(css);
   }
   const plugin: any = new (MindSweeperPlugin as any)(app, { id: "mind-sweeper" });
   // Most e2e tests are written for the shape with the "Default indentation" setting at 2 spaces (the first nested line in a note without indentation gets 2 spaces).

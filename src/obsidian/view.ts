@@ -21,6 +21,7 @@ import { exportNode } from "./export-save";
 import { draggedLinks, importFiles } from "./file-import";
 import type { KeptHistories } from "./kept-histories";
 import { suggestLinks } from "./link-suggestions";
+import { applyBottomInset } from "./bottom-inset";
 import { MenuContext, addHistoryItems, showEditMenu, showMapMenu, showNodeMenu } from "./menus";
 import { IGNORE_SWIPE, PresentationScreen } from "./presentation";
 import type { StoredData } from "./stored-data";
@@ -107,6 +108,7 @@ export class MindMapView extends TextFileView {
     // and the present button is shown only while presenting (as ⏸; hidden by CSS otherwise)
     const phone = Platform.isPhone;
     this.containerEl.classList.toggle("mind-sweeper-phone", phone);
+    this.containerEl.classList.toggle("mind-sweeper-mobile", Platform.isMobile);
     if (!phone) this.addAction(HELP_ICON, t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
@@ -144,7 +146,31 @@ export class MindMapView extends TextFileView {
         if (leaf === this.leaf) this.canvas?.focus();
       }),
     );
+    // On a phone Obsidian's navigation bar floats over the bottom of the pane: keep what the map shows there above it.
+    // Obsidian hides the bar by a class on the body (while the keyboard is open, in full screen), and slides it in and out:
+    // it is measured again when the body's classes change, and once more a little after
+    if (Platform.isMobile) {
+      this.registerEvent(this.app.workspace.on("layout-change", () => this.measureBottom()));
+      this.registerEvent(this.app.workspace.on("css-change", () => this.measureBottom()));
+      const body = this.contentEl.ownerDocument.body;
+      const watcher = new MutationObserver(() => this.measureBottom());
+      watcher.observe(body, { attributes: true, attributeFilter: ["class"] });
+      this.register(() => watcher.disconnect());
+      this.measureBottom();
+    }
   }
+
+  onResize(): void {
+    if (Platform.isMobile) this.measureBottom();
+  }
+
+  private measureBottom(): void {
+    applyBottomInset(this.contentEl);
+    window.clearTimeout(this.measureLater);
+    this.measureLater = window.setTimeout(() => applyBottomInset(this.contentEl), 400);
+  }
+
+  private measureLater = 0;
 
   protected async onClose(): Promise<void> {
     // Commit the input in progress and include it in the save on close.
@@ -226,17 +252,22 @@ export class MindMapView extends TextFileView {
     const t = this.owner.t;
     const add = (title: string, icon: string, run: () => void) =>
       menu.addItem((item) => item.setTitle(title).setIcon(icon).setSection("pane").onClick(run));
-    add(t("openAsMarkdown"), "file-text", () => void this.owner.showMarkdown(this.leaf));
-    // Undo and redo are here on every device: a phone and a tablet have no Ctrl+Z, and on desktop it is one more way in
+    const phone = Platform.isPhone;
+    // The items follow the order of the header buttons (present, expand all, collapse all, Markdown, help), after undo and
+    // redo. Undo and redo are here on every device: a phone and a tablet have no Ctrl+Z, and on desktop it is one more way in
     if (this.canvas) addHistoryItems(menu, this.canvas, t, "pane");
-    // On a phone, what does not fit in the header. The right sidebar (outline, properties) is here because
-    // Obsidian's swipe that opens it is kept off the map
-    if (Platform.isPhone) {
+    // On a phone, what does not fit in the header is here too
+    if (phone) {
+      add(t("presentStart"), "play", () => this.setPresenting(true));
       add(t("expandAll"), "chevrons-up-down", () => this.canvas?.expandAll());
       add(t("collapseAll"), "chevrons-down-up", () => this.canvas?.collapseAll());
-      add(t("presentStart"), "play", () => this.setPresenting(true));
-      add(t("openRightSidebar"), "sidebar-right", () => this.app.workspace.rightSplit.expand());
+    }
+    add(t("openAsMarkdown"), "file-text", () => void this.owner.showMarkdown(this.leaf));
+    if (phone) {
       add(t("help"), HELP_ICON, () => this.canvas?.toggleHelp(Platform.isMacOS));
+      // Not an operation of the map, so it is last. The right sidebar (outline, properties) is here because Obsidian's swipe
+      // that opens it is kept off the map
+      add(t("openRightSidebar"), "sidebar-right", () => this.app.workspace.rightSplit.expand());
     }
     super.onPaneMenu(menu, source);
   }

@@ -300,11 +300,24 @@ export class Viewport implements ViewportPort {
     this.ty = fitsDown ? height / 2 - (b.y + b.h / 2) * this.scale : height / 2;
   }
 
+  /**
+   * The height of the pane that can be seen. Less than the pane's own height while the on-screen keyboard of a phone or a tablet
+   * covers its lower part (the page keeps its size there; only the visual viewport shrinks).
+   */
+  private visibleHeight(): number {
+    const height = this.stage.root.clientHeight;
+    const seen = this.stage.win.visualViewport;
+    if (!seen || this.stage.device === "desktop") return height;
+    const visible = seen.offsetTop + seen.height - this.stage.root.getBoundingClientRect().top;
+    // A sliver is not a place to show a node in: then the pane is treated as it is
+    return visible < 80 ? height : Math.min(height, visible);
+  }
+
   reveal(id: number, animate: boolean): void {
     const p = this.stage.pos.get(id);
     if (!p) return;
     const width = this.stage.root.clientWidth;
-    const height = this.stage.root.clientHeight;
+    const height = this.visibleHeight();
     const margin = 24;
     const left = this.tx + p.x * this.scale;
     const top = this.ty + p.y * this.scale;

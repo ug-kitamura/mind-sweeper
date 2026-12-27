@@ -132,15 +132,23 @@ During a presentation, clicking a link in the text of a node (internal links, ou
 - **THEN** the browser does not open
 
 ### Requirement: Size of the header during a presentation
-During a presentation, the note name and path text on the left of the header, and the buttons on the right, MUST be larger than in the normal view. The text is 20px, the button icons are 28px and the header is 56px high. On ending, they MUST return to the original size.
+On desktop, during a presentation the note name and path text on the left of the header, and the buttons on the right, MUST be larger than in the normal view. The text is 20px, the button icons are 28px and the header is 56px high. On ending, they MUST return to the original size. On Obsidian's mobile app (a phone or a tablet) the header MUST keep the sizes of the normal view during a presentation: its text, its buttons and its height.
 
 #### Scenario: Becomes larger
-- **WHEN** presentation mode is entered
+- **WHEN** presentation mode is entered on desktop
 - **THEN** the note name and the buttons in the header look larger than in the normal view
 
 #### Scenario: Returns
-- **WHEN** presentation mode is ended
+- **WHEN** presentation mode is ended on desktop
 - **THEN** the note name and the buttons in the header return to the size they had before entering
+
+#### Scenario: A tablet
+- **WHEN** presentation mode is entered on a tablet
+- **THEN** the note name, the buttons and the height of the header are the same as in the normal view
+
+#### Scenario: A phone
+- **WHEN** presentation mode is entered on a phone
+- **THEN** the note name, the buttons and the height of the header are the same as in the normal view
 
 ### Requirement: View on entering and leaving a presentation
 Both on entering and on leaving presentation mode, the map MUST be fitted to view (fitted the same way as "Fit to view" of `Map-wide buttons and commands` in `obsidian-integration`). On entering it MUST fit the size of the fully expanded pane, and on leaving the size of the restored pane. When the user pans or zooms the view right after entering or leaving, it MUST NOT be refitted afterwards.

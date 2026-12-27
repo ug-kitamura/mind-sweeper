@@ -2,7 +2,7 @@
 // The expected results are the behavior before the table (the conditions of handleKey, presentKey, searchKey and formatKey, copied as they were).
 import { strict as assert } from "node:assert";
 import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/keymap";
-import { HELP_SECTIONS } from "../src/ui/help";
+import { GESTURE_SECTIONS, HELP_SECTIONS, helpName, helpSections } from "../src/ui/help";
 import { resolveLanguage, translator } from "../src/ui/i18n";
 
 let passed = 0;
@@ -322,6 +322,20 @@ test("Every key in the help table is in the key table, and every description exi
     }
   }
   assert.equal(keys, 36);
+});
+
+test("The help shows the keys on desktop, the finger operations on a phone, and both on a tablet", () => {
+  assert.deepEqual(helpSections("desktop"), HELP_SECTIONS);
+  assert.deepEqual(helpSections("phone"), GESTURE_SECTIONS);
+  assert.deepEqual(helpSections("tablet"), [...GESTURE_SECTIONS, ...HELP_SECTIONS]);
+  assert.deepEqual([helpName("desktop"), helpName("phone"), helpName("tablet")], ["helpTitle", "helpControls", "helpControls"]);
+  const ja = translator("ja");
+  const en = translator("en");
+  for (const section of GESTURE_SECTIONS) {
+    for (const k of [section.title, ...section.rows.flatMap(([, text, label]) => [text, label!])]) assert.ok(ja(k) && en(k) && ja(k) !== en(k), k);
+    // A finger operation is written in words, not as a key
+    assert.ok(section.rows.every(([keys]) => keys === null));
+  }
 });
 
 test("Language setting: auto follows Obsidian, en and ja override it", () => {

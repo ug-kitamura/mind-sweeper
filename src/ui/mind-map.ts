@@ -91,7 +91,7 @@ export class MindMap implements MapPort {
     p.history = new HistoryButtons(stage, p);
     p.editBar = new EditButtons(stage, p);
 
-    this.help = new HelpDialog(stage.root.ownerDocument, { t: host.t, onClose: () => this.focus() });
+    this.help = new HelpDialog(stage.root.ownerDocument, { device: host.device, t: host.t, onClose: () => this.focus() });
 
     // Hand the root element's events to the parts
     stage.listen("keydown", (e) => {
@@ -397,7 +397,7 @@ export class MindMap implements MapPort {
     this.parts.finder.open();
   }
 
-  /** Shows the keyboard shortcut table, or closes it if showing. Not shown in view-only mode (presentation). */
+  /** Shows the help (the keyboard shortcuts; on a phone and a tablet the finger operations), or closes it if showing. Not shown in view-only mode (presentation). */
   toggleHelp(mac = false): void {
     if (this.help.isOpen) this.help.close();
     else if (!this.editor.readOnly && !this.stage.destroyed) {

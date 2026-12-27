@@ -14,16 +14,18 @@ import { NODE_ICONS } from "../domain/icons";
 import { hasBadNameChars, joinPath } from "../domain/names";
 import type { ReadonlyNode } from "../domain/tree";
 import type { ExportFormat } from "../ui/export-image";
+import { IGNORE_SWIPE } from "../ui/dom";
+import { helpName } from "../ui/help";
 import { registeredKeys } from "../ui/keymap";
 import { MindMap } from "../ui/mind-map";
-import type { MapHost, Translate } from "../ui/ports";
+import type { Device, MapHost, Translate } from "../ui/ports";
 import { exportNode } from "./export-save";
 import { draggedLinks, importFiles } from "./file-import";
 import type { KeptHistories } from "./kept-histories";
 import { suggestLinks } from "./link-suggestions";
 import { applyBottomInset } from "./bottom-inset";
 import { MenuContext, addHistoryItems, showEditMenu, showMapMenu, showNodeMenu } from "./menus";
-import { IGNORE_SWIPE, PresentationScreen } from "./presentation";
+import { PresentationScreen } from "./presentation";
 import type { StoredData } from "./stored-data";
 import { folderOfFile } from "./vault-paths";
 
@@ -48,6 +50,11 @@ export interface ViewOwner {
  * Obsidian puts this name on the drawn `<svg>` as a class, so it must not be a class that `styles.css` styles.
  */
 export const HELP_ICON = "mind-sweeper-help-icon";
+
+/** The kind of device Obsidian reports. */
+function device(): Device {
+  return Platform.isPhone ? "phone" : Platform.isMobile ? "tablet" : "desktop";
+}
 
 /**
  * The picture of the help button: a bare "?", the same drawing as the ❓ of the nodes. It is our own icon, not one of
@@ -109,7 +116,7 @@ export class MindMapView extends TextFileView {
     const phone = Platform.isPhone;
     this.containerEl.classList.toggle("mind-sweeper-phone", phone);
     this.containerEl.classList.toggle("mind-sweeper-mobile", Platform.isMobile);
-    if (!phone) this.addAction(HELP_ICON, t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
+    if (!phone) this.addAction(HELP_ICON, t(helpName(device())), () => this.canvas?.toggleHelp(Platform.isMacOS));
     this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
     const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
     const folds = phone
@@ -264,7 +271,7 @@ export class MindMapView extends TextFileView {
     }
     add(t("openAsMarkdown"), "file-text", () => void this.owner.showMarkdown(this.leaf));
     if (phone) {
-      add(t("help"), HELP_ICON, () => this.canvas?.toggleHelp(Platform.isMacOS));
+      add(t(helpName(device())), HELP_ICON, () => this.canvas?.toggleHelp(Platform.isMacOS));
       // Not an operation of the map, so it is last. The right sidebar (outline, properties) is here because Obsidian's swipe
       // that opens it is kept off the map
       add(t("openRightSidebar"), "sidebar-right", () => this.app.workspace.rightSplit.expand());
@@ -346,7 +353,7 @@ export class MindMapView extends TextFileView {
       note: { renameRoot: (title) => void this.renameFile(title) },
       presentation: { exit: () => this.setPresenting(false) },
       display: { onScaleChange: (scale) => this.showScale(scale) },
-      device: Platform.isPhone ? "phone" : Platform.isMobile ? "tablet" : "desktop",
+      device: device(),
       t,
     };
   }

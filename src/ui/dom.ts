@@ -2,6 +2,9 @@
 
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
+/** The attribute that tells Obsidian's mobile app not to start its own swipes (sidebars, back and forward) from inside the element. */
+export const IGNORE_SWIPE = "data-ignore-swipe";
+
 /** Rounds to 2 decimal places (numbers written into SVG and CSS). */
 export const r = (n: number): number => Math.round(n * 100) / 100;
 

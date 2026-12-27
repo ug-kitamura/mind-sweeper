@@ -35,4 +35,4 @@
 - [x] 6.2 `docs/design-notes.md`、`docs/verification.md`、`docs/backlog.md`
 - [x] 6.3 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`、`npm run test:unit`、`npm run test:e2e`
 - [x] 6.4 `openspec validate add-undo-redo-menus --strict`
-- [ ] 6.5 作者の確かめ（PC、iPhone、iPad）のあと、archive
+- [x] 6.5 作者の確かめのあと、archive（2026-12-27: 作者が PC で確かめた。iPhone のボタンの置き場所は別の変更で見直す。iPad は `docs/verification.md` の 32 番に残す）

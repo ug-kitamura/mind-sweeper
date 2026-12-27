@@ -29,4 +29,4 @@ Mind Sweeper is meant to stay minimal: more choices raise the cost of deciding, 
 - Code: `src/domain/icons.ts` (list, order, drawings), `src/ui/i18n.ts` (three names in both tables).
 - Tests: unit (`test/markdown.test.ts`), interaction (`test/e2e.cjs`).
 - Documents: `README.md`, `README.ja.md`, `assets/screenshot.png`, `assets/screenshot.ja.png`, `docs/design-notes.md`.
-- Release: planned for 0.2.0, after 0.1.1 (the fixes for the review findings). This change does not raise the version.
+- Release: planned for 0.1.2 (first planned for 0.2.0; the author decided on 2026-12-27 to keep 0.2.0 for larger changes). This change does not raise the version.

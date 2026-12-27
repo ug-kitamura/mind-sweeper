@@ -1445,6 +1445,59 @@ const step = async (name, fn) => {
     await page.evaluate(() => void (window.h.state.sidebar = false));
   });
 
+  await step("A note in the Markdown view has one \"Open as mind map\" button in its header", async () => {
+    // What the header of each note pane shows: the plugin's buttons (their names) and Obsidian's own ("mode", "more"), from the left
+    const headers = () =>
+      page.evaluate(() =>
+        window.h.state.noteLeaves.map((leaf) =>
+          [...leaf.view.containerEl.querySelectorAll(".view-actions > *")].map((b) => b.dataset.own ?? b.getAttribute("aria-label") + " (" + b.dataset.icon + ")"),
+        ),
+      );
+    const before = await text();
+    await page.evaluate(() => void window.h.openNote("関連ノート.md"));
+    // To the left of Obsidian's own buttons, with the picture of the ribbon button
+    assert.deepEqual(await headers(), [["マインドマップとして開く (network)", "mode", "more"]]);
+    // A note opened later gets it too, and the first one still has exactly one (also when Obsidian tells about the layout again)
+    await page.evaluate(() => {
+      window.h.openNote("議事録/2026-12-01 定例.md");
+      window.h.fire("layout-change");
+      window.h.fire("active-leaf-change");
+    });
+    const one = ["マインドマップとして開く (network)", "mode", "more"];
+    assert.deepEqual(await headers(), [one, one]);
+    // Pressing it asks Obsidian to show that pane, and only that pane, as the map. The file is not touched
+    const asked = await page.evaluate(() => {
+      const [first, second] = window.h.state.noteLeaves;
+      window.h.state.viewStates.length = 0;
+      second.view.containerEl.querySelector(".view-action").click();
+      return { first: first.asked, second: second.asked, map: window.h.state.viewStates };
+    });
+    assert.deepEqual(asked, {
+      first: [],
+      second: [{ type: "mind-sweeper", state: { file: "議事録/2026-12-01 定例.md" }, active: true }],
+      map: [],
+    });
+    assert.equal(await text(), before);
+    // Back from the map the pane has a new Markdown view; it gets exactly one button
+    await page.evaluate(() => void window.h.showNote(window.h.state.noteLeaves[1], "議事録/2026-12-01 定例.md"));
+    assert.deepEqual(await headers(), [one, one]);
+    // The name follows the "Language" setting at once
+    const setLanguage = (language) =>
+      page.evaluate(async (value) => {
+        window.h.plugin.data.language = value;
+        await window.h.plugin.saveSettings();
+      }, language);
+    await setLanguage("en");
+    const english = ["Open as mind map (network)", "mode", "more"];
+    assert.deepEqual(await headers(), [english, english]);
+    await setLanguage("auto");
+    assert.deepEqual(await headers(), [one, one]);
+    // Disabling the plugin takes the buttons away
+    await page.evaluate(() => window.h.plugin.unload());
+    assert.deepEqual(await headers(), [["mode", "more"], ["mode", "more"]]);
+    await page.evaluate(() => void (window.h.state.noteLeaves.length = 0));
+  });
+
   await step("The root folds like any other node", async () => {
     const count = await page.locator(".mind-sweeper-node").count();
     await select("検討メモ");
@@ -3791,6 +3844,103 @@ const step = async (name, fn) => {
     assert.equal(await viewer(), null);
   });
 
+
+  await step("Images and videos: the viewer reads the previous and next pictures ahead and shows the kept element on switching. Videos and outside addresses are not read ahead", async () => {
+    await loadMedia();
+    /** The files kept ready by the viewer, and whether each has loaded. */
+    const ready = () =>
+      page.evaluate(() =>
+        [...window.h.view.canvas.parts.thumbs.viewer.ready.entries()]
+          .map(([url, img]) => url.replace(/^.*\//, "") + (img.complete && img.naturalWidth > 0 ? "" : " (loading)"))
+          .sort(),
+      );
+    const readyIs = async (names) => {
+      await page.waitForFunction((want) => {
+        const all = [...window.h.view.canvas.parts.thumbs.viewer.ready.entries()];
+        return all.length === want && all.every(([, img]) => img.complete && img.naturalWidth > 0);
+      }, names.length);
+      assert.deepEqual(await ready(), names);
+    };
+    /** Whether the picture on the screen is the element that was kept under that file name before the switch, and has loaded. */
+    const keep = (name) =>
+      page.evaluate((n) => {
+        const kept = window.h.view.canvas.parts.thumbs.viewer.ready;
+        window.__kept = [...kept.entries()].find(([url]) => url.endsWith(n))[1];
+      }, name);
+    const shownIsKept = () =>
+      page.evaluate(() => {
+        const img = document.querySelector(".mind-sweeper-viewer img");
+        return [img === window.__kept, img.complete && img.naturalWidth > 0, img.style.width];
+      });
+    const [first] = await thumbs("構成の図");
+    await page.mouse.click(first.x, first.y);
+    await settle();
+    assert.equal((await viewer()).count, "1 / 5");
+    // The one shown, the one before (the last, a gif) and the one after
+    await readyIs(["anim.gif", "diagram.png", "wide.jpg"]);
+    await keep("wide.jpg");
+    await key("ArrowRight");
+    assert.equal((await viewer()).count, "2 / 5");
+    assert.deepEqual(await shownIsKept(), [true, true, ""]);
+    // The one before and the one after are the same file here (the png is embedded twice). The gif is let go
+    await readyIs(["diagram.png", "wide.jpg"]);
+    // A size set with Ctrl + wheel does not stay on the kept element
+    await page.mouse.move(700, 410);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 100);
+    await page.keyboard.up("Control");
+    assert.notEqual((await shownIsKept())[2], "");
+    await keep("diagram.png");
+    await key("ArrowLeft");
+    assert.equal((await viewer()).count, "1 / 5");
+    assert.deepEqual(await shownIsKept(), [true, true, ""]);
+    await keep("wide.jpg");
+    await key("ArrowRight");
+    assert.deepEqual(await shownIsKept(), [true, true, ""]);
+    // A video that comes next is not read ahead
+    await key("ArrowRight");
+    assert.equal((await viewer()).count, "3 / 5");
+    await page.waitForTimeout(200);
+    await readyIs(["diagram.png", "wide.jpg"]);
+    // On the video, the pictures on both sides are read at once
+    await key("ArrowRight");
+    assert.deepEqual([(await viewer()).tag, (await viewer()).count], ["VIDEO", "4 / 5"]);
+    await readyIs(["anim.gif", "diagram.png"]);
+    await keep("anim.gif");
+    await key("ArrowRight");
+    assert.deepEqual([(await viewer()).name, (await shownIsKept())[0]], ["操作.gif", true]);
+    // Closing drops everything
+    await key("Escape");
+    assert.deepEqual(await ready(), []);
+
+    // An outside address inside a folded branch is not requested while it is only a neighbor
+    const requested = [];
+    const onRequest = (r) => requested.push(r.url());
+    page.on("request", onRequest);
+    // The outside picture is answered here (the thumbnail on the map asks for it when the note loads, as before)
+    const outside = "https://example.com/**";
+    await page.route(outside, (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: fs.readFileSync(path.join(__dirname, "fixtures", "diagram.png")) }),
+    );
+    await page.evaluate(() => window.h.view.setViewData("- 図 ![[構成図.png]]\n- 外\n  - 絵 ![x](https://example.com/a.png)\n", true));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+    await select("外");
+    await key("Space");
+    await settle();
+    assert.ok(requested.some((u) => u.includes("example.com")), "the thumbnail on the map asked for it");
+    requested.length = 0;
+    const [only] = await thumbs("図");
+    await page.mouse.click(only.x, only.y);
+    await settle();
+    assert.equal((await viewer()).count, "1 / 2");
+    await page.waitForTimeout(300);
+    assert.deepEqual(await ready(), ["diagram.png"]);
+    assert.deepEqual(requested.filter((u) => u.includes("example.com")), []);
+    await key("Escape");
+    page.off("request", onRequest);
+    await page.unroute(outside);
+    await loadMedia();
+  });
 
   await step("Images and videos: a thumbnail shown before is drawn again at once from its reduced copy, at its final size", async () => {
     await page.evaluate(() => (window.h.log.read.length = 0));

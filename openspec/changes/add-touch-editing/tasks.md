@@ -59,6 +59,12 @@
 - [x] 3h.2 `src/ui/touch-drag.ts`（`labelHit`）、`src/ui/parts/pointer.ts`、`src/ui/i18n.ts`（行き先の文字を消す）、`styles.css`
 - [x] 3h.3 テストと文書
 
+## 3i. 札の距離と大きさ（作者が実機で、2026-12-27 22:55）
+
+- [x] 3i.1 仕様と設計: 札は指の 12px 上、マップの倍率に合わせた大きさ、画面の上で幅 180px まで
+- [x] 3i.2 `src/ui/touch-drag.ts`、`src/ui/parts/pointer.ts`、`styles.css`
+- [x] 3i.3 テストと文書
+
 ## 3g. プレゼン中のヘッダー（作者、2026-12-27 22:04）
 
 - [x] 3g.1 仕様の差分（`presentation`）: スマホとタブレットでは、プレゼン中もヘッダーの大きさを変えない

@@ -1,7 +1,7 @@
 // Moving a node with a finger: the numbers, and how fast the view scrolls when the finger carries a node to an edge.
 
 /** How far above the finger the label of the carried node is drawn (px), so the finger does not hide it. */
-export const LABEL_ABOVE = 20;
+export const LABEL_ABOVE = 12;
 /** How far to the left of the finger the middle of the label is (px): the hand comes from the lower right and hides less of it. */
 export const LABEL_LEFT = 24;
 /** The label is kept this far inside the edges of the map (px). */

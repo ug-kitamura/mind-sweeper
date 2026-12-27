@@ -7186,7 +7186,7 @@ const step = async (name, fn) => {
   // Where the finger must be for the left edge of the carried label to be at `part` of the width of a node, and its middle at the node's height
   const fingerFor = async (t, title, part) => {
     const [b, label] = [await t.box(title), await carried(t)];
-    return [Math.round(b.x + b.w * part + 24 + label.w / 2), Math.round(b.y + b.h / 2 + 20 + label.h / 2)];
+    return [Math.round(b.x + b.w * part + 24 + label.w / 2), Math.round(b.y + b.h / 2 + 12 + label.h / 2)];
   };
   // The nodes marked as the place of a drop, and whether the marks are the tints of desktop (no frame, no bar)
   const marks = (t) =>
@@ -7316,10 +7316,10 @@ const step = async (name, fn) => {
         const above = await fingerFor(t, first, 0.1);
         await slide(t, [slipped], [above]);
         label = await carried(t);
-        // 20px above the finger and 24px to its left where there is room; never out of the map (6px inside its edges)
+        // 12px above the finger and 24px to its left where there is room; never out of the map (6px inside its edges)
         const room = await t.state();
         const middle = Math.max(room.left + 6 + label.w / 2, Math.min(above[0] - 24, room.left + room.width - 6 - label.w / 2));
-        assert.ok(Math.abs(label.x - middle) <= 1 && label.left >= 5 && label.right >= 5 && Math.abs(label.bottom - (above[1] - 20)) <= 1, device + ": above and left of the finger " + JSON.stringify([label, above, middle]));
+        assert.ok(Math.abs(label.x - middle) <= 1 && label.left >= 5 && label.right >= 5 && Math.abs(label.bottom - (above[1] - 12)) <= 1, device + ": above and left of the finger " + JSON.stringify([label, above, middle]));
         assert.deepEqual(await marks(t), [[first, "before", true]], device + ": the place is marked as on desktop");
         const under = await t.page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".mind-sweeper-node")?.children[3].textContent.trim().split("\n")[0] ?? null, above);
         assert.notEqual(under, first, device + ": the finger itself is not on the node that takes the drop");
@@ -7413,6 +7413,67 @@ const step = async (name, fn) => {
         assert.deepEqual([now.text === original.text, now.selected, (await menuOf(t)).count], [true, selected, menus], device + ": after the second finger");
       });
     }
+  });
+
+  await step("Phone: the label of a node carried by a finger is drawn at the zoom of the map, at most 180px wide on screen, and stays 12px above the finger; the label of the mouse on desktop keeps its size", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const original = await t.state();
+      const title = "Markdown をそのままマップで編集する";
+      // Lifts the node, lets the finger slip (so that nothing is chosen), measures the label and puts the node down
+      const measure = async () => {
+        await bringIn(t, title);
+        const from = await center(t, title, 0.1);
+        const to = [from[0] + 8, from[1] + 6];
+        await t.fingers("touchStart", [from]);
+        await t.wait(600);
+        await slide(t, [from], [to]);
+        const label = await carried(t);
+        await t.fingers("touchEnd", []);
+        await t.wait(400);
+        return { h: label.h, w: label.w, gap: to[1] - label.bottom, scale: (await t.state()).scale };
+      };
+      const pinch = async (from, to) => {
+        const [x, y] = await t.background();
+        await t.fingers("touchStart", [[x, y], [x + from, y]]);
+        await slide(t, [[x, y], [x + from, y]], [[x, y], [x + to, y]]);
+        await t.fingers("touchEnd", []);
+        await t.wait(300);
+      };
+      const one = await measure();
+      await pinch(50, 100);
+      const two = await measure();
+      await pinch(100, 25);
+      const half = await measure();
+      assert.ok(Math.abs(two.scale / one.scale - 2) < 0.05 && Math.abs(half.scale / one.scale - 0.5) < 0.05, "zoomed " + JSON.stringify([one, two, half]));
+      assert.ok(Math.abs(two.h / one.h - two.scale / one.scale) < 0.05, "twice as high at twice the zoom " + JSON.stringify([one, two]));
+      assert.ok(Math.abs(half.h / one.h - half.scale / one.scale) < 0.05, "half as high at half the zoom " + JSON.stringify([one, half]));
+      // The long name is cut at 180px on screen at any zoom, and the distance from the finger does not follow the zoom
+      for (const m of [one, two, half]) assert.ok(m.w <= 180.5 && Math.abs(m.gap - 12) <= 1, "width and distance " + JSON.stringify(m));
+      assert.ok(Math.abs(one.w - 180) <= 0.5 && Math.abs(two.w - 180) <= 0.5, "cut at 180px " + JSON.stringify([one, two]));
+      assert.equal((await t.state()).text, original.text);
+    });
+    // The mouse on desktop: the same height at two zooms
+    const heights = [];
+    for (const wheel of [0, -300]) {
+      await resetView();
+      if (wheel) {
+        await page.mouse.move(700, 400);
+        await page.keyboard.down("Control");
+        await page.mouse.wheel(0, wheel);
+        await page.keyboard.up("Control");
+        await settle();
+      }
+      const c = await need("Git の差分を小さく保つ");
+      await page.mouse.move(c.x + 10, c.y + c.h / 2);
+      await page.mouse.down();
+      await page.mouse.move(c.x + 60, c.y + c.h / 2 + 40, { steps: 4 });
+      heights.push(await page.evaluate(() => [document.querySelector(".mind-sweeper-ghost").getBoundingClientRect().height, document.querySelector(".mind-sweeper-world").style.transform.replace(/.*scale/, "")]));
+      // Back on itself: nothing moves
+      await page.mouse.move(c.x + 10, c.y + c.h / 2, { steps: 4 });
+      await page.mouse.up();
+    }
+    await resetView();
+    assert.ok(heights[0][0] === heights[1][0] && heights[0][1] !== heights[1][1], "the mouse's label " + JSON.stringify(heights));
   });
 
   await step("Phone: while a finger carries a node at an edge of the map the view scrolls slowly at a constant speed, and stops when the finger leaves the edge or is lifted; a finger that only pans does not scroll it", async () => {

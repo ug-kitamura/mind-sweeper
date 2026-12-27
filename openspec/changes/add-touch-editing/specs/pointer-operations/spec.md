@@ -88,7 +88,7 @@ On Obsidian's mobile app, a node other than the root that a finger or a pen has 
 
 #### Scenario: The label
 - **WHEN** a node is being carried by a finger away from the edges of the map
-- **THEN** the lower edge of its label is 20px above the finger and its middle is 24px to the left of the finger
+- **THEN** the lower edge of its label is 12px above the finger and its middle is 24px to the left of the finger
 
 #### Scenario: Moved too early
 - **WHEN** on a phone a finger lands on a node and moves 60px after 0.2 seconds
@@ -99,7 +99,7 @@ The finger hides what is under it, so while a finger or a pen carries a node on 
 
 #### Scenario: The label on the right half of a node
 - **WHEN** on a phone a node is carried until the left edge of its label is in the right half of the node "Purpose", while the finger is below "Purpose"
-- **THEN** "Purpose" is marked as on desktop for a drop as its child, and the label shows only the name of the carried node, at most 160px wide
+- **THEN** "Purpose" is marked as on desktop for a drop as its child, and the label shows only the name of the carried node
 
 #### Scenario: The label on the left half of a node
 - **WHEN** the label is moved until it covers the left half of a sibling
@@ -116,6 +116,17 @@ The finger hides what is under it, so while a finger or a pen carries a node on 
 #### Scenario: The mouse on desktop
 - **WHEN** a node is dragged with the mouse on desktop
 - **THEN** the label is at the lower right of the pointer, and the node under the pointer takes the drop
+
+### Requirement: The label of a touch drag follows the zoom
+While a finger or a pen carries a node on Obsidian's mobile app, its label MUST be drawn at the zoom of the map, as the nodes are (half as large at 50%, twice as large at 200%), and MUST be at most 180px wide on screen at any zoom, with its name cut. Its distance from the finger MUST NOT change with the zoom. The label of the mouse on desktop keeps its size at any zoom.
+
+#### Scenario: Zoomed in
+- **WHEN** on a phone the map is at 200% and a node is carried by a finger
+- **THEN** its label is twice as high as at 100%, at most 180px wide, and its lower edge is 12px above the finger
+
+#### Scenario: Zoomed out
+- **WHEN** the map is at 50% and a node is carried by a finger
+- **THEN** its label is half as high as at 100%
 
 ### Requirement: A finger that only slipped moves nothing
 At the start of a touch drag the label already lies near the neighbors of the carried node. Until the finger has gone 24px from where it landed, the label MUST NOT choose a place, so that a finger lifted there moves nothing; after that it chooses for the rest of the drag, also when the finger comes back.

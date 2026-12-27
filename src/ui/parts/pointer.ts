@@ -12,7 +12,7 @@ import { LABEL_ABOVE, LABEL_LEFT, LABEL_MARGIN, LABEL_START, RETURN_MS, edgeVelo
 type Needs = {
   map: MapPort;
   layout: Pick<LayoutPort, "show">;
-  viewport: Pick<ViewportPort, "tx" | "ty" | "moveTo" | "stopPan" | "releaseCenter" | "pinch" | "glide">;
+  viewport: Pick<ViewportPort, "tx" | "ty" | "scale" | "moveTo" | "stopPan" | "releaseCenter" | "pinch" | "glide">;
   input: Pick<InputPort, "editing" | "focus">;
   range: Pick<RangePort, "setFieldRange" | "openEditMenu">;
   keys: Pick<KeysPort, "openMenuOnce">;
@@ -195,6 +195,8 @@ export class Pointer {
       ghost.className = "mind-sweeper-ghost";
       const name = (node.text.split("\n")[0] || this.to.t("untitled")) + (press.ids.length > 1 ? "  +" + (press.ids.length - 1) : "");
       ghost.classList.toggle("is-touch", press.finger);
+      // Carried by a finger, the label is drawn at the zoom of the map, as the nodes are
+      if (press.finger) ghost.style.setProperty("--mind-sweeper-label-scale", String(this.to.viewport.scale));
       ghost.textContent = name;
       this.stage.root.appendChild(ghost);
       press.ghost = ghost;
@@ -224,9 +226,11 @@ export class Pointer {
       return this.setDropTarget(press, on && box ? this.dropTarget(press.ids, on, press.px >= box.left + box.width / 2 ? "child" : "before") : null);
     }
     const within = (at: number, size: number, room: number) => Math.max(LABEL_MARGIN, Math.min(at, room - size - LABEL_MARGIN));
-    const left = within(x - LABEL_LEFT - ghost.offsetWidth / 2, ghost.offsetWidth, rect.width);
-    const top = within(y - LABEL_ABOVE - ghost.offsetHeight, ghost.offsetHeight, rect.height);
-    ghost.style.transform = `translate(${left}px, ${top}px)`;
+    const scale = this.to.viewport.scale;
+    const [w, h] = [ghost.offsetWidth * scale, ghost.offsetHeight * scale];
+    const left = within(x - LABEL_LEFT - w / 2, w, rect.width);
+    const top = within(y - LABEL_ABOVE - h, h, rect.height);
+    ghost.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
     const boxes = function* (views: Stage["views"]) {
       for (const [id, view] of views) yield [id, view.el.getBoundingClientRect()] as const;
     };
@@ -269,7 +273,7 @@ export class Pointer {
     const root = this.stage.root.getBoundingClientRect();
     const rect = view.el.getBoundingClientRect();
     ghost.classList.add("is-returning");
-    ghost.style.transform = `translate(${rect.left - root.left}px, ${rect.top - root.top}px)`;
+    ghost.style.transform = `translate(${rect.left - root.left}px, ${rect.top - root.top}px) scale(${this.to.viewport.scale})`;
     this.stage.win.setTimeout(() => ghost.remove(), RETURN_MS);
   }
 

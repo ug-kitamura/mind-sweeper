@@ -651,8 +651,11 @@ textarea.mind-sweeper-block-field:focus {
 /* Carried by a finger, the label lies on the node that will take the drop: the tint of that node shows through the label,
    and the words under it are blurred so that the label stays readable */
 .mind-sweeper-ghost.is-touch {
-  /* Short, so that on a phone its left end, which chooses the place, reaches most of the screen before the finger is at the edge */
-  max-width: 160px;
+  /* Drawn at the zoom of the map (`scale()` in its transform), as the nodes are. Short at any zoom (180px on screen), so that
+     on a phone its left end, which chooses the place, reaches most of the screen before the finger is at the edge */
+  box-sizing: border-box;
+  max-width: calc(180px / var(--mind-sweeper-label-scale, 1));
+  transform-origin: 0 0;
   background: color-mix(in srgb, var(--background-secondary) 60%, transparent);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);

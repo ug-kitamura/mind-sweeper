@@ -23,6 +23,8 @@ const MIN_HEIGHT = 144;
 /** The diameter of the ▶ circle at the center of a video: a ratio of the video's shorter visible side, and a lower limit (px). */
 const PLAY_RATIO = 0.16;
 const PLAY_MIN = 24;
+/** An outside address. Nothing is requested from one before it is shown. */
+const OUTSIDE = /^https?:\/\//i;
 
 /** The viewer that shows images and videos enlarged. It covers the whole window. */
 export class MediaViewer {
@@ -34,6 +36,11 @@ export class MediaViewer {
   /** Toggles play and pause of the video shown. null if it is not a video. */
   private toggleVideo: (() => void) | null = null;
   private playObserver: ResizeObserver | null = null;
+  /**
+   * Pictures kept ready, by display URL: the previous and the next of the one shown, read and decoded ahead,
+   * and the picture that is or was shown. Switching puts the kept element on the screen instead of loading the file again.
+   */
+  private ready = new Map<string, HTMLImageElement>();
 
   constructor(
     private doc: Document,
@@ -114,6 +121,7 @@ export class MediaViewer {
     this.stopVideo();
     this.el = this.stage = this.caption = null;
     this.items = [];
+    this.ready.clear();
     el.remove();
     if (notify) this.host.onClose();
   }
@@ -193,6 +201,44 @@ export class MediaViewer {
     video.load();
   }
 
+  private makeImage(item: ViewerItem): HTMLImageElement {
+    const img = this.doc.createElement("img");
+    img.src = item.url;
+    img.alt = item.name;
+    img.draggable = false;
+    return img;
+  }
+
+  /** The item shown and the ones before and after it (wrapping at the ends). */
+  private around(index: number): ViewerItem[] {
+    const count = this.items.length;
+    return [-1, 0, 1].map((d) => this.items[(index + d + count) % count]);
+  }
+
+  /** Lets go of the kept pictures that are neither shown nor a neighbor of the one shown. */
+  private keepNeighbors(): void {
+    const wanted = new Set(this.around(this.index).map((item) => item.url));
+    for (const url of [...this.ready.keys()]) if (!wanted.has(url)) this.ready.delete(url);
+  }
+
+  /**
+   * Reads and decodes the image or gif before and after the index-th one, so that switching to it shows it at once.
+   * Loading alone is not enough: the decoding of a large photo is what takes time. Videos are not read ahead (heavy),
+   * and outside addresses are not requested before they are shown.
+   */
+  private readAhead(index: number): void {
+    if (!this.el || index !== this.index || this.items.length < 2) return;
+    for (const item of this.around(index)) {
+      if (item.kind === "video" || OUTSIDE.test(item.url) || this.ready.has(item.url)) continue;
+      const img = this.makeImage(item);
+      this.ready.set(item.url, img);
+      img.decode().catch(() => {
+        // Not readable. It is made again, the usual way, when it is switched to
+        if (this.ready.get(item.url) === img && !img.isConnected) this.ready.delete(item.url);
+      });
+    }
+  }
+
   private show(): void {
     const item = this.items[this.index];
     if (!this.stage || !this.caption || !item) return;
@@ -200,6 +246,8 @@ export class MediaViewer {
     this.stage.textContent = "";
     let media: HTMLImageElement | HTMLVideoElement;
     let shown: HTMLElement;
+    /** The picture shown, when it is not a video. */
+    let picture: HTMLImageElement | null = null;
     if (item.kind === "video") {
       // Opening alone does not play. A ▶ is shown over the first frame, and pressing it plays
       const frame = this.doc.createElement("div");
@@ -239,16 +287,26 @@ export class MediaViewer {
       media = video;
       shown = frame;
     } else {
-      const img = this.doc.createElement("img");
-      img.src = item.url;
-      img.alt = item.name;
-      img.draggable = false;
+      const img = this.ready.get(item.url) ?? this.makeImage(item);
+      this.ready.set(item.url, img);
+      // A kept element may still have the size set with Ctrl + wheel
+      img.style.removeProperty("width");
+      img.style.removeProperty("height");
       media = img;
       shown = img;
+      picture = img;
     }
     media.className = "mind-sweeper-viewer-media";
     media.dataset.kind = item.kind;
     this.stage.appendChild(shown);
+    this.keepNeighbors();
+    // The neighbors are read once the picture shown has loaded, so that they do not compete with it
+    const index = this.index;
+    const ahead = () => this.readAhead(index);
+    if (picture && !picture.complete) {
+      picture.addEventListener("load", ahead, { once: true });
+      picture.addEventListener("error", ahead, { once: true });
+    } else ahead();
     this.caption.textContent = "";
     const name = this.doc.createElement("span");
     name.className = "mind-sweeper-viewer-name";

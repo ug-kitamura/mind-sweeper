@@ -7083,17 +7083,31 @@ const step = async (name, fn) => {
     });
   });
 
-  await step("Phone and tablet: a finger held on a node opens that node's menu (not the selected node's) and selects it; held on the background, the menu of the whole map; lifting afterwards does nothing; a mouse on a tablet is unchanged", async () => {
-    // What Obsidian's mobile app does after a finger has been held for 0.8 seconds: a contextmenu with no button, at the finger
-    const held = (t, x, y) =>
-      t.page.evaluate(
-        ([x, y]) => {
-          const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 0 });
-          document.elementFromPoint(x, y).dispatchEvent(e);
-          return e.defaultPrevented;
-        },
-        [x, y],
-      );
+  /** What Obsidian's mobile app does after a finger has been held still for 0.8 seconds: a contextmenu with no button, at the finger. true when it was refused. */
+  const obsidianAsksMenu = (t, x, y) =>
+    t.page.evaluate(
+      ([x, y]) => {
+        const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 0 });
+        document.elementFromPoint(x, y).dispatchEvent(e);
+        return e.defaultPrevented;
+      },
+      [x, y],
+    );
+  /** The label of the node being carried: its text, where it is, and whether it is on its way back. null when there is none. */
+  const carried = (t) =>
+    t.page.evaluate(() => {
+      const g = document.querySelector(".mind-sweeper-root > .mind-sweeper-ghost");
+      if (!g) return null;
+      const r = g.getBoundingClientRect();
+      return { text: g.textContent, x: r.left + r.width / 2, bottom: r.bottom, returning: g.classList.contains("is-returning") };
+    });
+  const lifted = (t) => t.page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node.is-lifted")].length);
+  const center = async (t, title, part = 0.5) => {
+    const b = await t.box(title);
+    return [Math.round(b.x + b.w * part), Math.round(b.y + b.h / 2)];
+  };
+
+  await step("Phone and tablet: a finger held on a node lifts it, and lifted without moving it opens that node's menu (not the selected node's) at the finger; held on the background, the menu of the whole map; a mouse on a tablet is unchanged", async () => {
     for (const device of ["phone", "tablet"]) {
       await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
         const original = await t.state();
@@ -7101,11 +7115,17 @@ const step = async (name, fn) => {
         const start = (await menuOf(t)).count;
         // Another node than the selected one
         const leaf = "Markdown をそのままマップで編集する";
-        const b = await t.box(leaf);
-        const [x, y] = [Math.round(b.x + 20), Math.round(b.y + b.h / 2)];
+        const [x, y] = await center(t, leaf, 0.1);
         await t.fingers("touchStart", [[x, y]]);
-        await t.wait(850);
-        assert.equal(await held(t, x, y), true, device + ": the system's own menu is refused");
+        await t.wait(300);
+        assert.equal(await lifted(t), 0, device + ": not yet lifted after 0.3 seconds");
+        await t.wait(300);
+        assert.equal(await lifted(t), 1, device + ": lifted after 0.6 seconds");
+        // Obsidian asks for a menu at 0.8 seconds: refused, the menu waits for the finger
+        await t.wait(250);
+        assert.equal(await obsidianAsksMenu(t, x, y), true, device + ": the system's own menu is refused");
+        assert.equal((await menuOf(t)).count, start, device + ": no menu while the finger is down");
+        await t.fingers("touchEnd", []);
         await t.wait();
         let menu = await menuOf(t);
         assert.equal(menu.count, start + 1, device + ": one menu");
@@ -7113,12 +7133,8 @@ const step = async (name, fn) => {
         // Saving a file is built for desktop only: no export on a phone or a tablet
         assert.deepEqual(menu.items.filter((i) => i.includes("エクスポート")), [], device);
         assert.deepEqual([menu.at.x, menu.at.y], [x, y], device + ": at the finger");
-        assert.deepEqual((await t.state()).selected, [leaf], device + ": the node under the finger is selected");
-        // Lifting the finger afterwards does nothing more
-        await t.fingers("touchEnd", []);
-        await t.wait();
         let now = await t.state();
-        assert.deepEqual([now.selected, now.editing, now.text === original.text, (await menuOf(t)).count], [[leaf], false, true, start + 1], device + ": after the lift");
+        assert.deepEqual([now.selected, now.editing, now.text === original.text, await lifted(t)], [[leaf], false, true, 0], device + ": after the lift");
         // Delete from the menu, and take it back with the button
         await choose(t, "削除");
         now = await t.state();
@@ -7127,8 +7143,7 @@ const step = async (name, fn) => {
         assert.equal((await t.state()).text, original.text, device);
         // Add a child from the menu: its input field opens
         await t.fingers("touchStart", [[x, y]]);
-        await t.wait(850);
-        await held(t, x, y);
+        await t.wait(600);
         await t.fingers("touchEnd", []);
         await t.wait();
         await choose(t, "子ノードを追加");
@@ -7138,22 +7153,42 @@ const step = async (name, fn) => {
         await t.wait();
         assert.equal((await t.state()).text, original.text, device);
 
-        // The background: the menu of the whole map, and the selection stays
-        const before = (await t.state()).selected;
-        const count = (await menuOf(t)).count;
+        // The root is lifted too (it cannot be moved): its menu has no Delete. Moved after the hold, the view pans and no menu opens
+        const rootTitle = "検討メモ";
+        await bringIn(t, rootTitle);
+        const [rx, ry] = await center(t, rootTitle, 0.3);
+        let count = (await menuOf(t)).count;
+        await t.fingers("touchStart", [[rx, ry]]);
+        await t.wait(600);
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        menu = await menuOf(t);
+        assert.deepEqual([menu.count, menu.items.includes("子ノードを追加"), menu.items.includes("削除")], [count + 1, true, false], device + ": the root's menu " + rootTitle);
+        let before = await t.state();
+        await t.fingers("touchStart", [[rx, ry]]);
+        await t.wait(600);
+        await slide(t, [[rx, ry]], [[rx, ry + 80]]);
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        now = await t.state();
+        assert.deepEqual([(await menuOf(t)).count, Math.round(now.ty - before.ty), now.text === original.text], [count + 1, 80, true], device + ": the root moved after the hold");
+
+        // The background: the menu of the whole map opens while the finger is held, and the selection stays
+        before = await t.state();
+        count = (await menuOf(t)).count;
         const [gx, gy] = await t.background();
         await t.fingers("touchStart", [[gx, gy]]);
         await t.wait(850);
-        await held(t, gx, gy);
+        await obsidianAsksMenu(t, gx, gy);
         await t.fingers("touchEnd", []);
         await t.wait();
         menu = await menuOf(t);
         assert.equal(menu.count, count + 1, device + ": one menu on the background");
         assert.ok(menu.items.includes("元に戻す") && !menu.items.includes("削除"), device + ": the map menu " + menu.items);
-        assert.deepEqual((await t.state()).selected, before, device);
+        assert.deepEqual((await t.state()).selected, before.selected, device);
 
         if (device === "tablet") {
-          // A mouse: the right button opens the node menu, and the menu key the menu of the selected node, as on desktop
+          // A mouse: the right button opens the node menu, as on desktop
           await t.wait(800);
           const p = await t.box("目的");
           await t.page.mouse.click(p.x + 20, p.y + p.h / 2, { button: "right" });
@@ -7164,6 +7199,141 @@ const step = async (name, fn) => {
         }
       });
     }
+  });
+
+  await step("Phone and tablet: a node held and then moved is carried with its label above the finger and dropped as on desktop; no menu opens after a move; dropped on nothing, the label goes back and nothing changes; a second finger cancels", async () => {
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const original = await t.state();
+        const [first, second] = ["Markdown をそのままマップで編集する", "Git の差分を小さく保つ"];
+        const menus = (await menuOf(t)).count;
+        const from = await center(t, second, 0.1);
+        // Onto the left half of the node above: it goes just above that node
+        const above = await center(t, first, 0.2);
+        await t.fingers("touchStart", [from]);
+        await t.wait(600);
+        await slide(t, [from], [above]);
+        let label = await carried(t);
+        assert.ok(label && label.text === second && !label.returning, device + ": the label " + JSON.stringify(label));
+        assert.ok(Math.abs(label.x - above[0]) <= 2 && label.bottom <= above[1] - 20 && label.bottom >= above[1] - 40, device + ": above the finger " + JSON.stringify([label, above]));
+        assert.equal(await t.page.evaluate(() => document.querySelectorAll(".mind-sweeper-drop-before").length), 1, device + ": the place is marked");
+        // Obsidian would not ask for a menu after a move; even if it did, none opens
+        await obsidianAsksMenu(t, above[0], above[1]);
+        await t.fingers("touchEnd", []);
+        await t.wait(500);
+        let now = await t.state();
+        assert.equal(now.text, original.text.replace(`- ${first}\n- ${second}`, `- ${second}\n- ${first}`), device + ": moved above");
+        assert.deepEqual([now.selected, (await menuOf(t)).count, await carried(t), now.editing], [[second], menus, null, false], device + ": after the drop");
+        await tapHistory(t, "undo");
+        await t.wait(400);
+        assert.equal((await t.state()).text, original.text, device);
+
+        // Onto the right half of a node: it becomes its last child
+        const start = await center(t, first, 0.1);
+        const onto = await center(t, "目的", 0.8);
+        await t.fingers("touchStart", [start]);
+        await t.wait(600);
+        await slide(t, [start], [onto]);
+        assert.equal(await t.page.evaluate(() => document.querySelectorAll(".mind-sweeper-drop-child").length), 1, device);
+        await t.fingers("touchEnd", []);
+        await t.wait(500);
+        now = await t.state();
+        assert.equal(now.text, original.text.replace(`- ${first}\n- ${second}`, `- ${second}\n- ${first}`), device + ": moved to the end of the children");
+        await tapHistory(t, "undo");
+        await t.wait(400);
+
+        // Dropped on the background: the label goes back to the node, nothing changes and no menu opens
+        const again = await center(t, second, 0.1);
+        const [gx, gy] = await t.background();
+        await t.fingers("touchStart", [again]);
+        await t.wait(600);
+        await slide(t, [again], [[gx, gy]]);
+        await t.fingers("touchEnd", []);
+        await t.wait(60);
+        label = await carried(t);
+        assert.ok(label && label.returning, device + ": the label is on its way back");
+        await t.wait(400);
+        now = await t.state();
+        assert.deepEqual([await carried(t), now.text === original.text, (await menuOf(t)).count, await lifted(t)], [null, true, menus, 0], device + ": dropped on nothing");
+
+        // Moved before half a second has passed: the view pans, as before
+        await bringIn(t, second);
+        const still = await t.state();
+        const quick = await center(t, second, 0.1);
+        await t.fingers("touchStart", [quick]);
+        await t.wait(200);
+        await slide(t, [quick], [[quick[0], quick[1] + 60]]);
+        assert.equal(await carried(t), null, device + ": not carried");
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        now = await t.state();
+        assert.deepEqual([Math.round(now.ty - still.ty), now.text === original.text], [60, true], device + ": panned");
+
+        // A second finger while a node is carried: the node is put down where it was, and the selection is as before
+        const selected = now.selected;
+        await bringIn(t, first);
+        const hold = await center(t, first, 0.1);
+        const to = await center(t, "目的", 0.8);
+        await t.fingers("touchStart", [hold]);
+        await t.wait(600);
+        await slide(t, [hold], [to]);
+        assert.ok(await carried(t), device);
+        await t.fingers("touchStart", [to, [gx, gy]]);
+        await t.wait(100);
+        assert.deepEqual([await carried(t), await lifted(t)], [null, 0], device + ": cancelled");
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        now = await t.state();
+        assert.deepEqual([now.text === original.text, now.selected, (await menuOf(t)).count], [true, selected, menus], device + ": after the second finger");
+      });
+    }
+  });
+
+  await step("Phone: while a finger carries a node at an edge of the map the view scrolls slowly at a constant speed, and stops when the finger leaves the edge or is lifted; a finger that only pans does not scroll it", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const original = await t.state();
+      const from = await center(t, "Git の差分を小さく保つ", 0.1);
+      const edge = [original.left + original.width - 20, from[1]];
+      await t.fingers("touchStart", [from]);
+      await t.wait(600);
+      await slide(t, [from], [edge]);
+      const a = await t.state();
+      await t.wait(500);
+      const b = await t.state();
+      await t.wait(500);
+      const c = await t.state();
+      // About 260px a second, to the left, and no faster in the second half than in the first
+      const [d1, d2] = [a.tx - b.tx, b.tx - c.tx];
+      assert.ok(d1 > 80 && d1 < 200 && d2 > 80 && d2 < 200 && Math.abs(d1 - d2) < 50, `scrolled ${d1} and then ${d2}`);
+      assert.equal(c.ty, a.ty);
+      // Back from the edge: it stops
+      const inside = [original.left + original.width / 2, from[1] + 200];
+      await slide(t, [edge], [inside]);
+      const d = await t.state();
+      await t.wait(400);
+      assert.equal((await t.state()).tx, d.tx, "stopped away from the edge");
+      // To the bottom edge, and lifted there: it stops, and nothing moved in the note
+      const low = [inside[0], original.top + original.height - 20];
+      await slide(t, [inside], [low]);
+      await t.wait(300);
+      const e = await t.state();
+      assert.ok(e.ty < d.ty - 30, "scrolled up at the bottom edge: " + (d.ty - e.ty));
+      await t.fingers("touchEnd", []);
+      await t.wait(400);
+      const f = await t.state();
+      await t.wait(300);
+      const g = await t.state();
+      assert.deepEqual([g.tx, g.ty, g.text === original.text], [f.tx, f.ty, true], "stopped when lifted");
+
+      // A pan that ends at the edge carries no node, so nothing scrolls
+      const [x, y] = await t.background();
+      await t.fingers("touchStart", [[x, y]]);
+      await slide(t, [[x, y]], [[original.left + original.width - 10, y]]);
+      const h = await t.state();
+      await t.wait(400);
+      assert.equal((await t.state()).tx, h.tx);
+      await t.fingers("touchEnd", []);
+    });
   });
 
   await step("Tablet and phone: a pen follows the rules of a finger (no edit by a second tap or a long press, a drag from a node pans, a held pen opens the node's menu); a mouse on a tablet keeps the rules of desktop", async () => {

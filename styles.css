@@ -160,6 +160,13 @@
   opacity: 0.4;
 }
 
+/* A node that a finger has held long enough on a phone or a tablet: moved from here it is carried, lifted it opens its menu */
+.mind-sweeper-node.is-lifted {
+  box-shadow:
+    0 0 0 2px var(--interactive-accent),
+    0 6px 16px rgba(0, 0, 0, 0.25);
+}
+
 /* Drop targets: the right half means "last child", the top half means "sibling just above". The boundary is blurred */
 .mind-sweeper-node.mind-sweeper-drop-child {
   background-image: linear-gradient(to right, transparent 35%, var(--mind-sweeper-drop) 65%);
@@ -639,6 +646,14 @@ textarea.mind-sweeper-block-field:focus {
   text-overflow: ellipsis;
   pointer-events: none;
   box-shadow: var(--shadow-s);
+}
+
+/* Dropped by a finger where it cannot go: the label goes back to its node and fades (200ms, as RETURN_MS) */
+.mind-sweeper-ghost.is-returning {
+  opacity: 0;
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s ease-in;
 }
 
 /* ---- Link target suggestions for "[[" ---- */

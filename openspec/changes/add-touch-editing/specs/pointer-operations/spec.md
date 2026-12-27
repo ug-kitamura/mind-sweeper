@@ -49,29 +49,77 @@ On a phone, when Obsidian's own navigation bar floats over the bottom of the map
 - **THEN** the buttons are at their usual place
 
 ### Requirement: Menu from a long press of a finger
-On Obsidian's mobile app, a finger held on a node without moving MUST open the menu of that node, as a right-click there does (the node becomes the selected one unless it is one of several selected), and a finger held on the background MUST open the menu of the whole map. Lifting the finger after the menu has opened MUST NOT select, fold, open a link or pan. The system's own menu MUST NOT be shown. A finger that has moved MUST NOT open a menu. A mouse on a tablet MUST behave as on desktop.
+On Obsidian's mobile app, a finger or a pen held on a node for 0.5 seconds without moving MUST lift it (the node is marked), and lifting the finger then, without having moved, MUST open the menu of that node at the finger, as a right-click there does. A finger that has moved MUST NOT open a menu, wherever it is lifted. A finger held on the background MUST open the menu of the whole map. The system's own menu MUST NOT be shown. A mouse on a tablet MUST behave as on desktop.
 
 #### Scenario: A long press on a node
-- **WHEN** on a phone one node is selected and a finger is held on another node without moving
+- **WHEN** on a phone one node is selected, and a finger is held on another node for 0.6 seconds and lifted without moving
 - **THEN** the menu of the node under the finger opens (with "Add child node" and "Delete"), and that node is selected
+
+#### Scenario: Still holding
+- **WHEN** on a phone a finger has been held on a node for a second and is still down
+- **THEN** the node is marked as lifted and no menu is shown yet
+
+#### Scenario: The root
+- **WHEN** on a phone a finger is held on the root for 0.6 seconds and lifted without moving
+- **THEN** the menu of the root opens
 
 #### Scenario: A long press on the background
 - **WHEN** on a phone a finger is held on the background without moving
 - **THEN** the menu of the whole map opens (with "Undo" and "Redo") and the selection stays
 
 #### Scenario: The finger moved
-- **WHEN** on a phone a finger lands on a node, moves, and is lifted
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved, and lifted
 - **THEN** no menu is shown
 
 #### Scenario: A mouse on a tablet
 - **WHEN** on a tablet a node is right-clicked with a mouse
 - **THEN** the node menu opens
 
+### Requirement: Moving a node by a long press on mobile
+On Obsidian's mobile app, a node other than the root that a finger or a pen has lifted (held for 0.5 seconds) and then moves MUST be dragged as the mouse drags it on desktop: the same places take the drop (the right half of a node: its last child; the left half: just above it) and are marked the same way. The label of the dragged node MUST be shown above the finger, not under it. Moving before 0.5 seconds have passed MUST pan the view, and the root MUST pan it after the hold too.
+
+#### Scenario: Drop above a node
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved onto the left half of the sibling above it, and lifted
+- **THEN** the node is just above that sibling, it is selected, and no menu is shown
+
+#### Scenario: Drop as a child
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved onto the right half of another node, and lifted
+- **THEN** the node is the last child of that node
+
+#### Scenario: The label
+- **WHEN** a node is being dragged by a finger
+- **THEN** its label is centered above the finger, with its lower edge 20px to 40px above the finger
+
+#### Scenario: Moved too early
+- **WHEN** on a phone a finger lands on a node and moves 60px after 0.2 seconds
+- **THEN** the view has moved 60px and no node is dragged
+
+### Requirement: A touch drag that ends on nothing
+On Obsidian's mobile app, when a dragged node is dropped where it cannot go (the background, itself or one of its descendants, the left half of the root, the right half of code, a quote or a table), nothing MUST change, and the label MUST go back to the node and disappear (at once when animation is off). A second finger landing during the hold or the drag MUST cancel it: nothing moves and the selection is as it was before the first finger landed.
+
+#### Scenario: Dropped on the background
+- **WHEN** on a phone a node is dragged by a finger onto the background and the finger is lifted
+- **THEN** the note is unchanged, the label goes back to the node and disappears, and no menu is shown
+
+#### Scenario: A second finger
+- **WHEN** on a phone a node is being dragged by a finger and a second finger lands
+- **THEN** the label disappears, the note is unchanged and the selection is as before
+
+### Requirement: The view scrolls at the edges during a touch drag
+While a finger carries a node within 56px of an edge of the map, the view MUST scroll toward what lies beyond that edge at one constant speed (260px per second), so that a node is not carried away. It MUST stop when the finger leaves the edge or is lifted, and the place that would take the drop MUST follow the map as it moves. A finger that only pans MUST NOT scroll the view this way.
+
+#### Scenario: At the right edge
+- **WHEN** on a phone a node is carried by a finger to 20px from the right edge of the map and held there for a second
+- **THEN** the view has moved about 260px to the left, at the same speed in the second half of that second as in the first
+
+#### Scenario: Back from the edge
+- **WHEN** the finger then moves back to the middle of the map
+- **THEN** the view stops
 
 ## MODIFIED Requirements
 
 ### Requirement: A finger does not edit on mobile
-On Obsidian's mobile app, a finger or a pen MUST NOT start editing and MUST NOT move a node. A tap on a selected node without children and a long press MUST NOT edit. A drag that starts on a node MUST pan the view like a drag on the background, without selecting that node. A tap MUST still select, fold and unfold, toggle a checkbox, open a link and open the viewer. A mouse on mobile, and a finger or a pen on desktop, MUST behave as before.
+On Obsidian's mobile app, a finger or a pen MUST NOT start editing. A tap on a selected node without children and a long press MUST NOT edit. A drag that starts on a node before it has been held for 0.5 seconds MUST pan the view like a drag on the background, without selecting or moving that node. A tap MUST still select, fold and unfold, toggle a checkbox, open a link and open the viewer. A mouse on mobile, and a finger or a pen on desktop, MUST behave as before.
 
 #### Scenario: Tap a selected node without children on a phone
 - **WHEN** on a phone a node without children is tapped, and tapped again
@@ -79,7 +127,7 @@ On Obsidian's mobile app, a finger or a pen MUST NOT start editing and MUST NOT 
 
 #### Scenario: Long press on a phone
 - **WHEN** on a phone a finger is held on a node for a second and lifted
-- **THEN** the node is selected, no input field is shown and the note is unchanged
+- **THEN** the node is selected, its menu is shown, no input field is shown and the note is unchanged
 
 #### Scenario: Drag from a node on a phone
 - **WHEN** on a phone, with the root selected, a finger is put on the node "Purpose" and moved 100px
@@ -90,7 +138,7 @@ On Obsidian's mobile app, a finger or a pen MUST NOT start editing and MUST NOT 
 - **THEN** it is folded
 
 #### Scenario: A pen on a tablet
-- **WHEN** on a tablet a node without children is tapped twice with a pen, and then the pen is dragged from a node
+- **WHEN** on a tablet a node without children is tapped twice with a pen, and then the pen is dragged from a node at once
 - **THEN** no input field is shown, no node has moved, and the view has panned
 
 #### Scenario: A finger on desktop

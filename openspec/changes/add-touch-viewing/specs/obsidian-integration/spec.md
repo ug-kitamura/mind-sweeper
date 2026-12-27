@@ -12,7 +12,7 @@ On a phone, a note with nothing saved (`Saving the view state`) MUST NOT be show
 - **THEN** the whole map is visible, at a zoom below 100%
 
 ### Requirement: Obsidian's swipes are off on the map
-On Obsidian's mobile app, a swipe that starts on the map MUST NOT trigger Obsidian's own swipe actions (opening the left or the right sidebar with one finger, going back and forward with two), so that one finger always moves the map. The map's element MUST carry the attribute `data-ignore-swipe` for that. The header of the pane keeps Obsidian's swipes, except during a presentation, when the whole pane MUST carry the attribute. On desktop the attribute MUST NOT be set.
+On Obsidian's mobile app, a swipe that starts on the map MUST NOT trigger Obsidian's own swipe actions (opening the left or the right sidebar with one finger, going back and forward with two), so that fingers only move and zoom the map. The map's element MUST carry the attribute `data-ignore-swipe` for that. The header of the pane keeps Obsidian's swipes, except during a presentation, when the whole pane MUST carry the attribute. On desktop the attribute MUST NOT be set.
 
 #### Scenario: The map on a phone
 - **WHEN** a note is opened as a map on a phone

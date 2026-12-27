@@ -6100,44 +6100,23 @@ const step = async (name, fn) => {
   };
   const asked = (t) => t.page.evaluate(() => ({ views: window.h.state.viewStates.map((v) => v.type), sides: window.h.state.expanded }));
 
-  await step("Phone: two fingers swiped quickly to the right switch to the Markdown view, to the left open the right sidebar, and the map goes back to where it was", async () => {
+  await step("Phone: two fingers moved sideways pan the map, quickly or slowly, and neither switch the view nor open a sidebar (during a presentation too)", async () => {
     await withTouch(390, 844, "phone", async (t) => {
-      const before = await t.state();
-      await twoFingerMove(t, 120, 60);
-      assert.deepEqual(await asked(t), { views: ["markdown"], sides: [] });
-      let after = await t.state();
-      assert.deepEqual([after.tx, after.ty, after.scale], [before.tx, before.ty, before.scale]);
-      assert.deepEqual(after.selected, before.selected);
-      await twoFingerMove(t, -120, 60);
-      assert.deepEqual(await asked(t), { views: ["markdown"], sides: ["right"] });
-      after = await t.state();
-      assert.deepEqual([after.tx, after.ty, after.scale], [before.tx, before.ty, before.scale]);
-    });
-  });
-
-  await step("Phone: two fingers moved slowly pan the map (not a swipe). During a presentation, and on desktop, a quick move is a pan too", async () => {
-    await withTouch(390, 844, "phone", async (t) => {
-      const before = await t.state();
-      await twoFingerMove(t, 120, 900);
-      let after = await t.state();
-      assert.ok(Math.abs(after.tx - before.tx - 120) < 1, `moved ${after.tx - before.tx}`);
-      assert.deepEqual(await asked(t), { views: [], sides: [] });
-
+      for (const [dx, ms] of [[120, 60], [-120, 60], [120, 900]]) {
+        const before = await t.state();
+        await twoFingerMove(t, dx, ms);
+        const after = await t.state();
+        assert.ok(Math.abs(after.tx - before.tx - dx) < 1, `moved ${after.tx - before.tx} for ${dx} in ${ms}ms`);
+        assert.equal(after.scale, before.scale);
+      }
       await t.page.evaluate(() => window.h.view.setPresenting(true));
       await t.wait(1800);
       const shown = await t.state();
       await twoFingerMove(t, 120, 60);
-      after = await t.state();
+      const after = await t.state();
       assert.ok(Math.abs(after.tx - shown.tx - 120) < 1, `moved ${after.tx - shown.tx} while presenting`);
-      assert.deepEqual(await asked(t), { views: [], sides: [] });
       assert.equal(await t.page.evaluate(() => window.h.view.isPresenting), true);
       await t.page.evaluate(() => window.h.view.setPresenting(false));
-    });
-    await withTouch(1000, 700, "", async (t) => {
-      const before = await t.state();
-      await twoFingerMove(t, 120, 60);
-      const after = await t.state();
-      assert.ok(Math.abs(after.tx - before.tx - 120) < 1, `moved ${after.tx - before.tx} on desktop`);
       assert.deepEqual(await asked(t), { views: [], sides: [] });
     });
   });

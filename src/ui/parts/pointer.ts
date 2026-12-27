@@ -1,17 +1,15 @@
-// Pointer: press (select, fold, checkbox, edit), drag (move nodes, pan the view), long press, right-click, two fingers (pinch, swipe).
+// Pointer: press (select, fold, checkbox, edit), drag (move nodes, pan the view), long press, right-click, two fingers (pinch).
 import { commentInner, linePrefix } from "../../domain/markdown";
 import { ReadonlyNode, isAncestorOrSelf, isBlock } from "../../domain/tree";
 import type {
-  CommandsPort, GesturePort, InputPort, KeysPort, LayoutPort, MapPort, MenuPort, RangePort, ThumbsPort, Translate, ViewportPort,
+  CommandsPort, InputPort, KeysPort, LayoutPort, MapPort, MenuPort, RangePort, ThumbsPort, Translate, ViewportPort,
 } from "../ports";
 import type { Stage } from "../stage";
-import { TwoFingers, swipeDirection } from "../swipe";
 
 type Needs = {
   map: MapPort;
   layout: Pick<LayoutPort, "show">;
-  viewport: Pick<ViewportPort, "tx" | "ty" | "scale" | "moveTo" | "stopPan" | "releaseCenter" | "pinch" | "restore">;
-  gestures: GesturePort;
+  viewport: Pick<ViewportPort, "tx" | "ty" | "moveTo" | "stopPan" | "releaseCenter" | "pinch">;
   input: Pick<InputPort, "editing" | "focus">;
   range: Pick<RangePort, "setFieldRange" | "openEditMenu">;
   keys: Pick<KeysPort, "openMenuOnce">;
@@ -62,8 +60,6 @@ export class Pointer {
   private fingers = new Map<number, { x: number; y: number }>();
   /** The two fingers of the pinch in progress. */
   private pinching: [number, number] | null = null;
-  /** Where the two fingers and the view were when the second finger landed (to tell a swipe and to undo its pan). */
-  private pinchFrom: { fingers: TwoFingers; tx: number; ty: number; scale: number } | null = null;
   /** After a pinch, fingers do nothing until all of them have been lifted (so the one that stays does not pan or select). */
   private idle = false;
   /** The selection before the first finger landed, in the order selected. A second finger puts it back. */
@@ -143,7 +139,6 @@ export class Pointer {
     if (e.isPrimary) {
       this.fingers.clear();
       this.pinching = null;
-      this.pinchFrom = null;
       this.idle = false;
     }
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -160,9 +155,6 @@ export class Pointer {
     const [first, second] = [...this.fingers.keys()];
     this.pinching = [first, second];
     this.to.viewport.stopPan();
-    const fingers = this.twoFingers();
-    const { tx, ty, scale } = this.to.viewport;
-    this.pinchFrom = fingers && { fingers, tx, ty, scale };
     e.preventDefault();
     return false;
   }
@@ -191,44 +183,18 @@ export class Pointer {
     return true;
   }
 
-  /** The two fingers of the pinch as they are now. null when one of them is not on the map. */
-  private twoFingers(): TwoFingers | null {
-    const a = this.pinching && this.fingers.get(this.pinching[0]);
-    const b = this.pinching && this.fingers.get(this.pinching[1]);
-    if (!a || !b) return null;
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y), time: this.stage.now() };
-  }
-
-  /** A finger was lifted (lifted) or lost. true when it was part of a pinch or was being ignored. */
-  private fingerUp(e: PointerEvent, lifted: boolean): boolean {
-    const ended = this.pinching?.includes(e.pointerId) ? this.twoFingers() : null;
+  /** A finger was lifted (or lost). true when it was part of a pinch or was being ignored. */
+  private fingerUp(e: PointerEvent): boolean {
     if (!this.fingers.delete(e.pointerId)) return false;
     const ignored = this.idle || !!this.pinching;
-    if (this.pinching?.includes(e.pointerId)) {
-      const from = this.pinchFrom;
-      this.pinching = null;
-      this.pinchFrom = null;
-      if (lifted && from && ended) this.swipe(from, ended);
-    }
+    if (this.pinching?.includes(e.pointerId)) this.pinching = null;
     this.idle = ignored && this.fingers.size > 0;
     return ignored;
   }
 
-  /**
-   * Two fingers were lifted after a quick sideways move: on a phone or a tablet, and not while presenting, that is a swipe.
-   * The view goes back to where it was before the fingers moved it, and the outside decides what the swipe does.
-   */
-  private swipe(from: NonNullable<Pointer["pinchFrom"]>, to: TwoFingers): void {
-    if (this.stage.device === "desktop" || this.stage.editor.readOnly) return;
-    const direction = swipeDirection(from.fingers, to);
-    if (!direction) return;
-    this.to.viewport.restore(from.tx, from.ty, from.scale);
-    this.to.gestures.swipe(direction);
-  }
-
   /** The pointer was taken away (the system took over the touch, for example). Whatever was in progress is dropped. */
   lost(e: PointerEvent): void {
-    if (e.pointerType === "touch" && this.fingerUp(e, false)) return;
+    if (e.pointerType === "touch" && this.fingerUp(e)) return;
     if (!this.press || this.press.pointerId === e.pointerId) this.cancel();
   }
 
@@ -300,7 +266,7 @@ export class Pointer {
   }
 
   up(e: PointerEvent): void {
-    if (e.pointerType === "touch" && this.fingerUp(e, true)) return;
+    if (e.pointerType === "touch" && this.fingerUp(e)) return;
     const press = this.press;
     if (!press || press.pointerId !== e.pointerId) return;
     const drop = press.kind === "node" && press.dragging ? press.target : null;

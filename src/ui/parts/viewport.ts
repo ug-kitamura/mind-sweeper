@@ -330,14 +330,6 @@ export class Viewport implements ViewportPort {
     this.zoomAt(clientX, clientY, factor);
   }
 
-  restore(tx: number, ty: number, scale: number): void {
-    this.panAnimation = null;
-    this.tx = tx;
-    this.ty = ty;
-    this.scale = scale;
-    this.applyTransform();
-  }
-
   /** The wheel. Plain scrolls; with Ctrl/Cmd it zooms around the pointer. */
   onWheel(e: WheelEvent): void {
     // Inside an input field, let it scroll as usual

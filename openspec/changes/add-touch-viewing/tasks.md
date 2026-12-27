@@ -46,6 +46,14 @@
 - [x] 8.7 `docs/design-notes.md`、`docs/verification.md`
 - [x] 8.8 7.1〜7.3 をもう一度
 
+## 9. 2 本指で払う操作をやめる（実機で試した結果）
+
+- [x] 9.1 仕様の差分: `pointer-operations` から「Two-finger swipe」「What a two-finger swipe does」を外し、すばやい 2 本指の移動も移動と書く
+- [x] 9.2 `src/ui/swipe.ts`、`MapHost.gestures`、`Viewport.restore`、`Pointer` の見分けを外す
+- [x] 9.3 テスト: スワイプのテストを、すばやく動かしても移動になるテストに替える
+- [x] 9.4 `docs/design-notes.md`、`docs/verification.md`
+- [x] 9.5 7.1〜7.3 をもう一度
+
 ## 7. 確かめ
 
 - [x] 7.1 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`

@@ -6,7 +6,6 @@ import type { MediaKind } from "../domain/media";
 import type { Direction } from "../domain/navigation";
 import type { IndentUnit, ReadonlyNode, Zone } from "../domain/tree";
 import type { StringKey } from "./i18n";
-import type { Swipe } from "./swipe";
 
 // ------------------------------------------------------------------ Settings and values passed around
 
@@ -158,11 +157,6 @@ export interface PresentationPort {
   exit(): void;
 }
 
-export interface GesturePort {
-  /** Two fingers swiped sideways on the map (on a phone or a tablet, not while presenting). What it does is up to the outside. */
-  swipe(direction: Swipe): void;
-}
-
 /** What the map asks the outside (the Obsidian view) to do. */
 export interface MapHost {
   markdown: MarkdownPort;
@@ -174,7 +168,6 @@ export interface MapHost {
   note: NotePort;
   presentation: PresentationPort;
   display: DisplayPort;
-  gestures: GesturePort;
   device: Device;
   t: Translate;
 }
@@ -200,8 +193,6 @@ export interface ViewportPort {
   panBy(dx: number, dy: number): void;
   /** Two fingers moved: zooms by factor around the point between them (client coordinates), after moving the view by (dx, dy). */
   pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void;
-  /** Puts the position and the zoom back to what they were (after two fingers turned out to be a swipe). */
-  restore(tx: number, ty: number, scale: number): void;
   /**
    * Decides how the fit requested for the next layout fits. whole: the whole map like "Fit to view", and again on every layout
    * for a while, until the user pans or zooms. Not whole: like a note opened for the first time, once.

@@ -1,10 +1,13 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf, addIcon, getLanguage, removeIcon } from "obsidian";
+import { HELP_ICON, listedName } from "../ui/rules/commands";
 import { StringKey, resolveLanguage, translator } from "../ui/rules/i18n";
+import { OBSIDIAN_COMMANDS } from "../ui/rules/surfaces";
+import { helpIconSvg } from "./chrome";
 import { KeptHistories } from "./kept-histories";
 import { NoteButtons } from "./note-buttons";
 import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";
 import { PluginData, StoredData } from "./stored-data";
-import { HELP_ICON, MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner, helpIconSvg } from "./view";
+import { MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner } from "./view";
 
 /**
  * The plugin itself. Registers the view, the settings tab, commands and menu items with Obsidian, and
@@ -56,22 +59,18 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
         return true;
       },
     });
-    const viewCommand = (id: string, key: StringKey, run: (view: MindMapView) => void) =>
+    for (const [id, command] of OBSIDIAN_COMMANDS) {
       this.addCommand({
         id,
-        name: this.t(key),
+        name: this.t(listedName(command)),
         checkCallback: (checking) => {
           const view = this.app.workspace.getActiveViewOfType(MindMapView);
           if (!view) return false;
-          if (!checking) run(view);
+          if (!checking) view.canvas?.run(command);
           return true;
         },
       });
-    viewCommand("fit", "fit", (view) => view.canvas?.fit());
-    viewCommand("expand-all", "expandAll", (view) => view.canvas?.expandAll());
-    viewCommand("collapse-all", "collapseAll", (view) => view.canvas?.collapseAll());
-    viewCommand("search", "search", (view) => view.canvas?.openSearch());
-    viewCommand("toggle-presentation", "presentToggle", (view) => view.setPresenting(!view.isPresenting));
+    }
 
     // Add an item to the file menu and to "More options" of the Markdown view
     this.registerEvent(

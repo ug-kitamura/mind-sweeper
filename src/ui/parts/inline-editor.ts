@@ -6,7 +6,7 @@ import { ReadonlyNode, isVerbatim } from "../../domain/tree";
 import type { PendingInput } from "../../editor/editor";
 import type { NotePort } from "../ports/host";
 import type {
-  CommandsPort, EditBarPort, Editing, InputPort, KeysPort, LayoutPort, MapPort, MessagesPort, RangePort, SuggestPort, ViewportPort,
+  CommandsPort, Editing, InputPort, KeysPort, LayoutPort, MapButtonsPort, MapPort, MessagesPort, RangePort, SuggestPort, ViewportPort,
 } from "../ports/parts";
 import type { Translate } from "../rules/i18n";
 import type { NodeView, Stage } from "../stage";
@@ -21,7 +21,7 @@ type Needs = {
   suggest: SuggestPort;
   keys: Pick<KeysPort, "fieldKey">;
   commands: Pick<CommandsPort, "addChild">;
-  editBar: EditBarPort;
+  buttons: MapButtonsPort;
   messages: MessagesPort;
   note: NotePort;
   t: Translate;
@@ -66,7 +66,7 @@ export class InlineEditor implements InputPort {
     if (!node || !view) return;
     if (kind === "title") this.startTitleEdit(node, view, initial, whole);
     else this.startBlockEdit(node, view, initial);
-    this.to.editBar.update();
+    this.to.buttons.update();
     this.to.layout.show(node.id);
     this.to.layout.schedule();
   }

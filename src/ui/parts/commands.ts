@@ -1,20 +1,30 @@
 // Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify).
-// Keys, the pointer, menus, the panel and Obsidian commands all call the same commands.
+// `run` is the one way a command of the catalog (rules/commands.ts) is carried out, and `state` tells a menu or a button how it stands.
+// Keys, menus, buttons and Obsidian commands all go through them; the pointer and the panel call the same functions here.
 import type { Mark } from "../../domain/markdown";
-import { Direction, nearestChild, verticalNeighbour } from "../../domain/navigation";
+import { Direction, lastVisible, nearestChild, verticalNeighbour } from "../../domain/navigation";
 import { ReadonlyNode, Zone, isMultiline } from "../../domain/tree";
 import type { Failure } from "../../editor/editor";
-import type { CommandsPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, ViewportPort } from "../ports/parts";
+import type { HostCommandPort, PresentationPort } from "../ports/host";
+import type {
+  ClipboardPort, CommandsPort, FinderPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, RangePort, ViewportPort,
+} from "../ports/parts";
+import { CommandName, CommandState, ShownCommand, commandState, isHostCommand } from "../rules/commands";
 import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
 
 type Needs = {
   map: MapPort;
   layout: Pick<LayoutPort, "show" | "centerOn" | "schedule" | "requestFit">;
-  viewport: Pick<ViewportPort, "panBy" | "fitOnLayout">;
+  viewport: Pick<ViewportPort, "panBy" | "fit" | "fitOnLayout">;
   nodes: Pick<NodesPort, "isLong" | "isOpen" | "expand" | "toggleExpanded">;
-  input: Pick<InputPort, "start">;
+  input: Pick<InputPort, "editing" | "start">;
+  range: Pick<RangePort, "formatRange">;
+  finder: Pick<FinderPort, "isOpen" | "open" | "close" | "run">;
+  clipboard: ClipboardPort;
   messages: MessagesPort;
+  presentation: PresentationPort;
+  hostCommands: HostCommandPort;
   t: Translate;
 };
 
@@ -29,6 +39,102 @@ export class Commands implements CommandsPort {
     private to: Needs,
   ) {}
 
+  /**
+   * Carries out a command of the catalog. target is the node a menu was opened on; without it the command acts on the selected node.
+   * Returns false when there was nothing to do and the key should go on (Esc with nothing to clear or close).
+   */
+  run(command: CommandName, target?: ReadonlyNode): boolean {
+    const { editor } = this.stage;
+    const { finder } = this.to;
+    const node = target ?? editor.selected;
+    if (isHostCommand(command)) {
+      this.to.hostCommands.run(command, node);
+      return true;
+    }
+    // While editing, a key marks the selected range. The node menu always marks the whole text
+    const mark = (name: Mark) => {
+      if (this.to.input.editing && !target) this.to.range.formatRange(name);
+      else this.toggleFormat(name);
+    };
+    const sibling = (last: boolean) => {
+      // To the top or bottom among the siblings of the same parent
+      const sibs = node.parent?.children;
+      if (sibs) this.select(sibs[last ? sibs.length - 1 : 0], true);
+    };
+    switch (command) {
+      case "addChild": this.addChild(node); break;
+      case "addSibling": this.addSibling(node); break;
+      case "addSiblingBefore": this.addSibling(node, true); break;
+      case "edit": this.edit(node); break;
+      case "toggleFold": this.toggleFold(node); break;
+      case "delete": this.deleteSelection(); break;
+      case "cut": void this.to.clipboard.copySelection(true); break;
+      case "copy": void this.to.clipboard.copySelection(false); break;
+      case "paste": void this.to.clipboard.pasteInto(node); break;
+      case "escape":
+        if (editor.picked.length) editor.clearPicked();
+        else if (finder.isOpen) finder.close();
+        else return false;
+        break;
+      case "closeOrParent":
+        if (this.to.nodes.isOpen(node)) this.toggleFold(node);
+        else if (node.parent) this.navigate("Left");
+        break;
+      case "left": this.navigate("Left"); break;
+      case "right": this.navigate("Right"); break;
+      case "up": this.navigate("Up"); break;
+      case "down": this.navigate("Down"); break;
+      case "extendUp": this.extend(true); break;
+      case "extendDown": this.extend(false); break;
+      case "shiftLeft": this.shift("Left"); break;
+      case "shiftRight": this.shift("Right"); break;
+      case "shiftUp": this.shift("Up"); break;
+      case "shiftDown": this.shift("Down"); break;
+      case "selectRoot": this.select(editor.root, true); break;
+      case "selectLast": this.select(lastVisible(editor.root), true); break;
+      case "firstSibling": sibling(false); break;
+      case "lastSibling": sibling(true); break;
+      case "toggleCheck": this.toggleCheck(node); break;
+      case "undo": editor.undo(); break;
+      case "redo": editor.redo(); break;
+      case "bold": mark("bold"); break;
+      case "italic": mark("italic"); break;
+      case "highlight": mark("highlight"); break;
+      case "openSearch": finder.open(); break;
+      case "searchNext": finder.run(1); break;
+      case "searchPrev": finder.run(-1); break;
+      case "closeSearch": finder.close(); break;
+      case "expandAll": this.expandAll(); break;
+      case "collapseAll": this.collapseAll(); break;
+      case "fit": this.to.viewport.fit(); break;
+      case "exitPresent":
+        if (finder.isOpen) finder.close();
+        else this.to.presentation.exit();
+        break;
+      case "menu": // Works only in the normal context (the keyboard part starts the key watch)
+      case "block":
+        break;
+      default:
+        // A command added to the catalog without a case here fails the type check
+        command satisfies never;
+    }
+    return true;
+  }
+
+  /** How a command stands right now: whether it is offered and enabled, its wording and its icon. target as in `run`. */
+  state(command: ShownCommand, target?: ReadonlyNode): CommandState {
+    const { editor, profile } = this.stage;
+    return commandState(command, {
+      node: target ?? editor.selected,
+      many: editor.selection().length > 1,
+      presenting: editor.readOnly,
+      canUndo: editor.canUndo,
+      canRedo: editor.canRedo,
+      editing: !!this.to.input.editing,
+      profile,
+    });
+  }
+
   /** Selects just that node. */
   select(node: ReadonlyNode, reveal = false): void {
     this.stage.editor.select([node.id]);
@@ -42,7 +148,7 @@ export class Commands implements CommandsPort {
     this.startDraft(this.stage.editor.addChild(parent));
   }
 
-  addSibling(node: ReadonlyNode = this.stage.editor.selected, before = false): void {
+  private addSibling(node: ReadonlyNode, before = false): void {
     this.startDraft(this.stage.editor.addSibling(node, before));
   }
 
@@ -59,7 +165,7 @@ export class Commands implements CommandsPort {
   }
 
   /** Deletes all selected nodes with their children. */
-  deleteSelection(): void {
+  private deleteSelection(): void {
     if (this.stage.editor.remove()) this.to.layout.show(this.stage.editor.selectedId);
   }
 
@@ -118,12 +224,12 @@ export class Commands implements CommandsPort {
   }
 
   /** Unfolds everything and fits the whole map, the same way as "Fit to view". */
-  expandAll(): void {
+  private expandAll(): void {
     this.setAllCollapsed(false);
   }
 
   /** Folds everything but the root and shows what remains like a note opened for the first time (never enlarged beyond 100%). */
-  collapseAll(): void {
+  private collapseAll(): void {
     this.setAllCollapsed(true);
   }
 
@@ -138,19 +244,11 @@ export class Commands implements CommandsPort {
     this.to.layout.schedule();
   }
 
-  undo(): void {
-    this.stage.editor.undo();
-  }
-
-  redo(): void {
-    this.stage.editor.redo();
-  }
-
   /**
    * Moves a node to another position. zone is "before", "after" or "last child" relative to target.
    * Does nothing when it cannot be placed. notify is whether to report that (not for drags; yes for moves by key).
    */
-  moveNode(node: ReadonlyNode, target: ReadonlyNode, zone: Zone, notify = false): boolean {
+  private moveNode(node: ReadonlyNode, target: ReadonlyNode, zone: Zone, notify = false): boolean {
     const result = this.stage.editor.move(node, target, zone);
     if (result === "failed" && notify) this.to.messages.show(this.to.t("cannotPlace"));
     return result === "moved";
@@ -165,14 +263,14 @@ export class Commands implements CommandsPort {
   }
 
   /** Shift+↑↓: moves to the neighbor by the same rule as ↑↓ and adds the nodes passed to the selection. Going back the way it came removes them. */
-  extend(up: boolean): void {
+  private extend(up: boolean): void {
     const next = this.stage.editor.extendSelection(up);
     if (next === null) return;
     this.to.layout.show(next);
     this.to.layout.schedule();
   }
 
-  navigate(dir: Direction): void {
+  private navigate(dir: Direction): void {
     const node = this.stage.editor.selected;
     let next: ReadonlyNode | null = null;
 
@@ -196,7 +294,7 @@ export class Commands implements CommandsPort {
   }
 
   /** Ctrl/Cmd + arrows: up and down reorder among siblings, right moves a level down, left moves a level up. */
-  shift(dir: Direction): void {
+  private shift(dir: Direction): void {
     const node = this.stage.editor.selected;
     const parent = node.parent;
     if (!parent) return;

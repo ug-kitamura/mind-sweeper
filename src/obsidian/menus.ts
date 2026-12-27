@@ -108,12 +108,13 @@ export function showMapMenu(ctx: MenuContext, at: Point): void {
     menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(run));
   addHistoryItems(menu, map, t);
   menu.addSeparator();
+  // The same order as the buttons of the header (the author, 2026-12-27)
   add(t("search"), "search", () => map.openSearch());
-  add(t("fit"), "maximize", () => map.fit());
+  add(t("presentStart"), "play", () => ctx.present());
   add(t("expandAll"), "chevrons-up-down", () => map.expandAll());
   add(t("collapseAll"), "chevrons-down-up", () => map.collapseAll());
+  add(t("fit"), "maximize", () => map.fit());
   menu.addSeparator();
-  add(t("presentStart"), "play", () => ctx.present());
   add(t("openAsMarkdown"), "file-text", () => ctx.openAsMarkdown());
   menu.showAtPosition(at);
 }

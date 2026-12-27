@@ -35,4 +35,5 @@
 - [x] 6.2 `docs/design-notes.md`、`docs/verification.md`、`docs/backlog.md`
 - [x] 6.3 `npm run lint`、`npm run build`、`npm run check:structure`、`npm run check:privacy`、`npm run test:unit`、`npm run test:e2e`
 - [x] 6.4 `openspec validate add-undo-redo-menus --strict`
-- [ ] 6.5 作者の確かめ（PC、iPhone、iPad）のあと、archive
+- [x] 6.5 作者の確かめのあと、archive（2026-12-27: 作者が PC で確かめた。iPhone のボタンの置き場所は別の変更で見直す。iPad は `docs/verification.md` の 32 番に残す）
+- [x] 6.6 背景のメニューの並びをヘッダーのボタンの順にそろえる（作者、2026-12-27 20:38。archive の直後、マージの前に、コード・仕様・テスト・文書を同じ PR で直した）

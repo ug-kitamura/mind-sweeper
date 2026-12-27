@@ -6724,7 +6724,7 @@ const step = async (name, fn) => {
   });
 
   // ---- Undo and redo from menus and buttons (add-undo-redo-menus)
-  const MAP_MENU = ["元に戻す", "やり直す", "検索", "全体を表示", "すべて展開", "すべて折りたたむ", "プレゼンモードを開始", "Markdown として開く"];
+  const MAP_MENU = ["元に戻す", "やり直す", "検索", "プレゼンモードを開始", "すべて展開", "すべて折りたたむ", "全体を表示", "Markdown として開く"];
   /** The menu opened last on that page: titles, the titles that cannot be chosen, where it opened, and how many menus opened so far. */
   const menuOf = (t) =>
     t.page.evaluate(() => {

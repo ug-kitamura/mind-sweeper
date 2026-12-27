@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Rules, parts and widgets in the screen layer
-The `ui` layer MUST keep its decisions in `src/ui/rules/`: tables and computations that do not use the screen and keep no state of the map. A rules file MUST import only the `domain` and `editor` layers and other rules files, and MUST pass the type check that does not load the DOM types. Screen tools that hold no map state MUST be in `src/ui/widgets/` and MUST NOT import a part, the coordinator, the stage or the port types. The structure check MUST verify these imports.
+The `ui` layer MUST have a zone for what is decided without the screen, `src/ui/rules/`: tables and computations that keep no state of the map. A rules file MUST import only the `domain` and `editor` layers and other rules files, and MUST pass the type check that does not load the DOM types. Screen tools that hold no map state MUST be in `src/ui/widgets/` and MUST NOT import a part, the coordinator, the stage or the port types. The structure check MUST verify these imports.
 
 #### Scenario: A rules file uses the screen
 - **WHEN** code that uses `document` is written in a file in `src/ui/rules/`

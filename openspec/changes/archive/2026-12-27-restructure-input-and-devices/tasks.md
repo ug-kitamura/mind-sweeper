@@ -18,8 +18,8 @@
 - [x] 1.6 `src/ui/ports.ts` を、外に頼む物（`ports/host.ts`）と、部品どうしの物（`ports/parts.ts`）に分ける
 - [x] 1.7 構成の確かめに足す: `rules/` が読める物、`widgets/` が読めない物、フォルダになった部品の中のファイルを読める場所。それぞれ、破ると失敗することを確かめる
 - [x] 1.8 文書: `docs/design-notes.md` の「Source layout」、`AGENTS.md` の「Layout」と「Working rules」（キーの表の場所、3 つの置き場所）、`AGENTS.md` の「Commands」（操作のテストの選び方）
-- [ ] 1.9 確かめ一式が通る。PR を出し、GitHub Actions が通る
-- [ ] 1.10 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする
+- [x] 1.9 確かめ一式が通る。PR を出し、GitHub Actions が通る（確かめ一式は 2026-12-27 に手元で通った。実ノートの完全一致は、リポジトリの Markdown 362 件で見た。PR と GitHub Actions は、archive のあとに計画役が行う）
+- [x] 1.10 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする（マージは、archive のあとに計画役が行う）
 
 ## Workflow follow-up
 

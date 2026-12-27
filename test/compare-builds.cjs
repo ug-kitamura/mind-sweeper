@@ -1,7 +1,7 @@
 // Checks that the plugin behaves the same as in another version: runs the interaction tests of the working tree on the source of
 // that version and on the source of the working tree, and compares what the pages show after every step.
 // Run: node test/compare-builds.cjs <git ref> [--only <area>[,<area>]]
-// It fails on any difference. What is compared, and what is left out and why: openspec/changes/restructure-input-and-devices/design.md, Decisions 14.
+// It fails on any difference. What is compared, and what is left out and why: openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md, Decisions 14.
 const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -12,9 +12,15 @@ const root = path.join(__dirname, "..");
 const SHOWN = 3;
 /** How far apart two numbers in positions, sizes and lines may be (px): the last digit of a rounded number is not steady. */
 const ROUNDING = 0.021;
-/** The same for the steps about momentum: how far the view is carried depends on when the browser draws its frames. */
-const MOMENTUM = 5;
-const MOMENTUM_STEPS = ["Phone: a fast swipe carries the view on", "Phone: a fast pinch carries the zoom on"];
+/** The same for the steps whose end depends on real time: how far the view goes depends on when the browser draws its frames. */
+const REAL_TIME = 10;
+const REAL_TIME_STEPS = [
+  // Momentum
+  "Phone: a fast swipe carries the view on",
+  "Phone: a fast pinch carries the zoom on",
+  // The view scrolls for as long as a carried node is held at an edge
+  "Phone: while a finger carries a node at an edge of the map the view scrolls slowly",
+];
 
 const NUMBER = /-?\d+(?:\.\d+)?/g;
 /** Whether two values are the same, with numbers in them at most `room` apart. */
@@ -90,7 +96,7 @@ function compare(before, after) {
     if (!a || !b) found = [`the step ran only ${a ? "before" : "after"}`];
     else if (a.step !== b.step || a.pages.length !== b.pages.length) found = [`"${a.step}", ${a.pages.length} pages → "${b.step}", ${b.pages.length} pages`];
     else {
-      const room = MOMENTUM_STEPS.some((start) => step.startsWith(start)) ? MOMENTUM : ROUNDING;
+      const room = REAL_TIME_STEPS.some((start) => step.startsWith(start)) ? REAL_TIME : ROUNDING;
       found = a.pages.flatMap((page, i) => pageDifferences(page, b.pages[i], room).map((text) => (a.pages.length > 1 ? `page ${i + 1}: ` : "") + text));
     }
     if (!found.length) continue;

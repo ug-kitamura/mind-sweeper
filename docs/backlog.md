@@ -12,6 +12,7 @@ The notes of what was decided in the early interviews are in "後続の変更" o
 - Undo: after a change made by a finger, offering "Undo" in the message at the bottom right for a few seconds (the two buttons at the bottom left are the first step; see `add-undo-redo-menus`). Showing the two buttons on desktop too, at the same place, if they are missed there
 - For the `[[` suggestions: specifying headings, blocks and aliases, and the inputs of code, quotes and tables
 - Reading setext headings (the form with `===` or `---` on the next line) as headings
+- A test that can fail by timing: the interaction step "Images and videos: a thumbnail shown before is drawn again at once from its reduced copy, at its final size" timed out once waiting for the four reduced copies (`copies.size === 4`) in a full run of `npm run test:e2e` (2026-12-27). It passed alone and in the three full runs after that. Which copy was not made is not known yet
 
 ## Findings of the community review (0.1.0)
 

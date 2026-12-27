@@ -2,22 +2,22 @@
 
 ## Context
 
-動機は `proposal.md` の Why。ここには、やり方を決めるのに要る今の状態だけを書く。数字は PR 49（タッチで編集）の先頭 f5207e3（2026-12-27 22:50）で数えた。そのあとも main は動いているので、段 1 の最初に、そのときの main で数え直し、この文書と `tasks.md` を直す（Decisions 16）。
+動機は `proposal.md` の Why。ここには、やり方を決めるのに要る今の状態だけを書く。数字は、段 1 を始めるときの main（PR 49 のタッチで編集と、PR 51 の指の操作のヘルプまで入った a09a6c2。2026-12-27）で数え直した。はじめの版は PR 49 の f5207e3 で数えていた。
 
-- `src/` は 76 ファイル、11,392 行。層ごとに、`domain` 20 ファイル 2,371 行、`editor` 5 ファイル 955 行、`ui` 36 ファイル 6,396 行、`obsidian` 14 ファイル 1,668 行。`ui` が全体の 56%。
-- 12/24 の組み替えの直後（b690562）は 64 ファイル 8,959 行。スマホ対応が入る直前の main（PR 42 の前）は 70 ファイル 10,442 行。スマホ対応が入り始めてから（PR 42・47・48・49）の増え方は、ソース +950 行、`styles.css` +231 行（1,351 → 1,582）、操作のテスト +1,693 行（5,952 → 7,645）。
-- 前回の決まりは守られている。`npm run check:structure` は「76 files follow the rules」で、DOM の型なしの型検査（`tsconfig.core.json`）も通る（手元では 1 つ前の d99d975 で流した。f5207e3 は GitHub Actions の同じ確かめを通っている）。
-- 端末の種類を比べる所: `ui` に 13 か所（`fingers.ts` 2、`tool-panel.ts` 2、`viewport.ts` 2、`mind-map.ts` `stage.ts` `edit-buttons.ts` `history-buttons.ts` `file-drop.ts` `inline-editor.ts` `layout-runner.ts` 各 1）。`obsidian` で `Platform` の端末の種類を読む所: 9 か所（`view.ts` 8、`menus.ts` 1）。ほかに `Platform.isMacOS` 2 か所、`Platform.isDesktopApp` 4 か所（`desktop.ts`）。
+- `src/` は 76 ファイル、11,508 行。層ごとに、`domain` 20 ファイル 2,371 行、`editor` 5 ファイル 955 行、`ui` 36 ファイル 6,506 行、`obsidian` 14 ファイル 1,674 行。`ui` が全体の 57%。
+- 12/24 の組み替えの直後（b690562）は 64 ファイル 8,959 行。スマホ対応が入る直前の main（PR 42 の前）は 70 ファイル 10,442 行。スマホ対応が入り始めてから（PR 42・45・47・48・49・51）の増え方は、ソース +1,066 行、`styles.css` +249 行（1,351 → 1,600）、操作のテスト +1,807 行（5,952 → 7,759）。
+- 前回の決まりは守られている。`npm run check:structure` は「76 files follow the rules」で、DOM の型なしの型検査（`tsconfig.core.json`）も通る（a09a6c2 で流した）。
+- 端末の種類を比べる所: `ui` に 17 か所、11 ファイル（`help.ts` 4、`fingers.ts` 2、`tool-panel.ts` 2、`viewport.ts` 2、`mind-map.ts` `stage.ts` `edit-buttons.ts` `history-buttons.ts` `file-drop.ts` `inline-editor.ts` `layout-runner.ts` 各 1）。`obsidian` で `Platform` の端末の種類を読む所: 9 行（`view.ts` 8、`menus.ts` 1）。`view.ts` には、端末の種類を答える小さな関数がある。ほかに `Platform.isMacOS` 2 か所、`Platform.isDesktopApp` 4 か所（`desktop.ts`）。
 - CSS の端末のクラス: `mind-sweeper-touch`（マップの根に付く。11 か所）、`mind-sweeper-phone`（ペインに付く。2 か所）、`mind-sweeper-mobile`（ペインに付く。10 か所）。`-touch` と `-mobile` は同じ端末（タブレットとスマホ）に付く。
 - 同じ操作の配線: 「すべて展開」「プレゼン」は 4 か所（ヘッダー `view.ts`、ペインのメニュー `view.ts`、背景のメニュー `menus.ts`、Obsidian のコマンド `plugin.ts`）、「Markdown として開く」は 3 か所。並び順の決まりは、`menus.ts` と `view.ts` のコメント 2 つで守っている。まとめ役 `MindMap` の公開の口（メソッド 32、取り出し口 6）は 38 個で、うち 14 個（`addChild` `addSibling` `edit` `deleteSelection` `toggleFormat` `copyText` `cutText` `pasteText` `toggleFold` `selection` `canUndo` `canRedo` `undo` `redo`）は、`menus.ts` だけが使う取り次ぎ。
 - キーの表の `Command` は 34 個。キーの部品（`parts/keyboard.ts`）の `run` が、34 個の `switch` で実行に変えている。メニュー、ヘッダー、ボタンは、この名前を使っていない。
-- ヘルプの表（`help.ts` の `HELP_SECTIONS`）は、キーの文字を手で書いた、キーの表とは別の一覧。
-- `parts/pointer.ts` は 461 行。押したノードの状態（`Press`）に「指かどうか」の旗があり、14 行で枝分かれする。指とペンの表とピンチは、部品どうしを読めない決まりのために、`parts/` の外の `fingers.ts`（142 行。状態を持ち、土台を使う）に出してある。
+- ヘルプの表（`help.ts` の `HELP_SECTIONS`）は、キーの文字を手で書いた、キーの表とは別の一覧。指の操作の表（`GESTURE_SECTIONS`）もここにあり、端末の種類を比べて、出す表（PC はキー、タブレットは指とキー、スマホは指）と、ヘルプの名前を選ぶ。
+- `parts/pointer.ts` は 465 行。押したノードの状態（`Press`）に「指かどうか」の旗があり、15 行で枝分かれする。指とペンの表とピンチは、部品どうしを読めない決まりのために、`parts/` の外の `fingers.ts`（142 行。状態を持ち、土台を使う）に出してある。
 - `parts/viewport.ts` は 414 行。ビューを自動で動かす仕組みが 4 つ（移動のアニメーション `panAnimation`、慣性 `gliding`、中央に保つ `centerKeep`、合わせ直し `refitUntil`）。これらを止める代入が、28 行に散っている。
 - `editor` の書き換えを直接呼ぶ所: コマンド係（`parts/commands.ts`）のほかに、9 ファイルに 25 か所、まとめ役に 10 か所。内訳は Decisions 6。
 - `ui` の直下の 17 ファイルは、性質の違う 3 種類が混ざっている。画面を使わない表と計算（`keymap.ts` `i18n.ts` `momentum.ts` `touch-drag.ts` `notices.ts`）、部品が使う小さな画面の道具（`palette.ts` `search-bar.ts` `viewer.ts` `text-field.ts` `dom.ts` `icon-svg.ts` `export-image.ts` `help.ts`）、土台（`mind-map.ts` `stage.ts` `ports.ts`）と、部品の一部（`fingers.ts`）。
-- `obsidian/view.ts` は 411 行に 6 つの役目（ヘッダー、ペインのメニュー、Obsidian の下のバーの見張り、ホストの配線、プレゼン、ファイルの読み書き）。
-- テスト: 単体 160 件（7 ファイル、3,640 行）。操作のテストは `test/e2e.cjs` 1 本（7,645 行、183 件、`open()` 14 回）で、頭から順に全部を流す（GitHub Actions で約 9 分。f5207e3 では 8 分 54 秒）。`ui` の決まりのうち単体テストがあるのは、キーの表、慣性、指で運ぶときの札と端での流れだけ。マウスと指の決まり、メニューの中身、カメラの計算には無い。
+- `obsidian/view.ts` は 418 行に 6 つの役目（ヘッダー、ペインのメニュー、Obsidian の下のバーの見張り、ホストの配線、プレゼン、ファイルの読み書き）。
+- テスト: 単体 161 件（7 ファイル、3,654 行）。操作のテストは `test/e2e.cjs` 1 本（7,759 行、185 件、`open()` 16 回）で、頭から順に全部を流す（GitHub Actions で約 9 分。f5207e3 では 8 分 54 秒）。`ui` の決まりのうち単体テストがあるのは、キーの表、慣性、指で運ぶときの札と端での流れだけ。マウスと指の決まり、メニューの中身、カメラの計算には無い。
 - 操作のテストが当てにしている名前: `view.canvas` と、その `parts.layout` `parts.thumbs` `focus` `toggleHelp` `openSearch` `fit` `showMessage` `expandAll` `collapseAll` `selected` `destroy`。ビューの `setPresenting` `isPresenting` `setViewData` `getViewData` `onPaneMenu` `onClose`。DOM のクラス名（`mind-sweeper-mobile` を含む）と要素の並び。
 - 操作のテストが見ていない物: メニューの絵、区切り、節。テストの土台（`test/obsidian-mock.ts`）の `Menu` は、項目の文言、使えるか、押したときの動きは記録するが、`setIcon` `addSeparator` `setSection` は記録しない。ヘッダーのボタンは、絵の名前と文言が DOM に出るので見えている。
 
@@ -123,7 +123,7 @@ export const VIEW_ORDER = ["openSearch", "present", "expandAll", "collapseAll", 
 
 ### 5. 端末の表
 
-PC・タブレット・スマホで違う事を、名前の付いた項目にして、1 つの表に書く（`src/ui/rules/device.ts`）。今ある違いは 15 項目。
+PC・タブレット・スマホで違う事を、名前の付いた項目にして、1 つの表に書く（`src/ui/rules/device.ts`）。今ある違いは 17 項目。
 
 | 項目 | PC | タブレット | スマホ | 今の場所 |
 | --- | --- | --- | --- | --- |
@@ -142,13 +142,16 @@ PC・タブレット・スマホで違う事を、名前の付いた項目にし
 | Obsidian のスワイプをマップに通さない | いいえ | はい | はい | `view.ts` 2 か所 |
 | Obsidian の下のバーを測って避ける | いいえ | はい | はい | `view.ts` 2 か所 |
 | プレゼン中にヘッダーを大きくする | はい | いいえ | いいえ | `view.ts` と CSS |
+| ヘルプに出す表 | キー | 指の操作、キー | 指の操作 | `help.ts` |
+| ヘルプの名前（題、ボタン、メニューの項目） | ショートカットキー | 操作の一覧 | 操作の一覧 | `help.ts`、`view.ts` 2 か所 |
 
 - 表の形は `Record<Device, DeviceProfile>`。項目を足すと、3 つの端末すべてに値を書かないと型検査が通らない。
 - 土台（`Stage`）は、端末の種類ではなく、その端末の行（`profile`）を部品に見せる。部品は `stage.profile.screenKeyboard` のように読む。**表のほかでは、端末の種類を比べない**（構成の確かめで守る）。
 - `obsidian` の層も同じ表を読む（ヘッダー、ペインのメニュー、スワイプ、下のバー）。Obsidian の `Platform` を読むのは `src/obsidian/device.ts` だけにする（端末の種類、Mac かどうか、Electron が使えるか）。
 - CSS のクラス（`mind-sweeper-touch` `mind-sweeper-phone` `mind-sweeper-mobile`）は、表が決めて、1 つの関数がマップの根とペインに付ける。**名前は変えない**（DOM を完全に同じに保って、前後を比べるため。操作のテストもこの名前を見ている）。`-touch` と `-mobile` が同じ意味であることは、`docs/backlog.md` に書く。この 2 つは 0.2.0 で初めて公開されるので、まとめるなら公開の前がよい。まとめるかどうかは、段 6 で作者に聞く。
 - ポインターの種類（マウス、指、ペン）は端末ではない。「指とペンにタッチの決まりを使う」項目と、出来事のポインターの種類から、ポインターの決まり（Decisions 7）が決める。タッチ画面つきの PC の指は、今までどおりマウスと同じ。
-- この表を書いたあとに main に入った違い（指の操作のヘルプなど）は、数え直しのときに、この表に足す。
+- ヘルプのモーダルは、指の操作の表を出す端末で、タッチ用の見た目（`is-touch`）にして、Obsidian のスワイプを通さない。これは、上の「指とペンにタッチの決まりを使う」「Obsidian のスワイプをマップに通さない」の項目を読む。
+- 段 2 を始めるときに、そのときの main とこの表をもう一度突き合わせる。
 
 ### 6. `editor` に書けるのは、コマンド係だけ
 
@@ -177,7 +180,7 @@ PC・タブレット・スマホで違う事を、名前の付いた項目にし
 
 - 受け取る事実: ポインターの種類（マウス。タッチの決まりを使う指・ペン）、ボタン、押した場所（ノード、丸、チェック、サムネイル、背景）、リンクの上か、修飾キー、プレゼン中か、根か、複数選択の 1 つか、選択済みか、子があるか、持ち上げているか。
 - 返す事: コマンドの名前（選ぶ、開閉、チェック、編集、拡大表示、ノードのメニュー、背景のメニュー）と、ポインターだけの動き（背景の移動、ノードを運ぶ、持ち上げる、何もしない）。
-- 「指かどうか」の旗と 14 行の枝分かれは、関数の中の表になる。
+- 「指かどうか」の旗と 15 行の枝分かれは、関数の中の表になる。
 
 今の動き（この表をそのまま単体テストに写してから、作り替える）:
 
@@ -205,7 +208,7 @@ PC・タブレット・スマホで違う事を、名前の付いた項目にし
 
 ### 8. ポインターの部品を、フォルダにして分ける
 
-`parts/pointer.ts`（461 行）と `fingers.ts`（142 行）を、`parts/pointer/` にまとめて、役目で分ける。
+`parts/pointer.ts`（465 行）と `fingers.ts`（142 行）を、`parts/pointer/` にまとめて、役目で分ける。
 
 - `index.ts`: 出来事を受けて、決まりの関数に聞き、実行を割り振る。
 - `pan.ts`: 背景の移動と、慣性のための速さの計測。
@@ -234,7 +237,7 @@ PC・タブレット・スマホで違う事を、名前の付いた項目にし
 | 今 | これから |
 | --- | --- |
 | `ui/keymap.ts` `ui/i18n.ts` `ui/notices.ts` `ui/momentum.ts` `ui/touch-drag.ts` | `ui/rules/` へ（中身は変えない） |
-| `ui/help.ts` | 表は `ui/rules/help.ts`、モーダルは `ui/widgets/help-dialog.ts` |
+| `ui/help.ts` | 表と、端末ごとの選び方は `ui/rules/help.ts`（段 2 で、端末の表を読む形にする）、モーダルは `ui/widgets/help-dialog.ts` |
 | `ui/palette.ts` `ui/search-bar.ts` `ui/viewer.ts` `ui/text-field.ts` `ui/dom.ts` `ui/icon-svg.ts` `ui/export-image.ts` | `ui/widgets/` へ（中身は変えない） |
 | `ui/ports.ts` | `ui/ports/host.ts` と `ui/ports/parts.ts` |
 | `ui/fingers.ts` `ui/parts/pointer.ts` | `ui/parts/pointer/`（`index.ts` `pan.ts` `carry.ts` `hold.ts` `touches.ts`）と `ui/rules/pointer.ts` |
@@ -247,6 +250,15 @@ PC・タブレット・スマホで違う事を、名前の付いた項目にし
 | `test/e2e.cjs` | `test/e2e.cjs`（流す係）と `test/e2e/` の機能ごとのファイル |
 
 ほかの部品（`edges` `exporter` `field-range` `file-drop` `inline-editor` `layout-runner` `link-suggest` `messages` `node-media` `node-renderer` `search-controller` `tool-panel` `clipboard`）と、`obsidian` のほかのファイルは、場所を変えない（読む相手が変わるだけ）。
+
+段 1 で動かすのは、上の表の 1〜4 行目だけ（中身は変えない）。そのための細目:
+
+- `Device` の型（今は `ports.ts`）は `ui/rules/device.ts` へ移す。段 1 では型だけで、表は段 2 で足す。`Translate` の型（今は `ports.ts`）は `ui/rules/i18n.ts` へ移す。`ports/host.ts` と `ports/parts.ts` は、これらを `rules/` から読む。
+- `help.ts` の表（`HELP_SECTIONS` `GESTURE_SECTIONS` `helpSections` `helpName`）は `ui/rules/help.ts` へ、モーダル（`HelpDialog`）は `ui/widgets/help-dialog.ts` へ。端末の種類を比べる 4 か所は、段 1 ではそのまま移す（段 2 で端末の表を読む形にする）。`HelpDialog` が受け取る物の型は、窓口の型を読まずに書く（`widgets/` は窓口の型を読めない）。
+- `notices.ts` が窓口の型から読んでいる物が `Translate` のほかにあれば、画面を使わない型だけを `rules/` へ移す。
+- `fingers.ts` `parts/pointer.ts`（段 4）、`parts/history-buttons.ts` `parts/edit-buttons.ts`（段 3）、`parts/viewport.ts`（段 5）、`obsidian/view.ts`（段 3）は、段 1 では場所を変えない。
+- `obsidian` の層と `test/` が読む道（`../ui/i18n` `../ui/keymap` `../ui/help` `../ui/dom` `../ui/export-image` `../ui/ports`）は、新しい場所に合わせる。
+- 構成の確かめ（Decisions 12）は、段 1 で 1〜3 を足す。3 は、フォルダの部品がまだ無いので、作り物のファイルで破って確かめる。
 
 ### 12. 構成の確かめ（`npm run check:structure`）に足す決まり
 
@@ -265,19 +277,43 @@ PC・タブレット・スマホで違う事を、名前の付いた項目にし
 
 ### 13. 操作のテストを、機能ごとのファイルに分ける
 
-- `test/e2e.cjs` は流す係（ビルド、ブラウザ、共通の道具）になり、手順は `test/e2e/` の機能ごとのファイルへ移す。分け目は、今の `open()`（ページの開き直し。14 回）と節の見出し。前の節の状態を引き継いでいる所は、1 つのファイルのままにする。
+- `test/e2e.cjs` は流す係（ビルド、ブラウザ、手順を数える `step`）になり、手順は `test/e2e/` の機能ごとのファイルへ移す。分け目は、ページを開き直す所（一番上の `open()`。14 回。ほかの 2 回は、指のテストの中）。前の節の状態を引き継いでいる所は、1 つのファイルのままにする。
+- 今のファイルは、手順の間に道具（一番上の `const` が 98 個）が散らばっている。道具は、1 つの機能だけが使う物はその機能のファイルへ、いくつもの機能が使う物は `test/e2e/tools.cjs` へ移す（中身は変えない）。機能のファイルは、流す係から道具を受け取る関数を 1 つ出す。
+- 機能の分け方（案。行は a09a6c2 の `test/e2e.cjs`）:
+
+  | ファイル | 中身 | 今の行 |
+  | --- | --- | --- |
+  | `editing.cjs` | Markdown とノードの対応、見た目、キー、ポインター、深さ・根・外からの変更（開き直しが無いので 1 つ） | 194〜2171 |
+  | `start-states.cjs` | 前の設定、空のファイル | 2172〜2256 |
+  | `selection-clipboard.cjs` | 複数選択、コピー・切り取り・貼り付け | 2257〜2769 |
+  | `large-notes.cjs` | すべて展開・折りたたみのあとの表示、大きいノート | 2770〜2959 |
+  | `panel.cjs` | パネル、アイコン、範囲の印 | 2960〜3384 |
+  | `search.cjs` | 検索 | 3385〜3579 |
+  | `media.cjs` | 画像と動画 | 3580〜4562 |
+  | `view.cjs` | ヘッダー、コメント、プレゼン | 4563〜5631 |
+  | `export.cjs` | エクスポート | 5632〜5959 |
+  | `english.cjs` | 英語の表示 | 5960〜 |
+  | `touch-*.cjs` | 指の操作（見る、ヘッダーとペインのメニュー、慣性、元に戻す・やり直す、編集のボタン、長押しと運ぶ、ヘルプ）。開き直しの単位で分ける | 〜7759 |
+
+  1 つ目の `editing.cjs` は約 2,000 行になる。手順を変えずに分けられる所が見つかれば分け、無ければそのままにする。
 - **手順は 1 件も変えない。** 分ける前と後で、手順の名前の並びと、手順の中身（空白を除く）が同じことを、道具で比べる。
-- `npm run test:e2e` は、今と同じ順に全部を流す。`node test/e2e.cjs <機能>…` で、選んだ機能だけを流せる。GitHub Actions は全部を流す。
+- `npm run test:e2e` は、今と同じ順に全部を流す。`node test/e2e.cjs --only <機能>[,<機能>]`（`npm run test:e2e -- --only search`）で、選んだ機能だけを流せる。1 つ目の引数は、今までどおり画面写真の出力先。GitHub Actions は全部を流す。
+- 分ける前後の比べは、`test/e2e-steps.cjs`（手順の名前と中身を、構文木から順に取り出して書き出す道具）で行う。
 - 並べて流すこと（時間を縮める）は、約束しない。分けたあとに測って、結果が安定するなら入れる。
-- 前回は「操作のテストは組み替えない」とした。今回分けるのは、7,645 行の 1 本道が、流すたびに約 9 分かかり、あとの段の確かめを遅くするため。安全網の中身（手順）は、前回と同じく変えない。
+- 前回は「操作のテストは組み替えない」とした。今回分けるのは、7,759 行の 1 本道が、流すたびに約 9 分かかり、あとの段の確かめを遅くするため。安全網の中身（手順）は、前回と同じく変えない。
 
 ### 14. 動きが同じことの確かめ方（どの段でも）
 
 1. `npm run lint`（誤り 0、警告は 3 つまで）、`npm run build`、`npm run check:structure`
-2. 単体テスト（今の 160 件と、足した物）
+2. 単体テスト（今の 161 件と、足した物）
 3. 操作のテスト（手順を変えずに全部通ること）
 4. 実ノートの完全一致（`test/roundtrip-files.ts`）
-5. 画面の比べ: 組み替えの前と後のビルドを、テストの土台で同じ場面（前回の 27 場面に、指の操作の場面を足す）で動かし、PC・タブレット・スマホの 3 つで、場面ごとの Markdown、DOM の形（クラス、属性、style、文字）、全部の要素の位置と大きさが、完全に同じことを見る。絵は、前回と同じ基準（描画のゆらぎの範囲）で見る。メニュー（ノード、背景、ペイン、入力欄）は、テストの土台が絵・区切り・節も記録するようにして、開いたメニューの中身（項目、絵、区切り、節、使えるか）も比べる。前回は道具をその場かぎりにした。今回は 3 つの端末で 6 回使うので、`test/` に入れる。
+5. 画面の比べ: 組み替えの前と後のソースを、同じ操作のテストで動かし、**手順が 1 つ終わるたびに**画面の控えを取って、前後で比べる。控えは、Markdown、DOM の形（クラス、属性、style、文字）、全部の要素の位置と大きさ、その手順で開いたメニューの中身（項目、絵、区切り、節、使えるか）。場面は操作のテストの手順そのもの（185 件。PC・タブレット・スマホの指の手順を含む）なので、前回の 27 場面より広く、場面の一覧を別に持たなくてよい。
+   - 流す係に 2 つの口を足す。`E2E_SNAPSHOT=<フォルダ>` は控えを書き出す。`E2E_SRC=<フォルダ>` は、テストと土台は今の物のまま、ソース（`src/` と `styles.css`）だけを別のフォルダ（組み替え前の worktree）から読む。
+   - `node test/compare-builds.cjs <前の ref>` が、前のソースの worktree を作り、両方を流して、控えを比べる。違いは、手順の名前と、違った要素で出す。
+   - アニメーションの途中で終わる手順は、同じソースでも控えが揺れる。同じソースを 2 回流して揺れる手順を先に見つけ、控えの前に動きが止まるのを待つ。それでも揺れる項目は、一覧にして比べから外す（外した物は `design.md` に書く）。
+   - テストの土台の `Menu` は、絵・区切り・節も記録するようにする（手順は変えない）。
+   - 前回は道具をその場かぎりにした。今回は 6 回使うので、`test/` に入れる。
 6. 実物（Obsidian）での確かめ（Decisions 15）
 
 決まりを関数にする所（コマンドの表、ポインター、カメラ）は、**今の動きを先に単体テストに写してから**作り替える。
@@ -323,7 +359,7 @@ PC・タブレット・スマホで違う事を、名前の付いた項目にし
 - **全部を書き直す**: 動きを同じに保てない。前回と同じく、段階的に組み替える。
 - **5 つ目の層（決まりだけの層）**: Decisions 2 のとおり。
 - **UI の枠組みを入れる**: 配る物が大きくなり、依存が増える（配る物に入る依存は html-to-image だけ、という今の形が変わる）。今の問題（違いが散らばる）は、枠組みでは解けない。
-- **端末ごとに部品を分ける**（スマホ用のポインター、PC 用のポインター）: 同じ決まりの写しが増える。違いは少数（15 項目）なので、表で足りる。
+- **端末ごとに部品を分ける**（スマホ用のポインター、PC 用のポインター）: 同じ決まりの写しが増える。違いは少数（17 項目）なので、表で足りる。
 - **`styles.css` を端末ごとのファイルに分けてビルドでつなぐ**: 審査がビルドを再現する。生成物にすると、差が出たときに原因を追いにくい。
 - **`mind-sweeper-mobile` を `mind-sweeper-touch` にまとめる（この変更の中で）**: DOM が変わり、前後の比べが完全に同じにならない。組み替えとは別の変更として、作者に聞く（Decisions 5）。
 

@@ -71,8 +71,10 @@ export class Pointer {
   private pinching: [number, number] | null = null;
   /** How fast the pinch is changing the zoom (the logarithm of the distance between the fingers), and the point between the fingers. */
   private pinchTrack: { tracker: Tracker; x: number; y: number } | null = null;
-  /** When a finger last landed on or left the map. A menu asked for right after that comes from the finger. */
+  /** When a finger or a pen last landed on or left the map. A menu asked for right after that comes from it. */
   private lastFinger = -Infinity;
+  /** A pen is on the map. */
+  private pen = false;
   /** After a pinch, fingers do nothing until all of them have been lifted (so the one that stays does not pan or select). */
   private idle = false;
   /** The selection before the first finger landed, in the order selected. A second finger puts it back. */
@@ -92,6 +94,7 @@ export class Pointer {
       return;
     }
     this.to.viewport.releaseCenter();
+    if (e.pointerType === "pen") this.penAt(true);
     if (e.button === 2 || target.closest(".mind-sweeper-field, .mind-sweeper-suggest")) return;
     if (e.pointerType === "touch" && !this.fingerDown(e)) return;
     const node = this.stage.nodeFrom(target);
@@ -112,8 +115,8 @@ export class Pointer {
       const group = this.stage.editor.picked.includes(current.id);
       const wasSelected = !group && current.id === this.stage.editor.selectedId;
       // On a phone or a tablet a finger only looks: it selects when lifted (a drag from a node pans, and must not change
-      // the selection), and it neither edits nor moves a node
-      const finger = e.pointerType === "touch" && this.stage.device !== "desktop";
+      // the selection), and it neither edits nor moves a node. A pen there follows the same rules; only a mouse does not
+      const finger = this.touching(e);
       if (!group && !finger) this.to.commands.select(current);
       const thumb = target.closest<HTMLElement>(".mind-sweeper-thumb");
       const zone = thumb
@@ -149,9 +152,20 @@ export class Pointer {
     e.preventDefault();
   }
 
-  /** Starts measuring a speed. Only a finger on a phone or a tablet carries the view on after it is lifted. */
+  /** Whether the pointer is a finger or a pen on a phone or a tablet, where touching the screen only looks. */
+  private touching(e: PointerEvent): boolean {
+    return e.pointerType !== "mouse" && this.stage.device !== "desktop";
+  }
+
+  /** A pen landed on or left the map. A menu asked for while it is down, or right after, comes from it. */
+  private penAt(down: boolean): void {
+    this.pen = down;
+    this.lastFinger = this.stage.now();
+  }
+
+  /** Starts measuring a speed. Only a finger or a pen on a phone or a tablet carries the view on after it is lifted. */
   private tracker(e: PointerEvent, values: number[]): Tracker | null {
-    if (e.pointerType !== "touch" || this.stage.device === "desktop") return null;
+    if (!this.touching(e)) return null;
     const tracker = new Tracker();
     tracker.add(e.timeStamp, values);
     return tracker;
@@ -193,7 +207,7 @@ export class Pointer {
   /** Whether a request for a menu comes from a finger on a phone or a tablet (a long press): one is on the map, or was a moment ago. */
   private fromFinger(e: MouseEvent): boolean {
     if (this.stage.device === "desktop") return false;
-    if ((e as PointerEvent).pointerType === "touch" || this.fingers.size > 0) return true;
+    if ((e as PointerEvent).pointerType === "touch" || this.fingers.size > 0 || this.pen) return true;
     return this.stage.now() - this.lastFinger < FINGER_MENU_MS;
   }
 
@@ -245,6 +259,7 @@ export class Pointer {
 
   /** The pointer was taken away (the system took over the touch, for example). Whatever was in progress is dropped. */
   lost(e: PointerEvent): void {
+    if (e.pointerType === "pen") this.penAt(false);
     if (e.pointerType === "touch" && this.fingerUp(e, false)) return;
     if (!this.press || this.press.pointerId === e.pointerId) this.cancel();
   }
@@ -321,6 +336,7 @@ export class Pointer {
   }
 
   up(e: PointerEvent): void {
+    if (e.pointerType === "pen") this.penAt(false);
     if (e.pointerType === "touch" && this.fingerUp(e, true)) return;
     const press = this.press;
     if (!press || press.pointerId !== e.pointerId) return;

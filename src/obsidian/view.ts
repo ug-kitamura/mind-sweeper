@@ -251,17 +251,22 @@ export class MindMapView extends TextFileView {
     const t = this.owner.t;
     const add = (title: string, icon: string, run: () => void) =>
       menu.addItem((item) => item.setTitle(title).setIcon(icon).setSection("pane").onClick(run));
-    add(t("openAsMarkdown"), "file-text", () => void this.owner.showMarkdown(this.leaf));
-    // Undo and redo are here on every device: a phone and a tablet have no Ctrl+Z, and on desktop it is one more way in
+    const phone = Platform.isPhone;
+    // The items follow the order of the header buttons (present, expand all, collapse all, Markdown, help), after undo and
+    // redo. Undo and redo are here on every device: a phone and a tablet have no Ctrl+Z, and on desktop it is one more way in
     if (this.canvas) addHistoryItems(menu, this.canvas, t, "pane");
-    // On a phone, what does not fit in the header. The right sidebar (outline, properties) is here because
-    // Obsidian's swipe that opens it is kept off the map
-    if (Platform.isPhone) {
+    // On a phone, what does not fit in the header is here too
+    if (phone) {
+      add(t("presentStart"), "play", () => this.setPresenting(true));
       add(t("expandAll"), "chevrons-up-down", () => this.canvas?.expandAll());
       add(t("collapseAll"), "chevrons-down-up", () => this.canvas?.collapseAll());
-      add(t("presentStart"), "play", () => this.setPresenting(true));
-      add(t("openRightSidebar"), "sidebar-right", () => this.app.workspace.rightSplit.expand());
+    }
+    add(t("openAsMarkdown"), "file-text", () => void this.owner.showMarkdown(this.leaf));
+    if (phone) {
       add(t("help"), HELP_ICON, () => this.canvas?.toggleHelp(Platform.isMacOS));
+      // Not an operation of the map, so it is last. The right sidebar (outline, properties) is here because Obsidian's swipe
+      // that opens it is kept off the map
+      add(t("openRightSidebar"), "sidebar-right", () => this.app.workspace.rightSplit.expand());
     }
     super.onPaneMenu(menu, source);
   }

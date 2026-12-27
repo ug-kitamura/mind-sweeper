@@ -5982,6 +5982,9 @@ const step = async (name, fn) => {
       /** at: when it happened (seconds, like Date.now() / 1000), where the speed of the fingers matters. Without it, now. */
       fingers: (type, points, at) =>
         cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })), ...(at ? { timestamp: at } : {}) }),
+      /** A pen (what an Apple Pencil is to the page): "mousePressed", "mouseMoved" or "mouseReleased" at a point. */
+      pen: (type, x, y) =>
+        cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "pen" }),
       wait: (ms = 300) => tp.waitForTimeout(ms),
       state: () =>
         tp.evaluate(() => {
@@ -6407,7 +6410,8 @@ const step = async (name, fn) => {
 
   await step("Phone: the pane's menu has what left the header and Open right sidebar, and each item works. On a tablet and on desktop the menu does not gain them", async () => {
     await withTouch(390, 844, "phone", async (t) => {
-      assert.deepEqual(await paneMenu(t), ["Markdown として開く", "元に戻す", "やり直す", "すべて展開", "すべて折りたたむ", "プレゼンモードを開始", "右サイドバーを開く", "ショートカットキー"]);
+      // The order of the header buttons, after undo and redo; the right sidebar, which is not an operation of the map, is last
+      assert.deepEqual(await paneMenu(t), ["元に戻す", "やり直す", "プレゼンモードを開始", "すべて展開", "すべて折りたたむ", "Markdown として開く", "ショートカットキー", "右サイドバーを開く"]);
       const before = await t.state();
       await paneMenu(t, "すべて折りたたむ");
       await t.wait(400);
@@ -6427,8 +6431,8 @@ const step = async (name, fn) => {
       await t.page.evaluate(() => window.h.view.setPresenting(false));
     });
     // Undo and redo are in the menu on every device; the five items of the phone are not
-    await withTouch(1000, 700, "", async (t) => assert.deepEqual(await paneMenu(t), ["Markdown として開く", "元に戻す", "やり直す"]));
-    await withTouch(820, 1180, "tablet", async (t) => assert.deepEqual(await paneMenu(t), ["Markdown として開く", "元に戻す", "やり直す"]));
+    await withTouch(1000, 700, "", async (t) => assert.deepEqual(await paneMenu(t), ["元に戻す", "やり直す", "Markdown として開く"]));
+    await withTouch(820, 1180, "tablet", async (t) => assert.deepEqual(await paneMenu(t), ["元に戻す", "やり直す", "Markdown として開く"]));
   });
 
   await step("Phone: during a presentation the header shows search, the button that ends it and fit to view; ending brings the three buttons back", async () => {
@@ -7106,6 +7110,8 @@ const step = async (name, fn) => {
         let menu = await menuOf(t);
         assert.equal(menu.count, start + 1, device + ": one menu");
         assert.ok(menu.items.includes("子ノードを追加") && menu.items.includes("削除"), device + ": the node menu " + menu.items);
+        // Saving a file is built for desktop only: no export on a phone or a tablet
+        assert.deepEqual(menu.items.filter((i) => i.includes("エクスポート")), [], device);
         assert.deepEqual([menu.at.x, menu.at.y], [x, y], device + ": at the finger");
         assert.deepEqual((await t.state()).selected, [leaf], device + ": the node under the finger is selected");
         // Lifting the finger afterwards does nothing more
@@ -7158,6 +7164,60 @@ const step = async (name, fn) => {
         }
       });
     }
+  });
+
+  await step("Tablet and phone: a pen follows the rules of a finger (no edit by a second tap or a long press, a drag from a node pans, a held pen opens the node's menu); a mouse on a tablet keeps the rules of desktop", async () => {
+    for (const device of ["tablet", "phone"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const original = await t.state();
+        const leaf = "Markdown をそのままマップで編集する";
+        const b = await t.box(leaf);
+        const [x, y] = [Math.round(b.x + 20), Math.round(b.y + b.h / 2)];
+        const penTap = async () => {
+          await t.pen("mousePressed", x, y);
+          await t.pen("mouseReleased", x, y);
+          await t.wait(150);
+        };
+        await penTap();
+        await penTap();
+        let now = await t.state();
+        assert.deepEqual([now.selected, now.editing], [[leaf], false], device + ": tapped twice with the pen");
+        // Held: no input field; Obsidian then asks for a menu, and it is the menu of the node under the pen
+        const other = await t.box("目的");
+        const [ox, oy] = [Math.round(other.x + 20), Math.round(other.y + other.h / 2)];
+        const count = (await menuOf(t)).count;
+        await t.pen("mousePressed", ox, oy);
+        await t.wait(850);
+        assert.equal((await t.state()).editing, false, device + ": held with the pen");
+        await t.page.evaluate(
+          ([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 })),
+          [ox, oy],
+        );
+        await t.pen("mouseReleased", ox, oy);
+        await t.wait();
+        const menu = await menuOf(t);
+        now = await t.state();
+        assert.deepEqual([menu.count, menu.items.includes("子ノードを追加"), now.selected, now.editing], [count + 1, true, ["目的"], false], device + ": the pen's menu");
+        // A drag from a node pans and moves no node
+        await t.pen("mousePressed", x, y);
+        for (let i = 1; i <= 5; i++) await t.pen("mouseMoved", x, y - i * 20);
+        await t.wait(150);
+        await t.pen("mouseReleased", x, y - 100);
+        await t.wait(600);
+        now = await t.state();
+        assert.deepEqual([now.text === original.text, now.selected, now.tx], [true, ["目的"], original.tx], device + ": dragged with the pen");
+        assert.ok(now.ty <= original.ty - 100, device + ": the view panned " + (now.ty - original.ty));
+      });
+    }
+    // A mouse on a tablet: a second click on a selected node without children edits, as on desktop
+    await withTouch(820, 1180, "tablet", async (t) => {
+      const b = await t.box("Markdown をそのままマップで編集する");
+      await t.page.mouse.click(b.x + 20, b.y + b.h / 2);
+      await t.wait();
+      await t.page.mouse.click(b.x + 20, b.y + b.h / 2);
+      await t.wait();
+      assert.equal((await t.state()).editing, true);
+    });
   });
 
   await step("Phone: on a quote Enter in the multi-line field adds a line and Edit commits", async () => {

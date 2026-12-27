@@ -4,12 +4,13 @@ import { ReadonlyNode, isAncestorOrSelf, isBlock } from "../../domain/tree";
 import type {
   CommandsPort, InputPort, KeysPort, LayoutPort, MapPort, MenuPort, RangePort, ThumbsPort, Translate, ViewportPort,
 } from "../ports";
+import { Tracker, panMomentum, zoomMomentum } from "../momentum";
 import type { Stage } from "../stage";
 
 type Needs = {
   map: MapPort;
   layout: Pick<LayoutPort, "show">;
-  viewport: Pick<ViewportPort, "tx" | "ty" | "moveTo" | "stopPan" | "releaseCenter" | "pinch">;
+  viewport: Pick<ViewportPort, "tx" | "ty" | "moveTo" | "stopPan" | "releaseCenter" | "pinch" | "glide">;
   input: Pick<InputPort, "editing" | "focus">;
   range: Pick<RangePort, "setFieldRange" | "openEditMenu">;
   keys: Pick<KeysPort, "openMenuOnce">;
@@ -24,7 +25,11 @@ const DRAG_THRESHOLD = 6;
 const LONG_PRESS_MS = 500;
 
 type Press =
-  | { kind: "pan"; pointerId: number; x: number; y: number; tx: number; ty: number }
+  | {
+      kind: "pan"; pointerId: number; x: number; y: number; tx: number; ty: number;
+      /** How fast the finger is going, to carry the view on when it is lifted. null where there is no momentum (the mouse, the pen, desktop). */
+      track: Tracker | null;
+    }
   | {
       kind: "node";
       pointerId: number;
@@ -62,6 +67,8 @@ export class Pointer {
   private fingers = new Map<number, { x: number; y: number }>();
   /** The two fingers of the pinch in progress. */
   private pinching: [number, number] | null = null;
+  /** How fast the pinch is changing the zoom (the logarithm of the distance between the fingers), and the point between the fingers. */
+  private pinchTrack: { tracker: Tracker; x: number; y: number } | null = null;
   /** After a pinch, fingers do nothing until all of them have been lifted (so the one that stays does not pan or select). */
   private idle = false;
   /** The selection before the first finger landed, in the order selected. A second finger puts it back. */
@@ -128,11 +135,22 @@ export class Pointer {
     }
     this.stage.editor.settleInput("pressCanvas");
     this.to.input.focus();
-    this.press = { kind: "pan", pointerId: e.pointerId, x: e.clientX, y: e.clientY, tx: this.to.viewport.tx, ty: this.to.viewport.ty };
+    this.press = {
+      kind: "pan", pointerId: e.pointerId, x: e.clientX, y: e.clientY, tx: this.to.viewport.tx, ty: this.to.viewport.ty,
+      track: this.tracker(e, [e.clientX, e.clientY]),
+    };
     this.stage.root.setPointerCapture(e.pointerId);
     this.stage.root.classList.add("is-panning");
     this.to.viewport.stopPan();
     e.preventDefault();
+  }
+
+  /** Starts measuring a speed. Only a finger on a phone or a tablet carries the view on after it is lifted. */
+  private tracker(e: PointerEvent, values: number[]): Tracker | null {
+    if (e.pointerType !== "touch" || this.stage.device === "desktop") return null;
+    const tracker = new Tracker();
+    tracker.add(e.timeStamp, values);
+    return tracker;
   }
 
   /**
@@ -159,6 +177,9 @@ export class Pointer {
     if (before.length) this.stage.editor.select(before);
     const [first, second] = [...this.fingers.keys()];
     this.pinching = [first, second];
+    const [a, b] = [...this.fingers.values()];
+    const tracker = this.tracker(e, [Math.log(Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)))]);
+    this.pinchTrack = tracker && { tracker, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     this.to.viewport.stopPan();
     e.preventDefault();
     return false;
@@ -185,21 +206,33 @@ export class Pointer {
     // Fingers that touch each other give no usable ratio
     const factor = before.span > 1 && span > 1 ? span / before.span : 1;
     this.to.viewport.pinch(x, y, factor, x - before.x, y - before.y);
+    if (this.pinchTrack && span > 1) {
+      this.pinchTrack.tracker.add(e.timeStamp, [Math.log(span)]);
+      this.pinchTrack.x = x;
+      this.pinchTrack.y = y;
+    }
     return true;
   }
 
-  /** A finger was lifted (or lost). true when it was part of a pinch or was being ignored. */
-  private fingerUp(e: PointerEvent): boolean {
+  /** A finger was lifted (or lost: then nothing is carried on). true when it was part of a pinch or was being ignored. */
+  private fingerUp(e: PointerEvent, lifted: boolean): boolean {
     if (!this.fingers.delete(e.pointerId)) return false;
     const ignored = this.idle || !!this.pinching;
-    if (this.pinching?.includes(e.pointerId)) this.pinching = null;
+    if (this.pinching?.includes(e.pointerId)) {
+      this.pinching = null;
+      // A pinch that was still changing the zoom fast when it ended carries the zoom on a little
+      const track = this.pinchTrack;
+      const rate = lifted && track ? zoomMomentum(track.tracker.velocity(e.timeStamp)?.[0] ?? 0) : 0;
+      if (track && rate) this.to.viewport.glide(0, 0, rate, track.x, track.y);
+      this.pinchTrack = null;
+    }
     this.idle = ignored && this.fingers.size > 0;
     return ignored;
   }
 
   /** The pointer was taken away (the system took over the touch, for example). Whatever was in progress is dropped. */
   lost(e: PointerEvent): void {
-    if (e.pointerType === "touch" && this.fingerUp(e)) return;
+    if (e.pointerType === "touch" && this.fingerUp(e, false)) return;
     if (!this.press || this.press.pointerId === e.pointerId) this.cancel();
   }
 
@@ -211,6 +244,7 @@ export class Pointer {
     const dy = e.clientY - press.y;
     if (press.kind === "pan") {
       this.to.viewport.moveTo(press.tx + dx, press.ty + dy);
+      press.track?.add(e.timeStamp, [e.clientX, e.clientY]);
       return;
     }
     if (!press.dragging) {
@@ -221,7 +255,10 @@ export class Pointer {
       if (!node || (press.onLink && !press.finger)) return this.cancel();
       if (!node.parent || this.stage.editor.readOnly || press.finger) {
         // The root cannot be moved, so it is treated as panning the view. While presenting, and with a finger on a phone or a tablet, no node can be moved
-        this.press = { kind: "pan", pointerId: e.pointerId, x: press.x, y: press.y, tx: this.to.viewport.tx, ty: this.to.viewport.ty };
+        this.press = {
+          kind: "pan", pointerId: e.pointerId, x: press.x, y: press.y, tx: this.to.viewport.tx, ty: this.to.viewport.ty,
+          track: this.tracker(e, [e.clientX, e.clientY]),
+        };
         this.stage.root.setPointerCapture(e.pointerId);
         this.stage.root.classList.add("is-panning");
         return;
@@ -271,14 +308,18 @@ export class Pointer {
   }
 
   up(e: PointerEvent): void {
-    if (e.pointerType === "touch" && this.fingerUp(e)) return;
+    if (e.pointerType === "touch" && this.fingerUp(e, true)) return;
     const press = this.press;
     if (!press || press.pointerId !== e.pointerId) return;
+    // A finger that was still panning fast when it was lifted carries the view on
+    const speed = press.kind === "pan" ? press.track?.velocity(e.timeStamp) : null;
+    const carry = speed ? panMomentum(speed[0], speed[1]) : null;
     const drop = press.kind === "node" && press.dragging ? press.target : null;
     const clicked = press.kind === "node" && !press.dragging ? press : null;
     const dragId = press.kind === "node" ? press.id : null;
     const dragIds = press.kind === "node" ? press.ids : [];
     this.cancel();
+    if (carry) this.to.viewport.glide(carry.vx, carry.vy, 0, e.clientX, e.clientY);
     if (drop && dragId !== null) {
       const nodes = dragIds.map((id) => this.stage.editor.node(id)).filter((n): n is ReadonlyNode => !!n);
       const target = this.stage.editor.node(drop.id);

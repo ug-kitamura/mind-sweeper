@@ -82,3 +82,41 @@ On Obsidian's mobile app, a finger MUST NOT start editing and MUST NOT move a no
 #### Scenario: A finger on desktop
 - **WHEN** on desktop a finger is held on a node for 0.5 seconds
 - **THEN** editing starts, as with the mouse
+
+### Requirement: Momentum after a fast swipe
+On Obsidian's mobile app, when a finger that is panning the view is lifted while it is still moving at 300px per second or faster, the view MUST keep moving in the same direction and slow down gradually until it stops. A finger lifted while moving more slowly, or after it has stopped, MUST leave the view where it is. Putting a finger on the map MUST stop the movement at once. The mouse, the pen and a finger on desktop MUST NOT have momentum, and neither does anything when animation is off.
+
+#### Scenario: Flick the background on a phone
+- **WHEN** on a phone a finger moves 200px to the right over the background in 0.1 seconds and is lifted without stopping
+- **THEN** the view keeps moving to the right after the finger is lifted, more and more slowly, and stops within a second or two
+
+#### Scenario: Slow swipe on a phone
+- **WHEN** on a phone a finger moves 200px over the background in 2 seconds and is lifted
+- **THEN** the view has moved 200px and does not move after the finger is lifted
+
+#### Scenario: Stop before lifting
+- **WHEN** on a phone a finger moves fast over the background, stays still for 0.2 seconds and is lifted
+- **THEN** the view does not move after the finger is lifted
+
+#### Scenario: Touch while the view is still moving
+- **WHEN** on a phone the view is still moving after a flick and a finger is put on the map
+- **THEN** the view stops there
+
+#### Scenario: Drag with the mouse
+- **WHEN** on desktop the background is dragged fast with the mouse and released
+- **THEN** the view does not move after the button is released
+
+### Requirement: Momentum after a fast pinch
+On Obsidian's mobile app, when a pinch ends while the zoom is still changing fast (by 8% or more in 0.1 seconds), the zoom MUST keep changing in the same direction around the point where the fingers were, slow down gradually and stop. It MUST NOT go beyond the zoom limits (20% to 250%) and MUST NOT add more than about a third to the zoom. A pinch that ends slowly, or after the fingers have stopped, MUST leave the zoom where it is. Two fingers that only pan MUST NOT have momentum.
+
+#### Scenario: Fast pinch out on a phone
+- **WHEN** on a phone two fingers spread from 100px to 200px apart in 0.1 seconds and are lifted without stopping
+- **THEN** the zoom keeps growing a little after the fingers are lifted, more and more slowly, and stops
+
+#### Scenario: Slow pinch on a phone
+- **WHEN** on a phone two fingers spread from 100px to 200px apart in 2 seconds and are lifted
+- **THEN** the zoom is twice what it was and does not change after the fingers are lifted
+
+#### Scenario: Fast pinch at the limit
+- **WHEN** on a phone at 240% two fingers spread fast and are lifted
+- **THEN** the zoom stops at 250%

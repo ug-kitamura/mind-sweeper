@@ -20,12 +20,14 @@ The source is divided into four layers (`domain`, `editor`, `ui`, `obsidian`). I
     - `parse.ts` Markdown → tree; `serialize.ts` tree → Markdown
     - `clipboard.ts` Clipboard text (`serializeNodes`, `parseClipboard`, `outlineToMarkdown`)
   - `layout.ts` Right-side-only layout
+  - `placement.ts` Finding the nodes that came out under another parent than the command put them, after rereading (`displaced`; used for the notice, and to unfold down to them)
   - `navigation.ts` Computing where to move (neighbors above and below, the nearest child to the right, the last visible node, the path)
   - `selection.ts` Computing the run of a multiple selection, and the node to select after a removal
   - `search.ts` Search matches, and the match to jump to next
   - `folds.ts` How folding is remembered (the names that go into `data.json`)
   - `icons.ts` Node icons (mapping between emoji and line drawings, `splitIcon`, `toggleIcon`)
   - `media.ts` Reading image and video embeds (`findMedia`, `stripMedia`)
+  - `comments.ts` How comments are shown: finding them inside a line (`markComments`), and which nodes are hidden while presenting (`hidesWhenPresenting`)
   - `links.ts` Turning bare addresses into links only for display (`autolink`)
   - `names.ts` File name rules: the export name (`exportName`), the name of an imported file (`importName`), invalid characters, joining a folder and a name, the number added to a duplicate name
 - `src/editor/` — The owner of the state of the open note, and the commands that change the tree. Uses neither the screen (DOM) nor Obsidian. The commands here are the only path that changes the tree, the selection and the folding. When adding or changing a command, add unit tests too (`test/editor.test.ts`).
@@ -97,8 +99,8 @@ The source is divided into four layers (`domain`, `editor`, `ui`, `obsidian`). I
   - `device.ts` What Obsidian says about where it runs: the kind of device, whether it is a Mac, whether Electron can be used. The only file that reads `Platform`
   - `desktop.ts` Takes out, with types, the APIs available only on desktop (Electron): full screen, the save dialog, the location of a dropped file
 - `src/main.ts` — The build entry point. It only exports the plugin of `obsidian/plugin.ts`
-- `styles.css` — Colors and font sizes use Obsidian's theme variables
-- `test/` — Unit tests (`markdown.test.ts`, `domain.test.ts`, `editor.test.ts`, `keymap.test.ts`, `commands.test.ts`, `device.test.ts`, `momentum.test.ts`, `pointer.test.ts`, `carry.test.ts`, `camera.test.ts`, `privacy.test.ts`; `run-unit.mjs` runs them together), the structure check (`check-structure.mjs`), browser interaction tests (`e2e.cjs` runs the areas in `e2e/`; they run on `obsidian-mock.ts`, a stand-in for the Obsidian API, so they do not guarantee behavior in Obsidian itself), the exact round-trip check with real notes (`roundtrip-files.ts`)
+- `styles.css` — Colors and font sizes use Obsidian's theme variables. The buttons of the panel, of the bottom left, of the search bar and of the help share one base rule (`all: unset` and the drawing in the middle); a new button joins its list and the list of the padding rule above it
+- `test/` — Unit tests (`markdown.test.ts`, `domain.test.ts`, `editor.test.ts`, `keymap.test.ts`, `commands.test.ts`, `device.test.ts`, `momentum.test.ts`, `pointer.test.ts`, `carry.test.ts`, `camera.test.ts`, `privacy.test.ts`; `run-unit.mjs` runs them together), the structure check (`check-structure.mjs`), browser interaction tests (`e2e.cjs` runs the areas in `e2e/`; they run on `obsidian-mock.ts`, a stand-in for the Obsidian API, so they do not guarantee behavior in Obsidian itself), the comparison of two versions of the source by what the pages show after every step of those tests (`compare-builds.cjs`; `e2e-snapshot.cjs` takes the snapshots and lists the computed styles in them; `e2e-steps.cjs` prints the steps, to see that a rearrangement of the test files kept them), the exact round-trip check with real notes (`roundtrip-files.ts`)
 
 Who may write to the editor:
 
@@ -177,7 +179,7 @@ The files mainly responsible for each spec (`openspec/specs/`):
 
 - The underline is drawn as one SVG path together with the branch (drawn separately from an HTML border, the joint is offset). Sizes are measured with fractions, and at 100% positions are snapped to integers.
 - A branch is one cubic Bézier curve that is horizontal at both ends. The position of the control points changes with the vertical distance (`curve`: 50% of the width for a near target, 78% for a far one. The author found 90% too round. Making all of them large makes a near target look bent in the middle). The horizontal gap between parent and child is 36px.
-- The fold circle of a heading has its center 3px outside the outer edge of the right line of the frame (1px), so that it straddles the line (`right: -13px`). The author decided this value in 0.5px steps while looking at the real app (2026-12-24). The small circle is 8px, so any further right the line shows to the left of the circle. The circles of the root and of unframed nodes stay 4px outside the edge.
+- The fold circle of a heading has its center 3px outside the outer edge of the right line of the frame (1px), so that it straddles the line (`right: -13px`, written once for every node: it counts from the inside of the border, so on a heading the center comes 3px outside the line, and on a node without a frame 4px outside the edge). The author decided this value in 0.5px steps while looking at the real app (2026-12-24). The small circle is 8px, so any further right the line shows to the left of the circle. The circles of the root and of unframed nodes stay 4px outside the edge.
 - To keep text the same size, the size, font and line height that Obsidian and themes apply to rendered Markdown (`.markdown-rendered`), tables, paragraphs and quotes are cancelled. Only code is monospace at 0.9 times (monospace text looks larger at the same size; pointed out by the author, 2026-12-22). Whether to make only the root a little larger will be decided after the author has used it.
 - The bullet circle is an SVG circle (0.3em; the author found both 0.4em and 0.34em too large). Drawn as a CSS rounded square, it becomes an ellipse when its size has fractional pixels (this happened in the author's real app, 2026-12-23). Its vertical position is measured from the baseline (center 0.38em above; `vertical-align: 0.23em`). Its color is a gray mixing `--text-muted` and `--text-faint` at 65:35 (the author found `--text-muted` alone too dark). Numbers are 0.92 times the text.
 - The checkbox square is our own SVG. Obsidian's icons (`setIcon`) are not used.

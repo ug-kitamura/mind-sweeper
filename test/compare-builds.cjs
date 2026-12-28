@@ -2,6 +2,7 @@
 // that version and on the source of the working tree, and compares what the pages show after every step.
 // Run: node test/compare-builds.cjs <git ref> [--only <area>[,<area>]]
 // It fails on any difference. What is compared, and what is left out and why: openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md, Decisions 14.
+// The computed styles that are compared are listed in test/e2e-snapshot.cjs.
 const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -32,6 +33,21 @@ function near(a, b, room) {
   if (x === undefined || y === undefined || x.replace(NUMBER, "0") !== y.replace(NUMBER, "0")) return false;
   const numbers = y.match(NUMBER);
   return x.match(NUMBER).every((n, i) => Math.abs(n - numbers[i]) <= room);
+}
+
+/** What the numbers on an element's entry stand for: its computed styles, and those of its `::before` and `::after`. */
+const looksOf = (page, element) => ["computed", "before", "after"].map((name) => page.styles[element[name]] ?? null);
+
+/** The computed styles that differ between two elements, as "name: before → after". `room` is for `transform`, as for `style`. */
+function styleDifferences(a, b, room) {
+  return ["", "::before ", "::after "].flatMap((prefix, i) => {
+    const [x, y] = [a[i], b[i]];
+    if (!x || !y) return x === y ? [] : [prefix + (x ? "is gone" : "is new")];
+    return Object.keys(x)
+      // The computed `transform` of the map holds where the view is, which the steps that depend on real time may end apart
+      .filter((name) => !near(x[name], y[name], name === "transform" && room !== ROUNDING ? room : 0))
+      .map((name) => `${prefix}${name}: ${JSON.stringify(x[name])} → ${JSON.stringify(y[name])}`);
+  });
 }
 
 /** What differs between two entries of an element, as "name: before → after". Empty when they are the same. */
@@ -78,7 +94,7 @@ function pageDifferences(a, b, room) {
   if (a.elements.length !== b.elements.length) out.push(`${a.elements.length} elements → ${b.elements.length}`);
   for (let i = 0; i < count; i++) {
     const [x, y] = [a.elements[i], b.elements[i]];
-    const found = x && y ? elementDifferences(x, y, room) : [x ? "is gone" : "is new"];
+    const found = x && y ? [...elementDifferences(x, y, room), ...styleDifferences(looksOf(a, x), looksOf(b, y), room)] : [x ? "is gone" : "is new"];
     if (found.length) out.push(place(x ? a.elements : b.elements, i) + "\n      " + found.join("\n      "));
   }
   return out;

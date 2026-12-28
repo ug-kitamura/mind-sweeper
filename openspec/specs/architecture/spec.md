@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the rules of the source layout (layers and dependency direction, where outside things may be touched, file size, the single path that changes a note, the key table, names) and keeps them with automatic checks. However many features are added, where to write what must not break down.
+Defines the rules of the source layout and keeps them with automatic checks: the layers and the direction of dependencies, where outside things may be touched, file size, names, and the single path that changes a note; the three places of the screen layer (rules, parts and widgets); the one table of keys, the one table of what differs between devices, the one catalog of commands and the menus and buttons written as lists of them; the one screen part that writes to the editor; the pointer rules and the camera rules, decided apart from the screen; and the comparison of what the screen holds before and after a change that must keep behavior. However many features are added, where to write what must not break down.
 
 ## Requirements
 
@@ -226,3 +226,14 @@ The computations of the view (fitting, zooming around a point, bringing a node i
 #### Scenario: Adding an automatic motion
 - **WHEN** a new automatic motion is added to the viewport
 - **THEN** what stops it is written as entries of the table, and no other place sets it aside
+
+### Requirement: Restructurings are compared before and after
+A change that claims to keep behavior MUST be checkable with `node test/compare-builds.cjs <ref>`, which runs the interaction tests on the sources of `<ref>` and on the current ones and compares what each page holds after every step: the Markdown, the DOM, positions and sizes, menus, and a fixed list of computed styles of the elements and their `::before` and `::after`. What no step ends in, such as a hovered button, is not compared.
+
+#### Scenario: A color changes
+- **WHEN** a change alters only the color of something a page shows at the end of a step, and the comparison is run against the commit before it
+- **THEN** the comparison reports the step and the element that differ
+
+#### Scenario: Nothing changes
+- **WHEN** the comparison is run on a change that only moves code
+- **THEN** it reports that no step differs

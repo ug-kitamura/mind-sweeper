@@ -8,6 +8,31 @@ const LOOK_AGAIN = 100;
 const GIVE_UP = 8000;
 
 /**
+ * The computed styles a snapshot holds: the ones that can change the look while no element moves or changes size. It is a fixed
+ * list: a property that is not in it (`letter-spacing`, for example) is seen only if it moves something. Not seen either: what shows
+ * only in a state that no step ends in (a pressed button, a carried node, an expanded long node, the open viewer), and pseudo-elements other than
+ * `::before` and `::after` (`::placeholder`, `::highlight`).
+ */
+const LOOKS = [
+  ...["color", "background-color", "background-image", "background-clip"],
+  ...["border-color", "border-width", "border-style", "border-radius"],
+  ...["outline-color", "outline-width", "outline-style", "outline-offset", "box-shadow", "text-shadow"],
+  ...["opacity", "visibility", "display", "overflow-x", "overflow-y", "z-index"],
+  ...["mask-image", "clip-path", "filter", "backdrop-filter", "object-fit"],
+  // A half turn keeps the box of a square (the expand mark), and `position` changes what is painted over what
+  ...["transform", "position"],
+  ...["font-family", "font-size", "font-weight", "font-style", "font-variant-numeric", "font-variant-ligatures", "line-height"],
+  ...["text-decoration-line", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"],
+  // Where the text is inside its box
+  ...["padding", "text-align", "vertical-align", "align-items", "justify-content", "white-space", "overflow-wrap", "text-overflow"],
+  ...["fill", "stroke", "stroke-width", "stroke-dasharray"],
+  ...["cursor", "pointer-events", "user-select", "touch-action", "resize"],
+  ...["transition-property", "transition-duration", "animation-name", "animation-duration"],
+];
+/** `::before` and `::after` are no elements, so what they hold, their size and their place are read from the styles too. */
+const PSEUDO_LOOKS = [...LOOKS, "content", "width", "height", "top", "right", "bottom", "left"];
+
+/**
  * Runs in the page before its own scripts. Looking takes time, and that time must change nothing in the steps that follow (the
  * place of a note, for example, is remembered 400ms after the view moved, unless another note was loaded before that). So the long
  * timers of the page can be stopped while it is looked at. The short ones, which belong to motions, run on.
@@ -61,11 +86,25 @@ function prepare() {
 }
 
 /** Runs in the page: everything the snapshot holds, and whether something is still moving. */
-function look() {
+function look({ LOOKS, PSEUDO_LOOKS }) {
   const round = (n) => Math.round(n * 100) / 100;
   // The address of a blob is made up anew on every load
   const steady = (s) => s.replace(/blob:[^\s"')]+/g, "blob:");
   const elements = [];
+  /** The different sets of computed styles on the page. Most elements share one with others, so an element holds only its number. */
+  const styles = [];
+  const numbers = new Map();
+  const numberOf = (computed, names) => {
+    const set = Object.fromEntries(names.map((name) => [name, steady(computed.getPropertyValue(name))]));
+    const key = JSON.stringify(set);
+    if (!numbers.has(key)) numbers.set(key, styles.push(set) - 1);
+    return numbers.get(key);
+  };
+  /** The number of the styles of `::before` or `::after`. Nothing when the element has none. */
+  const pseudo = (el, name) => {
+    const computed = getComputedStyle(el, "::" + name);
+    return ["none", "normal", ""].includes(computed.content) ? {} : { [name]: numberOf(computed, PSEUDO_LOOKS) };
+  };
   const visit = (el, depth) => {
     const { x, y, width, height } = el.getBoundingClientRect();
     const attributes = {};
@@ -80,6 +119,9 @@ function look() {
       text: [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join("|"),
       ...(el.localName === "input" || el.localName === "textarea" ? { value: el.value } : {}),
       box: [x, y, width, height].map(round),
+      computed: numberOf(getComputedStyle(el), LOOKS),
+      ...pseudo(el, "before"),
+      ...pseudo(el, "after"),
     });
     for (const child of el.children) visit(child, depth + 1);
   };
@@ -96,6 +138,7 @@ function look() {
         separators: menu.separators,
       })),
       elements,
+      styles,
     },
   };
 }
@@ -105,7 +148,7 @@ async function settled(page) {
   await page.evaluate(() => window.snapshotTimers.stop());
   const until = Date.now() + GIVE_UP;
   for (let last = null; ; ) {
-    const now = await page.evaluate(look);
+    const now = await page.evaluate(look, { LOOKS, PSEUDO_LOOKS });
     const same = !now.moving && JSON.stringify(now.page) === last;
     if (same || Date.now() > until) {
       await page.evaluate(() => {

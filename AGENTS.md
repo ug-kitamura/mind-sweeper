@@ -31,6 +31,7 @@ Keep this file small. Do not add specs, design reasons or history here; write th
 - When adding an operation or putting one in one more place (a key, a menu, a button, an Obsidian command), add it to the catalog `src/ui/rules/commands.ts` and its name to a list (`keymap.ts`, `surfaces.ts` or `device.ts` in `src/ui/rules/`); do not write its wording, icon or conditions anywhere else. The steps are in "Source layout" of `docs/design-notes.md`.
 - In `src/ui/`, only the coordinator and `parts/commands.ts` may change the note, the selection or the folds; every other part reads `stage.editor` and asks through `CommandsPort` (the input field part alone also hands over what is typed, through `InputSession`).
 - When something is to differ between desktop, a tablet and a phone, add an entry to the table `src/ui/rules/device.ts` and read it; do not compare the kind of device anywhere else.
+- What the pointer does (mouse or touch) is a rule in `src/ui/rules/pointer.ts`. Computations of the view, and what stops its automatic motions (`STOPS`), are in `src/ui/rules/camera.ts`. The parts only carry them out.
 - Before committing, pushing or posting (files, commit messages, pull request titles and descriptions, comments), an AI assistant reviews the text for personal information that the shape rules of `npm run check:privacy` cannot find, such as a real name in a sentence or in a screenshot. People without an AI skip this; the shape rules are the gate (`openspec/specs/privacy-checks`).
 - When adding or changing wording, update both tables (`en` and `ja`) in `src/ui/rules/i18n.ts`.
 
@@ -47,7 +48,7 @@ npm run check:privacy    # shapes of personal information and secrets in the tra
 npm run test:unit  # tests without a screen (Markdown, tree, drop targets, selection, search, editing commands, key table, command catalog and menus; includes random tests)
 npm run test:e2e   # interaction tests in a browser; needs `npx playwright install chromium` the first time
 npm run test:e2e -- --only search,panel  # only these areas (test/e2e/<area>.cjs)
-node test/compare-builds.cjs <git ref>   # what the pages show after every step of the interaction tests, compared with that version of src/ and styles.css (about 20 minutes; --only as above)
+node test/compare-builds.cjs <git ref>   # what the pages show (text, places, computed styles) after every step of the interaction tests, compared with that version of src/ and styles.css; for a change that must keep behavior (about 20 minutes; --only as above)
 ```
 
 - After a change, pass `npm run lint`, `npm run build`, `npm run check:structure` and both test suites. Always run `npm run lint` before committing (the git hooks that `npm install` turns on run only the privacy check, on the staged files and the commit message).

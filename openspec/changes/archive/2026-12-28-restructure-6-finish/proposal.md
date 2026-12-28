@@ -8,7 +8,7 @@
 
 - 見た目の変わらない `styles.css` の整理、500 行に近いファイルの見直し、文書、見つけた事の一覧。
 - 動きは変えない。DOM、今あるクラス名、文言、Obsidian のコマンドの id はそのまま。
-- 設計は `openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md` の Decisions 5（端末のクラス）、14、16。始めるときに、そのときの main と突き合わせて、この変更の `design.md` に直す所を書く。
+- 設計は `openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md` の Decisions 5（端末のクラス）、14、16。段 5 までが入ったコードと突き合わせた細目は、この変更の `design.md`。
 
 ## Capabilities
 
@@ -18,8 +18,8 @@
 
 ### Modified Capabilities
 
-- `architecture`: 足す要件は、始めるときに決める（無ければ、仕様は変えずに archive する）。
+- `architecture`: 足す要件は 1 つ（組み替えの前後を比べる道具と、控える物）。
 
 ## Impact
 
-- `src/ui/` と `src/obsidian/`、単体テスト、`test/check-structure.mjs`、`docs/design-notes.md`、`AGENTS.md`。細目は `tasks.md`。
+- `test/e2e-snapshot.cjs`（計算済みのスタイル）、`styles.css`、`src/editor/state.ts`（分けるなら）、`docs/design-notes.md`、`docs/backlog.md`、`AGENTS.md`、仕様 `architecture`。細目は `tasks.md`。

@@ -10,5 +10,5 @@
 - [x] 3b.3 ポインターの部品に書き換えを書くと、ビルドが失敗することを確かめる
 - [x] 3b.4 構成の確かめに足す: `ui` で書ける `Editor` を読める場所。破ると失敗することを確かめる
 - [x] 3b.5 文書: `docs/design-notes.md`、`AGENTS.md`
-- [ ] 3b.6 確かめ一式が通る。PR を出し、GitHub Actions が通る
-- [ ] 3b.7 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする
+- [x] 3b.6 確かめ一式が通る。PR を出し、GitHub Actions が通る（確かめ一式は通った。PR を出す事と GitHub Actions の確かめは、このあと計画役が行う）
+- [x] 3b.7 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする（仕様の同期と archive は済んだ。GitHub Actions の確かめと PR のマージは、このあと計画役が行う）

@@ -1,7 +1,7 @@
 // Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify).
 // `run` is the one way a command of the catalog (rules/commands.ts) is carried out, and `state` tells a menu or a button how it stands.
 // Keys, menus, buttons and Obsidian commands all go through them; the pointer, the panel and the other parts call the functions here.
-// This is the only part that can change the note, the selection and the folds: the others see the editor as something to read.
+// This is the only part that holds the whole editor: the others see it as something to read (the input field part also has `InputSession`).
 import type { Mark } from "../../domain/markdown";
 import { Direction, lastVisible, nearestChild, verticalNeighbour } from "../../domain/navigation";
 import { ReadonlyNode, Zone, isMultiline } from "../../domain/tree";

@@ -59,7 +59,7 @@ export class Stage {
 
   constructor(
     container: HTMLElement,
-    /** The state of the open note, to read. What changes it goes through the commands part (parts/commands.ts). */
+    /** The state of the open note, to read. Parts change it through the commands part (parts/commands.ts), and what is typed through `InputSession`. */
     readonly editor: EditorReader,
     public options: MapOptions,
     /** What is particular to the device it runs on. Parts read the entry they need; none asks for the kind of device. */

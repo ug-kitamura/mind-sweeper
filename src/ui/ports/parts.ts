@@ -243,7 +243,8 @@ export interface ClipboardPort {
 
 /**
  * Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify).
- * The other parts can only read the editor, so everything that changes the note, the selection or the folds is asked for here.
+ * The other parts can only read the editor, so they ask here for every change of the note, the selection or the folds
+ * (apart from what is typed in a field, which the input field part hands over through `InputSession`).
  */
 export interface CommandsPort {
   /** Carries out a command of the catalog (rules/commands.ts), on target or on the selected node. false when a key with this command should go on. */

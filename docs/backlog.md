@@ -13,8 +13,13 @@ The notes of what was decided in the early interviews are in "後続の変更" o
 - Undo: after a change made by a finger, offering "Undo" in the message at the bottom right for a few seconds (the two buttons at the bottom left are the first step; see `add-undo-redo-menus`). Showing the two buttons on desktop too, at the same place, if they are missed there
 - For the `[[` suggestions: specifying headings, blocks and aliases, and the inputs of code, quotes and tables
 - Reading setext headings (the form with `===` or `---` on the next line) as headings
+- Three things found while the pointer rules were taken apart (`restructure-4-pointer`, 2026-12-28), older than that change and left as they were:
+  - A pen on a phone or a tablet has the momentum of the pan, as a finger has. The spec (`pointer-operations`, "Momentum after a fast swipe") says the pen has none. One of the two has to change; in the code it is the entry `momentum` of `POINTERS` (`src/ui/rules/pointer.ts`), which a finger and a pen share
+  - On a phone or a tablet, the root keeps the look of a lifted node (the ring and the shadow, `is-lifted`) after it was held for half a second and then moved, which pans the view. The look goes away with the next tap on the root, or when the note or a fold changes
+  - Two pointers at once (a mouse on a PC with a touch screen that is carrying a node, and a finger that lands): the press of the second takes the place of the first without ending it, so the label of the carried node stays on the map until the map is closed, a marked drop place stays marked, and the carried node stays pale until it is pressed again
 - A test that can fail by timing: the interaction step "Images and videos: a thumbnail shown before is drawn again at once from its reduced copy, at its final size" timed out once waiting for the four reduced copies (`copies.size === 4`) in a full run of `npm run test:e2e` (2026-12-27). It passed alone and in the three full runs after that. Which copy was not made is not known yet
 - A step of `test/compare-builds.cjs` that differs by timing: "Phone and tablet: a node held and then moved …" ended 1px apart in one of two comparisons (2026-12-27), because the view scrolls in real time while the finger passes an edge of the map. The comparison now allows for it (`REAL_TIME_STEPS`)
+- Another step of `test/compare-builds.cjs` that differed by timing: "Images and videos: previous and next cycle …" showed one thumbnail as a canvas (its reduced copy) on one side and as the video itself on the other, in one full comparison (2026-12-28); the media steps compared alone were the same. It is the same wait as the test above: the reduced copy was not made yet when the picture of the screen was taken
 
 ## Findings of the community review (0.1.0)
 

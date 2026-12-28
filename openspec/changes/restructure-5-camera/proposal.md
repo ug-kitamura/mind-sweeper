@@ -8,7 +8,7 @@
 
 - ビューの計算（全体表示、拡大の中心、見える所へ寄せる、中央に置く）を、画面を使わない関数（`src/ui/rules/camera.ts`）にする。ビューの自動の動きを何が止めるかを、1 つの表に書く。
 - 動きは変えない。DOM、今あるクラス名、文言、Obsidian のコマンドの id はそのまま。
-- 設計は `openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md` の Decisions 9。始めるときに、そのときの main と突き合わせて、この変更の `design.md` に直す所を書く。
+- 設計は `openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md` の Decisions 9。段 4 までが入ったコードと突き合わせた細目は、この変更の `design.md`。
 
 ## Capabilities
 

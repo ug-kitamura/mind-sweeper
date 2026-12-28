@@ -44,8 +44,9 @@ export type Motion = "pan" | "glide" | "centerKeep" | "refit";
 
 /**
  * What happens to the view, and the motions it stops. The viewport stops a motion only through this table (its `stop`), also a motion that
- * has come to its own end. Situations that stop the same motions have a row each. A motion that is not in a row goes on: an arrow key, for
- * example, does not stop a glide itself; the first frame of the pan it starts does (`panTakesOver`).
+ * has come to its own end (refitting alone ends without a row: its time is over). Situations that stop the same motions have a row each.
+ * A motion that is not in a row goes on: an arrow key, for example, does not stop a glide itself; the first frame of the pan it starts does
+ * (`panTakesOver`).
  */
 export const STOPS = {
   /** Another note is loaded: it is not kept fitted for what was asked on the previous one. */

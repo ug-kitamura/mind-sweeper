@@ -22,4 +22,4 @@
 
 ## Impact
 
-- `src/ui/` と `src/obsidian/`、単体テスト、`test/check-structure.mjs`、`docs/design-notes.md`、`AGENTS.md`。細目は `tasks.md`。
+- `src/ui/`（`rules/camera.ts`、`parts/viewport.ts`、`ports/parts.ts` のコメント）、単体テスト（`test/camera.test.ts`）、`docs/design-notes.md`、`docs/backlog.md`。`src/obsidian/`、`test/check-structure.mjs`、`AGENTS.md` は変えない。細目は `tasks.md`。

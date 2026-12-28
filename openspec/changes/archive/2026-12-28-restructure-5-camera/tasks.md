@@ -8,5 +8,5 @@
 - [x] 5.2 `src/ui/rules/camera.ts` を作る（計算と、止める決まりの表）。5.1 のテストが通る
 - [x] 5.3 `parts/viewport.ts` が、表を通してだけ自動の動きを止める形にする。動きを直接止める代入が残っていないことを、検索で確かめる
 - [x] 5.4 文書: `docs/design-notes.md`
-- [ ] 5.5 確かめ一式が通る。PR を出し、GitHub Actions が通る
-- [ ] 5.6 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする
+- [x] 5.5 確かめ一式が通る。PR を出し、GitHub Actions が通る（手元の確かめ一式は通った。前後の比べは 185 手順で違い 0。PR と GitHub Actions は計画役がこのあと行う）
+- [x] 5.6 仕様を同期して、この変更を archive する（Sonnet）。GitHub Actions が全部通ったら、PR をマージする（仕様の同期と archive は済み。PR のマージは、GitHub Actions が全部通ってから計画役が行う）

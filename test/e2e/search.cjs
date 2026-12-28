@@ -189,4 +189,32 @@ module.exports = async ({
     await key("Control+z");
     assert.equal(await text(), SAMPLE);
   });
+
+  await step("Search: an arrow key that scrolls the view right after a jump ends keeping the node centered. A node that changes size then does not bring the view back", async () => {
+    await open();
+    await key("Control+f");
+    await page.keyboard.type("ドラッグ");
+    await settle();
+    assert.equal(await selected(), "ドラッグで移動");
+    await centered("ドラッグで移動");
+    await key("Escape");
+    // Nothing is to the right of this node, so the key scrolls the view
+    await key("ArrowRight");
+    assert.equal(await selected(), "ドラッグで移動");
+    const moved = await pan();
+    // Another node gets taller, as when a thumbnail loads, within the 1.5 seconds a centered node is kept
+    await page.evaluate(() => {
+      const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "目的");
+      el.children[3].style.paddingBottom = "40px";
+    });
+    await settle();
+    const after = await pan();
+    assert.ok(Math.abs(after.x - moved.x) < 1, JSON.stringify([moved, after]));
+    const b = await need("ドラッグで移動");
+    const rootX = await page.evaluate(() => {
+      const r = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      return r.x + r.width / 2;
+    });
+    assert.ok(Math.abs(b.x + b.w / 2 - rootX) > 20, "back at the center: " + JSON.stringify(b));
+  });
 };

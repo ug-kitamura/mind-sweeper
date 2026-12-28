@@ -1,7 +1,7 @@
 ## 1. Pictures
 
 - [x] 1.1 Sample notes (English and Japanese) for a table, a code block and a quote
-- [x] 1.2 Three stills per language in `assets/`
+- [x] 1.2 One still per language in `assets/`, with the three kinds in one map
 - [x] 1.3 A sample video without sound, and the animation of dropping, enlarging, resizing and playing it, per language
 
 ## 2. Documents

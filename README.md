@@ -152,11 +152,7 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 
 A code block, a quote or a table becomes one node as a whole, and a table is shown as a table. `F2` edits it as Markdown; `Enter` confirms and `Alt+Enter` inserts a new line. Tall ones are shown only partway. `→`, or a click on the mark at the bottom, shows the whole.
 
-<img src="assets/node-table.png" alt="A table inside one node, cut partway, with a mark at the bottom that shows the whole" width="946">
-
-<img src="assets/node-code.png" alt="A code block as one node, shown whole" width="790">
-
-<img src="assets/node-quote.png" alt="A quote as one node, shown whole" width="761">
+<img src="assets/blocks.png" alt="One map with a table cut partway with a mark at the bottom that shows the whole, a quote shown whole, and a code block shown whole, each as one node" width="946">
 
 A comment that starts at the beginning of a line (`<!-- memo -->` or `%% memo %%`, also over several lines) becomes one node as a whole in the same way. Comments that disappear in Obsidian's reading view are shown on the map as written, in a faint color. Lines inside that start with `# ` or `- ` do not become headings or items. A bullet or heading whose text is only a comment (`- <!-- memo -->`) is shown in a faint color too. A comment in the middle of a sentence (`text <!-- memo --> more text`) stays part of the text node, and only the comment is shown in a faint color. Comments are hidden during presentation mode (when an item whose text is only a comment has children, a node with just its marker remains and the children are shown under it).
 

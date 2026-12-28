@@ -159,3 +159,10 @@ The release workflow MUST create a GitHub artifact attestation (build provenance
 #### Scenario: Obsidian older than the minimum
 - **WHEN** someone on Obsidian 1.6.0 looks for updates of the plugin
 - **THEN** Obsidian offers 0.1.0 (whose entry in `versions.json` is `1.5.7`), not a later version
+
+### Requirement: APIs newer than the minimum Obsidian version
+A call of an Obsidian API that is newer than `minAppVersion` MUST be guarded with `requireApiVersion()` for the version that introduced it, in the same function as the call, also where the surrounding code only runs on that version or later, so that the community review can tell that the call is safe.
+
+#### Scenario: Redrawing the settings tab
+- **WHEN** the settings tab redraws itself with `update()` (Obsidian 1.13.0 or later) after the language changes, while `minAppVersion` is `1.8.7`
+- **THEN** the function that calls `update()` calls it only where `requireApiVersion("1.13.0")` is true

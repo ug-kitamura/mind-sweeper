@@ -24,7 +24,7 @@ The review of release 0.1.2 (commit `1078884`, 2026-12-27) failed with one error
 
 | Finding | Where | What was done |
 | --- | --- | --- |
-| **Error:** Uses Obsidian APIs newer than the declared `minAppVersion` (`obsidianmd/no-unsupported-api`) | `src/obsidian/settings-tab.ts` (`update()`, since 1.13.0) | **Fixed in 0.1.3.** The call is guarded with `requireApiVersion("1.13.0")`. The local lint does not report it; use "Review branch" on the dashboard before a release |
+| **Error:** Uses Obsidian APIs newer than the declared `minAppVersion` (`obsidianmd/no-unsupported-api`) | `src/obsidian/settings-tab.ts` (`update()`, since 1.13.0) | **Fixed in 0.1.3.** The call is guarded with `requireApiVersion("1.13.0")`, in the same function as the call (the review did not accept a check outside the timer's function). The local lint does not report it; use "Review branch" on the dashboard before a release |
 
 ### Releases
 

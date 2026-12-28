@@ -6,6 +6,5 @@
 
 ## 2. Release
 
-- [ ] 2.1 "Review branch" on the community dashboard shows no error for this branch
-- [ ] 2.2 Raise the version to 0.1.3 (`manifest.json`, `package.json`, `versions.json`), archive this change, tag and release
-- [ ] 2.3 Bring the fix into `main`
+- [x] 2.1 "Review branch" on the community dashboard shows no error for this branch
+- [x] 2.2 Raise the version to 0.1.3 (`manifest.json`, `package.json`, `versions.json`) and archive this change; the tag and the bringing into `main` follow the archive

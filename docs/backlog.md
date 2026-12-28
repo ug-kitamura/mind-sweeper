@@ -22,7 +22,7 @@ The notes of what was decided in the early interviews are in "後続の変更" o
   - On a phone or a tablet, only bringing a node into view (`Viewport.reveal`) allows for the on-screen keyboard. Centering a node (a jump from the search, while the keyboard is up) uses the whole pane, so where the keyboard covers the pane without resizing it the node can end up near or behind the keyboard. Read in the code, not seen on a device
 - A test that can fail by timing: the interaction step "Images and videos: a thumbnail shown before is drawn again at once from its reduced copy, at its final size" timed out once waiting for the four reduced copies (`copies.size === 4`) in a full run of `npm run test:e2e` (2026-12-27). It passed alone and in the three full runs after that. Which copy was not made is not known yet
 - A step of `test/compare-builds.cjs` that differs by timing: "Phone and tablet: a node held and then moved …" ended 1px apart in one of two comparisons (2026-12-27), because the view scrolls in real time while the finger passes an edge of the map. The comparison now allows for it (`REAL_TIME_STEPS`)
-- Another step of `test/compare-builds.cjs` that differed by timing: "Images and videos: previous and next cycle …" showed one thumbnail as a canvas (its reduced copy) on one side and as the video itself on the other, in one full comparison (2026-12-28); the media steps compared alone were the same. It is the same wait as the test above: the reduced copy was not made yet when the picture of the screen was taken
+- Another step of `test/compare-builds.cjs` that differed by timing: "Images and videos: previous and next cycle …" showed one thumbnail as a canvas (its reduced copy) on one side and as the video itself on the other, in one full comparison (2026-12-28), and the same way once more in the review of `restructure-6-finish`; the media steps compared alone were the same. It is the same wait as the test above: the reduced copy was not made yet when the picture of the screen was taken
 
 ## Tidying of `styles.css` that was left (`restructure-6-finish`, 2026-12-28)
 
@@ -31,7 +31,7 @@ That change put in only what `test/compare-builds.cjs` can show to be the same: 
 - The two buttons of the viewer (`mind-sweeper-viewer-play`, `mind-sweeper-viewer-button`) could join the base of the buttons, the previous and next buttons could share their place, and the viewer and the help could share the rule of the backdrop: no step ends with the viewer open
 - The two rules of `.mind-sweeper-root textarea.mind-sweeper-block-field` could be one, and `border: none` is written twice for that field: no step ends with it open
 - `is-off` of the Edit button and of undo and redo could be one rule (no step ends with a dimmed Edit button), and so could what hides them during a presentation (no step ends with a presentation on a phone or a tablet)
-- The five rules that name the parts of Obsidian's header text during a presentation could be written with `:is()`: some of those parts are not in the test page
+- The five selectors that name the parts of Obsidian's header text during a presentation could be written as one with `:is()`: some of those parts are not in the test page
 - Left as they are on purpose: rules that repeat a declaration with another strength (the monospace of code, the color of comments), the label and the checkbox, which have the same six declarations for different reasons, and the `is-editing` rules, which stand next to what they hide
 
 ## Findings of the community review (0.1.0)

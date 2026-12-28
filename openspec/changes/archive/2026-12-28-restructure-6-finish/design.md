@@ -60,9 +60,9 @@
 
 画面の控え（6.0）:
 
-- プロパティの一覧は `test/e2e-snapshot.cjs` の `LOOKS`（53 個）と `PSEUDO_LOOKS`（それに 9 個）。Decisions 1 の一覧に、要素の四角を変えずに見た目が変わる物を足した: `background-clip` `mask-image` `clip-path` `object-fit` `font-family` `font-variant-numeric` `font-variant-ligatures` `padding` `text-align` `white-space` `text-overflow` `outline-offset` `resize`（`styles.css` が使っている物と、文字が四角の中のどこに出るかを決める物）。
+- プロパティの一覧は `test/e2e-snapshot.cjs` の `LOOKS`（59 個）と `PSEUDO_LOOKS`（それに 7 個）。Decisions 1 の一覧に、要素の四角を変えずに見た目が変わる物を足した: `background-clip` `mask-image` `clip-path` `object-fit` `font-family` `font-variant-numeric` `font-variant-ligatures` `padding` `text-align` `white-space` `text-overflow` `outline-offset` `resize`（`styles.css` が使っている物と、文字が四角の中のどこに出るかを決める物）。見直しで、さらに 6 個を足した: `transform`（半回転は正方形の四角を変えない。展開の印が使う）、`position`（重なりの順）、`vertical-align` `align-items` `justify-content` `overflow-wrap`（文字の出る場所）。マップの `transform` は見ている場所そのものなので、実時間で終わりがずれる手順では `style` と同じ幅を許す。一覧は決めた物だけなので、一覧にない性質は、何かが動かなければ見えない。
 - 値の組はページごとに `styles` に 1 度だけ書き、要素は番号（`computed` `before` `after`）で指す。番号は出てきた順なので、比べるときは番号ではなく、指している値を比べる。違いは `color: "…" → "…"`、`::before content: "…" → "…"` の形で出る。計算済みの値は、幅を持たせず、完全に同じかで比べる。
-- 確かめ (a): 段 6 の前の `src/` と `styles.css` どうしの全部の比べ（185 件）は、違い 0。揺れる値は無かったので、外した値は無い。1 回の比べは 20 分 45 秒（前の道具は、片側だけで 9 分 57 秒。ほぼ同じ）。控えは、片側で 39 MB から 74 MB になった。
+- 確かめ (a): 段 6 の前の `src/` と `styles.css` どうしの全部の比べ（185 件。見直しで足す前の一覧）は、違い 0。揺れる値は無かったので、外した値は無い。1 回の比べは 20 分 45 秒（前の道具は、片側だけで 9 分 57 秒。ほぼ同じ）。控えは、片側で 39 MB から 74 MB になった。
 - 確かめ (b): 一時の写しで、`.mind-sweeper-label` の色の混ぜ方を 65% から 64% に変えた物と、`.mind-sweeper-fold::before` の `content` を `""` から `"·"` に変えた物を、別々に比べた（`--only start-states`）。どちらも 4 件中 3 件で違いが出て、変えた要素とプロパティの名前が出た。色のほうは、前の道具では違い 0 だった。
 
 `styles.css`（6.1）:
@@ -82,3 +82,8 @@
 - 「Source layout」に無かったのは、`domain/comments.ts` と `domain/placement.ts`、それに比べの道具 3 つ（`compare-builds.cjs` `e2e-snapshot.cjs` `e2e-steps.cjs`）。足した。
 - `AGENTS.md` に足したのは 1 行（ポインターの決まりとカメラの場所）と、比べの道具の説明の言葉。コマンドと端末の行は、もうあった。
 - `docs/backlog.md` には、Decisions 5 の一覧の物が、もう全部あった。足したのは、`styles.css` の残した物だけ。
+
+見直し:
+
+- `styles.css` は、宣言を 1 つずつ前後で突き合わせて確かめた（`origin/main` との違いは、消した `right: -13px` 1 つだけ。同じ要素に当たりうる、同じ強さの宣言で順番が入れ替わったのは、同じ値の物だけ）。戻した物は無い。
+- 確かめ一式は通った。全部の比べは 2 回流した。1 回目は、手順 117（画像と動画の前後）の 1 枚のサムネイルだけが違った（`docs/backlog.md` に書いてある時間の揺れ）。media だけの比べは違い 0、2 回目の全部の比べは 185 件で違い 0。

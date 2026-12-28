@@ -38,13 +38,14 @@ function near(a, b, room) {
 /** What the numbers on an element's entry stand for: its computed styles, and those of its `::before` and `::after`. */
 const looksOf = (page, element) => ["computed", "before", "after"].map((name) => page.styles[element[name]] ?? null);
 
-/** The computed styles that differ between two elements, as "name: before → after". */
-function styleDifferences(a, b) {
+/** The computed styles that differ between two elements, as "name: before → after". `room` is for `transform`, as for `style`. */
+function styleDifferences(a, b, room) {
   return ["", "::before ", "::after "].flatMap((prefix, i) => {
     const [x, y] = [a[i], b[i]];
     if (!x || !y) return x === y ? [] : [prefix + (x ? "is gone" : "is new")];
     return Object.keys(x)
-      .filter((name) => x[name] !== y[name])
+      // The computed `transform` of the map holds where the view is, which the steps that depend on real time may end apart
+      .filter((name) => !near(x[name], y[name], name === "transform" && room !== ROUNDING ? room : 0))
       .map((name) => `${prefix}${name}: ${JSON.stringify(x[name])} → ${JSON.stringify(y[name])}`);
   });
 }
@@ -93,7 +94,7 @@ function pageDifferences(a, b, room) {
   if (a.elements.length !== b.elements.length) out.push(`${a.elements.length} elements → ${b.elements.length}`);
   for (let i = 0; i < count; i++) {
     const [x, y] = [a.elements[i], b.elements[i]];
-    const found = x && y ? [...elementDifferences(x, y, room), ...styleDifferences(looksOf(a, x), looksOf(b, y))] : [x ? "is gone" : "is new"];
+    const found = x && y ? [...elementDifferences(x, y, room), ...styleDifferences(looksOf(a, x), looksOf(b, y), room)] : [x ? "is gone" : "is new"];
     if (found.length) out.push(place(x ? a.elements : b.elements, i) + "\n      " + found.join("\n      "));
   }
   return out;

@@ -3,7 +3,8 @@
 // Each part writes, in its Needs at the top, "who it uses and which of their methods" with Pick. The coordinator (mind-map.ts) creates the parts and passes them.
 import type { Mark, RangeMark } from "../../domain/markdown";
 import type { MediaKind } from "../../domain/media";
-import type { ReadonlyNode } from "../../domain/tree";
+import type { ReadonlyNode, Zone } from "../../domain/tree";
+import type { ActionName } from "../../editor/input-rules";
 import type { CommandName, CommandState, ShownCommand } from "../rules/commands";
 import type { MapMessage } from "./host";
 
@@ -240,13 +241,27 @@ export interface ClipboardPort {
   pasteInto(node: ReadonlyNode): Promise<void>;
 }
 
-/** Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify). */
+/**
+ * Commands from the screen: the editor's commands plus the screen's follow-up (bring into view, start input, notify).
+ * The other parts can only read the editor, so they ask here for every change of the note, the selection or the folds
+ * (apart from what is typed in a field, which the input field part hands over through `InputSession`).
+ */
 export interface CommandsPort {
   /** Carries out a command of the catalog (rules/commands.ts), on target or on the selected node. false when a key with this command should go on. */
   run(command: CommandName, target?: ReadonlyNode): boolean;
   /** How a command stands right now, for a menu item or a button. */
   state(command: ShownCommand, target?: ReadonlyNode): CommandState;
+  /** Settles the open input field before something that is not a command of the editor. action is its name in the table `INPUT_RULES`. */
+  settleInput(action: ActionName): void;
   select(node: ReadonlyNode, reveal?: boolean): void;
+  /** Puts back a selection from before, in the order selected. */
+  restoreSelection(ids: readonly number[]): void;
+  /** Selects the visible nodes from the first selected node to this node. */
+  pickRange(node: ReadonlyNode): void;
+  /** Adds the node to the selection, or removes it. */
+  togglePick(node: ReadonlyNode): void;
+  /** If several are selected, goes back to only the last one being selected. */
+  clearPicked(): void;
   addChild(parent?: ReadonlyNode): void;
   edit(node?: ReadonlyNode, initial?: string): void;
   toggleFormat(mark: Mark): void;
@@ -255,6 +270,10 @@ export interface CommandsPort {
   copyText(nodes?: ReadonlyNode[]): string;
   cutText(nodes?: ReadonlyNode[]): string;
   pasteText(text: string, node?: ReadonlyNode): void;
+  /** Deletes the nodes with their children. Without nodes, all selected nodes. */
+  deleteNodes(nodes?: ReadonlyNode[]): void;
+  /** Moves the nodes that were dragged, together. When one node moved, selectAfter is selected; when several moved, they all stay selected. */
+  moveNodes(nodes: ReadonlyNode[], target: ReadonlyNode, zone: Zone, selectAfter: number): void;
   toggleCheck(node?: ReadonlyNode): void;
   toggleFold(node?: ReadonlyNode): void;
   /** Jumps to a node: unfolds its folded ancestors, selects it and centers it on screen. */

@@ -80,8 +80,8 @@ export class MindMap implements MapPort {
     p.thumbs = new NodeMedia(stage, p);
     p.finder = new SearchController(stage, p);
     p.messages = new Messages(stage);
-    p.commands = new Commands(stage, p);
-    p.input = new InlineEditor(stage, p);
+    p.commands = new Commands(stage, this.editor, p);
+    p.input = new InlineEditor(stage, this.editor, p);
     p.suggest = new LinkSuggest(stage, p);
     p.range = new FieldRange(stage, p);
     p.keys = new Keyboard(stage, p);

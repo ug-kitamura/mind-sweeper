@@ -8,7 +8,7 @@ import { carriedFiles } from "../widgets/dom";
 type Needs = {
   input: Pick<InputPort, "editing" | "focus">;
   range: Pick<RangePort, "insertText">;
-  commands: Pick<CommandsPort, "pasteText">;
+  commands: Pick<CommandsPort, "pasteText" | "clearPicked">;
   files: FilePort;
 };
 
@@ -98,7 +98,7 @@ export class FileDrop implements DropPort {
   addLinks(texts: string[], node: ReadonlyNode = this.stage.editor.selected): void {
     const target = this.stage.editor.node(node.id);
     if (this.stage.destroyed || !texts.length || !target || isBlock(target)) return;
-    this.stage.editor.clearPicked();
+    this.to.commands.clearPicked();
     this.to.commands.pasteText(texts.join("\n"), target);
   }
 

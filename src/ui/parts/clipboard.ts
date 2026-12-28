@@ -1,15 +1,14 @@
 // Clipboard: copy, cut, paste. From the keys they come as the browser's events; from the menu the clipboard is read and written here.
 import type { ReadonlyNode } from "../../domain/tree";
-import type { ClipboardPort, CommandsPort, DropPort, InputPort, LayoutPort, MessagesPort } from "../ports/parts";
+import type { ClipboardPort, CommandsPort, DropPort, InputPort, MessagesPort } from "../ports/parts";
 import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
 import { carriedFiles } from "../widgets/dom";
 
 type Needs = {
-  layout: Pick<LayoutPort, "show">;
   input: Pick<InputPort, "editing">;
   drop: DropPort;
-  commands: Pick<CommandsPort, "selection" | "copyText" | "cutText" | "pasteText">;
+  commands: Pick<CommandsPort, "selection" | "copyText" | "cutText" | "pasteText" | "deleteNodes" | "clearPicked">;
   messages: MessagesPort;
   t: Translate;
 };
@@ -58,7 +57,7 @@ export class Clipboard implements ClipboardPort {
     const text = this.to.commands.copyText(nodes);
     if (!text) return;
     e.clipboardData.setData("text/plain", text);
-    if (cut && this.stage.editor.remove(nodes)) this.to.layout.show(this.stage.editor.selectedId);
+    if (cut) this.to.commands.deleteNodes(nodes);
   }
 
   paste(e: ClipboardEvent): void {
@@ -74,7 +73,7 @@ export class Clipboard implements ClipboardPort {
       return;
     }
     e.preventDefault();
-    this.stage.editor.clearPicked();
+    this.to.commands.clearPicked();
     if (files.length) void this.to.drop.addFiles(files, this.stage.editor.selected, true);
     else this.to.commands.pasteText(e.clipboardData.getData("text/plain"));
   }

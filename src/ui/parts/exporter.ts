@@ -1,6 +1,6 @@
 // Export: the steps to turn a branch into a picture (wait for things to settle, remove the selection color, decide the range, restore). The drawing tool is export-image.
 import type { ReadonlyNode } from "../../domain/tree";
-import type { EdgesPort, LayoutPort, MapPort, NodesPort } from "../ports/parts";
+import type { CommandsPort, EdgesPort, LayoutPort, MapPort, NodesPort } from "../ports/parts";
 import { Stage, isBoxed } from "../stage";
 import { ExportImage, renderWorld } from "../widgets/export-image";
 
@@ -9,6 +9,7 @@ type Needs = {
   layout: Pick<LayoutPort, "idle" | "place">;
   nodes: Pick<NodesPort, "sync" | "setExporting">;
   edges: Pick<EdgesPort, "draw" | "setExportTop">;
+  commands: Pick<CommandsPort, "settleInput">;
 };
 
 export class Exporter {
@@ -22,7 +23,7 @@ export class Exporter {
    * Neither the file nor the selection, zoom, position or folds change.
    */
   async run(node: ReadonlyNode = this.stage.editor.root): Promise<ExportImage | null> {
-    this.stage.editor.settleInput("exportImage");
+    this.to.commands.settleInput("exportImage");
     const top = this.stage.editor.node(node.id);
     if (!top || this.stage.destroyed) return null;
     // After rendering and layout have settled (children just unfolded, thumbnails still loading)

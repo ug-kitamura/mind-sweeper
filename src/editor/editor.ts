@@ -17,6 +17,7 @@ import { isSamePlace } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { selectionAfterRemoval } from "../domain/selection";
 import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, NodeKind, relink, Zone } from "../domain/tree";
+import type { EditorReader, InputSession } from "./access";
 import { ActionName } from "./input-rules";
 import { planLine } from "./line-commit";
 import { EditorState, Failure, MoveResult, NodeRef } from "./state";
@@ -28,7 +29,7 @@ let lastCopy: { text: string; nodes: MapNode[] } | null = null;
 
 const sameText = (a: string, b: string): boolean => a.replace(/\r\n?/g, "\n") === b.replace(/\r\n?/g, "\n");
 
-export class Editor extends EditorState {
+export class Editor extends EditorState implements EditorReader, InputSession {
   // ------------------------------------------------------------------ Add, remove, paste
 
   /** Adds a child and makes it a draft waiting for its title. Cannot be added to code, quotes or tables. */

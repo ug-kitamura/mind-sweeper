@@ -11,7 +11,7 @@ import { TOOL_SVG, lineIcon, setSvg } from "../widgets/icon-svg";
 import { MediaViewer, ViewerItem } from "../widgets/viewer";
 
 type Needs = {
-  commands: Pick<CommandsPort, "jumpTo">;
+  commands: Pick<CommandsPort, "settleInput" | "jumpTo">;
   input: Pick<InputPort, "focus">;
   resources: ResourcePort;
   t: Translate;
@@ -253,7 +253,7 @@ export class NodeMedia implements ThumbsPort {
 
   /** Opens the index-th image or video of a node in the viewer. */
   openViewer(node: ReadonlyNode, index = 0): void {
-    this.stage.editor.settleInput("openViewer");
+    this.to.commands.settleInput("openViewer");
     const all = this.allMedia();
     const first = all.findIndex((item) => item.nodeId === node.id);
     if (first < 0) return;

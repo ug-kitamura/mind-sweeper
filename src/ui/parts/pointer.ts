@@ -3,21 +3,22 @@ import { commentInner, linePrefix } from "../../domain/markdown";
 import { ReadonlyNode, isAncestorOrSelf, isBlock } from "../../domain/tree";
 import { Fingers } from "../fingers";
 import type { MenuPort } from "../ports/host";
-import type { CommandsPort, InputPort, KeysPort, LayoutPort, MapPort, RangePort, ThumbsPort, ViewportPort } from "../ports/parts";
+import type { CommandsPort, InputPort, KeysPort, RangePort, ThumbsPort, ViewportPort } from "../ports/parts";
 import type { Translate } from "../rules/i18n";
 import { Tracker, panMomentum } from "../rules/momentum";
 import { LABEL_ABOVE, LABEL_LEFT, LABEL_MARGIN, LABEL_START, RETURN_MS, edgeVelocity, labelHit } from "../rules/touch-drag";
 import type { Stage } from "../stage";
 
 type Needs = {
-  map: MapPort;
-  layout: Pick<LayoutPort, "show">;
   viewport: Pick<ViewportPort, "tx" | "ty" | "scale" | "moveTo" | "stopPan" | "releaseCenter" | "pinch" | "glide">;
   input: Pick<InputPort, "editing" | "focus">;
   range: Pick<RangePort, "setFieldRange" | "openEditMenu">;
   keys: Pick<KeysPort, "openMenuOnce">;
   thumbs: Pick<ThumbsPort, "openViewer">;
-  commands: Pick<CommandsPort, "select" | "selection" | "edit" | "toggleCheck" | "toggleFold">;
+  commands: Pick<
+    CommandsPort,
+    | "settleInput" | "select" | "restoreSelection" | "pickRange" | "togglePick" | "selection" | "edit" | "toggleCheck" | "toggleFold" | "moveNodes"
+  >;
   menus: Pick<MenuPort, "showNodeMenu" | "showMapMenu">;
   t: Translate;
 };
@@ -79,7 +80,7 @@ export class Pointer {
     private stage: Stage,
     private to: Needs,
   ) {
-    this.fingers = new Fingers(stage, to.viewport, () => this.cancel());
+    this.fingers = new Fingers(stage, to.viewport, to.commands, () => this.cancel());
   }
 
   down(e: PointerEvent): void {
@@ -96,7 +97,7 @@ export class Pointer {
     if (e.pointerType === "touch" && !this.fingers.down(e)) return;
     const node = this.stage.nodeFrom(target);
     if (node && e.button === 0) {
-      this.stage.editor.settleInput("pressNode");
+      this.to.commands.settleInput("pressNode");
       const current = this.stage.editor.node(node.id);
       if (!current) return;
       this.to.input.focus();
@@ -104,8 +105,8 @@ export class Pointer {
       const onLink = !this.stage.editor.readOnly && !!target.closest("a, input, button");
       if (!this.stage.editor.readOnly && !onLink && (e.shiftKey || e.ctrlKey || e.metaKey)) {
         // Shift+click selects everything in between; Ctrl+click adds or removes one at a time. Neither folds nor drags
-        if (e.shiftKey) this.stage.editor.pickRange(current);
-        else this.stage.editor.togglePick(current);
+        if (e.shiftKey) this.to.commands.pickRange(current);
+        else this.to.commands.togglePick(current);
         return;
       }
       // When one of several selected nodes is pressed, leave the selection as it is so that a drag can move them all
@@ -138,7 +139,7 @@ export class Pointer {
       if (thumb) e.preventDefault();
       return;
     }
-    this.stage.editor.settleInput("pressCanvas");
+    this.to.commands.settleInput("pressCanvas");
     this.to.input.focus();
     this.press = {
       kind: "pan", pointerId: e.pointerId, x: e.clientX, y: e.clientY, tx: this.to.viewport.tx, ty: this.to.viewport.ty,
@@ -330,10 +331,7 @@ export class Pointer {
       const nodes = dragIds.map((id) => this.stage.editor.node(id)).filter((n): n is ReadonlyNode => !!n);
       const target = this.stage.editor.node(drop.id);
       // When one node moved, select it. When several moved, keep them all selected
-      if (nodes.length === dragIds.length && target && this.stage.editor.moveAll(nodes, target, drop.zone, dragId)) {
-        this.to.layout.show(this.stage.editor.selectedId);
-        this.to.map.refresh();
-      }
+      if (nodes.length === dragIds.length && target) this.to.commands.moveNodes(nodes, target, drop.zone, dragId);
     } else if (clicked?.lifted) {
       // Held and lifted without moving: the menu of that node, at the finger. A finger that moved never gets here
       const node = this.stage.editor.node(clicked.id);
@@ -445,7 +443,7 @@ export class Pointer {
     if (!node) {
       // The background: the menu of the whole map. The input is committed first, so the menu knows what can be undone.
       // The selection stays as it is
-      this.stage.editor.settleInput("mapMenu");
+      this.to.commands.settleInput("mapMenu");
       this.to.input.focus();
       this.to.menus.showMapMenu({ x: e.clientX, y: e.clientY });
       return;
@@ -454,7 +452,7 @@ export class Pointer {
   }
 
   private openNodeMenu(node: ReadonlyNode, at: { x: number; y: number }): void {
-    this.stage.editor.settleInput("nodeMenu");
+    this.to.commands.settleInput("nodeMenu");
     const current = this.stage.editor.node(node.id);
     if (!current) return;
     // When one of several selected nodes is right-clicked, leave the selection as it is (so they can be copied, cut or deleted together)

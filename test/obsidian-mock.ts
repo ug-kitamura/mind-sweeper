@@ -354,3 +354,8 @@ function customIcon(id: string): Element | null {
 export function setIcon(el: HTMLElement, icon: string): void {
   el.dataset.icon = icon;
 }
+
+/** The stand-in behaves as an Obsidian older than every guarded API, so guarded calls are skipped. */
+export function requireApiVersion(_version: string): boolean {
+  return false;
+}

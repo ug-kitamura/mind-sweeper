@@ -1,6 +1,6 @@
 /**
  * The icon (emoji) at the start of a node's line: the list, and reading and writing the emoji in the text.
- * The line shapes come from lucide (https://lucide.dev, ISC license). ui/icon-svg.ts puts them on screen.
+ * The line shapes come from lucide (https://lucide.dev, ISC license). ui/widgets/icon-svg.ts puts them on screen.
  */
 
 export interface NodeIcon {
@@ -88,7 +88,7 @@ export const NODE_ICONS: NodeIcon[] = [
     emoji: "📌",
     svg: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   },
-  // A node icon, not the search feature (the same shape as TOOL_SVG.search in ui/icon-svg.ts)
+  // A node icon, not the search feature (the same shape as TOOL_SVG.search in ui/widgets/icon-svg.ts)
   { id: "magnifier", emoji: "🔍", svg: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>' },
   // ---- Reactions
   {

@@ -23,6 +23,14 @@ const TREE_WRITER = "src/domain/operations.ts";
 /** The folder of screen parts, and the coordinator that connects them. A part may not read other parts or the coordinator (not even types). */
 const UI_PARTS = "src/ui/parts/";
 const UI_COORDINATOR = "src/ui/mind-map.ts";
+/** The folder of what decides without the screen. That it does not use the screen is checked by the types (tsconfig.core.json). */
+const UI_RULES = "src/ui/rules/";
+/** The folder of the small screen tools, which know nothing of the map. */
+const UI_WIDGETS = "src/ui/widgets/";
+/** The kinds of device. Only these two files may write them: the table of what differs between the devices, and the reader of Obsidian's `Platform`. */
+const DEVICE_KINDS = ["desktop", "tablet", "phone"];
+const DEVICE_TABLE = "src/ui/rules/device.ts";
+const PLATFORM_READER = "src/obsidian/device.ts";
 /** Earlier prefixes of CSS classes and variables. It is `mind-sweeper-` now. They must not remain in source or styles. */
 const OLD_PREFIX = /(^|[^a-z])hmm-/;
 const STYLES = "styles.css";
@@ -51,11 +59,19 @@ function rankOf(file) {
   return file === ENTRY ? LAYERS.length - 1 : LAYERS.indexOf(layerOf(file));
 }
 
+/** The folder of a part that is a folder (its index.ts is the part, the other files are private to it). null for everything else. */
+function partFolderOf(file) {
+  const [name, ...rest] = file.startsWith(UI_PARTS) ? file.slice(UI_PARTS.length).split("/") : [];
+  return rest.length > 0 ? `${UI_PARTS}${name}/` : null;
+}
+
+/** The line of a node of the syntax tree. */
+const lineIn = (source, node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+
 /** Reads the imports of that file. Type-only imports are marked typeOnly. */
-function importsOf(file, text) {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.ES2020, true);
+function importsOf(source) {
   const found = [];
-  const lineOf = (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  const lineOf = (node) => lineIn(source, node);
   const typeOnlyClause = (clause) => {
     if (!clause) return false;
     if (clause.isTypeOnly) return true;
@@ -86,6 +102,20 @@ function importsOf(file, text) {
   };
   visit(source);
   return found;
+}
+
+/** Reports a kind of device written outside its two files (in a value or in a type), and `Platform` read outside its one file (imported, or taken from the whole module). */
+function reportDevice(file, source) {
+  const visit = (node) => {
+    if (ts.isStringLiteralLike(node) && DEVICE_KINDS.includes(node.text) && file !== DEVICE_TABLE && file !== PLATFORM_READER) {
+      report(file, lineIn(source, node), "device", `the kind of device ("${node.text}") is written only in ${DEVICE_TABLE} and ${PLATFORM_READER}. Read an entry of the table instead`);
+    }
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === "Platform" && file !== PLATFORM_READER) {
+      report(file, lineIn(source, node), "platform", `only ${PLATFORM_READER} may read Obsidian's Platform`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
 }
 
 /** The file a relative import points to. null for anything outside src or not found. */
@@ -119,7 +149,9 @@ for (const file of files) {
   const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
   if (lines > MAX_LINES) report(file, lines, "size", `${lines} lines. A file may have at most ${MAX_LINES} lines`);
 
-  for (const { spec, line, typeOnly } of importsOf(file, text)) {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.ES2020, true);
+  reportDevice(file, source);
+  for (const { spec, line, typeOnly } of importsOf(source)) {
     if (!spec.startsWith(".")) {
       const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
       const home = PACKAGES[name];
@@ -127,6 +159,7 @@ for (const file of files) {
       if (home ? home !== here : here === "domain" || here === "editor") {
         report(file, line, "external", home ? `only the ${home} layer may import ${name}` : `the ${here} layer may not import the external module ${name}`);
       }
+      if (file.startsWith(UI_RULES)) report(file, line, "rules", `a file in ${UI_RULES} may not import the external module ${name}`);
       continue;
     }
     const target = resolveImport(file, spec);
@@ -142,9 +175,24 @@ for (const file of files) {
       report(file, line, "direction", `the ${layer} layer may not import the upper ${layerOf(target)} layer (${target})`);
     }
     if (target === ENTRY) report(file, line, "direction", `the entry point (${ENTRY}) is not imported from other files`);
-    if (file.startsWith(UI_PARTS) && (target.startsWith(UI_PARTS) || target === UI_COORDINATOR)) {
+    if (file.startsWith(UI_RULES) && !["domain", "editor"].includes(layerOf(target)) && !target.startsWith(UI_RULES)) {
+      report(file, line, "rules", `a file in ${UI_RULES} may import only the domain and editor layers and other files in ${UI_RULES} (${target})`);
+    }
+    if (file.startsWith(UI_WIDGETS) && layerOf(target) === "ui" && !target.startsWith(UI_WIDGETS) && !target.startsWith(UI_RULES)) {
+      report(file, line, "widget", `a widget may not import a part, the coordinator, the stage or the port types (${target})`);
+    }
+    if (file.startsWith(UI_WIDGETS) && layerOf(target) === "editor") {
+      report(file, line, "widget", `a widget may not import the editor layer (${target})`);
+    }
+    const folder = partFolderOf(target);
+    const inside = folder !== null && partFolderOf(file) === folder;
+    if (file.startsWith(UI_PARTS) && ((target.startsWith(UI_PARTS) && !inside) || target === UI_COORDINATOR)) {
       const what = target === UI_COORDINATOR ? "the coordinator" : "another part";
-      report(file, line, "part", `a screen part may not import ${what} (${target}). Use the port types (src/ui/ports.ts) instead`);
+      report(file, line, "part", `a screen part may not import ${what} (${target}). Use the port types (src/ui/ports/) instead`);
+    } else if (folder && target === folder + "index.ts") {
+      if (file !== UI_COORDINATOR) report(file, line, "part", `only the coordinator (${UI_COORDINATOR}) may import a part (${target})`);
+    } else if (folder && !inside) {
+      report(file, line, "part", `only the files in ${folder} may import its private files (${target})`);
     }
   }
 }

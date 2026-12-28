@@ -1,9 +1,9 @@
-// Unit tests for the table of keys and modes (src/ui/keymap.ts).
+// Unit tests for the table of keys and modes (src/ui/rules/keymap.ts).
 // The expected results are the behavior before the table (the conditions of handleKey, presentKey, searchKey and formatKey, copied as they were).
 import { strict as assert } from "node:assert";
-import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/keymap";
-import { HELP_SECTIONS } from "../src/ui/help";
-import { resolveLanguage, translator } from "../src/ui/i18n";
+import { Command, KEYMAP, KeyPress, When, findKey, mapKey, registeredKeys } from "../src/ui/rules/keymap";
+import { GESTURE_SECTIONS, HELP_SECTIONS } from "../src/ui/rules/help";
+import { resolveLanguage, translator } from "../src/ui/rules/i18n";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -322,6 +322,16 @@ test("Every key in the help table is in the key table, and every description exi
     }
   }
   assert.equal(keys, 36);
+});
+
+test("Every finger operation in the help is written in words, and every description exists in both Japanese and English", () => {
+  const ja = translator("ja");
+  const en = translator("en");
+  for (const section of GESTURE_SECTIONS) {
+    for (const k of [section.title, ...section.rows.flatMap(([, text, label]) => [text, label!])]) assert.ok(ja(k) && en(k) && ja(k) !== en(k), k);
+    // A finger operation is written in words, not as a key
+    assert.ok(section.rows.every(([keys]) => keys === null));
+  }
 });
 
 test("Language setting: auto follows Obsidian, en and ja override it", () => {

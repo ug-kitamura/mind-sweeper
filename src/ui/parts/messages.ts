@@ -1,7 +1,8 @@
 // The messages at the bottom right (progress, a result, a failure).
-import { shield } from "../dom";
-import type { MapMessage, MessagesPort } from "../ports";
+import type { MapMessage } from "../ports/host";
+import type { MessagesPort } from "../ports/parts";
 import type { Stage } from "../stage";
+import { shield } from "../widgets/dom";
 
 /** How long a bottom-right message stays before it starts to disappear, and the fade-out time (keep in step with .mind-sweeper-toast.is-leaving in styles.css). */
 const MESSAGE_MS = 5000;

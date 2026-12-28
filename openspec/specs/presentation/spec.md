@@ -132,15 +132,23 @@ During a presentation, clicking a link in the text of a node (internal links, ou
 - **THEN** the browser does not open
 
 ### Requirement: Size of the header during a presentation
-During a presentation, the note name and path text on the left of the header, and the buttons on the right, MUST be larger than in the normal view. The text is 20px, the button icons are 28px and the header is 56px high. On ending, they MUST return to the original size.
+On desktop, during a presentation the note name and path text on the left of the header, and the buttons on the right, MUST be larger than in the normal view. The text is 20px, the button icons are 28px and the header is 56px high. On ending, they MUST return to the original size. On Obsidian's mobile app (a phone or a tablet) the header MUST keep the sizes of the normal view during a presentation: its text, its buttons and its height.
 
 #### Scenario: Becomes larger
-- **WHEN** presentation mode is entered
+- **WHEN** presentation mode is entered on desktop
 - **THEN** the note name and the buttons in the header look larger than in the normal view
 
 #### Scenario: Returns
-- **WHEN** presentation mode is ended
+- **WHEN** presentation mode is ended on desktop
 - **THEN** the note name and the buttons in the header return to the size they had before entering
+
+#### Scenario: A tablet
+- **WHEN** presentation mode is entered on a tablet
+- **THEN** the note name, the buttons and the height of the header are the same as in the normal view
+
+#### Scenario: A phone
+- **WHEN** presentation mode is entered on a phone
+- **THEN** the note name, the buttons and the height of the header are the same as in the normal view
 
 ### Requirement: View on entering and leaving a presentation
 Both on entering and on leaving presentation mode, the map MUST be fitted to view (fitted the same way as "Fit to view" of `Map-wide buttons and commands` in `obsidian-integration`). On entering it MUST fit the size of the fully expanded pane, and on leaving the size of the restored pane. When the user pans or zooms the view right after entering or leaving, it MUST NOT be refitted afterwards.
@@ -189,3 +197,21 @@ Removed nodes MUST NOT be targets of arrow-key movement or search matches. When 
 #### Scenario: Search
 - **WHEN** during a presentation a word that exists only inside a comment node is searched for
 - **THEN** there are 0 matches
+
+### Requirement: Restoring the screen when the view is replaced
+When Obsidian replaces the view of the pane during a presentation (going back in the history, for example), what was hidden MUST be restored (`Screen during a presentation`) even if the pane's element has already been taken out of the window by then. After that, no element of the window MUST carry a marker that hides the surroundings, so that the view that replaced the map is visible.
+
+#### Scenario: The view is taken out and then closed
+- **WHEN** during a presentation the pane's element is taken out of its tab and then the view is closed
+- **THEN** no element of the window carries a marker of the presentation, and what is put into the tab afterwards is visible
+
+### Requirement: Header during a presentation on a phone
+On a phone, the header during a presentation MUST show only search, the button that ends the presentation (⏸) and fit to view, in this order from the left. On ending, the header MUST return to the three buttons of the normal view on a phone (`Header buttons on a phone`), without the ⏸.
+
+#### Scenario: Presenting on a phone
+- **WHEN** a presentation is started on a phone
+- **THEN** the header shows search, ⏸ and fit to view, and nothing else of the map
+
+#### Scenario: Ending on a phone
+- **WHEN** the ⏸ is pressed during a presentation on a phone
+- **THEN** the normal view returns and the header shows search, fit to view and "Open as Markdown"

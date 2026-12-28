@@ -43,6 +43,7 @@ export const INPUT_RULES = {
   pressNode: "commit",
   pressCanvas: "commit",
   nodeMenu: "commit",
+  mapMenu: "commit",
 } as const satisfies Record<string, InputRule>;
 
 export type ActionName = keyof typeof INPUT_RULES;

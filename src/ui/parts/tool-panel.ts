@@ -1,9 +1,11 @@
 // Panel: the tools and icons panel at the top right, and reflecting the selected nodes on it.
 import { hasIcon, splitIcon } from "../../domain/icons";
 import { hasMark } from "../../domain/markdown";
-import { Palette, PaletteTool } from "../palette";
-import type { CommandsPort, InputPort, PanelPort, RangePort, StorePort, Translate } from "../ports";
+import type { StorePort } from "../ports/host";
+import type { CommandsPort, InputPort, PanelPort, RangePort } from "../ports/parts";
+import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
+import { Palette, PaletteTool } from "../widgets/palette";
 
 type Needs = {
   input: Pick<InputPort, "editing">;
@@ -24,12 +26,30 @@ export class ToolPanel implements PanelPort {
       stage.root,
       {
         t: (key) => this.to.t(key),
-        onTool: (tool) => this.useTool(tool),
-        onIcon: (id) => this.to.commands.toggleNodeIcon(id),
-        onToggle: (open) => this.to.store.onPaletteToggle(open),
+        onTool: (tool) => {
+          this.useTool(tool);
+          this.pressOutside();
+        },
+        onIcon: (id) => {
+          this.to.commands.toggleNodeIcon(id);
+          this.pressOutside();
+        },
+        // A panel that opens only while it is used leaves the remembered state alone
+        onToggle: (open) => {
+          if (!this.temporary) this.to.store.onPaletteToggle(open);
+        },
       },
-      stage.options.paletteOpen,
+      stage.profile.panel === "remembered" && stage.options.paletteOpen,
     );
+  }
+
+  /** Whether the panel opens only while it is used: it starts collapsed and collapses again after one use. */
+  private get temporary(): boolean {
+    return this.stage.profile.panel === "whileUsed";
+  }
+
+  pressOutside(): void {
+    if (this.temporary && this.palette.isOpen) this.palette.setOpen(false, false);
   }
 
   destroy(): void {
@@ -38,6 +58,7 @@ export class ToolPanel implements PanelPort {
 
   /** The settings changed. Open or close it to match the setting (the outside is not told). */
   syncOpen(): void {
+    if (this.temporary) return;
     const open = this.stage.options.paletteOpen;
     if (this.palette.isOpen !== open) this.palette.setOpen(open, false);
   }

@@ -1,7 +1,7 @@
 // Lines: the curve from the right end of the parent's underline to the left end of the child's underline, and the child's underline.
-import { SVG_NS, r } from "../dom";
-import type { EdgesPort } from "../ports";
+import type { EdgesPort } from "../ports/parts";
 import { Stage, isBoxed } from "../stage";
+import { SVG_NS, r } from "../widgets/dom";
 
 /**
  * The branch from the parent's right end (x1, y1) to the child's left end (x2, y2). One cubic Bézier curve, horizontal at both ends, joins the underlines smoothly.

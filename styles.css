@@ -160,6 +160,13 @@
   opacity: 0.4;
 }
 
+/* A node that a finger has held long enough on a phone or a tablet: moved from here it is carried, lifted it opens its menu */
+.mind-sweeper-node.is-lifted {
+  box-shadow:
+    0 0 0 2px var(--interactive-accent),
+    0 6px 16px rgba(0, 0, 0, 0.25);
+}
+
 /* Drop targets: the right half means "last child", the top half means "sibling just above". The boundary is blurred */
 .mind-sweeper-node.mind-sweeper-drop-child {
   background-image: linear-gradient(to right, transparent 35%, var(--mind-sweeper-drop) 65%);
@@ -641,6 +648,27 @@ textarea.mind-sweeper-block-field:focus {
   box-shadow: var(--shadow-s);
 }
 
+/* Carried by a finger, the label lies on the node that will take the drop: the tint of that node shows through the label,
+   and the words under it are blurred so that the label stays readable */
+.mind-sweeper-ghost.is-touch {
+  /* Drawn at the zoom of the map (`scale()` in its transform), as the nodes are. Short at any zoom (180px on screen), so that
+     on a phone its left end, which chooses the place, reaches most of the screen before the finger is at the edge */
+  box-sizing: border-box;
+  max-width: calc(180px / var(--mind-sweeper-label-scale, 1));
+  transform-origin: 0 0;
+  background: color-mix(in srgb, var(--background-secondary) 60%, transparent);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+/* Dropped by a finger where it cannot go: the label goes back to its node and fades (200ms, as RETURN_MS) */
+.mind-sweeper-ghost.is-returning {
+  opacity: 0;
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s ease-in;
+}
+
 /* ---- Link target suggestions for "[[" ---- */
 
 .mind-sweeper-suggest {
@@ -706,6 +734,21 @@ textarea.mind-sweeper-block-field:focus {
 }
 
 /* ---- Parts laid over the map (the panel, the search bar) ---- */
+
+/* Obsidian pads every button on a tablet (`.is-tablet button:not(.clickable-icon, .stepper-button)`, 4px 20px), with a selector
+   stronger than the resets of the buttons below. In a 44px button that leaves 4px for the drawing (seen on a real iPad: the
+   drawings of the panel and of the buttons at the bottom left shrank to dots). None of the map's own buttons has padding */
+button:is(
+    .mind-sweeper-palette-button,
+    .mind-sweeper-history-button,
+    .mind-sweeper-edit-button,
+    .mind-sweeper-search-button,
+    .mind-sweeper-viewer-play,
+    .mind-sweeper-viewer-button,
+    .mind-sweeper-help-close
+  ):not(.clickable-icon):not(.stepper-button) {
+  padding: 0;
+}
 
 .mind-sweeper-ui {
   position: absolute;
@@ -813,13 +856,182 @@ textarea.mind-sweeper-block-field:focus {
   height: 17px;
 }
 
+/* ---- Tablets and phones (Obsidian's mobile app): a finger is the main input, so what is pressed is larger.
+   The panel buttons are 44px. The fold dot and the checkbox keep their look and get a transparent area of about 32px around them
+   (they scale with the map, so at a small zoom the map is pinched larger first) ---- */
+
+/* A long press must not bring up the system's bubble for links and pictures (open, share, copy) */
+.mind-sweeper-touch {
+  -webkit-touch-callout: none;
+}
+
+.mind-sweeper-touch .mind-sweeper-palette {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 20px);
+  box-sizing: border-box;
+}
+
+/* On a phone the search bar spans the width, over the button that opens the panel. While the bar shows, the panel sits below it */
+.mind-sweeper-phone .mind-sweeper-root:has(.mind-sweeper-search:not([hidden])) .mind-sweeper-palette {
+  top: 56px;
+  max-height: calc(100% - 66px);
+}
+
+.mind-sweeper-touch .mind-sweeper-palette-body {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.mind-sweeper-touch .mind-sweeper-palette-grid {
+  grid-template-columns: repeat(3, 44px);
+}
+
+.mind-sweeper-root.mind-sweeper-touch .mind-sweeper-palette-button {
+  width: 44px;
+  height: 44px;
+}
+
+.mind-sweeper-touch .mind-sweeper-palette-button .mind-sweeper-line-icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* While open, the button that collapses the panel sits in a row of its own above the tools, instead of hanging off the left edge */
+.mind-sweeper-root.mind-sweeper-touch .mind-sweeper-palette-toggle {
+  position: static;
+  flex: none;
+  align-self: flex-end;
+  border: none;
+}
+
+.mind-sweeper-root.mind-sweeper-touch .mind-sweeper-palette.is-closed .mind-sweeper-palette-toggle {
+  width: 44px;
+  height: 44px;
+}
+
+.mind-sweeper-touch .mind-sweeper-fold::after {
+  content: "";
+  position: absolute;
+  inset: -8px -7px -9px -9px;
+}
+
+.mind-sweeper-touch .mind-sweeper-check {
+  position: relative;
+}
+
+.mind-sweeper-touch .mind-sweeper-check::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px -6px -12px;
+}
+
+/* ---- "Undo" and "Redo" at the bottom left, on tablets and phones only (the element does not exist on desktop).
+   Always there; the one with nothing to undo or to redo is dimmed. Hidden while presenting ---- */
+
+.mind-sweeper-history {
+  left: 10px;
+  /* Obsidian's phone app floats its navigation bar over the bottom of the pane: the view measures how much it covers */
+  bottom: calc(12px + var(--mind-sweeper-bottom-inset, 0px));
+  display: flex;
+  overflow: hidden;
+}
+
+.mind-sweeper-root .mind-sweeper-history-button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.mind-sweeper-root .mind-sweeper-history-button + .mind-sweeper-history-button {
+  border-left: 1px solid var(--background-modifier-border);
+}
+
+.mind-sweeper-history-button .mind-sweeper-line-icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.75;
+}
+
+.mind-sweeper-root .mind-sweeper-history-button:active {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.mind-sweeper-root .mind-sweeper-history-button.is-off {
+  color: var(--text-faint);
+  background: none;
+  cursor: default;
+}
+
+/* ---- The edit button at the bottom left of the map on a phone or a tablet, joined to the right of undo and redo so the
+   three read as one block: its box starts on the right border of theirs (10px + a border + two 44px buttons), the corners where the two boxes meet are square, and its shadow is cut off on that side. Tinted while an input field is open. Hidden while
+   presenting ---- */
+
+.mind-sweeper-edit-buttons {
+  left: 99px;
+  bottom: calc(12px + var(--mind-sweeper-bottom-inset, 0px));
+  display: flex;
+  overflow: hidden;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  /* Its shadow must not fall on undo and redo: the line between the boxes stays as thin as the one between those two */
+  clip-path: inset(-12px -12px -12px 0);
+}
+
+.mind-sweeper-root:not(.is-presenting) > .mind-sweeper-history {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.mind-sweeper-root .mind-sweeper-edit-button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.mind-sweeper-edit-button .mind-sweeper-line-icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.75;
+}
+
+.mind-sweeper-root .mind-sweeper-edit-button:active,
+.mind-sweeper-root .mind-sweeper-edit-button.is-on {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.mind-sweeper-root .mind-sweeper-edit-button.is-off {
+  color: var(--text-faint);
+  background: none;
+  cursor: default;
+}
+
+.mind-sweeper-root.is-presenting .mind-sweeper-edit-buttons {
+  display: none;
+}
+
 /* ---- Bottom-right messages (export progress and results). They stack upward. The look follows Obsidian's notices.
    Space is left below so they do not overlap Obsidian's status bar (at the bottom right of the window, about 25px high) ---- */
 
 .mind-sweeper-toasts {
   position: absolute;
   right: 16px;
-  bottom: 44px;
+  bottom: calc(44px + var(--mind-sweeper-bottom-inset, 0px));
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -860,10 +1072,16 @@ textarea.mind-sweeper-block-field:focus {
 
 /* ---- The search bar. Shown at the top center only when in use ---- */
 
+/* Centered between the two edges with 10px kept free on each side. In a pane narrower than the bar (a phone), the bar is as
+   wide as the pane allows and the input gives way; the count and the buttons stay whole */
 .mind-sweeper-search {
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 10px;
+  right: 10px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -872,6 +1090,11 @@ textarea.mind-sweeper-block-field:focus {
 
 .mind-sweeper-search[hidden] {
   display: none;
+}
+
+.mind-sweeper-search-glass,
+.mind-sweeper-search-count {
+  flex: none;
 }
 
 .mind-sweeper-search-glass {
@@ -888,7 +1111,9 @@ textarea.mind-sweeper-block-field:focus {
 .mind-sweeper-root input.mind-sweeper-search-input {
   all: unset;
   box-sizing: border-box;
+  flex: 0 1 220px;
   width: 220px;
+  min-width: 0;
   height: 26px;
   padding: 0 6px;
   color: var(--text-normal);
@@ -918,6 +1143,7 @@ textarea.mind-sweeper-block-field:focus {
 .mind-sweeper-root .mind-sweeper-search-button {
   all: unset;
   box-sizing: border-box;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1261,6 +1487,21 @@ textarea.mind-sweeper-block-field:focus {
   font-size: 12px;
 }
 
+/* Words instead of keys on the left (the finger operations) may take more than one line */
+.mind-sweeper-help-section .mind-sweeper-help-words {
+  white-space: normal;
+}
+
+/* On a phone and a tablet the × is large enough for a finger */
+.mind-sweeper-help.is-touch .mind-sweeper-help-close {
+  width: 44px;
+  height: 44px;
+}
+
+.mind-sweeper-help.is-touch .mind-sweeper-help-section :is(th, td) {
+  padding-block: 5px;
+}
+
 /* ---- Presentation mode. Only that pane is shown across the whole window ----
    .mind-sweeper-present-path is put on the ancestors from the pane up to just below body. Hiding their children without the marker (sidebars, the ribbon,
    tab headers, the status bar, other panes) lets the remaining pane grow within the flex layout */
@@ -1297,37 +1538,44 @@ textarea.mind-sweeper-block-field:focus {
   pointer-events: none;
 }
 
+/* On a phone the header has room for three buttons. The one that starts a presentation is in the pane's menu there, and
+   it is shown in the header only while presenting, as the button that ends it */
+.mind-sweeper-phone:not(.mind-sweeper-present-target) .view-actions [data-action="present"] {
+  display: none;
+}
+
 /* While presenting, the header's text on the left (note name and path) and the buttons on the right are enlarged (to be readable from a distance).
-   The sizes are set by just these 3 values. Obsidian's defaults are 13px text, 18px button icons and 40px height */
-.mind-sweeper-present-target {
+   The sizes are set by just these 3 values. Obsidian's defaults are 13px text, 18px button icons and 40px height.
+   Not on a phone or a tablet (the author, on a real iPad): the screen is held in the hand there, and the header keeps its size */
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) {
   --mind-sweeper-present-header-height: 56px;
   --mind-sweeper-present-title-size: 20px;
   --mind-sweeper-present-icon-size: 28px;
 }
 
-.mind-sweeper-present-target .view-header {
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .view-header {
   height: var(--mind-sweeper-present-header-height);
   --file-header-font-size: var(--mind-sweeper-present-title-size);
 }
 
-.mind-sweeper-present-target .view-header-title-container,
-.mind-sweeper-present-target .view-header-title-parent,
-.mind-sweeper-present-target .view-header-breadcrumb,
-.mind-sweeper-present-target .view-header-breadcrumb-separator,
-.mind-sweeper-present-target .view-header-title {
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .view-header-title-container,
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .view-header-title-parent,
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .view-header-breadcrumb,
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .view-header-breadcrumb-separator,
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .view-header-title {
   font-size: var(--mind-sweeper-present-title-size);
 }
 
-.mind-sweeper-present-target .mind-sweeper-zoom {
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .mind-sweeper-zoom {
   font-size: calc(var(--mind-sweeper-present-title-size) * 0.8);
 }
 
-.mind-sweeper-present-target .view-actions .clickable-icon {
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .view-actions .clickable-icon {
   --icon-size: var(--mind-sweeper-present-icon-size);
   padding: 8px;
 }
 
-.mind-sweeper-present-target .view-actions .clickable-icon .svg-icon {
+.mind-sweeper-present-target:not(.mind-sweeper-mobile) .view-actions .clickable-icon .svg-icon {
   width: var(--mind-sweeper-present-icon-size);
   height: var(--mind-sweeper-present-icon-size);
 }
@@ -1338,7 +1586,8 @@ body.mind-sweeper-presenting .titlebar-button-container {
   display: none !important;
 }
 
-.mind-sweeper-root.is-presenting .mind-sweeper-palette {
+.mind-sweeper-root.is-presenting .mind-sweeper-palette,
+.mind-sweeper-root.is-presenting .mind-sweeper-history {
   display: none;
 }
 

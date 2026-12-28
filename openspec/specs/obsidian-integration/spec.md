@@ -6,7 +6,7 @@ Defines the seam between the map and Obsidian (switching views, saving to the fi
 ## Requirements
 
 ### Requirement: Switching views
-A Markdown note MUST be switchable between the mind map view and the Markdown view within the same pane. The entry points are the ribbon button, the command "Toggle between mind map and Markdown", "Open as mind map" in the file menu and "Open as Markdown" in the map header. When the active pane is not a note (for example after touching the sidebar), the ribbon button and the command MUST act on the note pane that was used last. Switching alone MUST NOT change the file.
+A Markdown note MUST be switchable between the mind map view and the Markdown view within the same pane. The entry points are the ribbon button, the command "Toggle between mind map and Markdown", "Open as mind map" in the file menu and in the header of a note, and "Open as Markdown" in the map header. When the active pane is not a note (as after touching the sidebar), the ribbon button and the command MUST act on the note pane that was used last. Switching alone MUST NOT change the file.
 
 #### Scenario: Switch to the map
 - **WHEN** a Markdown note is open and the command "Toggle between mind map and Markdown" is run
@@ -224,7 +224,7 @@ Just to the left of the row of buttons in the map header, the current zoom MUST 
 - **THEN** the header shows the zoom at which the whole map fits
 
 ### Requirement: Help button and the table of keyboard shortcuts
-A help button ("?" in a circle) MUST be placed in the map header to the right of the "Open as Markdown" button (to the left of Obsidian's three-dot menu). Pressing the button MUST show the table of keyboard shortcuts at the center of the window. Each row of the table MUST have the key on the left and the description on the right. Around the table there MUST be the same very pale backdrop as the modal for images and videos. When pressed while editing, the edit MUST be committed before the table is shown. The table MUST NOT change the file. During a presentation, neither the button nor the table MUST be shown (`Screen during a presentation` in `presentation`).
+A help button MUST be placed in the map header to the right of the "Open as Markdown" button (to the left of Obsidian's three-dot menu). Its picture MUST be a bare "?", without a circle around it, and MUST be the same on every supported version of Obsidian. Pressing the button MUST show the table of keyboard shortcuts at the center of the window. Each row of the table MUST have the key on the left and the description on the right. Around the table there MUST be the same very pale backdrop as the modal for images and videos. When pressed while editing, the edit MUST be committed before the table is shown. The table MUST NOT change the file. During a presentation, neither the button nor the table MUST be shown (`Screen during a presentation` in `presentation`).
 
 #### Scenario: Show the table
 - **WHEN** the help button in the header is pressed
@@ -233,6 +233,10 @@ A help button ("?" in a circle) MUST be placed in the map header to the right of
 #### Scenario: Place of the button
 - **WHEN** someone looks at the header in the normal view
 - **THEN** from the left it shows search, presentation mode, expand all, collapse all, fit to view, open as Markdown, help
+
+#### Scenario: Picture of the button
+- **WHEN** someone looks at the help button
+- **THEN** it shows a "?" with no circle around it
 
 #### Scenario: During a presentation
 - **WHEN** someone looks at the header during a presentation
@@ -367,3 +371,165 @@ When the map is fitted (by a header button or command, on entering or leaving a 
 #### Scenario: A tall note opened for the first time
 - **WHEN** a note with no saved view is opened as a map, and at 50% the map is taller than the pane and narrower than the pane
 - **THEN** the map is shown at 50%, centered horizontally, with the root at the middle height of the pane
+
+### Requirement: Button in the header of a note
+Every pane that shows a note in the Markdown view MUST have one "Open as mind map" button in its header, to the left of Obsidian's own buttons at the top right, with the picture of the ribbon button. Pressing it MUST switch that pane to the map view. This MUST be the same on desktop, phone and tablet. Notes opened later MUST get the button too. Disabling the plugin MUST remove the buttons. The name of the button MUST follow a change of the setting "Language" at once.
+
+#### Scenario: Press the button
+- **WHEN** the "Open as mind map" button in the header of a note is pressed
+- **THEN** the same pane becomes the map view and the file does not change
+
+#### Scenario: A note opened later
+- **WHEN** another note is opened in a new tab
+- **THEN** the header of that note has the button too, and the first note still has exactly one
+
+#### Scenario: Back from the map
+- **WHEN** a note is switched to the map and back to the Markdown view
+- **THEN** the header of the note has exactly one button
+
+#### Scenario: The plugin is disabled
+- **WHEN** the plugin is disabled while notes are open
+- **THEN** the headers of the notes no longer have the button
+
+#### Scenario: The language changes
+- **WHEN** the setting "Language" is changed from "日本語" to "English" while a note is open
+- **THEN** the name of the button of that note is "Open as mind map"
+
+### Requirement: First view on a phone
+On a phone, a note with nothing saved (`Saving the view state`) MUST NOT be shown smaller than 100%, so that the text can be read. When the whole map does not fit at 100%, the root MUST be placed at the middle of the left edge. When a view state is saved, it MUST be restored as on desktop. "Fit to view" and entering or leaving a presentation MUST fit the whole map as on desktop.
+
+#### Scenario: A large map opened for the first time on a phone
+- **WHEN** on a phone a note whose map does not fit the screen at 100%, and which has no saved view state, is opened as a map
+- **THEN** the zoom is 100% and the root is at the middle of the left edge
+
+#### Scenario: Fit to view on a phone
+- **WHEN** "Fit to view" is pressed on that map
+- **THEN** the whole map is visible, at a zoom below 100%
+
+### Requirement: Obsidian's swipes are off on the map
+On Obsidian's mobile app, a swipe that starts on the map MUST NOT trigger Obsidian's own swipe actions (opening the left or the right sidebar with one finger, going back and forward with two), so that fingers only move and zoom the map. The map's element MUST carry the attribute `data-ignore-swipe` for that. The header of the pane keeps Obsidian's swipes, except during a presentation, when the whole pane MUST carry the attribute. On desktop the attribute MUST NOT be set.
+
+#### Scenario: The map on a phone
+- **WHEN** a note is opened as a map on a phone
+- **THEN** the element that holds the map has the attribute `data-ignore-swipe`, and the header of the pane does not
+
+#### Scenario: During a presentation on a phone
+- **WHEN** a presentation is started on a phone
+- **THEN** the whole pane, header included, is inside an element with the attribute `data-ignore-swipe`, and after the presentation ends only the map is
+
+#### Scenario: Desktop
+- **WHEN** a note is opened as a map on desktop
+- **THEN** no element of the pane has the attribute `data-ignore-swipe`
+
+### Requirement: Header buttons on a phone
+On a phone, the map header MUST show only three of the map's buttons: search, fit to view and "Open as Markdown", in this order from the left. The zoom display, "Expand all", "Collapse all", the help button and the button that starts a presentation MUST NOT be in the header. On a tablet and on desktop the header MUST NOT change.
+
+#### Scenario: The header on a phone
+- **WHEN** a note is opened as a map on a phone
+- **THEN** the header shows the buttons search, fit to view and "Open as Markdown", and neither the zoom nor any other button of the map
+
+#### Scenario: The header on a tablet
+- **WHEN** a note is opened as a map on a tablet
+- **THEN** the header shows the zoom and the seven buttons, as on desktop
+
+### Requirement: Menu of the map on a phone
+The map's items in the pane's menu (the three dots Obsidian draws in the header) MUST follow the order of the header buttons, after "Undo" and "Redo". On a phone they MUST be "Undo", "Redo", "Start presentation mode", "Expand all", "Collapse all", "Open as Markdown", "Controls" and "Open right sidebar", in this order. On a tablet and on desktop they MUST be "Undo", "Redo" and "Open as Markdown".
+
+#### Scenario: The order on a phone
+- **WHEN** the pane's menu is opened on a phone
+- **THEN** the map's items are "Undo", "Redo", "Start presentation mode", "Expand all", "Collapse all", "Open as Markdown", "Controls" and "Open right sidebar", in this order
+
+#### Scenario: Collapse all from the menu
+- **WHEN** on a phone "Collapse all" is chosen from the pane's menu
+- **THEN** every node below the root is folded
+
+#### Scenario: Open the right sidebar
+- **WHEN** on a phone "Open right sidebar" is chosen from the pane's menu
+- **THEN** Obsidian's right sidebar is opened (the outline and the properties are there)
+
+#### Scenario: Start a presentation from the menu
+- **WHEN** on a phone "Start presentation mode" is chosen from the pane's menu
+- **THEN** presentation mode starts
+
+#### Scenario: The menu on desktop
+- **WHEN** the pane's menu is opened on desktop
+- **THEN** the map's items are "Undo", "Redo" and "Open as Markdown", in this order, and none of the other items of the phone
+
+### Requirement: Undo and redo in the pane's menu
+On every device (desktop, tablet and phone), the pane's menu (the three dots Obsidian draws in the header) MUST offer "Undo" and "Redo". They MUST do what `Ctrl+Z` and `Ctrl+Shift+Z` do, and each MUST be shown disabled when there is nothing to undo or nothing to redo. The header MUST NOT gain buttons for them.
+
+#### Scenario: Undo from the pane's menu
+- **WHEN** a node is deleted and "Undo" is chosen from the pane's menu
+- **THEN** the node is back
+
+#### Scenario: Nothing to undo
+- **WHEN** a note is opened and the pane's menu is opened before anything is changed
+- **THEN** "Undo" and "Redo" are disabled
+
+### Requirement: Undo and redo buttons on mobile
+On Obsidian's mobile app (a phone or a tablet), the map MUST show two buttons, "Undo" and "Redo", at the bottom left, over the map, whatever is selected. Pressing them MUST do what `Ctrl+Z` and `Ctrl+Shift+Z` do. Each button MUST be at least 44px wide and high. Pressing a button MUST NOT pan the map. On desktop the buttons MUST NOT exist.
+
+#### Scenario: The buttons on a phone
+- **WHEN** a note is opened as a map on a phone
+- **THEN** the "Undo" and "Redo" buttons are at the bottom left of the map, each at least 44px wide and high
+
+#### Scenario: Undo and redo with the buttons
+- **WHEN** on a tablet a node is deleted, the "Undo" button is pressed, and then the "Redo" button is pressed
+- **THEN** the first press brings the node back and the second removes it again, and the view has not moved by the presses
+
+#### Scenario: Desktop
+- **WHEN** a note is opened as a map on desktop
+- **THEN** the map has no such buttons
+
+### Requirement: Look of the undo and redo buttons
+A button with nothing to undo or nothing to redo MUST look dimmed, and MUST change to the normal look as soon as there is something. During a presentation the two buttons MUST NOT be shown.
+
+#### Scenario: Nothing to undo
+- **WHEN** a note is opened as a map on a phone
+- **THEN** both buttons are dimmed
+
+#### Scenario: A change lights the button
+- **WHEN** on a phone the icon of a node is set from the panel
+- **THEN** the "Undo" button is no longer dimmed, and "Redo" still is
+
+#### Scenario: After undo
+- **WHEN** on a phone the only change is undone with the "Undo" button
+- **THEN** "Undo" is dimmed and "Redo" is not
+
+#### Scenario: During a presentation
+- **WHEN** a presentation is started on a phone
+- **THEN** the two buttons are not shown, and they are back when it ends
+
+### Requirement: Undo while a new node is being named
+When "Undo" is asked for while the title of a newly added node is still being typed, only that new node MUST be removed. The change made before the node was added MUST stay.
+
+#### Scenario: Undo with an empty new node
+- **WHEN** a node is deleted, a child is added to another node, and "Undo" is pressed on a tablet before anything is typed
+- **THEN** the new child is gone and the deleted node is still deleted
+
+#### Scenario: Undo with a typed new node
+- **WHEN** a child is added, "Memo" is typed without committing, and "Undo" is pressed on a tablet
+- **THEN** the new child is gone
+
+### Requirement: Help on mobile shows the finger operations
+On Obsidian's mobile app the help MUST show a table of the finger operations, in the same form as the table of keyboard shortcuts (the operation on the left, what it does on the right). On a phone it MUST show only these; on a tablet the table of keyboard shortcuts MUST follow below them. Its title, the item of the pane's menu and the name of the header button MUST be "Controls" there. The × MUST be at least 44px square. On desktop the help MUST NOT change.
+
+#### Scenario: On a phone
+- **WHEN** on a phone "Controls" is chosen from the pane's menu
+- **THEN** a table titled "Controls" shows the finger operations, such as holding a node and lifting the finger for the menu of the node, and no keyboard shortcuts
+
+#### Scenario: How to place a carried node
+- **WHEN** someone reads the table on a phone or a tablet
+- **THEN** it says that a node carried onto the right half of another node becomes its child, and onto the left half goes just above it
+
+#### Scenario: On a tablet
+- **WHEN** on a tablet the help button in the header is pressed
+- **THEN** the finger operations are shown first and the keyboard shortcuts below them, and the table can be scrolled when it does not fit
+
+#### Scenario: On desktop
+- **WHEN** the help button is pressed on desktop, also with a touch screen
+- **THEN** the table is titled "Keyboard shortcuts" and lists only the keyboard shortcuts
+
+#### Scenario: Closing with a finger
+- **WHEN** on a phone the backdrop outside the table, or the ×, is tapped
+- **THEN** the table closes, and the selection and the view of the map are as before

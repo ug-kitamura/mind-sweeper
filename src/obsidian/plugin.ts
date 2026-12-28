@@ -1,6 +1,10 @@
-import { MarkdownView, Plugin, TFile, WorkspaceLeaf, getLanguage } from "obsidian";
-import { StringKey, resolveLanguage, translator } from "../ui/i18n";
+import { MarkdownView, Plugin, TFile, WorkspaceLeaf, addIcon, getLanguage, removeIcon } from "obsidian";
+import { HELP_ICON, listedName } from "../ui/rules/commands";
+import { StringKey, resolveLanguage, translator } from "../ui/rules/i18n";
+import { OBSIDIAN_COMMANDS } from "../ui/rules/surfaces";
+import { helpIconSvg } from "./chrome";
 import { KeptHistories } from "./kept-histories";
+import { NoteButtons } from "./note-buttons";
 import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";
 import { PluginData, StoredData } from "./stored-data";
 import { MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner } from "./view";
@@ -15,6 +19,14 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     (data) => this.saveData(data),
   );
   histories = new KeptHistories();
+  /** The "Open as mind map" buttons in the headers of the note panes. */
+  private noteButtons = new NoteButtons(this.app.workspace, {
+    icon: VIEW_ICON,
+    title: () => this.t("openAsMindmap"),
+    run: (view) => {
+      if (view.file) void this.showMindmap(view.leaf, view.file);
+    },
+  });
   /** The string table of the current language. Chosen again when the "Language" setting changes. */
   private strings = translator("en");
   /** Looks up a string. It reads the current table on every call, so the language changes without rebuilding whatever received it. */
@@ -29,6 +41,9 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     await this.store.load();
     this.applyLanguage();
 
+    // The picture of the help button is our own; register it before any map view is built, and take it away when disabled
+    addIcon(HELP_ICON, helpIconSvg());
+    this.register(() => removeIcon(HELP_ICON));
     this.registerView(VIEW_TYPE, (leaf) => new MindMapView(leaf, this));
     this.addSettingTab(new MindSweeperSettingTab(this.app, this));
 
@@ -44,22 +59,18 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
         return true;
       },
     });
-    const viewCommand = (id: string, key: StringKey, run: (view: MindMapView) => void) =>
+    for (const [id, command] of OBSIDIAN_COMMANDS) {
       this.addCommand({
         id,
-        name: this.t(key),
+        name: this.t(listedName(command)),
         checkCallback: (checking) => {
           const view = this.app.workspace.getActiveViewOfType(MindMapView);
           if (!view) return false;
-          if (!checking) run(view);
+          if (!checking) view.canvas?.run(command);
           return true;
         },
       });
-    viewCommand("fit", "fit", (view) => view.canvas?.fit());
-    viewCommand("expand-all", "expandAll", (view) => view.canvas?.expandAll());
-    viewCommand("collapse-all", "collapseAll", (view) => view.canvas?.collapseAll());
-    viewCommand("search", "search", (view) => view.canvas?.openSearch());
-    viewCommand("toggle-presentation", "presentToggle", (view) => view.setPresenting(!view.isPresenting));
+    }
 
     // Add an item to the file menu and to "More options" of the Markdown view
     this.registerEvent(
@@ -74,6 +85,15 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
         );
       }),
     );
+
+    // Put the "Open as mind map" button in the header of every note pane, also of the ones opened later.
+    // A pane that changes its view (back from the map, a new tab, a split) comes with "layout-change";
+    // a background tab becomes a real view only when it comes to the front, hence "active-leaf-change"
+    const { workspace } = this.app;
+    workspace.onLayoutReady(() => this.noteButtons.sync());
+    this.registerEvent(workspace.on("layout-change", () => this.noteButtons.sync()));
+    this.registerEvent(workspace.on("active-leaf-change", () => this.noteButtons.sync()));
+    this.register(() => this.noteButtons.clear());
 
     // Keep the stored data in step with renames and deletions of notes
     this.registerEvent(
@@ -100,6 +120,7 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
   /** Chooses the string table from the "Language" setting and Obsidian's language. */
   private applyLanguage(): void {
     this.strings = translator(resolveLanguage(this.data.language, getLanguage()));
+    this.noteButtons.rename();
   }
 
   /** Whether the panel is open is shared by all notes. Applied to the other open maps too. */

@@ -24,12 +24,14 @@ Keep this file small. Do not add specs, design reasons or history here; write th
 - When usage changes, update `README.md` and `README.ja.md` together. The README is a manual for people who have just started using Obsidian, so it holds no fine-grained rules or internals (`openspec/specs/documentation`).
 - Documents, specs, comments, commit messages and pull requests are written in English. An openspec change in progress may be written in Japanese, but its spec deltas are translated into English before it is archived, so `openspec/specs/` stays in English (`openspec/config.yaml`).
 - Add points that only the real Obsidian can tell to `docs/verification.md`.
-- The source has four layers. The layer rules (dependency direction, where outside things are touched, imports between parts, 500 lines per file) and the prefix of CSS classes and variables (`mind-sweeper-`) are checked by `npm run check:structure`, with no exceptions. The rules are in the spec `architecture`, and the reasons for the division in "Source layout" of `docs/design-notes.md`.
+- The source has four layers. The layer rules (dependency direction, where outside things are touched, imports between parts and between the three zones of `ui`, 500 lines per file) and the prefix of CSS classes and variables (`mind-sweeper-`) are checked by `npm run check:structure`, with no exceptions. The rules are in the spec `architecture`, and the reasons for the division in "Source layout" of `docs/design-notes.md`.
 - When something is added to the build, or its version is raised, update `THIRD-PARTY-NOTICES.md` (name, copyright notice, full license text; copy the text from the original file).
 - Lint: zero errors, and at most the three warnings left on purpose. Warnings cannot be turned off with line comments (the official configuration does not allow it). Do not use `keyCode`, `execCommand` or `innerHTML` in new places.
-- When adding or changing a rule in `src/domain/` or a command in `src/editor/`, add unit tests too. When changing behavior in `src/ui/`, add interaction tests too. When adding or changing a key, update the key table (`src/ui/keymap.ts`).
+- When adding or changing a rule in `src/domain/` or a command in `src/editor/`, add unit tests too. When changing a rule in `src/ui/rules/`, add unit tests too; when changing behavior in `src/ui/`, add interaction tests too. When adding or changing a key, update the key table (`src/ui/rules/keymap.ts`).
+- When adding an operation or putting one in one more place (a key, a menu, a button, an Obsidian command), add it to the catalog `src/ui/rules/commands.ts` and its name to a list (`keymap.ts`, `surfaces.ts` or `device.ts` in `src/ui/rules/`); do not write its wording, icon or conditions anywhere else. The steps are in "Source layout" of `docs/design-notes.md`.
+- When something is to differ between desktop, a tablet and a phone, add an entry to the table `src/ui/rules/device.ts` and read it; do not compare the kind of device anywhere else.
 - Before committing, pushing or posting (files, commit messages, pull request titles and descriptions, comments), an AI assistant reviews the text for personal information that the shape rules of `npm run check:privacy` cannot find, such as a real name in a sentence or in a screenshot. People without an AI skip this; the shape rules are the gate (`openspec/specs/privacy-checks`).
-- When adding or changing wording, update both tables (`en` and `ja`) in `src/ui/i18n.ts`.
+- When adding or changing wording, update both tables (`en` and `ja`) in `src/ui/rules/i18n.ts`.
 
 ## Commands
 
@@ -41,8 +43,10 @@ npm run lint       # Obsidian's official rules; zero errors, at most 3 warnings
 npm run check:structure  # source layout rules (layers, dependency direction, imports between parts, 500 lines per file, CSS prefix)
 npm run check:versions   # the version is the same in manifest.json and package.json, and versions.json has its entry
 npm run check:privacy    # shapes of personal information and secrets in the tracked files (email addresses, home folder paths, phone numbers, keys)
-npm run test:unit  # tests without a screen (Markdown, tree, drop targets, selection, search, editing commands, key table; includes random tests)
+npm run test:unit  # tests without a screen (Markdown, tree, drop targets, selection, search, editing commands, key table, command catalog and menus; includes random tests)
 npm run test:e2e   # interaction tests in a browser; needs `npx playwright install chromium` the first time
+npm run test:e2e -- --only search,panel  # only these areas (test/e2e/<area>.cjs)
+node test/compare-builds.cjs <git ref>   # what the pages show after every step of the interaction tests, compared with that version of src/ and styles.css (about 20 minutes; --only as above)
 ```
 
 - After a change, pass `npm run lint`, `npm run build`, `npm run check:structure` and both test suites. Always run `npm run lint` before committing (the git hooks that `npm install` turns on run only the privacy check, on the staged files and the commit message).
@@ -55,7 +59,7 @@ npm run test:e2e   # interaction tests in a browser; needs `npx playwright insta
 
 - `src/domain/` — Rules of Markdown and the tree (parsing and writing back, tree operations, layout, drop targets, selection, search). Uses neither the screen nor Obsidian
 - `src/editor/` — The owner of the state of the open note (document, selection, undo history) and the commands that change the tree. This is the only path that changes the tree. Uses neither the screen nor Obsidian
-- `src/ui/` — Screen and interaction. The coordinator (`mind-map.ts`) creates and connects the parts (`parts/`). Parts do not import each other and receive what they need through port types (`ports.ts`). Keys are in one table (`keymap.ts`). Does not import `obsidian`
+- `src/ui/` — Screen and interaction. The coordinator (`mind-map.ts`) creates and connects the parts (`parts/`). Parts do not import each other and receive what they need through port types (`ports/`). What decides without the screen (commands, keys, wording, tables) is in `rules/`, small screen tools that know nothing of the map in `widgets/`. What keys, menus, the header, the map's buttons and Obsidian commands start on the map are commands of one catalog (`rules/commands.ts`); keys are in one table (`rules/keymap.ts`), menus and buttons are lists of commands. Does not import `obsidian`
 - `src/obsidian/` — The connection to Obsidian (plugin, view, settings, stored data, menus, presentation screen, file import, saving exports). Only this layer may import `obsidian` and `electron`. The entry point is `src/main.ts`
 - `styles.css` — The look. Colors and font sizes use Obsidian's theme variables
 - `test/` — Unit tests, interaction tests in a browser, checks with real notes

@@ -26,7 +26,14 @@ export class Component {
     this.kids = this.kids.filter((k) => k !== child);
     return child;
   }
-  register(): void {}
+  private cleanups: (() => void)[] = [];
+  register(cb: () => void): void {
+    this.cleanups.push(cb);
+  }
+  /** What Obsidian does when the plugin is disabled: runs what was registered for unloading. */
+  unload(): void {
+    for (const cb of this.cleanups.splice(0).reverse()) cb();
+  }
   registerEvent(): void {}
   registerDomEvent(el: HTMLElement, type: string, cb: (e: any) => void): void {
     el.addEventListener(type, cb);
@@ -88,6 +95,8 @@ export class TextFileView extends Component {
     button.textContent = title;
     button.className = "mock-action clickable-icon";
     button.dataset.icon = _icon;
+    const drawn = customIcon(_icon);
+    if (drawn) button.append(drawn);
     button.addEventListener("click", cb);
     this.containerEl.querySelector(".view-actions")!.prepend(button);
     return button;
@@ -106,10 +115,15 @@ class MenuItem {
     this.title = title;
     return this;
   }
-  setIcon(): this {
+  /** The name of the icon and the section, as given (null when none was set). */
+  icon: string | null = null;
+  setIcon(icon: string | null): this {
+    this.icon = icon;
     return this;
   }
-  setSection(): this {
+  section: string | null = null;
+  setSection(section: string): this {
+    this.section = section;
     return this;
   }
   disabled = false;
@@ -131,7 +145,10 @@ export class Menu {
     this.items.push(item);
     return this;
   }
+  /** Where the separators are: for each, how many items stand above it. */
+  separators: number[] = [];
   addSeparator(): this {
+    this.separators.push(this.items.length);
     return this;
   }
   at: { x: number; y: number } | null = null;
@@ -256,10 +273,33 @@ export function getLinkpath(linktext: string): string {
 }
 export class FileSystemAdapter {}
 /** The test browser stands in for desktop Obsidian (the tests put the Electron API on window). */
-export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isMacOS: false };
+/** The harness changes these with `?device=phone` or `?device=tablet` before the view is created. */
+export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isPhone: false, isTablet: false, isMacOS: false };
+/** A note pane in the Markdown view. Each view has its own header, as in Obsidian. */
 export class MarkdownView {
   file: any = null;
-  constructor(public leaf: any) {}
+  containerEl: HTMLElement = document.createElement("div");
+  constructor(public leaf: any) {
+    const actions = document.createElement("div");
+    actions.className = "view-actions";
+    // Obsidian's own buttons (the switch between editing and reading, "More options")
+    for (const name of ["mode", "more"]) {
+      const own = document.createElement("button");
+      own.className = "clickable-icon";
+      own.dataset.own = name;
+      actions.append(own);
+    }
+    this.containerEl.append(actions);
+  }
+  addAction(icon: string, title: string, cb: (e: MouseEvent) => void): HTMLElement {
+    const button = document.createElement("button");
+    button.className = "clickable-icon view-action";
+    button.setAttribute("aria-label", title);
+    button.dataset.icon = icon;
+    button.addEventListener("click", cb);
+    this.containerEl.querySelector(".view-actions")!.prepend(button);
+    return button;
+  }
 }
 export class WorkspaceLeaf {}
 export class PluginSettingTab {
@@ -288,9 +328,28 @@ export function getLanguage(): string {
 }
 
 
-/** The icons the test Obsidian has (it pretends to be a version without the newer names). */
-export function getIcon(icon: string): SVGSVGElement | null {
-  return icon === "circle-question-mark" ? null : document.createElementNS("http://www.w3.org/2000/svg", "svg");
+/** The icons a plugin has registered itself (id → the inside of the SVG), as Obsidian keeps them. */
+export const customIcons = new Map<string, string>();
+export function addIcon(id: string, svg: string): void {
+  customIcons.set(id, svg);
+}
+export function removeIcon(id: string): void {
+  customIcons.delete(id);
+}
+/**
+ * Draws a registered icon the way Obsidian does: an `<svg>` with a 100 x 100 box, the registered content inside,
+ * and the classes `svg-icon` and the id of the icon. Null for names that were not registered (Obsidian's own icons are not drawn here).
+ */
+function customIcon(id: string): Element | null {
+  const content = customIcons.get(id);
+  if (content === undefined) return null;
+  const parsed = new DOMParser().parseFromString(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="18" height="18">${content}</svg>`,
+    "image/svg+xml",
+  );
+  const svg = document.importNode(parsed.documentElement, true);
+  svg.classList.add("svg-icon", id);
+  return svg;
 }
 export function setIcon(el: HTMLElement, icon: string): void {
   el.dataset.icon = icon;

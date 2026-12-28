@@ -305,3 +305,323 @@ On a comment node, and on an item or heading whose text is only a comment, the c
 #### Scenario: An item whose text is only a comment
 - **WHEN** the bullet `- <!-- memo for the item -->` is long-pressed
 - **THEN** the input shows `- <!-- memo for the item -->` and only `memo for the item` is selected
+
+### Requirement: Pinch and two-finger pan
+With two fingers on the map, moving them apart or together (a pinch) MUST zoom around the point midway between them, and moving them together MUST pan the view by the movement of that point, however fast: two fingers MUST NOT switch the view or open a sidebar. The zoom MUST stay within the limits (20% to 250%). Both MUST work during a presentation too. Fingers on the panel, the search bar or an input field MUST NOT pinch the map.
+
+#### Scenario: Pinch out
+- **WHEN** two fingers are put on the background at 100% and moved apart until they are twice as far from each other
+- **THEN** the zoom is 200%, and the point of the map that was midway between the fingers is still midway between them
+
+#### Scenario: Pinch at the limit
+- **WHEN** two fingers are moved apart at 250%
+- **THEN** the zoom stays at 250%
+
+#### Scenario: Move two fingers together
+- **WHEN** two fingers are put on the map and both are moved 100px to the right without changing the distance between them
+- **THEN** the view moves 100px to the right and the zoom does not change
+
+#### Scenario: Flick two fingers sideways on a phone
+- **WHEN** on a phone two fingers are put on the map, moved 120px to the right within 0.2 seconds and lifted
+- **THEN** the view has moved 120px to the right, the map is still shown and no sidebar is opened
+
+#### Scenario: Pinch during a presentation
+- **WHEN** two fingers are moved apart on the map during a presentation
+- **THEN** the map is zoomed
+
+### Requirement: A second finger undoes the first
+When the second finger lands, whatever the first finger had started MUST be undone: a long press MUST NOT start editing, a node being dragged MUST NOT move, and the selection MUST return to what it was before the first finger landed. After a pinch, the finger that stays on the screen MUST NOT select, fold, drag or pan until every finger has been lifted.
+
+#### Scenario: The first finger is on a node
+- **WHEN** the root is selected, one finger is put on the node "Purpose", a second finger is put on the background and the two are moved apart
+- **THEN** the map is zoomed, the root is still selected, and "Purpose" is neither folded, edited nor moved
+
+#### Scenario: One finger stays after a pinch
+- **WHEN** after a pinch one finger is lifted and the other is moved 50px
+- **THEN** the view does not move and nothing is selected
+
+### Requirement: One finger acts as the left button
+A tap MUST act as a click and a drag with one finger MUST act as a drag with the left button, so that the rules of `Click`, `Moving the view` and `Long press to edit` apply to a finger as they are, except on Obsidian's mobile app (`A finger does not edit on mobile`).
+
+#### Scenario: Drag the background with a finger
+- **WHEN** one finger is put on the background and moved 100px
+- **THEN** the view moves 100px
+
+#### Scenario: Tap a node
+- **WHEN** a node that is not selected is tapped
+- **THEN** that node is selected
+
+### Requirement: Size of touch targets
+On Obsidian's mobile app (phones and tablets), where a finger is the main input, the buttons of the panel, the one that opens and collapses it included, MUST be at least 44px square. The area that takes a press on the circle at the right end of a node and on the box of a checkbox MUST be at least 32px square at 100% zoom (it scales with the zoom), while both MUST look the same as on desktop. On desktop the sizes MUST NOT change.
+
+#### Scenario: Panel buttons on a phone
+- **WHEN** the panel is opened on a phone
+- **THEN** each button of the panel is at least 44px wide and 44px high
+
+#### Scenario: Press near the circle
+- **WHEN** on a phone at 100%, the finger lands 12px to the right of the center of the circle of an unfolded node with children
+- **THEN** that node is folded
+
+#### Scenario: Desktop
+- **WHEN** a map is opened on desktop
+- **THEN** the buttons of the panel are 28px square, as before
+
+### Requirement: A finger does not edit on mobile
+On Obsidian's mobile app, a finger or a pen MUST NOT start editing. A tap on a selected node without children and a long press MUST NOT edit. A drag that starts on a node before it has been held for 0.5 seconds MUST pan the view like a drag on the background, without selecting or moving that node. A tap MUST still select, fold and unfold, toggle a checkbox, open a link and open the viewer. A mouse on mobile, and a finger or a pen on desktop, MUST behave as before.
+
+#### Scenario: Tap a selected node without children on a phone
+- **WHEN** on a phone a node without children is tapped, and tapped again
+- **THEN** the node is selected and no input field is shown
+
+#### Scenario: Long press on a phone
+- **WHEN** on a phone a finger is held on a node for a second and lifted
+- **THEN** the node is selected, its menu is shown, no input field is shown and the note is unchanged
+
+#### Scenario: Drag from a node on a phone
+- **WHEN** on a phone, with the root selected, a finger is put on the node "Purpose" and moved 100px
+- **THEN** the view has moved 100px, the root is still selected, and the note is unchanged
+
+#### Scenario: Tap a selected node with children on a phone
+- **WHEN** on a phone a selected node with children is tapped
+- **THEN** it is folded
+
+#### Scenario: A pen on a tablet
+- **WHEN** on a tablet a node without children is tapped twice with a pen, and then the pen is dragged from a node at once
+- **THEN** no input field is shown, no node has moved, and the view has panned
+
+#### Scenario: A finger on desktop
+- **WHEN** on desktop a finger is held on a node for 0.5 seconds
+- **THEN** editing starts, as with the mouse
+
+### Requirement: Momentum after a fast swipe
+On Obsidian's mobile app, when a finger that is panning the view is lifted while it is still moving at 300px per second or faster, the view MUST keep moving in the same direction and slow down gradually until it stops. A finger lifted while moving more slowly, or after it has stopped, MUST leave the view where it is. Putting a finger on the map MUST stop the movement at once. The mouse, the pen and a finger on desktop MUST NOT have momentum, and neither does anything when animation is off.
+
+#### Scenario: Flick the background on a phone
+- **WHEN** on a phone a finger moves 200px to the right over the background in 0.1 seconds and is lifted without stopping
+- **THEN** the view keeps moving to the right after the finger is lifted, more and more slowly, and stops within a second
+
+#### Scenario: Slow swipe on a phone
+- **WHEN** on a phone a finger moves 200px over the background in 2 seconds and is lifted
+- **THEN** the view has moved 200px and does not move after the finger is lifted
+
+#### Scenario: Stop before lifting
+- **WHEN** on a phone a finger moves fast over the background, stays still for 0.2 seconds and is lifted
+- **THEN** the view does not move after the finger is lifted
+
+#### Scenario: Touch while the view is still moving
+- **WHEN** on a phone the view is still moving after a flick and a finger is put on the map
+- **THEN** the view stops there
+
+#### Scenario: Drag with the mouse
+- **WHEN** on desktop the background is dragged fast with the mouse and released
+- **THEN** the view does not move after the button is released
+
+### Requirement: Momentum after a fast pinch
+On Obsidian's mobile app, when a pinch ends while the zoom is still changing fast (by 8% or more in 0.1 seconds), the zoom MUST keep changing in the same direction around the point where the fingers were, slow down gradually and stop. It MUST NOT go beyond the zoom limits (20% to 250%) and MUST NOT add more than about a sixth to the zoom. A pinch that ends slowly, or after the fingers have stopped, MUST leave the zoom where it is. Two fingers that only pan MUST NOT have momentum.
+
+#### Scenario: Fast pinch out on a phone
+- **WHEN** on a phone two fingers spread from 100px to 200px apart in 0.1 seconds and are lifted without stopping
+- **THEN** the zoom keeps growing a little after the fingers are lifted, more and more slowly, and stops
+
+#### Scenario: Slow pinch on a phone
+- **WHEN** on a phone two fingers spread from 100px to 200px apart in 2 seconds and are lifted
+- **THEN** the zoom is twice what it was and does not change after the fingers are lifted
+
+#### Scenario: Fast pinch at the limit
+- **WHEN** on a phone at 240% two fingers spread fast and are lifted
+- **THEN** the zoom stops at 250%
+
+### Requirement: Right-click menu on the background
+Right-clicking the background of the map (neither a node nor the input field) MUST open a menu with these items in this order: "Undo", "Redo", "Search", "Start presentation mode", "Expand all", "Collapse all", "Fit to view" and "Open as Markdown". The last six MUST do what the header buttons of the same names do, and MUST come in the order of the header. The right-click MUST NOT change the selection. During a presentation the menu MUST NOT be shown.
+
+#### Scenario: Items of the menu
+- **WHEN** the background is right-clicked
+- **THEN** a menu opens with "Undo", "Redo", "Search", "Start presentation mode", "Expand all", "Collapse all", "Fit to view" and "Open as Markdown", in this order
+
+#### Scenario: Collapse all from the menu
+- **WHEN** the background is right-clicked and "Collapse all" is chosen
+- **THEN** every node below the root is folded
+
+#### Scenario: The selection stays
+- **WHEN** a node is selected and the background is right-clicked
+- **THEN** the same node stays selected
+
+#### Scenario: During a presentation
+- **WHEN** the background is right-clicked during a presentation
+- **THEN** no menu is shown
+
+### Requirement: Undo and redo in the background menu
+"Undo" and "Redo" in the menu of the background MUST do what `Ctrl+Z` and `Ctrl+Shift+Z` do. Each MUST be shown disabled when there is nothing to undo or nothing to redo. An input in progress MUST be committed before the menu opens. The menu of a node (`Right-click menu`) MUST NOT have "Undo" or "Redo".
+
+#### Scenario: Nothing to undo
+- **WHEN** a note is opened and the background is right-clicked before anything is changed
+- **THEN** "Undo" and "Redo" are disabled
+
+#### Scenario: Undo and redo from the menu
+- **WHEN** a node is deleted, the background is right-clicked and "Undo" is chosen, and then the background is right-clicked and "Redo" is chosen
+- **THEN** the first choice brings the node back and the second removes it again
+
+#### Scenario: An input in progress
+- **WHEN** the text of a node is being changed, the background is right-clicked and "Undo" is chosen
+- **THEN** the node has the text from before the change
+
+#### Scenario: The menu of a node
+- **WHEN** a node is right-clicked
+- **THEN** its menu has neither "Undo" nor "Redo"
+
+### Requirement: Edit button on mobile
+On Obsidian's mobile app (a phone or a tablet) the map MUST show an "Edit" button at the bottom left, joined to the right of "Undo" and "Redo" with no gap, so the three read as one block. It MUST act on the selected node as `F2` does. Pressing it MUST NOT pan the view or change the selection by itself. It MUST NOT be shown during a presentation, and MUST NOT exist on desktop.
+
+#### Scenario: Edit the selected node on a phone
+- **WHEN** on a phone a node is tapped and "Edit" is pressed
+- **THEN** the input field of that node is shown with its text
+
+#### Scenario: One block of three
+- **WHEN** a map is opened on a phone or a tablet
+- **THEN** "Undo", "Redo" and "Edit" stand in this order on one line with no gap between them
+
+#### Scenario: During a presentation
+- **WHEN** a presentation is started on a tablet
+- **THEN** the button is not shown
+
+#### Scenario: Desktop
+- **WHEN** a map is opened on desktop
+- **THEN** there is no such button
+
+### Requirement: Edit button during an input
+While an input field is shown, "Edit" MUST be marked as on, and pressing it MUST commit the input like `Enter`. Pressing it MUST NOT take the focus out of the input field by itself.
+
+#### Scenario: Commit with the button
+- **WHEN** on a phone the text of a node is being changed and "Edit" is pressed
+- **THEN** the input field closes and the node has the new text
+
+### Requirement: Room for the on-screen keyboard
+While an input field is shown and the on-screen keyboard covers the lower part of the map, the node being edited MUST be moved into the part of the map that is still visible above the keyboard. When the keyboard goes away the view MUST NOT jump back.
+
+#### Scenario: The keyboard covers the node
+- **WHEN** on a phone a node in the lower half of the map is edited and the on-screen keyboard covers the lower half
+- **THEN** the view moves up until the node is above the keyboard
+
+### Requirement: Bottom buttons stay clear of Obsidian's navigation bar
+On a phone, when Obsidian's own navigation bar floats over the bottom of the map's pane, the "Undo", "Redo" and "Edit" buttons and the messages MUST be shown above that bar, by as much as the bar covers. When the bar is hidden or not there (while the on-screen keyboard is open, on a tablet, on desktop) they MUST sit at their usual distance from the bottom of the pane.
+
+#### Scenario: The bar floats over the pane
+- **WHEN** a map is opened on a phone and Obsidian's navigation bar covers the lowest 85px of the pane
+- **THEN** the three buttons at the bottom left are 85px higher than usual, none of them is under the bar, and each can be pressed
+
+#### Scenario: The bar is hidden
+- **WHEN** Obsidian hides its navigation bar
+- **THEN** the buttons come back down to their usual place
+
+#### Scenario: A tablet
+- **WHEN** a map is opened on a tablet, where Obsidian shows no such bar
+- **THEN** the buttons are at their usual place
+
+### Requirement: Menu from a long press of a finger
+On Obsidian's mobile app, a finger or a pen held on a node for 0.5 seconds without moving MUST lift it (the node is marked), and lifting the finger then, without having moved, MUST open the menu of that node at the finger, as a right-click there does. A finger that has moved MUST NOT open a menu, wherever it is lifted. A finger held on the background MUST open the menu of the whole map. The system's own menu MUST NOT be shown. A mouse on a tablet MUST behave as on desktop.
+
+#### Scenario: A long press on a node
+- **WHEN** on a phone one node is selected, and a finger is held on another node for 0.6 seconds and lifted without moving
+- **THEN** the menu of the node under the finger opens (with "Add child node" and "Delete"), and that node is selected
+
+#### Scenario: Still holding
+- **WHEN** on a phone a finger has been held on a node for a second and is still down
+- **THEN** the node is marked as lifted and no menu is shown yet
+
+#### Scenario: The root
+- **WHEN** on a phone a finger is held on the root for 0.6 seconds and lifted without moving
+- **THEN** the menu of the root opens
+
+#### Scenario: A long press on the background
+- **WHEN** on a phone a finger is held on the background without moving
+- **THEN** the menu of the whole map opens (with "Undo" and "Redo") and the selection stays
+
+#### Scenario: The finger moved
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved, and lifted
+- **THEN** no menu is shown
+
+#### Scenario: A mouse on a tablet
+- **WHEN** on a tablet a node is right-clicked with a mouse
+- **THEN** the node menu opens
+
+### Requirement: Moving a node by a long press on mobile
+On Obsidian's mobile app, a node other than the root that a finger or a pen has lifted (held for 0.5 seconds) and then moves MUST be carried, and a drop MUST do what it does on desktop (on the right half of a node: its last child; on the left half: just above it), marked the same way. The label of the carried node MUST be shown above the finger and a little to its left, not under it. Moving before 0.5 seconds have passed MUST pan the view, and the root MUST pan it after the hold too.
+
+#### Scenario: Drop above a node
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved until the label lies on the left half of the sibling above it, and lifted
+- **THEN** the node is just above that sibling, it is selected, and no menu is shown
+
+#### Scenario: Drop as a child
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moved until the label lies on the right half only of another node, and lifted
+- **THEN** the node is the last child of that node
+
+#### Scenario: The label
+- **WHEN** a node is being carried by a finger away from the edges of the map
+- **THEN** the lower edge of its label is 12px above the finger and its middle is 24px to the left of the finger
+
+#### Scenario: Moved too early
+- **WHEN** on a phone a finger lands on a node and moves 60px after 0.2 seconds
+- **THEN** the view has moved 60px and no node is dragged
+
+### Requirement: The label of a touch drag chooses the place of the drop
+The finger hides what is under it, so while a finger or a pen carries a node on Obsidian's mobile app the label MUST choose the place, not the point under the finger: a node whose frame the label's frame overlaps takes the drop, as a child when the label covers its right half only, and just above it when the label covers its left half. Of several nodes under the label, the one at its left end MUST be chosen. The marks MUST be those of desktop, and MUST show through the label.
+
+#### Scenario: The label on the right half of a node
+- **WHEN** on a phone a node is carried until the left edge of its label is in the right half of the node "Purpose", while the finger is below "Purpose"
+- **THEN** "Purpose" is marked as on desktop for a drop as its child, and the label shows only the name of the carried node
+
+#### Scenario: The label on the left half of a node
+- **WHEN** the label is moved until it covers the left half of a sibling
+- **THEN** that sibling is marked for a drop just above it
+
+#### Scenario: The label on several nodes
+- **WHEN** the left edge of the label is in the right half of "Purpose" and the rest of the label lies on children of "Purpose"
+- **THEN** "Purpose" is the one marked
+
+#### Scenario: The label on nothing
+- **WHEN** the label lies on no node, whatever is under the finger
+- **THEN** no node is marked
+
+#### Scenario: The mouse on desktop
+- **WHEN** a node is dragged with the mouse on desktop
+- **THEN** the label is at the lower right of the pointer, and the node under the pointer takes the drop
+
+### Requirement: The label of a touch drag follows the zoom
+While a finger or a pen carries a node on Obsidian's mobile app, its label MUST be drawn at the zoom of the map, as the nodes are (half as large at 50%, twice as large at 200%), and MUST be at most 180px wide on screen at any zoom, with its name cut. Its distance from the finger MUST NOT change with the zoom. The label of the mouse on desktop keeps its size at any zoom.
+
+#### Scenario: Zoomed in
+- **WHEN** on a phone the map is at 200% and a node is carried by a finger
+- **THEN** its label is twice as high as at 100%, at most 180px wide, and its lower edge is 12px above the finger
+
+#### Scenario: Zoomed out
+- **WHEN** the map is at 50% and a node is carried by a finger
+- **THEN** its label is half as high as at 100%
+
+### Requirement: A finger that only slipped moves nothing
+At the start of a touch drag the label already lies near the neighbors of the carried node. Until the finger has gone 24px from where it landed, the label MUST NOT choose a place, so that a finger lifted there moves nothing; after that it chooses for the rest of the drag, also when the finger comes back.
+
+#### Scenario: Lifted after a slip
+- **WHEN** on a phone a finger is held on a node for 0.6 seconds, moves 10px and is lifted
+- **THEN** no node was marked, the note is unchanged and the label goes back to the node
+
+### Requirement: A touch drag that ends on nothing
+On Obsidian's mobile app, when a carried node is dropped while its label chooses no place that can take it (the background, the node itself or one of its descendants, the left half of the root, the right half of code, a quote or a table), nothing MUST change, and the label MUST go back to the node and disappear (at once when animation is off). A second finger landing during the hold or the drag MUST cancel it: nothing moves and the selection is as it was before the first finger landed.
+
+#### Scenario: Dropped on the background
+- **WHEN** on a phone a node is dragged by a finger onto the background and the finger is lifted
+- **THEN** the note is unchanged, the label goes back to the node and disappears, and no menu is shown
+
+#### Scenario: A second finger
+- **WHEN** on a phone a node is being dragged by a finger and a second finger lands
+- **THEN** the label disappears, the note is unchanged and the selection is as before
+
+### Requirement: The view scrolls at the edges during a touch drag
+While a finger carries a node within 56px of an edge of the map, the view MUST scroll toward what lies beyond that edge at one constant speed (260px per second), so that a node is not carried away. It MUST stop when the finger leaves the edge or is lifted, and the place that would take the drop MUST follow the map as it moves. A finger that only pans MUST NOT scroll the view this way.
+
+#### Scenario: At the right edge
+- **WHEN** on a phone a node is carried by a finger to 20px from the right edge of the map and held there for a second
+- **THEN** the view has moved about 260px to the left, at the same speed in the second half of that second as in the first
+
+#### Scenario: Back from the edge
+- **WHEN** the finger then moves back to the middle of the map
+- **THEN** the view stops

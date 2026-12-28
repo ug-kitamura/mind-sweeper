@@ -1,8 +1,9 @@
 // Importing files and links: drag and drop, adding to a node, inserting into the input field.
 import { ReadonlyNode, isBlock } from "../../domain/tree";
-import { carriedFiles } from "../dom";
-import type { CommandsPort, DropPort, FilePort, InputPort, RangePort } from "../ports";
+import type { FilePort } from "../ports/host";
+import type { CommandsPort, DropPort, InputPort, RangePort } from "../ports/parts";
 import type { Stage } from "../stage";
+import { carriedFiles } from "../widgets/dom";
 
 type Needs = {
   input: Pick<InputPort, "editing" | "focus">;
@@ -32,6 +33,11 @@ export class FileDrop implements DropPort {
     }
   }
 
+  /** While presenting nothing is taken. Neither on a device that takes no drops. */
+  private get closed(): boolean {
+    return this.stage.editor.readOnly || !this.stage.profile.acceptsDrops;
+  }
+
   /** Changes the color of the node to drop on while files are being dragged. */
   dragOver(e: DragEvent): void {
     if (this.stage.destroyed || !e.dataTransfer) return;
@@ -39,7 +45,7 @@ export class FileDrop implements DropPort {
     const inside = this.draggedLinks(e).length > 0;
     if (!inside && !Array.from(e.dataTransfer.types).includes("Files")) return;
     e.preventDefault();
-    if (this.stage.editor.readOnly) return void (e.dataTransfer.dropEffect = "none");
+    if (this.closed) return void (e.dataTransfer.dropEffect = "none");
     // For a drag inside Obsidian, leave the effect to what the source decided (a mismatch would prevent the drop)
     if (!inside) e.dataTransfer.dropEffect = "copy";
     const node = this.to.input.editing ? null : this.stage.nodeFrom(e.target);
@@ -63,7 +69,7 @@ export class FileDrop implements DropPort {
     e.preventDefault();
     e.stopPropagation();
     this.setFileDrop(null);
-    if (this.stage.editor.readOnly) return;
+    if (this.closed) return;
     const files = links.length ? [] : carriedFiles(e.dataTransfer);
     if (this.to.input.editing) {
       if (links.length) this.insertLinks(links);

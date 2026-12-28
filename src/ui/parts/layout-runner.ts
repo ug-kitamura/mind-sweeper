@@ -1,7 +1,7 @@
 // Layout: measures node sizes, decides positions (the rules are in domain/layout), places and animates them.
 import { DEFAULT_LAYOUT, layoutTree } from "../../domain/layout";
 import { visibleKids } from "../../domain/navigation";
-import type { EdgesPort, FinderPort, InputPort, LayoutPort, NodesPort, ViewportPort } from "../ports";
+import type { EdgesPort, FinderPort, InputPort, LayoutPort, NodesPort, ViewportPort } from "../ports/parts";
 import { ANIMATION_MS, Stage } from "../stage";
 
 type Needs = {
@@ -33,6 +33,8 @@ export class LayoutRunner implements LayoutPort {
   private frame = 0;
   private animation: { start: number; from: Map<number, { x: number; y: number }> } | null = null;
   private rootObserver: ResizeObserver;
+  /** The part of the page that can be seen (the visual viewport). null where there is no on-screen keyboard and where the browser has none. */
+  private seen: VisualViewport | null;
 
   constructor(
     private stage: Stage,
@@ -40,9 +42,20 @@ export class LayoutRunner implements LayoutPort {
   ) {
     this.rootObserver = new stage.win.ResizeObserver(() => this.schedule());
     this.rootObserver.observe(stage.root);
+    // The on-screen keyboard shrinks only the visual viewport. The node being edited is then brought back into what can still be seen
+    this.seen = stage.profile.screenKeyboard ? (stage.win.visualViewport ?? null) : null;
+    this.seen?.addEventListener("resize", this.onSeenResize);
   }
 
+  private onSeenResize = (): void => {
+    const editing = this.to.input.editing;
+    if (!editing) return;
+    this.revealId = editing.id;
+    this.schedule();
+  };
+
   destroy(): void {
+    this.seen?.removeEventListener("resize", this.onSeenResize);
     this.rootObserver.disconnect();
     this.stage.win.cancelAnimationFrame(this.frame);
   }

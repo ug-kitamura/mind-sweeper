@@ -1,26 +1,17 @@
-// Keys: dispatches a pressed key to an action from the table (keymap.ts) according to the current context. Also watches the menu key.
-import { Direction, lastVisible } from "../../domain/navigation";
+// Keys: looks up a pressed key in the table (rules/keymap.ts) according to the current context and runs its command. Also watches the menu key.
 import { isMultiline } from "../../domain/tree";
-import { Command, KeyPress, findKey, mapKey } from "../keymap";
-import type {
-  CommandsPort, FinderPort, InputPort, KeysPort, MenuPort, NodesPort, PresentationPort, RangePort, ThumbsPort,
-} from "../ports";
+import type { MenuPort } from "../ports/host";
+import type { CommandsPort, FinderPort, InputPort, KeysPort, ThumbsPort } from "../ports/parts";
+import { Command, KeyPress, findKey, mapKey } from "../rules/keymap";
 import type { Stage } from "../stage";
-import { isImeKey } from "../text-field";
+import { isImeKey } from "../widgets/text-field";
 
 type Needs = {
   thumbs: Pick<ThumbsPort, "viewerOpen" | "viewerKey">;
-  finder: Pick<FinderPort, "isOpen" | "isField" | "open" | "close" | "run">;
+  finder: Pick<FinderPort, "isOpen" | "isField">;
   input: Pick<InputPort, "editing">;
-  range: Pick<RangePort, "formatRange">;
-  nodes: Pick<NodesPort, "isOpen">;
-  commands: Pick<
-    CommandsPort,
-    | "select" | "addChild" | "addSibling" | "edit" | "deleteSelection" | "toggleFormat" | "toggleCheck" | "toggleFold"
-    | "undo" | "redo" | "navigate" | "shift" | "extend"
-  >;
+  commands: Pick<CommandsPort, "run" | "edit">;
   menus: Pick<MenuPort, "showNodeMenu">;
-  presentation: PresentationPort;
 };
 
 /** How long to wait for a contextmenu event after the menu key is released. If none comes, the menu is opened here. */
@@ -89,7 +80,7 @@ export class Keyboard implements KeysPort {
       if (!run && this.to.finder.isField(target) && !isImeKey(e)) run = findKey(press, "searchField");
     }
     if (!run) return false;
-    this.run(run);
+    this.to.commands.run(run);
     e.preventDefault();
     return true;
   }
@@ -99,7 +90,7 @@ export class Keyboard implements KeysPort {
     if (e.defaultPrevented) return false;
     const run = findKey(pressOf(e), "field");
     if (!run) return false;
-    this.run(run);
+    this.to.commands.run(run);
     e.preventDefault();
     return true;
   }
@@ -112,7 +103,7 @@ export class Keyboard implements KeysPort {
     if (isImeKey(e) || e.key === "Process") return false;
     const run = findKey(pressOf(e), "present");
     if (!run) return false;
-    this.run(run);
+    this.to.commands.run(run);
     e.preventDefault();
     return true;
   }
@@ -139,76 +130,9 @@ export class Keyboard implements KeysPort {
     if (run === "type") {
       // Typing with a node selected keeps the marker, replaces the content with the typed character and starts editing
       this.to.commands.edit(node, e.key);
-    } else if (!this.run(run)) return false;
+    } else if (!this.to.commands.run(run)) return false;
     e.preventDefault();
     if (run === "type" || !KEEP_PICKED.has(run)) editor.clearPicked();
-    return true;
-  }
-
-  /** Performs the action. false when the key was not handled (Esc with nothing to clear or close). */
-  private run(command: Command): boolean {
-    const { editor } = this.stage;
-    const { commands, finder } = this.to;
-    const node = editor.selected;
-    const mark = (name: "bold" | "italic") => {
-      if (this.to.input.editing) this.to.range.formatRange(name);
-      else commands.toggleFormat(name);
-    };
-    const sibling = (last: boolean) => {
-      // To the top or bottom among the siblings of the same parent
-      const sibs = node.parent?.children;
-      if (sibs) commands.select(sibs[last ? sibs.length - 1 : 0], true);
-    };
-    const direction = (name: string) => name.replace(/^[a-z]+/, "") as Direction;
-    switch (command) {
-      case "addChild": commands.addChild(node); break;
-      case "addSibling": commands.addSibling(node); break;
-      case "addSiblingBefore": commands.addSibling(node, true); break;
-      case "edit": commands.edit(node); break;
-      case "toggleFold": commands.toggleFold(node); break;
-      case "delete": commands.deleteSelection(); break;
-      case "escape":
-        if (editor.picked.length) editor.clearPicked();
-        else if (finder.isOpen) finder.close();
-        else return false;
-        break;
-      case "closeOrParent":
-        if (this.to.nodes.isOpen(node)) commands.toggleFold(node);
-        else if (node.parent) commands.navigate("Left");
-        break;
-      case "left": commands.navigate("Left"); break;
-      case "right": commands.navigate("Right"); break;
-      case "up": commands.navigate("Up"); break;
-      case "down": commands.navigate("Down"); break;
-      case "extendUp": commands.extend(true); break;
-      case "extendDown": commands.extend(false); break;
-      case "shiftLeft":
-      case "shiftRight":
-      case "shiftUp":
-      case "shiftDown":
-        commands.shift(direction(command));
-        break;
-      case "selectRoot": commands.select(editor.root, true); break;
-      case "selectLast": commands.select(lastVisible(editor.root), true); break;
-      case "firstSibling": sibling(false); break;
-      case "lastSibling": sibling(true); break;
-      case "toggleCheck": commands.toggleCheck(node); break;
-      case "undo": commands.undo(); break;
-      case "redo": commands.redo(); break;
-      case "bold": mark("bold"); break;
-      case "italic": mark("italic"); break;
-      case "openSearch": finder.open(); break;
-      case "searchNext": finder.run(1); break;
-      case "searchPrev": finder.run(-1); break;
-      case "closeSearch": finder.close(); break;
-      case "exitPresent":
-        if (finder.isOpen) finder.close();
-        else this.to.presentation.exit();
-        break;
-      case "menu": // Works only in the normal context (mapKey starts the key watch)
-      case "block":
-        break;
-    }
     return true;
   }
 

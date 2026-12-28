@@ -31,10 +31,21 @@ export const UNDO_LIMIT = 100;
 export class History {
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
+  /** How many records have been pushed so far (it only grows; used to tell whether a step recorded anything). */
+  recorded = 0;
+
+  get canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
 
   /** Pushes the record from before a change. Clears redo. */
   record(before: Snapshot): void {
     this.undoStack.push(before);
+    this.recorded++;
     if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
     this.redoStack = [];
   }

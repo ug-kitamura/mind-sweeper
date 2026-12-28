@@ -1,9 +1,9 @@
 import { App, TFile } from "obsidian";
 import { exportName, splitExtension } from "../domain/names";
 import type { ReadonlyNode } from "../domain/tree";
-import { ExportFormat, pdfBytes, pngBytes } from "../ui/export-image";
 import type { MindMap } from "../ui/mind-map";
-import type { Translate } from "../ui/ports";
+import type { Translate } from "../ui/rules/i18n";
+import { ExportFormat, pdfBytes, pngBytes } from "../ui/widgets/export-image";
 import { saveWithDialog } from "./desktop";
 import type { ExportTarget } from "./stored-data";
 import { folderOfFile, freePath, vaultBasePath } from "./vault-paths";

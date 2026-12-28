@@ -1,12 +1,9 @@
 // The coordinator of the map. It creates and connects the parts (parts/), hands the root element's events to them, and
 // passes the editor's notifications to the screen and the outside. The outward interface (what the Obsidian view calls) is here too.
-import type { Mark } from "../domain/markdown";
 import { nodeAt } from "../domain/navigation";
 import { ReadonlyNode, isMultiline } from "../domain/tree";
 import { Editor, EditorChange } from "../editor/editor";
 import type { KeptHistory } from "../editor/history";
-import type { ExportImage } from "./export-image";
-import { HelpDialog } from "./help";
 import { Clipboard } from "./parts/clipboard";
 import { Commands } from "./parts/commands";
 import { Edges } from "./parts/edges";
@@ -17,6 +14,7 @@ import { InlineEditor } from "./parts/inline-editor";
 import { Keyboard } from "./parts/keyboard";
 import { LayoutRunner } from "./parts/layout-runner";
 import { LinkSuggest } from "./parts/link-suggest";
+import { MapButtons } from "./parts/map-buttons";
 import { Messages } from "./parts/messages";
 import { NodeMedia } from "./parts/node-media";
 import { NodeRenderer } from "./parts/node-renderer";
@@ -24,9 +22,14 @@ import { Pointer } from "./parts/pointer";
 import { SearchController } from "./parts/search-controller";
 import { ToolPanel } from "./parts/tool-panel";
 import { Viewport } from "./parts/viewport";
-import type { MapHost, MapMessage, MapOptions, MapPort, ViewState } from "./ports";
-import { kindNotice, othersNotice, ruleNotice } from "./notices";
+import type { MapHost, MapMessage, MapOptions, ViewState } from "./ports/host";
+import type { MapPort } from "./ports/parts";
+import type { CommandName, CommandState, ShownCommand } from "./rules/commands";
+import { DEVICES } from "./rules/device";
+import { kindNotice, othersNotice, ruleNotice } from "./rules/notices";
 import { Stage } from "./stage";
+import type { ExportImage } from "./widgets/export-image";
+import { HelpDialog } from "./widgets/help-dialog";
 
 /** The table of the parts and the ports to the outside. Every part gets this table (a part sees only what its own Needs lists). */
 type Wiring = MapHost & {
@@ -48,6 +51,7 @@ type Wiring = MapHost & {
   exporter: Exporter;
   commands: Commands;
   panel: ToolPanel;
+  buttons: MapButtons;
 };
 
 export class MindMap implements MapPort {
@@ -61,7 +65,8 @@ export class MindMap implements MapPort {
   constructor(container: HTMLElement, host: MapHost, options: MapOptions) {
     this.editor = new Editor((change) => this.onEditorChange(change));
     this.editor.setDefaultIndent(options.defaultIndent);
-    const stage = (this.stage = new Stage(container, this.editor, options));
+    const profile = DEVICES[host.device];
+    const stage = (this.stage = new Stage(container, this.editor, options, profile));
     this.root = stage.root;
 
     // The table is filled while the parts are created. A part calls another only after everything is created (when an event or command arrives),
@@ -84,21 +89,29 @@ export class MindMap implements MapPort {
     p.clipboard = new Clipboard(stage, p);
     p.drop = new FileDrop(stage, p);
     p.exporter = new Exporter(stage, p);
+    p.buttons = new MapButtons(stage, p);
 
-    this.help = new HelpDialog(stage.root.ownerDocument, { t: host.t, onClose: () => this.focus() });
+    this.help = new HelpDialog(stage.root.ownerDocument, { profile, t: host.t, onClose: () => this.focus() });
 
     // Hand the root element's events to the parts
     stage.listen("keydown", (e) => {
       if (p.keys.handle(e)) e.stopPropagation();
     });
-    stage.listen("pointerdown", (e) => p.pointer.down(e));
+    stage.listen("pointerdown", (e) => {
+      p.panel.pressOutside();
+      p.pointer.down(e);
+    });
     stage.listen("pointermove", (e) => p.pointer.move(e));
     stage.listen("pointerup", (e) => p.pointer.up(e));
-    stage.listen("pointercancel", () => p.pointer.cancel());
+    stage.listen("pointercancel", (e) => p.pointer.lost(e));
     stage.listen("contextmenu", (e) => p.pointer.contextMenu(e));
     stage.listen("copy", (e) => p.clipboard.copy(e, false));
     stage.listen("cut", (e) => p.clipboard.copy(e, true));
     stage.listen("paste", (e) => p.clipboard.paste(e));
+    // Keeps the system from lifting a link, a picture or selected text out of the map (drag and drop)
+    stage.listen("dragstart", (e) => {
+      if (stage.profile.stopsSystemDrag) e.preventDefault();
+    });
     stage.listen("dragover", (e) => p.drop.dragOver(e));
     stage.listen("dragleave", (e) => {
       if (!stage.root.contains(e.relatedTarget as Node | null)) p.drop.setFileDrop(null);
@@ -124,12 +137,15 @@ export class MindMap implements MapPort {
       // The selection was replaced. Sync the node marks, the panel and the search count, and remember that the view state changed
       p.nodes.paintSelection(change.selectionBefore);
       p.panel.update();
+      p.buttons.update();
       p.finder.updateCount();
       p.viewport.noteView();
     }
     if (change.tree) {
       // A change of the tree ends the refitting that follows "Expand all" and entering or leaving the presentation (those ask for it after their own change)
       p.viewport.stopRefit();
+      // What can be undone and redone changes only together with the tree (a change, undo, redo, a load, the view-only mode),
+      // so the buttons on the map are up to date after this
       this.refresh();
     }
     if (change.restored) p.layout.show(this.editor.selectedId);
@@ -145,6 +161,7 @@ export class MindMap implements MapPort {
     p.nodes.syncAll();
     p.finder.recount();
     p.panel.update();
+    p.buttons.update();
     p.layout.schedule();
   }
 
@@ -252,6 +269,7 @@ export class MindMap implements MapPort {
     p.pointer.cancel();
     p.keys.stopMenuKey();
     p.panel.destroy();
+    p.buttons.destroy();
     p.finder.destroy();
     p.thumbs.closeViewer();
     p.thumbs.dropCopies();
@@ -281,12 +299,7 @@ export class MindMap implements MapPort {
     return this.stage.destroyed;
   }
 
-  /** The selected nodes. With several selected, descendants of other selected nodes are dropped and the rest are in document order. */
-  selection(): ReadonlyNode[] {
-    return this.parts.commands.selection();
-  }
-
-  // ------------------------------------------------------------------ Actions (from keys, menus and commands)
+  // ------------------------------------------------------------------ Actions (from keys, menus, buttons and Obsidian commands)
 
   /** Handles a key press. Returns true if it was handled. */
   handleKey(e: KeyboardEvent): boolean {
@@ -299,68 +312,35 @@ export class MindMap implements MapPort {
     this.parts.input.focus();
   }
 
-  addChild(parent?: ReadonlyNode): void {
-    this.parts.commands.addChild(parent);
+  /** Carries out a command of the catalog (rules/commands.ts). node is the node a menu was opened on; without it, the selected node. */
+  run(command: CommandName, node?: ReadonlyNode): void {
+    this.parts.commands.run(command, node);
   }
 
-  addSibling(node?: ReadonlyNode, before = false): void {
-    this.parts.commands.addSibling(node, before);
+  /** How a command stands right now, for a menu item or a button: whether it is offered and enabled, its wording and its icon. */
+  state(command: ShownCommand, node?: ReadonlyNode): CommandState {
+    return this.parts.commands.state(command, node);
   }
 
-  /** Starts editing. A multi-line input field for code, quotes and tables; a one-line field for the rest. */
-  edit(node?: ReadonlyNode, initial?: string): void {
-    this.parts.commands.edit(node, initial);
-  }
-
-  /** Deletes all selected nodes with their children. */
-  deleteSelection(): void {
-    this.parts.commands.deleteSelection();
-  }
-
-  /** Toggles bold, italic or highlight on the whole text of the selected nodes (all of them when several). */
-  toggleFormat(mark: Mark): void {
-    this.parts.commands.toggleFormat(mark);
-  }
-
-  /** The text to put on the clipboard: the selected nodes with their children as Markdown. All nodes when the root is selected. */
-  copyText(nodes?: ReadonlyNode[]): string {
-    return this.parts.commands.copyText(nodes);
-  }
-
-  /** Copies and removes the selected nodes, and returns the text to put on the clipboard. The root cannot be cut (returns an empty string). */
-  cutText(nodes?: ReadonlyNode[]): string {
-    return this.parts.commands.cutText(nodes);
-  }
-
-  /** Pastes the clipboard text as the last children of the node. The result is the same as dropping on the right half. */
-  pasteText(text: string, node?: ReadonlyNode): void {
-    this.parts.commands.pasteText(text, node);
-  }
-
-  /** Toggles open and closed. A node with children folds; tall code, quotes and tables switch between showing everything and cutting at the maximum height. */
-  toggleFold(node?: ReadonlyNode): void {
-    this.parts.commands.toggleFold(node);
-  }
+  // The next four are for the interaction tests, which call them by these names
 
   expandAll(): void {
-    this.parts.commands.expandAll();
+    this.run("expandAll");
   }
 
   collapseAll(): void {
-    this.parts.commands.collapseAll();
+    this.run("collapseAll");
   }
 
-  /** Fits the whole map. */
   fit(): void {
-    this.parts.viewport.fit();
+    this.run("fit");
   }
 
-  /** Shows the search bar and focuses its input. If editing, commits first. */
   openSearch(): void {
-    this.parts.finder.open();
+    this.run("openSearch");
   }
 
-  /** Shows the keyboard shortcut table, or closes it if showing. Not shown in view-only mode (presentation). */
+  /** Shows the help (the keyboard shortcuts; on a phone and a tablet the finger operations), or closes it if showing. Not shown in view-only mode (presentation). */
   toggleHelp(mac = false): void {
     if (this.help.isOpen) this.help.close();
     else if (!this.editor.readOnly && !this.stage.destroyed) {

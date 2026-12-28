@@ -1,30 +1,19 @@
-import {
-  Component,
-  Keymap,
-  MarkdownRenderer,
-  Menu,
-  Platform,
-  Scope,
-  TFile,
-  TextFileView,
-  WorkspaceLeaf,
-  getIcon,
-  normalizePath,
-} from "obsidian";
-import { hasBadNameChars, joinPath } from "../domain/names";
+import { Keymap, Menu, Scope, TFile, TextFileView, WorkspaceLeaf } from "obsidian";
 import type { ReadonlyNode } from "../domain/tree";
-import type { ExportFormat } from "../ui/export-image";
-import { registeredKeys } from "../ui/keymap";
 import { MindMap } from "../ui/mind-map";
-import type { MapHost, Translate } from "../ui/ports";
+import { DEVICES } from "../ui/rules/device";
+import type { Translate } from "../ui/rules/i18n";
+import { registeredKeys } from "../ui/rules/keymap";
+import { IGNORE_SWIPE } from "../ui/widgets/dom";
+import type { ExportFormat } from "../ui/widgets/export-image";
+import { BottomInsetWatcher } from "./bottom-inset";
+import { PaneChrome } from "./chrome";
+import { currentDevice } from "./device";
 import { exportNode } from "./export-save";
-import { draggedLinks, importFiles } from "./file-import";
+import { createHost, readMedia } from "./host";
 import type { KeptHistories } from "./kept-histories";
-import { suggestLinks } from "./link-suggestions";
-import { MenuContext, showEditMenu, showNodeMenu } from "./menus";
 import { PresentationScreen } from "./presentation";
 import type { StoredData } from "./stored-data";
-import { folderOfFile } from "./vault-paths";
 
 export const VIEW_TYPE = "mind-sweeper";
 export const VIEW_ICON = "network";
@@ -43,30 +32,31 @@ export interface ViewOwner {
 }
 
 /**
- * The picture of the help button: a "?" in a circle. The names of Obsidian's built-in icons have changed across versions, so use one that exists.
- */
-function helpIcon(): string {
-  return ["circle-question-mark", "circle-help", "help-circle"].find((id) => getIcon(id) !== null) ?? "help";
-}
-
-/**
- * The map view. It holds only the Obsidian view conventions (open, close, read, write, rename) and
- * the wiring to the map (`MindMap` in `ui`). Menus, import, saving and so on live in other files of the same layer.
+ * The map view. It holds only the Obsidian view conventions (open, close, read, write, rename). The wiring to the map
+ * (`MindMap` in `ui`), the header, menus, import, saving and so on live in other files of the same layer.
  */
 export class MindMapView extends TextFileView {
   /** The map itself. The name is kept as before because the e2e tests read it. */
   canvas: MindMap | null = null;
   private screen: PresentationScreen;
-  /** The zoom display in the header, and the current zoom (1 is 100%). */
-  private zoomEl: HTMLElement | null = null;
-  private scale = 1;
+  private chrome: PaneChrome;
+  private bottomInset = new BottomInsetWatcher(this);
 
   constructor(
     leaf: WorkspaceLeaf,
     private owner: ViewOwner,
   ) {
     super(leaf);
-    this.screen = new PresentationScreen(this.containerEl, owner.t);
+    const { keepsSwipesOff } = DEVICES[currentDevice()];
+    this.screen = new PresentationScreen(this.containerEl, owner.t, keepsSwipesOff);
+    this.chrome = new PaneChrome({
+      t: owner.t,
+      screen: this.screen,
+      map: () => this.canvas,
+      addAction: (icon, title, run) => this.addAction(icon, title, run),
+    });
+    // Obsidian's own swipes are kept off the map only. The header keeps them
+    if (keepsSwipesOff) this.contentEl.setAttribute(IGNORE_SWIPE, "true");
     this.scope = new Scope(this.app.scope);
     // Give the keys the map uses priority over Obsidian hotkeys on the same keys (F2 = rename, for example). The list is built from the key table
     for (const [modifiers, key] of registeredKeys()) {
@@ -88,24 +78,10 @@ export class MindMapView extends TextFileView {
 
   protected async onOpen(): Promise<void> {
     await super.onOpen();
-    const t = this.owner.t;
     this.ensureMap();
-    // Buttons added later sit further left. From the left: search, present, expand all, collapse all, fit, Markdown, help
-    this.addAction(helpIcon(), t("help"), () => this.canvas?.toggleHelp(Platform.isMacOS));
-    this.addAction("file-text", t("openAsMarkdown"), () => void this.owner.showMarkdown(this.leaf));
-    const fit = this.addAction("maximize", t("fit"), () => this.canvas?.fit());
-    const collapse = this.addAction("chevrons-down-up", t("collapseAll"), () => this.canvas?.collapseAll());
-    const expand = this.addAction("chevrons-up-down", t("expandAll"), () => this.canvas?.expandAll());
-    const present = this.addAction("play", t("presentStart"), () => this.setPresenting(!this.isPresenting));
-    const search = this.addAction("search", t("search"), () => this.canvas?.openSearch());
-    // Show the current zoom to the left of the buttons (not clickable; it does not overlap the map)
-    const zoom = (this.zoomEl = search.ownerDocument.createElement("span"));
-    zoom.className = "mind-sweeper-zoom";
-    zoom.setAttribute("aria-label", t("zoom"));
-    search.parentElement?.prepend(zoom);
-    this.showScale(this.scale);
-    // While presenting, only these stay in the header
-    this.screen.setButtons([fit, collapse, expand, present, search, zoom], present);
+    const profile = DEVICES[currentDevice()];
+    this.containerEl.classList.add(...profile.paneClasses);
+    this.chrome.buildHeader();
 
     // Make internal links in the text open on click
     this.registerDomEvent(this.contentEl, "click", (evt) => {
@@ -120,6 +96,12 @@ export class MindMapView extends TextFileView {
         if (leaf === this.leaf) this.canvas?.focus();
       }),
     );
+    // Keep what the map shows at its bottom above Obsidian's navigation bar, which floats over the bottom of the pane
+    if (profile.avoidsBottomBar) this.bottomInset.start();
+  }
+
+  onResize(): void {
+    if (DEVICES[currentDevice()].avoidsBottomBar) this.bottomInset.measure();
   }
 
   protected async onClose(): Promise<void> {
@@ -199,87 +181,15 @@ export class MindMapView extends TextFileView {
   }
 
   onPaneMenu(menu: Menu, source: string): void {
-    menu.addItem((item) =>
-      item
-        .setTitle(this.owner.t("openAsMarkdown"))
-        .setIcon("file-text")
-        .setSection("pane")
-        .onClick(() => void this.owner.showMarkdown(this.leaf)),
-    );
+    this.chrome.addPaneItems(menu);
     super.onPaneMenu(menu, source);
   }
 
   private ensureMap(): MindMap {
     if (this.canvas && !this.canvas.isDestroyed) return this.canvas;
     this.contentEl.classList.add("mind-sweeper-view");
-    this.canvas = new MindMap(this.contentEl, this.createHost(), this.owner.store.data);
+    this.canvas = new MindMap(this.contentEl, createHost(this, this.owner, this.chrome), this.owner.store.data);
     return this.canvas;
-  }
-
-  /** Connects what the map asks of the outside (`MapHost`) to Obsidian and to the files of the same layer. */
-  private createHost(): MapHost {
-    const { store, t } = this.owner;
-    // Folds are remembered by the list of titles, so update them when a title or the structure changes too
-    const syncFolds = () => {
-      if (this.file && this.canvas) store.setFolds(this.file.path, this.canvas.getFoldedPaths());
-    };
-    const show = (text: string, ms?: number) => this.canvas?.showMessage(text, ms) ?? null;
-    const menus = (): MenuContext | null => {
-      const map = this.canvas;
-      if (!map) return null;
-      const win = this.contentEl.ownerDocument.defaultView ?? window;
-      return { map, t, win, exportNode: (node, format) => void this.exportNode(node, format) };
-    };
-    return {
-      markdown: {
-        renderMarkdown: (markdown, el) => {
-          const child = this.addChild(new Component());
-          const done = MarkdownRenderer.render(this.app, markdown, el, this.file?.path ?? "", child);
-          return { done, dispose: () => this.removeChild(child) };
-        },
-      },
-      resources: { resolveMedia: (link) => this.resolveMedia(link), readMedia: (link) => this.readMedia(link) },
-      files: {
-        importFiles: async (files, pasted) => {
-          const source = this.file;
-          return source ? importFiles({ app: this.app, source, t, show }, files, pasted) : [];
-        },
-        draggedLinks: (event) => (this.file ? draggedLinks(this.app, event, this.file) : null),
-      },
-      menus: {
-        showNodeMenu: (node, at) => {
-          const ctx = menus();
-          if (ctx) showNodeMenu(ctx, node, at);
-        },
-        showEditMenu: (edit, at) => {
-          const ctx = menus();
-          if (ctx) showEditMenu(ctx, edit, at);
-        },
-      },
-      links: { suggestLinks: (query) => suggestLinks(this.app, this.file?.path ?? "", query) },
-      store: {
-        onChange: () => {
-          this.requestSave();
-          syncFolds();
-        },
-        onFoldChange: syncFolds,
-        onViewChange: () => {
-          const view = this.file && this.canvas?.getViewState();
-          if (this.file && view) store.setView(this.file.path, view);
-        },
-        onPaletteToggle: (open) => this.owner.setPaletteOpen(open),
-      },
-      note: { renameRoot: (title) => void this.renameFile(title) },
-      presentation: { exit: () => this.setPresenting(false) },
-      display: { onScaleChange: (scale) => this.showScale(scale) },
-      t,
-    };
-  }
-
-  /** Syncs the zoom display in the header. */
-  private showScale(scale: number): void {
-    this.scale = scale;
-    if (this.zoomEl) this.zoomEl.textContent = `${Math.round(scale * 100)}%`;
   }
 
   /** Saves a node and its visible descendants as PNG or PDF. */
@@ -290,47 +200,8 @@ export class MindMapView extends TextFileView {
     await exportNode({ app: this.app, map, source, t: this.owner.t, exportTo: this.owner.store.data.exportTo }, node, format);
   }
 
-  /** Gets the URL used to display the target of an image or video embed. null if it is not in the vault. */
-  private resolveMedia(link: string): string | null {
-    if (/^https?:\/\//i.test(link)) return link;
-    const file = this.mediaFile(link);
-    return file ? this.app.vault.getResourcePath(file) : null;
-  }
-
-  /** Reads the image file of an embed (for the reduced copy of its thumbnail). null for an outside address or a file that is not in the vault. */
-  private async readMedia(link: string): Promise<ArrayBuffer | null> {
-    if (/^https?:\/\//i.test(link)) return null;
-    const file = this.mediaFile(link);
-    return file ? this.app.vault.readBinary(file) : null;
-  }
-
-  /** The vault file an embed points to. null if it is not in the vault. */
-  private mediaFile(link: string): TFile | null {
-    let path = link;
-    try {
-      path = decodeURIComponent(link);
-    } catch {
-      // Look it up as it is
-    }
-    return this.app.metadataCache.getFirstLinkpathDest(path, this.file?.path ?? "");
-  }
-
-  /** The root's title is the file name, so when it is edited the file is renamed. */
-  private async renameFile(title: string): Promise<void> {
-    const file = this.file;
-    if (!file) return;
-    const t = this.owner.t;
-    const name = title.trim();
-    if (!name || hasBadNameChars(name)) {
-      this.canvas?.showMessage(t("renameInvalid"));
-      return;
-    }
-    const path = normalizePath(joinPath(folderOfFile(file), `${name}.${file.extension}`));
-    if (path === file.path) return;
-    if (this.app.vault.getAbstractFileByPath(path)) {
-      this.canvas?.showMessage(t("renameExists"));
-      return;
-    }
-    await this.app.fileManager.renameFile(file, path);
+  /** Reads the image file of an embed. null for an outside address or a file that is not in the vault. */
+  readMedia(link: string): Promise<ArrayBuffer | null> {
+    return readMedia(this, link);
   }
 }

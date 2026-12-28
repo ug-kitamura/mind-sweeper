@@ -1,5 +1,6 @@
 import { setIcon } from "obsidian";
-import type { Translate } from "../ui/ports";
+import type { Translate } from "../ui/rules/i18n";
+import { IGNORE_SWIPE } from "../ui/widgets/dom";
 import { desktopWindow } from "./desktop";
 
 /** The marker put on the ancestors from the pane up to just below body while presenting. Siblings without it are hidden by CSS. */
@@ -19,11 +20,14 @@ export class PresentationScreen {
   private button: HTMLElement | null = null;
   /** Whether this made the window fullscreen on entering the presentation (to restore it on leaving). */
   private madeFullScreen = false;
+  /** The ancestors that carry the marker while presenting. Kept so they can be unmarked after the pane has been taken out of them. */
+  private path: HTMLElement[] = [];
 
-  /** pane is the outermost element of the view (header and map). */
+  /** pane is the outermost element of the view (header and map). touch is whether Obsidian's own swipes must be kept off the pane while presenting. */
   constructor(
     private pane: HTMLElement,
     private t: Translate,
+    private touch: boolean,
   ) {}
 
   /** Remembers the header buttons. keep are those that stay while presenting; toggle is the one among them that starts and stops presenting. */
@@ -45,7 +49,8 @@ export class PresentationScreen {
 
   /**
    * Hides the surroundings and goes fullscreen, or restores them. Marks the ancestors from the pane up to just below body, and
-   * CSS hides the siblings without the marker (sidebars, tab headers, other panes and so on).
+   * CSS hides the siblings without the marker (sidebars, tab headers, other panes and so on). Restoring works after the pane
+   * has been taken out of the window too.
    * inherited is whether the duty of restoring fullscreen was taken over from the previous presentation.
    */
   show(on: boolean, inherited: boolean): void {
@@ -55,8 +60,19 @@ export class PresentationScreen {
     this.setFullScreen(on);
     if (inherited) this.madeFullScreen = true;
     this.pane.classList.toggle(PRESENT_TARGET, on);
+    // On a phone or a tablet, a swipe on the header must not make Obsidian go back in the history during a presentation
+    if (this.touch) {
+      if (on) this.pane.setAttribute(IGNORE_SWIPE, "true");
+      else this.pane.removeAttribute(IGNORE_SWIPE);
+    }
+    // Obsidian may have taken the pane out of its tab before the view is closed (going back in the history), so the
+    // ancestors are remembered here, not looked up again from the pane
+    for (const el of this.path) el.classList.remove(PRESENT_PATH);
+    this.path = [];
+    if (!on) return;
     for (let el = this.pane.parentElement; el && el !== body; el = el.parentElement) {
-      el.classList.toggle(PRESENT_PATH, on);
+      el.classList.add(PRESENT_PATH);
+      this.path.push(el);
     }
   }
 

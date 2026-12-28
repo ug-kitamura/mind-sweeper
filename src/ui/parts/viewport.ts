@@ -1,8 +1,13 @@
-// Viewport: zoom, pan, fit, the wheel, and the view state the outside remembers.
+// Viewport: zoom, pan, fit, the wheel, and the view state the outside remembers. It holds where the view is and the motions in progress.
+// The computations, and what stops which motion, are in rules/camera.ts.
 import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
 import type { DisplayPort, StorePort, ViewState } from "../ports/host";
 import type { LayoutPort, ViewportPort } from "../ports/parts";
+import {
+  CENTER_KEEP_MS, FIT_PAD, MAX_SCALE, MIN_SCALE, MIN_VISIBLE_HEIGHT, PanAnimation, REVEAL_MARGIN, SETTLE_MS, STOPS, StopEvent,
+  VIEW_NOTIFY_MS, View, centerPosition, fitTransform, panFrame, revealShift, visibleHeight, zoomAround,
+} from "../rules/camera";
 import { PAN_DECAY_MS, PAN_STOP_SPEED, ZOOM_DECAY_MS, ZOOM_STOP_RATE, decay } from "../rules/momentum";
 import { ANIMATION_MS, Stage } from "../stage";
 import { r } from "../widgets/dom";
@@ -13,18 +18,11 @@ type Needs = {
   display: Pick<DisplayPort, "onScaleChange">;
 };
 
-export const MIN_SCALE = 0.2;
-const MAX_SCALE = 2.5;
-/** How long after the view state changes before the outside is told. */
-const VIEW_NOTIFY_MS = 400;
-/** How long the map is kept fitted after entering or leaving the presentation (switching to fullscreen changes the pane's size a little later) and after "Expand all" (unfolded nodes render a little later). */
-const SETTLE_MS = 1500;
-
 export class Viewport implements ViewportPort {
   tx = 0;
   ty = 0;
   scale = 1;
-  private panAnimation: { start: number; fromX: number; fromY: number; toX: number; toY: number } | null = null;
+  private panAnimation: PanAnimation | null = null;
   /** What is carried on after a fast swipe or pinch: the speeds left (px per ms, logarithm of the zoom per ms) and the client point the zoom goes around. */
   private gliding: { last: number; vx: number; vy: number; zoom: number; x: number; y: number } | null = null;
   /** Keep a centered node centered for a while (thumbnails loading at the destination change sizes). */
@@ -45,6 +43,24 @@ export class Viewport implements ViewportPort {
     private stage: Stage,
     private to: Needs,
   ) {}
+
+  /**
+   * Stops the motions that the table `STOPS` lists for what happened. Only here is a motion stopped; the other places that write these
+   * fields start one, or move one that is going.
+   */
+  private stop(what: StopEvent): void {
+    for (const motion of STOPS[what]) {
+      switch (motion) {
+        case "pan": this.panAnimation = null; break;
+        case "glide": this.gliding = null; break;
+        case "centerKeep": this.centerKeep = null; break;
+        case "refit": this.refitUntil = 0; break;
+        default:
+          // A motion added to the table without a case here fails the type check
+          motion satisfies never;
+      }
+    }
+  }
 
   /** The current zoom, position and selection. null when not on screen. */
   getViewState(): ViewState | null {
@@ -67,9 +83,7 @@ export class Viewport implements ViewportPort {
     this.viewTimer = 0;
     this.viewKey = null;
     this.pendingView = view;
-    this.gliding = null;
-    // The new file is not kept fitted for what was asked on the previous one
-    this.refitUntil = 0;
+    this.stop("noteLoaded");
   }
 
   /** Sends the pending view-state notification right now (before closing, before switching to another file). */
@@ -102,7 +116,7 @@ export class Viewport implements ViewportPort {
 
   /** Fits the whole map. A small map is enlarged until it fills the pane (up to the zoom limit). */
   fit(): void {
-    this.refitUntil = 0;
+    this.stop("fitAsked");
     this.fitView(MIN_SCALE, MAX_SCALE);
     this.applyTransform();
   }
@@ -120,7 +134,7 @@ export class Viewport implements ViewportPort {
       return;
     }
     if (!last || (last.width === width && last.height === height)) return;
-    this.refitUntil = 0;
+    this.stop("paneResized");
     const dx = (width - last.width) / 2;
     const dy = (height - last.height) / 2;
     this.tx += dx;
@@ -150,12 +164,13 @@ export class Viewport implements ViewportPort {
    * Nothing is fitted here: the positions are still the ones from before the change, and fitting to them would show a wrong zoom for a frame.
    */
   fitOnLayout(whole: boolean): void {
-    this.refitUntil = whole ? this.stage.now() + SETTLE_MS : 0;
+    if (whole) this.refitUntil = this.stage.now() + SETTLE_MS;
+    else this.stop("fitOnceAsked");
   }
 
-  /** The user panned or zoomed, or the tree changed (a fold, an edit). Stop refitting, so the view does not jump under the user's hands. */
+  /** The tree changed (a fold, an edit). Stop refitting, so the view does not jump under the user's hands. */
   stopRefit(): void {
-    this.refitUntil = 0;
+    this.stop("treeChanged");
   }
 
   restoreOrFit(width: number, height: number): void {
@@ -164,8 +179,7 @@ export class Viewport implements ViewportPort {
     if (view) {
       // Restore the previous zoom and position: put the point that was at the center of the screen at the center of the current screen
       this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));
-      this.panAnimation = null;
-      this.gliding = null;
+      this.stop("viewRestored");
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
     } else if (this.stage.now() < this.refitUntil) {
@@ -191,19 +205,16 @@ export class Viewport implements ViewportPort {
   }
 
   stopPan(): void {
-    this.panAnimation = null;
-    this.gliding = null;
+    this.stop("grabbed");
   }
 
   releaseCenter(): void {
-    this.centerKeep = null;
-    this.gliding = null;
-    this.stopRefit();
+    this.stop("pressed");
   }
 
   glide(vx: number, vy: number, zoom: number, clientX: number, clientY: number): void {
     if (!this.stage.options.animate) return;
-    this.panAnimation = null;
+    this.stop("glideStarts");
     this.gliding = { last: this.stage.now(), vx, vy, zoom, x: clientX, y: clientY };
     this.to.layout.animate();
   }
@@ -212,7 +223,7 @@ export class Viewport implements ViewportPort {
   private stepGlide(now: number): boolean {
     const g = this.gliding;
     if (!g || this.panAnimation) {
-      this.gliding = null;
+      this.stop("panTakesOver");
       return false;
     }
     const dt = now - g.last;
@@ -232,12 +243,12 @@ export class Viewport implements ViewportPort {
       if (this.scale === scale) g.zoom = 0;
     } else this.applyTransform();
     if (Math.hypot(g.vx, g.vy) >= PAN_STOP_SPEED || Math.abs(g.zoom) >= ZOOM_STOP_RATE) return true;
-    this.gliding = null;
+    this.stop("glideEnded");
     return false;
   }
 
   panBy(dx: number, dy: number): void {
-    this.stopRefit();
+    this.stop("keyPanned");
     if (this.stage.options.animate) {
       const toX = (this.panAnimation?.toX ?? this.tx) + dx;
       const toY = (this.panAnimation?.toY ?? this.ty) + dy;
@@ -254,14 +265,12 @@ export class Viewport implements ViewportPort {
     if (this.stepGlide(now)) return true;
     const pan = this.panAnimation;
     if (!pan) return false;
-    const t = Math.min(1, (now - pan.start) / ANIMATION_MS);
-    const k = 1 - Math.pow(1 - t, 3);
-    this.tx = pan.fromX + (pan.toX - pan.fromX) * k;
-    this.ty = pan.fromY + (pan.toY - pan.fromY) * k;
+    const { tx, ty, last } = panFrame(pan, now, ANIMATION_MS);
+    this.tx = tx;
+    this.ty = ty;
     this.applyTransform();
-    if (t < 1) return true;
-    this.panAnimation = null;
-    return false;
+    if (last) this.stop("panEnded");
+    return !last;
   }
 
   applyTransform(): void {
@@ -278,58 +287,36 @@ export class Viewport implements ViewportPort {
     this.noteView();
   }
 
-  /** Decides the position and zoom so that everything fits. If it does not fit at minScale, see below. */
+  /** Decides the position and zoom so that everything fits, between the two zooms. */
   private fitView(minScale: number, maxScale: number): void {
     const width = this.stage.root.clientWidth;
     const height = this.stage.root.clientHeight;
-    const b = boundsOf(this.stage.pos);
-    if (!width || !height || !b.w || !b.h) return;
+    const view = fitTransform(boundsOf(this.stage.pos), width, height, minScale, maxScale, FIT_PAD);
+    if (!view) return;
     // The pane's size was read here to decide the position, so the next resized compares against this size
     this.size = { width, height };
-    const pad = 32;
-    const ideal = Math.min((width - pad * 2) / b.w, (height - pad * 2) / b.h, maxScale);
-    this.scale = Math.max(minScale, ideal);
-    this.panAnimation = null;
-    this.gliding = null;
-    // After fitting everything, stop keeping the selected node centered (as right after a jump from search or a link)
-    this.centerKeep = null;
-    // Each direction is decided on its own: centered where the map fits. Where it does not fit even at the lowest zoom,
-    // the root goes to the left edge (the root is the leftmost node) or to the middle height (the root's center is y = 0)
-    const fitsAcross = b.w * this.scale <= width - pad * 2 + 0.5;
-    const fitsDown = b.h * this.scale <= height - pad * 2 + 0.5;
-    this.tx = fitsAcross ? width / 2 - (b.x + b.w / 2) * this.scale : pad - b.x * this.scale;
-    this.ty = fitsDown ? height / 2 - (b.y + b.h / 2) * this.scale : height / 2;
+    this.stop("fitted");
+    this.setView(view);
   }
 
-  /**
-   * The height of the pane that can be seen. Less than the pane's own height while an on-screen keyboard covers its lower part
-   * (the page keeps its size there; only the visual viewport shrinks).
-   */
+  private setView(view: View): void {
+    this.tx = view.tx;
+    this.ty = view.ty;
+    this.scale = view.scale;
+  }
+
+  /** The height of the pane that can be seen. Less than the pane's own height while an on-screen keyboard covers its lower part. */
   private visibleHeight(): number {
     const height = this.stage.root.clientHeight;
     const seen = this.stage.win.visualViewport;
     if (!seen || !this.stage.profile.screenKeyboard) return height;
-    const visible = seen.offsetTop + seen.height - this.stage.root.getBoundingClientRect().top;
-    // A sliver is not a place to show a node in: then the pane is treated as it is
-    return visible < 80 ? height : Math.min(height, visible);
+    return visibleHeight(height, this.stage.root.getBoundingClientRect().top, seen, MIN_VISIBLE_HEIGHT);
   }
 
   reveal(id: number, animate: boolean): void {
     const p = this.stage.pos.get(id);
     if (!p) return;
-    const width = this.stage.root.clientWidth;
-    const height = this.visibleHeight();
-    const margin = 24;
-    const left = this.tx + p.x * this.scale;
-    const top = this.ty + p.y * this.scale;
-    const w = p.w * this.scale;
-    const h = p.h * this.scale;
-    let dx = 0;
-    let dy = 0;
-    if (left < margin || w > width - margin * 2) dx = margin - left;
-    else if (left + w > width - margin) dx = width - margin - (left + w);
-    if (top < margin || h > height - margin * 2) dy = margin - top;
-    else if (top + h > height - margin) dy = height - margin - (top + h);
+    const { dx, dy } = revealShift(p, this, this.stage.root.clientWidth, this.visibleHeight(), REVEAL_MARGIN);
     if (!dx && !dy) return;
     if (animate) {
       this.panAnimation = { start: this.stage.now(), fromX: this.tx, fromY: this.ty, toX: this.tx + dx, toY: this.ty + dy };
@@ -343,11 +330,11 @@ export class Viewport implements ViewportPort {
   settleCenter(id: number | null, animate: boolean): void {
     if (id !== null) {
       this.center(id, animate);
-      this.centerKeep = { id, until: this.stage.now() + 1500 };
+      this.centerKeep = { id, until: this.stage.now() + CENTER_KEEP_MS };
     } else if (this.centerKeep) {
       if (this.stage.now() < this.centerKeep.until && this.centerKeep.id === this.stage.editor.selectedId) {
         this.center(this.centerKeep.id, animate);
-      } else this.centerKeep = null;
+      } else this.stop("centerKeepEnded");
     }
   }
 
@@ -355,14 +342,12 @@ export class Viewport implements ViewportPort {
   private center(id: number, animate: boolean): void {
     const p = this.stage.pos.get(id);
     if (!p) return;
-    const toX = this.stage.root.clientWidth / 2 - (p.x + p.w / 2) * this.scale;
-    const toY = this.stage.root.clientHeight / 2 - (p.y + p.h / 2) * this.scale;
+    const { tx: toX, ty: toY } = centerPosition(p, this.scale, this.stage.root.clientWidth, this.stage.root.clientHeight);
     if (animate) {
       this.panAnimation = { start: this.stage.now(), fromX: this.tx, fromY: this.ty, toX, toY };
       this.to.layout.animate();
     } else {
-      this.panAnimation = null;
-      this.gliding = null;
+      this.stop("centered");
       this.tx = toX;
       this.ty = toY;
     }
@@ -370,21 +355,14 @@ export class Viewport implements ViewportPort {
 
   private zoomAt(clientX: number, clientY: number, factor: number): void {
     const rect = this.stage.root.getBoundingClientRect();
-    const px = clientX - rect.left;
-    const py = clientY - rect.top;
-    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.scale * factor));
-    this.tx = px - ((px - this.tx) * next) / this.scale;
-    this.ty = py - ((py - this.ty) * next) / this.scale;
-    this.scale = next;
-    this.panAnimation = null;
+    this.setView(zoomAround(this, clientX - rect.left, clientY - rect.top, factor, MIN_SCALE, MAX_SCALE));
+    this.stop("zoomed");
     this.applyTransform();
   }
 
   /** Two fingers moved. The point of the map between them stays between them: first follow that point, then zoom around it. */
   pinch(clientX: number, clientY: number, factor: number, dx: number, dy: number): void {
-    this.gliding = null;
-    this.centerKeep = null;
-    this.stopRefit();
+    this.stop("pinched");
     this.tx += dx;
     this.ty += dy;
     this.zoomAt(clientX, clientY, factor);
@@ -396,15 +374,13 @@ export class Viewport implements ViewportPort {
     const field = (e.target as HTMLElement).closest?.("textarea");
     if (field && field.scrollHeight > field.clientHeight) return;
     e.preventDefault();
-    this.gliding = null;
-    this.centerKeep = null;
-    this.stopRefit();
+    this.stop("wheelTurned");
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.stage.root.clientHeight : 1;
     if (e.ctrlKey || e.metaKey) {
       this.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * unit * 0.0015));
       return;
     }
-    this.panAnimation = null;
+    this.stop("wheelScrolled");
     if (e.shiftKey && !e.deltaX) this.tx -= e.deltaY * unit;
     else {
       this.tx -= e.deltaX * unit;

@@ -63,7 +63,7 @@ export interface ViewportPort {
   glide(vx: number, vy: number, zoom: number, clientX: number, clientY: number): void;
   /** Stops a pan that is in motion (animated, or carried on after a swipe or pinch). */
   stopPan(): void;
-  /** Stops keeping the centered node centered. */
+  /** The map was pressed. Stops keeping the centered node centered, refitting, and what is carried on after a swipe or pinch. */
   releaseCenter(): void;
   /** On the first layout after opening or after a requested fit, restores the previous view state. If there is none, fits everything. */
   restoreOrFit(width: number, height: number): void;

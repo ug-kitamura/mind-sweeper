@@ -96,6 +96,8 @@ export class Touches {
 
   /** A pointer moved. true when the move was a pinch or must be ignored (not a press of its own). */
   move(e: PointerEvent): boolean {
+    // Only fingers are in the table. A mouse or a pen is not looked up, even with the id of a finger left over from an earlier touch
+    if (e.pointerType !== "touch") return false;
     const at = this.at.get(e.pointerId);
     if (!at) return false;
     const pinch = this.pinching;
@@ -125,7 +127,7 @@ export class Touches {
 
   /** A pointer was lifted (or lost: then nothing is carried on). true when it was part of a pinch or was being ignored. */
   up(e: PointerEvent, lifted: boolean): boolean {
-    if (!this.at.delete(e.pointerId)) return false;
+    if (e.pointerType !== "touch" || !this.at.delete(e.pointerId)) return false;
     this.last = this.stage.now();
     const ignored = this.idle || !!this.pinching;
     if (this.pinching?.includes(e.pointerId)) {

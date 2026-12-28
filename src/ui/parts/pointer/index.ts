@@ -227,7 +227,11 @@ export class Pointer {
       lifted: press.hold.lifted,
     });
     if (does === "stop") return this.cancel();
-    if (does === "pan") return this.startPan(e, press);
+    if (does === "pan") {
+      // The press stops being a press on a node here, so its hold ends too: a lifted root must not stay marked while the view pans
+      press.hold.end();
+      return this.startPan(e, press);
+    }
     // With several selected, all of them move (without descendants, in document order)
     const ids = press.group ? this.to.commands.selection().map((n) => n.id) : [node.id];
     this.grab(e, "is-dragging");

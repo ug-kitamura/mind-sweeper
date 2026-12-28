@@ -10,7 +10,7 @@ import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldedPaths } from "../domain/folds";
 import { KindChange, kindChanges } from "../domain/kinds";
 import { displaced, parentIds } from "../domain/placement";
-import { isCommentOnly, parseMarkdown, serializeMarkdown } from "../domain/markdown";
+import { isCommentOnly, nodeLines, parseMarkdown, serializeMarkdown } from "../domain/markdown";
 import { nodeAt, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { extendSelection, keptSelection, rangeSelection, selectedTops, toggleSelection } from "../domain/selection";
@@ -142,6 +142,28 @@ export abstract class EditorState {
   text(): string {
     if (this.draft) return serializeMarkdown({ ...this.doc, root: this.draft.snapshot.root });
     return serializeMarkdown(this.doc);
+  }
+
+  /** The node written on a line of the file as `text()` gives it (0-based): the last one that starts at or before the line. null before the first node. */
+  nodeAtLine(line: number): ReadonlyNode | null {
+    let found: number | null = null;
+    for (const [id, start] of this.lines()) {
+      if (start > line) break;
+      found = id;
+    }
+    return found === null ? null : (this.nodes.get(found) ?? null);
+  }
+
+  /** The first line of the heading a node is under (its own when it is a heading). null when it is under none. */
+  headingLine(ref: NodeRef): number | null {
+    let node = this.nodes.get(ref.id) ?? null;
+    while (node && (node.kind !== "heading" || !node.parent)) node = node.parent;
+    const id = node?.id;
+    return this.lines().find((entry) => entry[0] === id)?.[1] ?? null;
+  }
+
+  private lines(): [id: number, line: number][] {
+    return nodeLines(this.draft ? { ...this.doc, root: this.draft.snapshot.root } : this.doc);
   }
 
   foldedPaths(): string[] {

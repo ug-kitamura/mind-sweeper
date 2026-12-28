@@ -141,6 +141,8 @@ export class MindMap implements MapPort {
       p.finder.updateCount();
       p.viewport.noteView();
     }
+    // The color of the node jumped to on Obsidian's request lasts until another node is selected or the note changes
+    if ((change.selectionBefore && this.editor.selectedId !== p.finder.jumped) || change.content) p.finder.markJump(null);
     if (change.tree) {
       // A change of the tree ends the refitting that follows "Expand all" and entering or leaving the presentation (those ask for it after their own change)
       p.viewport.stopRefit();
@@ -310,6 +312,26 @@ export class MindMap implements MapPort {
 
   focus(): void {
     this.parts.input.focus();
+  }
+
+  /**
+   * Shows the place Obsidian asks for (a heading chosen in the outline, a link to a heading): jumps to the node written on that
+   * line of the note (0-based) as search does, and paints its text. false when there is no node to jump to.
+   */
+  jumpToLine(line: number): boolean {
+    if (this.stage.destroyed) return false;
+    this.editor.settleInput("showPlace");
+    const node = this.editor.nodeAtLine(line);
+    for (let n = node; n; n = n.parent) if (n.hidden) return false;
+    if (!node) return false;
+    this.parts.commands.jumpTo(node);
+    this.parts.finder.markJump(node.id);
+    return true;
+  }
+
+  /** The first line of the heading the selected node is under (its own when it is a heading). null when it is under none. */
+  headingLine(): number | null {
+    return this.editor.headingLine(this.editor.selected);
   }
 
   /** Carries out a command of the catalog (rules/commands.ts). node is the node a menu was opened on; without it, the selected node. */

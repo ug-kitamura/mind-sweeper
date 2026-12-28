@@ -1141,6 +1141,11 @@ button:is(
   background-color: rgba(255, 138, 0, 0.5);
 }
 
+/* The text of the node jumped to from Obsidian's outline or from a link to a heading. The same orange */
+::highlight(mind-sweeper-jump) {
+  background-color: rgba(255, 138, 0, 0.5);
+}
+
 /* ---- Image and video thumbnails. Lined up on the same line after the text ---- */
 
 .mind-sweeper-media {

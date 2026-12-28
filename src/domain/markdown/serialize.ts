@@ -25,7 +25,27 @@ function isLoose(parent: MapNode): boolean {
 const STEP: Record<IndentUnit, string> = { tab: "\t", space4: "    ", space2: "  " };
 
 export function serializeMarkdown(doc: MapDoc, detached = false): string {
+  return write(doc, detached).join(doc.eol);
+}
+
+/**
+ * The line each node is written on: its id and the number of its first line (0-based, front matter included), in document order.
+ * The numbers are those of the file as `serializeMarkdown` writes it.
+ */
+export function nodeLines(doc: MapDoc): [id: number, line: number][] {
+  const starts: [number, number][] = [];
+  write(doc, false, starts);
+  return starts;
+}
+
+function write(doc: MapDoc, detached: boolean, starts?: [number, number][]): string[] {
   const out: string[] = [...doc.frontMatter];
+  /** Writes a node's lines after the blank lines that separate it from the one before, and notes where they start. */
+  const put = (k: MapNode, blanks: string[], lines: string[]) => {
+    out.push(...blanks);
+    starts?.push([k.id, out.length]);
+    out.push(...lines);
+  };
   /** The indent of newly written nested lines: what the note uses, or the setting's value when it has none. */
   const unit = doc.indent ?? doc.defaultIndent;
   let prev: MapNode = doc.root;
@@ -120,7 +140,7 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
           raw && raw.kind === "heading" && raw.text === k.text && raw.level === lv
             ? raw.lines[0]
             : "#".repeat(lv) + (k.text ? " " + k.text : "");
-        out.push(...separator(k), line);
+        put(k, separator(k), [line]);
         prev = k;
         prevKept = true;
         emitKids(k, lv, { cols: 0, indent: "" });
@@ -133,7 +153,7 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
         if (a.raw !== null && a.raw.nextKey === k.raw!.key && inPlace(a) && inPlace(k) && prevKept) indent = k.raw!.indent;
       }
       const lines = ownLines(k, indent);
-      out.push(...separator(k), ...lines);
+      put(k, separator(k), lines);
       prev = k;
       prevKept = k.raw !== null && k.raw.indent === indent;
       if (k.children.length) {
@@ -154,6 +174,6 @@ export function serializeMarkdown(doc: MapDoc, detached = false): string {
   // Keep the trailing newline from being lost when nodes are moved
   if (doc.endsWithNewline && out.length && out[out.length - 1] !== "") out.push("");
 
-  return out.join(doc.eol);
+  return out;
 }
 

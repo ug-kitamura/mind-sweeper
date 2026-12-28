@@ -221,8 +221,12 @@ export interface FinderPort {
   /** The tree changed. If the bar is showing, count the matches again. */
   recount(): void;
   updateCount(): void;
-  /** If the bar is showing, repaint the matches in the visible nodes. */
+  /** Repaints the matches in the visible nodes if the bar is showing, and the text of the node jumped to on Obsidian's request. */
   repaint(): void;
+  /** The node jumped to on Obsidian's request (from the outline or a link), whose text is painted. null if none. */
+  readonly jumped: number | null;
+  /** Paints the text of that node in the color of the keyword, or removes the color with null. */
+  markJump(id: number | null): void;
 }
 
 /** Panel. */

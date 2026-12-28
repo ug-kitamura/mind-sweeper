@@ -40,6 +40,7 @@ export const INPUT_RULES = {
   openSearch: "commit",
   openHelp: "commit",
   search: "commit",
+  showPlace: "commit",
   pressNode: "commit",
   pressCanvas: "commit",
   nodeMenu: "commit",

@@ -76,6 +76,7 @@ export function createHost(view: MindMapView, owner: ViewOwner, chrome: PaneChro
       onViewChange: () => {
         const state = view.file && view.canvas?.getViewState();
         if (view.file && state) store.setView(view.file.path, state);
+        view.noteViewChange();
       },
       onPaletteToggle: (open) => owner.setPaletteOpen(open),
     },

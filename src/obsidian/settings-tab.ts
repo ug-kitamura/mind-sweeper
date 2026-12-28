@@ -1,4 +1,4 @@
-import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { App, Plugin, PluginSettingTab, Setting, requireApiVersion } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
 import { LANGUAGE_NAMES, LANGUAGE_SETTINGS } from "../ui/i18n";
@@ -128,8 +128,10 @@ export class MindSweeperSettingTab extends PluginSettingTab {
     if (!known) return;
     await this.write(known, value);
     // Redraw in the chosen language, after Obsidian has finished handling the change (it still is when this returns).
-    // The ids of the rows change with the wording, which is what makes every row come out in the new language
-    if (known === "language") this.containerEl.win.setTimeout(() => this.update(), 0);
+    // The ids of the rows change with the wording, which is what makes every row come out in the new language.
+    // update() exists since Obsidian 1.13, as does the caller of this method; the check says so in a way the
+    // community review can read (it reported the bare call as an API newer than minAppVersion)
+    if (known === "language" && requireApiVersion("1.13.0")) this.containerEl.win.setTimeout(() => this.update(), 0);
   }
 
   // ---- Obsidian before 1.13: the tab draws the rows itself

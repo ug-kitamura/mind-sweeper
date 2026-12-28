@@ -160,7 +160,7 @@ A comment cannot have children, formatting (such as bold) or icons (a bullet who
 
 ### Showing it to others (presentation mode)
 
-Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
+Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. Tall code, quotes and tables open and close with a click, like a node with children: the first click selects, the next ones show the whole or cut it again. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
 
 ### Exporting as a picture (PNG, PDF)
 

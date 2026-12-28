@@ -487,7 +487,6 @@
   box-shadow: 0 0 0 1px var(--interactive-accent);
 }
 
-/* The input field for code, quotes and tables is as wide as the longest line (measured with a copy and set on the field in px). Lines over the limit wrap */
 /* While editing code, a quote or a table, the rendered content is hidden and only the input field shows */
 .mind-sweeper-node.is-editing-block > :is(.mind-sweeper-title, .mind-sweeper-block) {
   display: none;
@@ -497,6 +496,7 @@
   max-width: min(var(--mind-sweeper-node-max-width), 40em);
 }
 
+/* The input field for code, quotes and tables is as wide as the longest line (measured with a copy and set on the field in px). Lines over the limit wrap */
 .mind-sweeper-root textarea.mind-sweeper-block-field {
   min-width: 8em;
   max-width: 100%;
@@ -597,7 +597,10 @@ textarea.mind-sweeper-block-field:focus {
     opacity 0.5s ease-out;
 }
 
-/* For boxed nodes (the root and headings) the branch leaves from the middle of the box's right side, so the dot goes there too */
+/* For boxed nodes (the root and headings) the branch leaves from the middle of the box's right side, so the dot goes there too.
+   For headings it straddles the box's right border (1px): its center is 3px outside the border's outer edge (the hit area ends 13px
+   from the border's inner edge, and the dot's center is 7px from the hit area's left edge). The dot is in front of the border, and
+   the border is hidden where they overlap */
 .mind-sweeper-node:is(.mind-sweeper-root-node, [data-kind="heading"]) .mind-sweeper-fold {
   top: calc(50% - 7.5px);
   bottom: auto;
@@ -605,13 +608,6 @@ textarea.mind-sweeper-block-field:focus {
 
 .mind-sweeper-node:is(.mind-sweeper-root-node, [data-kind="heading"]) .mind-sweeper-fold::before {
   bottom: 7.5px;
-}
-
-/* For headings the dot straddles the box's right border (1px): its center is 3px outside the border's outer edge.
-   The dot is in front of the border, and the border is hidden where they overlap
-   (13px from the border's inner edge to the right edge of the hit area. The dot's center is 7px from the hit area's left edge) */
-.mind-sweeper-node[data-kind="heading"] .mind-sweeper-fold {
-  right: -13px;
 }
 
 .mind-sweeper-node.is-collapsed .mind-sweeper-fold::before {
@@ -750,6 +746,21 @@ button:is(
   padding: 0;
 }
 
+/* The base of the buttons: the look that Obsidian and themes give to buttons is taken off, and the drawing is in the middle. The
+   rules of each button follow below, with its size and colors. (The two buttons of the viewer still have a base of their own.) */
+.mind-sweeper-root .mind-sweeper-palette-button,
+.mind-sweeper-root .mind-sweeper-history-button,
+.mind-sweeper-root .mind-sweeper-edit-button,
+.mind-sweeper-root .mind-sweeper-search-button,
+.mind-sweeper-help .mind-sweeper-help-close {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .mind-sweeper-ui {
   position: absolute;
   z-index: 5;
@@ -793,16 +804,10 @@ button:is(
 }
 
 .mind-sweeper-root .mind-sweeper-palette-button {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: 6px;
   color: var(--text-muted);
-  cursor: pointer;
 }
 
 .mind-sweeper-palette-button .mind-sweeper-line-icon {
@@ -938,23 +943,19 @@ button:is(
   overflow: hidden;
 }
 
-.mind-sweeper-root .mind-sweeper-history-button {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.mind-sweeper-root .mind-sweeper-history-button,
+.mind-sweeper-root .mind-sweeper-edit-button {
   width: 44px;
   height: 44px;
   color: var(--text-normal);
-  cursor: pointer;
 }
 
 .mind-sweeper-root .mind-sweeper-history-button + .mind-sweeper-history-button {
   border-left: 1px solid var(--background-modifier-border);
 }
 
-.mind-sweeper-history-button .mind-sweeper-line-icon {
+.mind-sweeper-history-button .mind-sweeper-line-icon,
+.mind-sweeper-edit-button .mind-sweeper-line-icon {
   width: 22px;
   height: 22px;
   stroke-width: 1.75;
@@ -989,24 +990,6 @@ button:is(
 .mind-sweeper-root:not(.is-presenting) > .mind-sweeper-history {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
-}
-
-.mind-sweeper-root .mind-sweeper-edit-button {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  color: var(--text-normal);
-  cursor: pointer;
-}
-
-.mind-sweeper-edit-button .mind-sweeper-line-icon {
-  width: 22px;
-  height: 22px;
-  stroke-width: 1.75;
 }
 
 .mind-sweeper-root .mind-sweeper-edit-button:active,
@@ -1141,17 +1124,11 @@ button:is(
 }
 
 .mind-sweeper-root .mind-sweeper-search-button {
-  all: unset;
-  box-sizing: border-box;
   flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 26px;
   height: 26px;
   border-radius: 6px;
   color: var(--text-muted);
-  cursor: pointer;
 }
 
 .mind-sweeper-root .mind-sweeper-search-button:hover {
@@ -1411,16 +1388,10 @@ button:is(
 }
 
 .mind-sweeper-help .mind-sweeper-help-close {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: 4px;
   color: var(--text-muted);
-  cursor: pointer;
 }
 
 .mind-sweeper-help .mind-sweeper-help-close:hover {
@@ -1580,12 +1551,12 @@ button:is(
   height: var(--mind-sweeper-present-icon-size);
 }
 
-/* The map while presenting. The panel is hidden and links are not clickable (a click counts as a click on the node) */
 /* While presenting, the window buttons Obsidian draws (minimize, maximize, close) are hidden. The marker is on body */
 body.mind-sweeper-presenting .titlebar-button-container {
   display: none !important;
 }
 
+/* The map while presenting. The panel is hidden and links are not clickable (a click counts as a click on the node) */
 .mind-sweeper-root.is-presenting .mind-sweeper-palette,
 .mind-sweeper-root.is-presenting .mind-sweeper-history {
   display: none;

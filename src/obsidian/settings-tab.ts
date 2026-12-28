@@ -130,8 +130,12 @@ export class MindSweeperSettingTab extends PluginSettingTab {
     // Redraw in the chosen language, after Obsidian has finished handling the change (it still is when this returns).
     // The ids of the rows change with the wording, which is what makes every row come out in the new language.
     // update() exists since Obsidian 1.13, as does the caller of this method; the check says so in a way the
-    // community review can read (it reported the bare call as an API newer than minAppVersion)
-    if (known === "language" && requireApiVersion("1.13.0")) this.containerEl.win.setTimeout(() => this.update(), 0);
+    // community review can read (it reported the bare call as an API newer than minAppVersion). The check is
+    // right around the call: the review did not accept one outside the timer's function
+    if (known !== "language") return;
+    this.containerEl.win.setTimeout(() => {
+      if (requireApiVersion("1.13.0")) this.update();
+    }, 0);
   }
 
   // ---- Obsidian before 1.13: the tab draws the rows itself

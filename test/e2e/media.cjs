@@ -14,8 +14,16 @@ module.exports = async ({
     await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     // Wait for thumbnails to load and for the re-layout
     await page.waitForFunction(() => [...document.querySelectorAll(".mind-sweeper-thumb img")].every((i) => i.complete) && !document.querySelector('.mind-sweeper-thumb[data-kind="motion"] img'));
+    // And for the reduced copies of all its files (the video's comes last), so that what is drawn afterwards never depends on when a copy arrives
+    await copiesKept();
     await page.waitForTimeout(300);
   };
+  /** Waits until every vault file embedded in the note has its reduced copy and none is being made. An outside address never gets one. */
+  const copiesKept = () =>
+    page.waitForFunction(() => {
+      const thumbs = window.h.view.canvas.parts.thumbs;
+      return !thumbs.making.size && thumbs.allMedia().every((item) => /^https?:/.test(item.url) || thumbs.copies.has(item.url));
+    });
 
   await step("Images and videos: embeds are shown as thumbnails and the syntax is removed from the text. Videos and gifs get a ▶. The file does not change", async () => {
     await loadMedia();
@@ -349,7 +357,7 @@ module.exports = async ({
     await page.evaluate(() => window.h.view.canvas.parts.thumbs.dropCopies());
     await loadMedia();
     // The copies are made once the thumbnails have loaded: one per file (the png is embedded twice), the video from its first frame
-    await page.waitForFunction(() => window.h.view.canvas.parts.thumbs.copies.size === 4);
+    assert.equal(await page.evaluate(() => window.h.view.canvas.parts.thumbs.copies.size), 4);
     assert.deepEqual((await page.evaluate(() => window.h.log.read)).sort(), ["wide.jpg", "操作.gif", "構成図.png"]);
     // Sizes at 100%, whatever the zoom is
     const sizes = async () => {
@@ -398,6 +406,29 @@ module.exports = async ({
     // An outside address is not read
     assert.equal(await page.evaluate(() => window.h.view.readMedia("https://example.com/a.png")), null);
     assert.equal(await text(), MEDIA_SAMPLE);
+
+    // Now and then the first frame of a video cannot be read yet when the video reports it has loaded. Made to happen here:
+    // the first two readings of the video fail the way the browser's do, and the copy is kept all the same
+    await page.evaluate(() => {
+      const real = window.createImageBitmap;
+      window.frameReadings = [];
+      window.createImageBitmap = (source, ...rest) => {
+        if (!(source instanceof HTMLVideoElement)) return real(source, ...rest);
+        window.frameReadings.push("asked");
+        if (window.frameReadings.length <= 2) return Promise.reject(new DOMException("The image source is not usable.", "InvalidStateError"));
+        window.createImageBitmap = real;
+        return real(source, ...rest);
+      };
+      window.h.view.canvas.parts.thumbs.dropCopies();
+    });
+    await loadMedia();
+    assert.equal(await page.evaluate(() => window.frameReadings.length), 3);
+    assert.equal(await page.evaluate(() => window.h.view.canvas.parts.thumbs.copies.size), 4);
+    // The video was loaded once more for it; drawn again, it comes from the copy
+    assert.deepEqual((await thumbs("デモ")).map((t) => t.tag), ["VIDEO"]);
+    await loadMedia();
+    assert.deepEqual((await thumbs("デモ")).map((t) => [t.tag, t.play]), [["CANVAS", true]]);
+    assert.deepEqual(errors, []);
   });
 
   await step("Images and videos: embeds inside tables and quotes also appear as thumbnails where they were written. Inside a code block they stay text", async () => {

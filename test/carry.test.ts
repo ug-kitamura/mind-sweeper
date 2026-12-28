@@ -1,6 +1,9 @@
-// Unit tests for a node carried by a finger: the scroll of the view at an edge of the map, and the place its label chooses.
+// Unit tests for carrying nodes (src/ui/rules/carry.ts): the scroll of the view at an edge of the map, the place the label of a finger or
+// the mouse chooses, and the places that cannot take a drop.
 import { strict as assert } from "node:assert";
-import { EDGE, EDGE_SPEED, edgeVelocity, labelHit } from "../src/ui/rules/touch-drag";
+import { parseMarkdown } from "../src/domain/markdown";
+import { MapNode, walk } from "../src/domain/tree";
+import { EDGE, EDGE_SPEED, dropTarget, edgeVelocity, labelHit, pointerZone } from "../src/ui/rules/carry";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -69,4 +72,64 @@ test("Of several nodes under the label, the one at its left end is chosen", () =
   assert.deepEqual(labelHit(label(330, 112, 200), nodes), { on: "first", zone: "child" });
 });
 
-console.log(`touch-drag: ${passed} tests passed`);
+test("The mouse on the left half of a node goes above it, on the right half it becomes its child; the middle belongs to the right half", () => {
+  const box = { left: 100, width: 80 };
+  assert.equal(pointerZone(100, box), "before");
+  assert.equal(pointerZone(139, box), "before");
+  assert.equal(pointerZone(139.9, box), "before");
+  assert.equal(pointerZone(140, box), "child");
+  assert.equal(pointerZone(180, box), "child");
+});
+
+const tree = parseMarkdown(
+  "# A\n\n- up\n  - kid\n    - deep\n- other\n\n```\ncode\n```\n\n> quote\n\n| a |\n| - |\n| b |\n\ntext\n\n<!-- note -->\n\n---\n",
+  "root",
+);
+/** The node with that text on its first line, or of that kind. */
+const node = (name: string): MapNode => {
+  let found: MapNode | null = null;
+  walk(tree.root, (n) => {
+    if (n.text.split("\n")[0] === name || n.kind === name) found ??= n;
+  });
+  assert.ok(found, name);
+  return found;
+};
+const drop = (dragged: string[], on: string, zone: "before" | "child") => dropTarget(dragged.map(node), node(on), zone);
+
+test("A drop goes above a node or to the end of its children, also where it changes nothing", () => {
+  assert.deepEqual(drop(["other"], "up", "before"), { id: node("up").id, zone: "before" });
+  assert.deepEqual(drop(["other"], "up", "child"), { id: node("up").id, zone: "child" });
+  // Already its child
+  assert.deepEqual(drop(["kid"], "up", "child"), { id: node("up").id, zone: "child" });
+  assert.deepEqual(drop(["up", "text"], "other", "child"), { id: node("other").id, zone: "child" });
+});
+
+test("The moved nodes themselves and their descendants cannot take a drop, with several nodes none of them", () => {
+  for (const zone of ["before", "child"] as const) {
+    assert.equal(drop(["up"], "up", zone), null);
+    assert.equal(drop(["up"], "kid", zone), null);
+    assert.equal(drop(["up"], "deep", zone), null);
+    assert.equal(drop(["other", "up"], "deep", zone), null);
+    // The other way round it can
+    assert.ok(drop(["deep"], "up", zone));
+  }
+});
+
+test("Nothing goes above the root; the root takes children", () => {
+  assert.equal(drop(["other"], "root", "before"), null);
+  assert.deepEqual(drop(["other"], "root", "child"), { id: tree.root.id, zone: "child" });
+});
+
+test("Code, quotes, tables, comments and rules take no children, and a drop above them is possible", () => {
+  for (const kind of ["code", "quote", "table", "comment", "rule"]) {
+    assert.equal(node(kind).kind, kind);
+    assert.equal(drop(["other"], kind, "child"), null, kind);
+    assert.deepEqual(drop(["other"], kind, "before"), { id: node(kind).id, zone: "before" }, kind);
+  }
+});
+
+test("When a moved node is gone, no place takes the drop", () => {
+  assert.equal(dropTarget([node("other"), undefined], node("up"), "child"), null);
+});
+
+console.log(`carry: ${passed} tests passed`);

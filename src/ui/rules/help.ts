@@ -9,7 +9,7 @@ interface HelpSection {
   rows: readonly HelpRow[];
 }
 
-/** What a finger does on a phone and a tablet: only what cannot be guessed by touching the map. The rules themselves are in parts/pointer.ts. */
+/** What a finger does on a phone and a tablet: only what cannot be guessed by touching the map. The rules themselves are in pointer.ts. */
 export const GESTURE_SECTIONS: readonly HelpSection[] = [
   {
     title: "touchView",

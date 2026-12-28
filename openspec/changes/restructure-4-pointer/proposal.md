@@ -8,7 +8,7 @@
 
 - マウスと、指・ペンの決まりを、画面を使わない関数（`src/ui/rules/pointer.ts`）にして単体テストを付け、`parts/pointer.ts` と `fingers.ts` を `parts/pointer/` の小さなファイルに分ける。
 - 動きは変えない。DOM、今あるクラス名、文言、Obsidian のコマンドの id はそのまま。
-- 設計は `openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md` の Decisions 7、8。始めるときに、そのときの main と突き合わせて、この変更の `design.md` に直す所を書く。
+- 設計は `openspec/changes/archive/2026-12-27-restructure-input-and-devices/design.md` の Decisions 7、8。段 3 が入った main と突き合わせた細目は、この変更の `design.md`。
 
 ## Capabilities
 

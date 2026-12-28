@@ -1,13 +1,11 @@
-// Fingers: the fingers and the pen on the map. Two fingers pinch; after a pinch the finger that stays does nothing until all are
-// lifted; a menu asked for while a finger or a pen is down (or was a moment ago) comes from it. Used by the pointer part.
-import type { CommandsPort, ViewportPort } from "./ports/parts";
-import { Tracker, zoomMomentum } from "./rules/momentum";
-import type { Stage } from "./stage";
+// The fingers and the pen on the map, and which kind of pointer an event comes from. Two fingers pinch; after a pinch the finger that
+// stays does nothing until all are lifted; a menu asked for while a finger or a pen is down (or was a moment ago) comes from it.
+import type { CommandsPort, ViewportPort } from "../../ports/parts";
+import { Tracker, zoomMomentum } from "../../rules/momentum";
+import { POINTERS, PointerKind, TOUCH_MENU_MS, pointerKind } from "../../rules/pointer";
+import type { Stage } from "../../stage";
 
-/** A menu asked for within this long after a finger left the map still comes from that finger (some systems ask on lifting). */
-const FINGER_MENU_MS = 700;
-
-export class Fingers {
+export class Touches {
   /** The fingers on the map (pointer id → client position). The mouse and the pen are not kept here. */
   private at = new Map<number, { x: number; y: number }>();
   /** The two fingers of the pinch in progress. */
@@ -31,20 +29,21 @@ export class Fingers {
     private undoPress: () => void,
   ) {}
 
-  /** Whether the pointer is a finger or a pen that follows the rules of touch (touching the screen only looks). */
-  touching(e: PointerEvent): boolean {
-    return e.pointerType !== "mouse" && this.stage.profile.touch;
+  /** Whose rules the pointer follows. Only here (and in `menuFrom`) is that told from an event. */
+  kindOf(e: PointerEvent): PointerKind {
+    return pointerKind(e.pointerType, this.stage.profile.touch);
   }
 
-  /** A pen landed on or left the map. */
-  penAt(down: boolean): void {
+  /** A pointer landed on or left the map. Only a pen is remembered here. */
+  penAt(e: PointerEvent, down: boolean): void {
+    if (e.pointerType !== "pen") return;
     this.pen = down;
     this.last = this.stage.now();
   }
 
-  /** Starts measuring a speed. Only a finger or a pen that follows the rules of touch carries the view on after it is lifted. */
+  /** Starts measuring a speed. null for a kind of pointer that does not carry the view on after it is lifted. */
   tracker(e: PointerEvent, values: number[]): Tracker | null {
-    if (!this.touching(e)) return null;
+    if (!POINTERS[this.kindOf(e)].momentum) return null;
     const tracker = new Tracker();
     tracker.add(e.timeStamp, values);
     return tracker;
@@ -56,10 +55,11 @@ export class Fingers {
   }
 
   /**
-   * A finger landed. false when it must not start a press of its own: it is the second finger (a pinch starts,
+   * A pointer landed. false when it must not start a press of its own: it is the second finger (a pinch starts,
    * and what the first finger had started is undone), a third one, or one that landed before all were lifted after a pinch.
    */
   down(e: PointerEvent): boolean {
+    if (e.pointerType !== "touch") return true;
     // The first finger of a new touch. Anything left over (a lift that never arrived) is forgotten
     if (e.isPrimary) {
       this.at.clear();
@@ -88,14 +88,13 @@ export class Fingers {
     return false;
   }
 
-  /** Whether a request for a menu comes from a finger that follows the rules of touch (a long press): one is on the map, or was a moment ago. */
-  askedMenu(e: MouseEvent): boolean {
-    if (!this.stage.profile.touch) return false;
-    if ((e as PointerEvent).pointerType === "touch" || this.at.size > 0 || this.pen) return true;
-    return this.stage.now() - this.last < FINGER_MENU_MS;
+  /** Whose rules a request for a menu follows. Under the rules of touch it comes from a finger or a pen (a long press) when one is on the map, or was a moment ago. */
+  menuFrom(e: MouseEvent): PointerKind {
+    const near = (e as PointerEvent).pointerType === "touch" || this.at.size > 0 || this.pen || this.stage.now() - this.last < TOUCH_MENU_MS;
+    return pointerKind(near ? "touch" : "mouse", this.stage.profile.touch);
   }
 
-  /** A finger moved. true when the move was a pinch or must be ignored (not a press of its own). */
+  /** A pointer moved. true when the move was a pinch or must be ignored (not a press of its own). */
   move(e: PointerEvent): boolean {
     const at = this.at.get(e.pointerId);
     if (!at) return false;
@@ -124,7 +123,7 @@ export class Fingers {
     return true;
   }
 
-  /** A finger was lifted (or lost: then nothing is carried on). true when it was part of a pinch or was being ignored. */
+  /** A pointer was lifted (or lost: then nothing is carried on). true when it was part of a pinch or was being ignored. */
   up(e: PointerEvent, lifted: boolean): boolean {
     if (!this.at.delete(e.pointerId)) return false;
     this.last = this.stage.now();

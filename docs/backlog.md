@@ -22,6 +22,14 @@ Obsidian Community's automated review of release 0.1.0 (commit `e2f42ac`, 2026-1
 
 Passed: no vulnerable dependencies; the build reproduced the release `main.js` byte for byte.
 
+### Review of 0.1.2 (failed)
+
+The review of release 0.1.2 (commit `1078884`, 2026-12-27) failed with one error, and the release was removed from the listing until it is resolved (issue #55). Release 0.1.1 was not reviewed, so this was the first review of its changes. The warnings and recommendations were the ones below that are marked "Kept".
+
+| Finding | Where | What was done |
+| --- | --- | --- |
+| **Error:** Uses Obsidian APIs newer than the declared `minAppVersion` (`obsidianmd/no-unsupported-api`) | `src/obsidian/settings-tab.ts` (`update()`, since 1.13.0) | **Fixed in 0.1.3.** The call is guarded with `requireApiVersion("1.13.0")`, in the same function as the call (the review did not accept a check outside the timer's function). The local lint does not report it; use "Review branch" on the dashboard before a release |
+
 ### Releases
 
 | Finding | Where | What was done |

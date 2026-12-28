@@ -100,15 +100,19 @@ For every dependency that goes into the distributed file (`main.js`), indirect o
 - **THEN** `npm run check:licenses` fails and prints the missing heading
 
 ### Requirement: Manifest for the community listing
-`description` in `manifest.json` MUST be written in English, start with an action, end with a period, be at most 250 characters and contain neither "Obsidian" nor "plugin". `isDesktopOnly` MUST be `true` as long as the plugin has not been checked on mobile. The lint (`npm run lint`) MUST check the format of the description.
+`description` in `manifest.json` MUST be written in English, start with an action, end with a period, be at most 250 characters and contain neither "Obsidian" nor "plugin". `isDesktopOnly` MUST be `false` from version 0.2.0, the first version checked on Obsidian's mobile app; code that uses Electron or Node MUST run on the desktop app only. The lint (`npm run lint`) MUST check the format of the description.
 
 #### Scenario: The description
 - **WHEN** `npm run lint` is run on the code of main
 - **THEN** the check of the manifest, including the description format, reports nothing
 
-#### Scenario: Desktop only
+#### Scenario: Phones and tablets
 - **WHEN** someone looks at `manifest.json`
-- **THEN** `isDesktopOnly` is `true`
+- **THEN** `isDesktopOnly` is `false`
+
+#### Scenario: Desktop only
+- **WHEN** the plugin runs in Obsidian's mobile app
+- **THEN** the code that uses Electron or Node is not run
 
 ### Requirement: versions.json
 The repository root MUST have a `versions.json` that maps plugin versions to the oldest Obsidian version each one works on. It MUST have an entry for the current `version` of `manifest.json`, and the value of that entry MUST equal `minAppVersion` of `manifest.json`. `version` in `package.json` MUST equal `version` in `manifest.json`.

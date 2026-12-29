@@ -1,13 +1,14 @@
 import { App, TFile, getLinkpath, normalizePath } from "obsidian";
 import { mediaKind } from "../domain/media";
-import { importName } from "../domain/names";
+import { MediaTarget, importFolder, importName } from "../domain/names";
 import type { MapMessage } from "../ui/ports/host";
 import type { Translate } from "../ui/rules/i18n";
 import { droppedFilePath } from "./desktop";
 import { folderOfFile, freePath, vaultBasePath } from "./vault-paths";
 
 /**
- * Importing files. A file outside the vault is copied to the note's folder. A file inside the vault is referenced without copying.
+ * Importing files. A file outside the vault is copied to the note's folder (an image or a video to the place the setting names).
+ * A file inside the vault is referenced without copying.
  * Either way the result is the text to write in a node (an embed or a link).
  */
 
@@ -19,6 +20,8 @@ export interface ImportContext {
   app: App;
   /** The open note. It decides the folder to copy to and how links are written. */
   source: TFile;
+  /** Where images and videos are copied to (the setting). */
+  mediaTo: MediaTarget;
   t: Translate;
   /** Shows a message at the bottom right of the map (Obsidian's notices are not used). With ms 0 it stays. */
   show(text: string, ms?: number): MapMessage | null;
@@ -42,7 +45,7 @@ export async function importFiles(ctx: ImportContext, files: File[], pasted: boo
         if (!waiting && !progress) {
           waiting = window.setTimeout(() => (progress = ctx.show(t("copying"), 0)), COPYING_WAIT_MS);
         }
-        target = await copyIntoVault(app, file, source, pasted);
+        target = await copyIntoVault(app, file, source, pasted, ctx.mediaTo);
         copied.push(target.name);
       }
       links.push(linkTo(app, target, source));
@@ -79,10 +82,21 @@ function linkTo(app: App, file: TFile, source: TFile): string {
   return mediaKind(file.name) !== null ? "!" + link : link;
 }
 
-/** Copies to the note's folder. If the name exists, a number is appended. */
-async function copyIntoVault(app: App, file: File, source: TFile, pasted: boolean): Promise<TFile> {
+/**
+ * Copies into the vault: to the note's folder, or for an image or a video to the place the setting names.
+ * If the name exists, a number is appended.
+ */
+async function copyIntoVault(app: App, file: File, source: TFile, pasted: boolean, mediaTo: MediaTarget): Promise<TFile> {
   const { base, ext } = importName(file.name, pasted, new Date());
-  return app.vault.createBinary(freePath(app, folderOfFile(source), base, ext), await file.arrayBuffer());
+  const folder = importFolder(folderOfFile(source), mediaKind(base + ext) !== null, mediaTo);
+  // Obsidian's own place for new attachments: it creates the folder and numbers a duplicate name itself
+  if (folder === null) {
+    const path = await app.fileManager.getAvailablePathForAttachment(base + ext, source.path);
+    return app.vault.createBinary(path, await file.arrayBuffer());
+  }
+  // The folder beside the note is created the first time something is saved there
+  if (folder && !app.vault.getAbstractFileByPath(normalizePath(folder))) await app.vault.createFolder(normalizePath(folder));
+  return app.vault.createBinary(freePath(app, folder, base, ext), await file.arrayBuffer());
 }
 
 /** The vault file, if the dropped file is inside the vault. null if unknown. */

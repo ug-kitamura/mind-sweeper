@@ -765,6 +765,53 @@ module.exports = async ({
     await page.evaluate(() => window.restoreVault());
   });
 
+  await step("Location for imported images and videos: the assets folder beside the note or Obsidian's attachment folder; other files stay beside the note", async () => {
+    await page.evaluate(() => window.h.view.setViewData("- 資料\n", true));
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+    await page.waitForTimeout(200);
+    const reset = () =>
+      page.evaluate(() => {
+        window.h.log.created.length = 0;
+        window.h.log.folders.length = 0;
+      });
+    await reset();
+    const drop = (names) =>
+      page.evaluate((names) => {
+        const data = new DataTransfer();
+        for (const name of names) data.items.add(new File([new Uint8Array(4)], name));
+        const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === "資料").children[3];
+        const r = target.getBoundingClientRect();
+        target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+      }, names);
+    const created = () => page.evaluate(() => window.h.log.created.slice());
+    const folders = () => page.evaluate(() => window.h.log.folders.slice());
+    const wait = (count) => page.waitForFunction((n) => window.h.log.created.length === n && (window.h.text().match(/\[\[/g) || []).length >= 1, count);
+    // The default is the note's folder
+    assert.equal(await page.evaluate(() => window.h.plugin.data.importMediaTo), "note");
+    // The assets folder: created with the first file, images and videos go there, a PDF stays beside the note
+    await page.evaluate(() => (window.h.plugin.data.importMediaTo = "assets"));
+    await drop(["保存先.png", "保存先.pdf", "保存先.webm"]);
+    await wait(4);
+    assert.deepEqual(await created(), ["assets", "assets/保存先.png", "保存先.pdf", "assets/保存先.webm"]);
+    assert.deepEqual(await folders(), ["assets"]);
+    assert.equal(await text(), "- 資料\n  - ![[保存先.png]]\n  - [[保存先.pdf]]\n  - ![[保存先.webm]]\n");
+    // A second file: the folder is not created again, and the same name gets a number there
+    await drop(["保存先.png"]);
+    await wait(5);
+    assert.deepEqual((await created()).slice(4), ["assets/保存先 1.png"]);
+    assert.deepEqual(await folders(), ["assets"]);
+    await page.waitForFunction(() => window.h.log.toasts.at(-1) === "コピーしました: 保存先 1.png");
+    // Obsidian's attachment folder: Obsidian names the place; a PDF still stays beside the note
+    await reset();
+    await page.evaluate(() => (window.h.plugin.data.importMediaTo = "obsidian"));
+    await drop(["添付先.png", "添付先.pdf"]);
+    await wait(2);
+    assert.deepEqual(await created(), ["添付/添付先.png", "添付先.pdf"]);
+    assert.deepEqual(await folders(), []);
+    await page.evaluate(() => (window.h.plugin.data.importMediaTo = "note"));
+    await reset();
+  });
+
   await step("Messages: a slow copy shows progress that turns into the result. Failures show at the bottom right too, and Obsidian's notices are not used", async () => {
     await page.evaluate(() => window.h.view.setViewData("- 資料\n", true));
     await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));

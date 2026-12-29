@@ -173,6 +173,7 @@ export class MindMap implements MapPort {
   /**
    * Loads Markdown. When reset is false it is a reload after the same file was changed outside, and
    * the selection, folds and view position are kept as far as possible.
+   * folded left out on a reset means that nothing is remembered for the note (`EditorState.load`).
    */
   load(
     text: string,
@@ -193,12 +194,17 @@ export class MindMap implements MapPort {
       p.viewport.reset(opts.view ?? null);
       this.root.classList.add("is-loading");
     }
-    this.editor.load(text, rootTitle, {
+    const foldedBySize = this.editor.load(text, rootTitle, {
       reset,
       folded: opts.folded,
       selectedPath: opts.view?.selected,
       history: opts.history,
     });
+    if (foldedBySize) {
+      // A large note opened for the first time: the remembered position, if any, was a point of the unfolded map
+      p.viewport.reset(null);
+      p.messages.show(p.t("openedFolded"));
+    }
 
     if (resume) {
       const node = nodeAt(this.editor.root, resume.path);

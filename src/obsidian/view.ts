@@ -199,12 +199,16 @@ export class MindMapView extends TextFileView {
     const canvas = this.ensureMap();
     // Do nothing when what comes back is exactly what we saved
     if (!clear && data === canvas.getText()) return;
+    const { store } = this.owner;
+    const folded = clear && this.file ? store.data.folds[this.file.path] : undefined;
     canvas.load(data, this.file?.basename ?? "", {
       reset: clear,
-      folded: clear && this.file ? this.owner.store.data.folds[this.file.path] : undefined,
+      folded,
       view: clear && this.file ? this.owner.store.data.views[this.file.path] : undefined,
       history: clear && this.file ? this.owner.histories.take(this.file.path) : undefined,
     });
+    // From now on this note has been opened as a map: what is folded is remembered even when nothing is
+    if (clear && this.file && !folded) store.setFolds(this.file.path, canvas.getFoldedPaths());
     this.outlineFolds.schedule();
   }
 

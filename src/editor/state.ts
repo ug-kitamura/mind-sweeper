@@ -7,7 +7,7 @@
  * push to the undo records → notify (once).
  */
 import { hidesWhenPresenting } from "../domain/comments";
-import { applyFolds, foldedPaths } from "../domain/folds";
+import { applyFolds, foldForFirstOpening, foldedPaths } from "../domain/folds";
 import { KindChange, kindChanges } from "../domain/kinds";
 import { displaced, parentIds } from "../domain/placement";
 import { isCommentOnly, nodeLines, parseMarkdown, serializeMarkdown } from "../domain/markdown";
@@ -215,16 +215,18 @@ export abstract class EditorState {
    * selectedPath is the node selected last time (used only on reset).
    * history is the undo records kept when the map last left this note. They are used only on reset and only when the text is
    * exactly what the note had then; otherwise undo starts empty.
+   * Without folded on a reset, the note is opened for the first time: a large one is folded by its size, and true is returned.
    */
   load(
     text: string,
     rootTitle: string,
     opts: { reset: boolean; folded?: readonly string[]; selectedPath?: number[] | null; history?: KeptHistory | null },
-  ): void {
+  ): boolean {
     this.settleInput("load");
     const next = parseMarkdown(text, rootTitle, this.doc.defaultIndent);
-    if (opts.reset) applyFolds(next.root, opts.folded ?? []);
-    else reconcile(this.doc.root, next.root);
+    if (opts.reset && opts.folded) applyFolds(next.root, opts.folded);
+    else if (!opts.reset) reconcile(this.doc.root, next.root);
+    const foldedBySize = opts.reset && !opts.folded && foldForFirstOpening(next.root);
     this.history.clear();
     if (opts.reset && opts.history && opts.history.text === text) {
       this.history.adopt(opts.history);
@@ -245,6 +247,7 @@ export abstract class EditorState {
     }
     if (this.viewOnly) this.markHidden();
     this.emit({ tree: true });
+    return foldedBySize;
   }
 
   /** Syncs the root's name (the file name). The file content does not change. */

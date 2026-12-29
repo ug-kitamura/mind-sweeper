@@ -361,7 +361,8 @@ module.exports = async ({ page, browser, errors, url }) => {
       const box = document.querySelector(".mind-sweeper-root > .mind-sweeper-edit-buttons");
       if (!box) return null;
       const root = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
-      const r = box.getBoundingClientRect();
+      // The box is a frame around the button that cuts its shadow off; what is seen as the box is the button
+      const r = box.querySelector("button").getBoundingClientRect();
       const history = document.querySelector(".mind-sweeper-root > .mind-sweeper-history").getBoundingClientRect();
       const buttons = [...box.querySelectorAll("button")].map((b) => {
         const rect = b.getBoundingClientRect();

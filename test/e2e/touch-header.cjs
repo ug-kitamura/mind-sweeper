@@ -59,6 +59,9 @@ module.exports = async ({ step, withTouch, asked, paneMenu }) => {
           scrolls: body.scrollHeight > body.clientHeight,
           close: { x: close.x + close.width / 2, y: close.y + close.height / 2, w: close.width, h: close.height },
           swipe: el.hasAttribute("data-ignore-swipe"),
+          // The column boxes: how many sections each holds, and whether the second stands beside the first or under it
+          columns: [...el.querySelectorAll(".mind-sweeper-help-column")].map((c) => c.querySelectorAll(".mind-sweeper-help-section").length),
+          beside: (([a, b]) => b.left >= a.right && Math.abs(b.top - a.top) < 1)([...el.querySelectorAll(".mind-sweeper-help-column")].map((c) => c.getBoundingClientRect())),
         };
       });
     for (const [device, w, h] of [["phone", 375, 667], ["tablet", 820, 1180]]) {
@@ -76,6 +79,8 @@ module.exports = async ({ step, withTouch, asked, paneMenu }) => {
         assert.deepEqual(shown.rows.slice(8, 10), [["ノードの右半分に重ねる", "子にする"], ["ノードの左半分に重ねる", "すぐ上に入れる"]], device);
         assert.deepEqual([shown.keys > 0, shown.rows.length > 10], device === "phone" ? [false, false] : [true, true], device + ": the keys");
         assert.ok(shown.fits && shown.swipe, device + ": " + JSON.stringify(shown));
+        // Two columns of about the same height where there is room (a tablet), one above the other on a phone
+        assert.deepEqual([shown.columns, shown.beside], device === "phone" ? [[1, 2], false] : [[5, 4], true], device + ": the columns");
         if (device === "phone") assert.equal(shown.scrolls, false, "the whole table is on the screen of a small phone");
         assert.ok(shown.close.w >= 44 && shown.close.h >= 44, device + ": the size of ×");
         // A tap on a row does not close it; the backdrop and × do. The map behind stays as it was
@@ -94,6 +99,7 @@ module.exports = async ({ step, withTouch, asked, paneMenu }) => {
       await t.page.evaluate(() => window.h.view.canvas.toggleHelp());
       const shown = await help(t);
       assert.deepEqual([shown.title, shown.rows[0][0], shown.close.w, shown.swipe], ["ショートカットキー", "↑ / ↓", 28, false]);
+      assert.deepEqual([shown.columns, shown.beside], [[3, 3], true]);
     });
   });
 
@@ -120,6 +126,7 @@ module.exports = async ({ step, withTouch, asked, paneMenu }) => {
           input: Math.round(document.querySelector(".mind-sweeper-search-input").getBoundingClientRect().width),
           buttons: [...document.querySelectorAll(".mind-sweeper-search-button")].map((b) => b.getBoundingClientRect().width),
           panelTop: panel.top - root.top,
+          searching: document.querySelector(".mind-sweeper-root").classList.contains("is-searching"),
         };
       });
     await withTouch(390, 844, "phone", async (t) => {
@@ -130,9 +137,10 @@ module.exports = async ({ step, withTouch, asked, paneMenu }) => {
       assert.deepEqual(shown.buttons, [26, 26, 26]);
       assert.ok(shown.input > 150 && shown.input < 220, "input " + shown.input);
       assert.ok(shown.panelTop >= shown.bottom, `panel at ${shown.panelTop}, bar ends at ${shown.bottom}`);
+      assert.equal(shown.searching, true, "the root is marked while the bar shows");
       await t.page.keyboard.press("Escape");
       await t.wait();
-      assert.equal((await measure(t)).panelTop, 10);
+      assert.deepEqual([(await measure(t)).panelTop, (await measure(t)).searching], [10, false]);
     });
     await withTouch(1000, 700, "", async (t) => {
       await t.page.evaluate(() => window.h.view.canvas.openSearch());

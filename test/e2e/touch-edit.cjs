@@ -13,7 +13,8 @@ module.exports = async ({ step, withTouch, tapHistory, editButtons, tapEdit, ope
         for (const b of e.buttons) assert.ok(b.w >= 44 && b.h >= 44, device + JSON.stringify(b));
         const corners = await t.page.evaluate(() => {
           const of = (sel) => getComputedStyle(document.querySelector(".mind-sweeper-root > " + sel));
-          const [h, b] = [of(".mind-sweeper-history"), of(".mind-sweeper-edit-buttons")];
+          // The edit box is a frame that cuts the shadow off on the left; its button is what is drawn
+          const [h, b] = [of(".mind-sweeper-history"), of(".mind-sweeper-edit-buttons > button")];
           return [h.borderTopRightRadius, h.borderBottomRightRadius, h.borderTopLeftRadius, b.borderTopLeftRadius, b.borderBottomLeftRadius, b.borderTopRightRadius];
         });
         assert.deepEqual(corners, ["0px", "0px", "8px", "0px", "0px", "8px"], device);

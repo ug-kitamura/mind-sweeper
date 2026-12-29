@@ -23,6 +23,11 @@ const THUMB_MARK = /\uE000(\d+)\uE001/g;
 const COPY_HEIGHT = 288;
 /** How many reduced copies are kept. The least recently used go first. */
 const COPY_LIMIT = 200;
+/**
+ * How long to wait before asking for the first frame of a video again, after each try that failed (ms).
+ * Now and then the frame cannot be read yet in the task that reports the video as loaded; one task later it can.
+ */
+const FRAME_RETRY_MS = [0, 50, 200, 1000];
 
 export class NodeMedia implements ThumbsPort {
   private viewer: MediaViewer;
@@ -147,7 +152,7 @@ export class NodeMedia implements ThumbsPort {
       video.addEventListener(
         "loadeddata",
         () => {
-          const keep = () => void this.keepCopy(item.url, video.videoHeight, () => Promise.resolve(video));
+          const keep = () => void this.keepCopy(item.url, video.videoHeight, () => Promise.resolve(video), FRAME_RETRY_MS);
           if (video.seeking) video.addEventListener("seeked", keep, { once: true });
           else keep();
         },
@@ -217,14 +222,16 @@ export class NodeMedia implements ThumbsPort {
   /**
    * Makes and keeps the reduced copy of a thumbnail that has just loaded. height is the original's height (a smaller original is not enlarged).
    * When it cannot be made (an unreadable file, a format that cannot be decoded), nothing is kept and the thumbnail keeps loading the usual way.
+   * retryMs: the waits before asking again after a failure (for the frame of a video; none for a file, which would fail the same way again).
    */
-  private async keepCopy(url: string, height: number, source: () => Promise<ImageBitmapSource | null>): Promise<void> {
+  private async keepCopy(url: string, height: number, source: () => Promise<ImageBitmapSource | null>, retryMs: readonly number[] = []): Promise<void> {
     if (!height || this.copies.has(url) || this.making.has(url)) return;
     this.making.add(url);
     try {
       const from = await source();
       if (!from) return;
-      const copy = await this.stage.win.createImageBitmap(from, { resizeHeight: Math.min(COPY_HEIGHT, height), resizeQuality: "high" });
+      const copy = await this.readCopy(from, height, retryMs);
+      if (!copy) return;
       if (this.stage.destroyed) {
         copy.close();
         return;
@@ -239,6 +246,21 @@ export class NodeMedia implements ThumbsPort {
       // No copy; the thumbnail is loaded the usual way next time too
     } finally {
       this.making.delete(url);
+    }
+  }
+
+  /** The reduced copy of a source, asked for again after each wait of retryMs while it fails. null when the map closed meanwhile. */
+  private async readCopy(from: ImageBitmapSource, height: number, retryMs: readonly number[]): Promise<ImageBitmap | null> {
+    const win = this.stage.win;
+    for (let tries = 0; ; tries++) {
+      try {
+        return await win.createImageBitmap(from, { resizeHeight: Math.min(COPY_HEIGHT, height), resizeQuality: "high" });
+      } catch (e) {
+        const wait = retryMs[tries];
+        if (wait === undefined) throw e;
+        await new Promise<void>((done) => win.setTimeout(done, wait));
+        if (this.stage.destroyed) return null;
+      }
     }
   }
 

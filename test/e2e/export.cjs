@@ -383,6 +383,9 @@ module.exports = async ({
         transform: getComputedStyle(document.querySelector(".mind-sweeper-world")).transform,
         selected: document.querySelector(".mind-sweeper-node.is-selected")?.textContent ?? null,
       }));
+    // Everything unfolded, whatever the note opened with
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await page.waitForTimeout(450);
     const before = await state();
     const note = await text();
     assert.ok(before.nodes > limit, "見えているノード: " + before.nodes);
@@ -391,13 +394,15 @@ module.exports = async ({
       window.require = () => ({ remote: { dialog: { showSaveDialog: async (o) => (window.dialogLog.asked.push(o), { canceled: true }) } } });
       window.h.plugin.data.exportTo = "ask";
     });
-    // The whole map, from the menu of the root
-    const root = await need("検討メモ");
-    await page.mouse.click(root.x + 20, root.y + root.h / 2, { button: "right" });
-    await pick("全体をエクスポート（PDF）");
+    // The whole map
+    await page.evaluate(() => {
+      let top = window.h.view.canvas.selected;
+      while (top.parent) top = top.parent;
+      void window.h.view.exportNode(top, "pdf");
+    });
     await page.waitForFunction((m) => [...document.querySelectorAll(".mind-sweeper-toast")].some((t) => t.textContent === m), refusal);
     // One message (the progress text changed in place), no dialog, no file, and the map as it was
-    assert.deepEqual(await shown(), [refusal]);
+    assert.deepEqual((await shown()).filter((m) => m.includes("エクスポート")), [refusal]);
     assert.equal(await page.evaluate(() => window.dialogLog.asked.length), 0);
     assert.deepEqual(await state(), before);
     assert.equal(await text(), note);

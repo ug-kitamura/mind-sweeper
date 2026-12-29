@@ -10,5 +10,5 @@
 
 ## 3. Finish
 
-- [ ] 3.1 The author looks at a trial build
-- [ ] 3.2 Archive this change
+- [x] 3.1 The author looks at a trial build
+- [x] 3.2 Archive this change

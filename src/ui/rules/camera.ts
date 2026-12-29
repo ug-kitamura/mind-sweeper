@@ -75,8 +75,8 @@ export const STOPS = {
   wheelScrolled: ["pan"],
   /** The view was zoomed around a point (the wheel, a pinch, and every frame of a zoom that is carried on). */
   zoomed: ["pan"],
-  /** An arrow key pans the view where there is no node to go to. */
-  keyPanned: ["refit"],
+  /** An arrow key pans the view where there is no node to go to. The view stays where the key put it, as after the wheel. */
+  keyPanned: ["centerKeep", "refit"],
   /** A node was centered at once. (With the animation, the pan to it starts instead.) */
   centered: ["pan", "glide"],
   /** A swipe or a pinch ended fast: the glide is about to start. */

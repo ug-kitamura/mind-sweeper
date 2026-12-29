@@ -106,9 +106,13 @@ module.exports = async ({ step, page, open, settle, need, resetView, withTouch, 
         let before = await t.state();
         await t.fingers("touchStart", [[rx, ry]]);
         await t.wait(600);
+        assert.equal(await lifted(t), 1, device + ": the root is lifted");
         await slide(t, [[rx, ry]], [[rx, ry + 80]]);
+        // The view pans from here on: nothing is held any more, so the mark is gone before the finger is lifted
+        assert.equal(await lifted(t), 0, device + ": the root is no longer marked once the view pans");
         await t.fingers("touchEnd", []);
         await t.wait();
+        assert.equal(await lifted(t), 0, device + ": nor after the finger is lifted");
         now = await t.state();
         assert.deepEqual([(await menuOf(t)).count, Math.round(now.ty - before.ty), now.text === original.text], [count + 1, 80, true], device + ": the root moved after the hold");
 

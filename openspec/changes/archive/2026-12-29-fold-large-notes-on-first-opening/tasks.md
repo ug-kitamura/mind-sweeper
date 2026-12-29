@@ -14,5 +14,5 @@
 
 ## 3. Finish
 
-- [ ] 3.1 The author tries a trial build with the large note in the real Obsidian and confirms the threshold, the message and "no setting"
-- [ ] 3.2 Archive this change
+- [x] 3.1 The author tries a trial build with the large note in the real Obsidian and confirms the threshold, the message and "no setting"
+- [x] 3.2 Archive this change

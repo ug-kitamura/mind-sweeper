@@ -4,12 +4,12 @@ A note opened as a map for the first time has no folds remembered, so every node
 
 ## What Changes
 
-- A note with more than 1,000 nodes that is opened as a map for the first time is unfolded only down to the second level below the root; every deeper node with children is folded. A note of 1,000 nodes or fewer opens fully unfolded, as today. (The author, 2026-12-29. 1,000 is a first value, to be confirmed in the real Obsidian.)
+- A note with more than 1,000 nodes that is opened as a map for the first time is unfolded only down to the second level below the root; every deeper node with children is folded. A note of 1,000 nodes or fewer opens fully unfolded, as today. (The author, 2026-12-29. 1,000 was a first value; the author tried it in the real Obsidian the same day and kept it.)
 - "For the first time" means "no folds are remembered for the file". So that this is true only of a note that was never opened, the folds are remembered once a note has been opened as a map, even when no node is folded. Before, an empty list was forgotten, and a map unfolded on purpose could not be told from a new one. (The author, 2026-12-29.)
 - Known side effect, accepted by the author: a large note that is fully unfolded today has nothing remembered, so it opens folded once after the update, and as remembered from then on.
-- When the rule folds a map, the message "This note is large, so it was opened folded to the second level." appears at the bottom right, so that hidden branches are not taken for missing ones. (Proposed by the assistant; the author confirms.)
+- When the rule folds a map, the message "This note is large, so it was opened folded to the second level." appears at the bottom right, so that hidden branches are not taken for missing ones. (Proposed by the assistant; the author tried a trial build in the real Obsidian on 2026-12-29 and accepted it.)
 - When the rule folds a map, the view is fitted like any note opened for the first time, even if a view state was remembered (only possible in the side-effect case above, where the remembered position belongs to the unfolded map).
-- No setting. One rule and one threshold for desktop, tablet, phone and the presentation mode. (Proposed by the assistant; the author confirms.)
+- No setting. One rule and one threshold for desktop, tablet, phone and the presentation mode. (Proposed by the assistant; the author tried a trial build in the real Obsidian on 2026-12-29 and accepted it.)
 
 ## Impact
 

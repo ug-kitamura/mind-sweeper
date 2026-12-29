@@ -151,11 +151,14 @@ export class MindMap implements MapPort {
       // so the buttons on the map are up to date after this
       this.refresh();
     }
-    // "Expand all" or "Collapse all" was undone or redone: the view of that moment comes back together with the folds. When it is not
-    // known, one that an undo just before handed back and that is still waiting is dropped: it belongs to the state just left
-    if (change.restored && change.folds) p.viewport.returnTo(change.view);
-    if (change.view) p.layout.requestFit(UNFOLD_RENDER_WAIT_MS);
-    else if (change.restored) p.layout.show(this.editor.selectedId);
+    if (change.restored && change.folds) {
+      // "Expand all" or "Collapse all" was undone or redone: the view of that moment comes back together with the folds, once the nodes
+      // that come back are drawn. When it is not known, the map is fitted as on a first opening, and one that an undo just before
+      // handed back and that is still waiting is dropped: it belongs to the state just left
+      p.layout.requestFit(UNFOLD_RENDER_WAIT_MS);
+      p.viewport.returnTo(change.view);
+    }
+    if (change.restored && !change.view) p.layout.show(this.editor.selectedId);
     if (change.content) p.store.onChange();
     if (change.folds) p.store.onFoldChange();
     const notices = [kindNotice(p.t, change.converted), ruleNotice(p.t, change.rulesMoved), othersNotice(p.t, change.othersMoved)];

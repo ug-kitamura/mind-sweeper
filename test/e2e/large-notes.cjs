@@ -1,7 +1,7 @@
 // The view after "Expand all" and "Collapse all", and a note with more than 1000 nodes (its first opening, and responsiveness).
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, page, open, text, settle, box, click, select, selected, key, fitInfo, assertFitted, field, bigNote, drawnOn }) => {
+module.exports = async ({ step, page, open, text, settle, box, click, select, selected, key, fitInfo, assertFitted, field, bigNote, drawnOn, errors }) => {
   // ---------- View after expand all and collapse all ----------
   /** Where the root sits in the pane: its left edge and the height of its center. */
   const rootSpot = () =>
@@ -668,5 +668,560 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     assert.ok(c.shown > 350 && c.shown <= 400, JSON.stringify(c));
     assert.deepEqual([c.drawn, c.drawnLines], [c.shown, c.lines]);
     assert.equal(await page.locator(".is-outside").count(), 0);
+  });
+
+  // ---------- A spinner while many nodes are prepared ----------
+  /** One heading with this many items, folded. */
+  const branch = (items) => "# 枝\n\n" + Array.from({ length: items }, (_, i) => `- 項目 ${i}`).join("\n") + "\n\n# 隣\n";
+  /** What the steps below run on the page, in `window.busy`. */
+  const prepare = () =>
+    page.evaluate(() => {
+      const { canvas } = window.h.view;
+      const { root, parts, editor } = canvas;
+      const run = parts.busy.run;
+      const idle = parts.layout.idle;
+      const state = () => {
+        const el = root.querySelector(".mind-sweeper-busy");
+        return {
+          spinner: !!el,
+          nodes: root.querySelectorAll(".mind-sweeper-node").length,
+          // The nodes are placed and the view is fitted
+          placed: !root.querySelector(".is-unplaced") && !root.classList.contains("is-waiting") && !root.classList.contains("is-loading"),
+          view: root.querySelector(".mind-sweeper-world").style.transform,
+        };
+      };
+      window.busy = {
+        state,
+        /** Runs `act` and records the state in the same task after it and on every frame, until the spinner is gone and the map has been still. */
+        watch: (act) =>
+          new Promise((resolve) => {
+            act();
+            const seen = [state()];
+            let still = 0;
+            const look = () => {
+              seen.push(state());
+              still = seen.at(-1).spinner || !seen.at(-1).placed ? 0 : still + 1;
+              if (still < 20) requestAnimationFrame(look);
+              else resolve(seen);
+            };
+            requestAnimationFrame(look);
+          }),
+        /** While false, the nodes are made at once and no spinner is shown, as if there were none. */
+        on: (on) => void (parts.busy.run = on ? run : (work) => work()),
+        /** While true, the spinner stays after the nodes are made: the layout does not say that it has settled. */
+        stay(on) {
+          if (on) parts.layout.idle = () => new Promise((resolve) => (this.leave = resolve));
+          else {
+            parts.layout.idle = idle;
+            this.leave?.();
+          }
+        },
+        load: (note) => window.h.view.setViewData(note, true),
+        /** Loads a note as one whose heads are remembered as folded (all of them) or unfolded. */
+        open(note, folded) {
+          this.load(note);
+          canvas.run(folded ? "collapseAll" : "expandAll");
+        },
+        press: (key, more) => root.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })),
+        selected: () => editor.selected.text,
+      };
+    });
+  const watch = (act) => page.evaluate((act) => window.busy.watch(new Function(act)), act);
+  const spinner = () => page.locator(".mind-sweeper-busy").count();
+  const calm = () => page.waitForFunction(() => !document.querySelector(".mind-sweeper-busy, .is-waiting, .is-loading"));
+  /** Loads a note with all its heads folded, or none, and waits until it is on the screen and still. */
+  const start = async (note, folded = true) => {
+    await page.evaluate(([note, folded]) => window.busy.open(note, folded), [note, folded]);
+    await calm();
+    await longSettle();
+  };
+  /** The spinner is there at once and before the nodes, and it goes only after they are placed. */
+  const assertSpinnerFirst = (seen, before, after) => {
+    const said = JSON.stringify(seen.map((s) => [s.spinner, s.nodes, s.placed]));
+    // In the task of the change, and on the first frame after it
+    for (const s of seen.slice(0, 2)) assert.deepEqual([s.spinner, s.nodes], [true, before], said);
+    const last = seen.findLastIndex((s) => s.spinner);
+    assert.ok(seen.slice(0, last).every((s) => s.spinner), "it shows without a gap: " + said);
+    assert.deepEqual([seen[last].nodes, seen[last].placed], [after, true], "it goes after the nodes are placed: " + said);
+    assert.equal(seen.at(-1).nodes, after);
+  };
+  /** Does the same with and without the spinner, from the same start, and compares where every node and the view end. */
+  const sameWithout = async (start, act) => {
+    const ends = [];
+    for (const on of [true, false]) {
+      await page.evaluate((start) => new Function(start)(), start);
+      await calm();
+      await longSettle();
+      await page.evaluate((on) => window.busy.on(on), on);
+      const seen = await watch(act);
+      assert.equal(seen.some((s) => s.spinner), on);
+      // The time in which "Expand all" fits again
+      await page.waitForTimeout(1700);
+      const { view, nodes } = await d.places();
+      ends.push({ view, nodes, selected: await selected(), text: await text(), folds: await page.evaluate(() => window.h.view.canvas.getFoldedPaths()) });
+    }
+    await page.evaluate(() => window.busy.on(true));
+    assert.deepEqual(ends[0], ends[1]);
+  };
+
+  await open("?big=3000");
+  d = await drawnOn(page);
+  await prepare();
+  await step("Spinner: with expand all on a large note it is at the center of the pane before the nodes, and goes when the map is fitted as without it", async () => {
+    await page.evaluate(() => window.h.view.canvas.collapseAll());
+    await longSettle();
+    const before = await shown();
+    const seen = await watch('[...document.querySelectorAll("button")].find((b) => b.textContent.includes("すべて展開")).click(); window.look = document.querySelector(".mind-sweeper-busy").cloneNode(true)');
+    const after = await shown();
+    assert.ok(after - before > 2000, JSON.stringify([before, after]));
+    assertSpinnerFirst(seen, before, after);
+    // The map behind stays as it was until the nodes are placed, and is not dimmed
+    const views = [...new Set(seen.map((s) => s.view))];
+    assert.deepEqual(views.length, 2, "the view before and the fitted one: " + JSON.stringify(views));
+    const view = await page.evaluate(() => [window.look.getAttribute("role"), window.look.getAttribute("aria-label")]);
+    assert.deepEqual(view, ["status", "処理しています…"]);
+    await sameWithout("window.h.view.canvas.collapseAll()", "window.h.view.canvas.expandAll()");
+    await page.evaluate(() => window.h.view.canvas.fit());
+    await settle();
+    assert.deepEqual((await d.places()).view, views[1], "the same as fit to view");
+  });
+
+  await step("Spinner: it covers the pane with the ring in the middle, outside what an export draws", async () => {
+    await page.evaluate(() => {
+      window.h.view.canvas.collapseAll();
+      window.busy.stay(true);
+      window.h.view.canvas.expandAll();
+    });
+    await page.waitForFunction(() => window.busy.state().placed);
+    const at = await page.evaluate(() => {
+      const rect = (el) => el.getBoundingClientRect().toJSON();
+      const root = document.querySelector(".mind-sweeper-root");
+      const el = root.querySelector(".mind-sweeper-busy");
+      return {
+        pane: rect(root), all: rect(el), ring: rect(el.firstChild), color: getComputedStyle(el).backgroundColor, inWorld: !!el.closest(".mind-sweeper-world"),
+        // The panel, the middle of the pane and a corner
+        top: [[root.clientWidth - 40, 60], [700, 450], [10, 800]].map(([x, y]) => document.elementFromPoint(x, y).closest(".mind-sweeper-busy") === el),
+      };
+    });
+    assert.deepEqual(at.all, at.pane);
+    assert.ok(Math.abs(at.ring.x + at.ring.width / 2 - at.pane.x - at.pane.width / 2) < 1 && Math.abs(at.ring.y + at.ring.height / 2 - at.pane.y - at.pane.height / 2) < 1, JSON.stringify(at));
+    assert.ok(at.ring.width > 28 && at.ring.width < 60, JSON.stringify(at.ring));
+    assert.deepEqual([at.color, at.inWorld, at.top], ["rgba(0, 0, 0, 0)", false, [true, true, true]]);
+    await page.evaluate(() => window.busy.stay(false));
+    await calm();
+  });
+
+  await step("Spinner: the whole map is fitted also when making or measuring the nodes takes longer than the time of refitting", async () => {
+    await page.evaluate(() => window.h.view.canvas.fit());
+    await settle();
+    const fitted = (await d.places()).view;
+    // Less than that time: what is left of it does not count from the press
+    for (const [part, name, ms] of [["nodes", "syncAll", 1600], ["nodes", "syncAll", 900], ["viewport", "restoreOrFit", 1600]]) {
+      await page.evaluate(() => window.h.view.canvas.collapseAll());
+      await longSettle();
+      const after = await page.evaluate(
+        async ([part, name, ms]) => {
+          const it = window.h.view.canvas.parts[part];
+          it[name] = function (...args) {
+            delete this[name];
+            for (const from = performance.now(); performance.now() - from < ms; );
+            return this[name](...args);
+          };
+          const seen = await window.busy.watch(() => window.h.view.canvas.expandAll());
+          return { view: seen.at(-1).view, refitting: window.h.view.canvas.parts.viewport.refitUntil > performance.now() };
+        },
+        [part, name, ms],
+      );
+      // Pictures that load a moment later still find the map being fitted
+      assert.deepEqual(after, { view: fitted, refitting: true }, name + " " + ms);
+    }
+  });
+
+  await step("Spinner: the time in which the nodes are made does not count as time waited for their rendering", async () => {
+    const note = await text();
+    await start(branch(2100).replace(/項目 1\d\n/g, "**太字の長い項目**\n"));
+    const views = await page.evaluate(async () => {
+      const { nodes, markdown } = window.h.view.canvas.parts;
+      const { renderMarkdown } = markdown;
+      const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      // Longer to make than "Expand all" waits for the rendering, which ends a little after that
+      nodes.syncAll = function () {
+        delete this.syncAll;
+        for (const from = performance.now(); performance.now() - from < 400; );
+        this.syncAll();
+      };
+      markdown.renderMarkdown = (text, el) => {
+        let drop = () => {};
+        const done = pause(100).then(() => {
+          const real = renderMarkdown(text, el);
+          drop = real.dispose;
+          return real.done;
+        });
+        return { done, dispose: () => drop() };
+      };
+      const seen = await window.busy.watch(() => window.h.view.canvas.expandAll());
+      markdown.renderMarkdown = renderMarkdown;
+      return seen.map((s) => s.view);
+    });
+    assert.equal(new Set(views).size, 2, "never fitted to nodes without their text: " + JSON.stringify([...new Set(views)]));
+    await start(note, false);
+  });
+
+  await step("Spinner: a note that opens unfolded shows it in the empty pane until the map appears", async () => {
+    const all = await shown();
+    assert.deepEqual(await storedFolds(), []);
+    const seen = await page.evaluate(async () => {
+      const note = window.h.view.getViewData();
+      window.busy.load("- 小さい\n");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      window.h.view.canvas.run("expandAll");
+      let right;
+      const seen = await window.busy.watch(() => {
+        window.busy.load(note);
+        const world = document.querySelector(".mind-sweeper-world");
+        right = { visibility: getComputedStyle(world).visibility, folds: window.h.view.canvas.getFoldedPaths(), text: window.h.view.getViewData() === note };
+      });
+      return { seen, right };
+    });
+    // The view reads the folds and the text right after it has loaded the note
+    assert.deepEqual(seen.right, { visibility: "hidden", folds: [], text: true });
+    assertSpinnerFirst(seen.seen, 2, all);
+    assert.ok(seen.seen.every((s) => s.placed || s.spinner), "never an empty pane without it");
+    await page.evaluate(() => (window.note = window.h.view.getViewData()));
+    await sameWithout('window.busy.open("- 小さい\\n", false)', "window.busy.load(window.note)");
+  });
+
+  await step("Spinner: unfolding one very large branch shows it, and so do an undo and a redo that bring many nodes back", async () => {
+    await start(branch(2100));
+    assert.equal(await shown(), 3);
+    await select("枝");
+    assertSpinnerFirst(await watch('window.busy.press(" ")'), 3, 2103);
+    // The same place, selection and folds
+    await page.evaluate((note) => (window.note = note), branch(2100));
+    await sameWithout('window.busy.open(window.note, true); window.h.view.canvas.jumpToLine(0)', 'window.busy.press(" ")');
+    // Deleting it needs no spinner, taking that back does
+    const note = await text();
+    assert.ok((await watch('window.busy.press("Delete")')).every((s) => !s.spinner));
+    assert.equal(await text(), "# 隣\n");
+    assertSpinnerFirst(await watch('window.busy.press("z", { ctrlKey: true })'), 2, 2103);
+    assert.equal(await text(), note);
+    assert.equal(await selected(), "枝");
+    // Pasting them, and doing it again
+    await start("# 空\n", false);
+    await select("空");
+    await page.evaluate((note) => (window.pasted = note), branch(2100));
+    assertSpinnerFirst(await watch("window.h.view.canvas.parts.commands.pasteText(window.pasted)"), 2, 2104);
+    const pasted = await text();
+    assert.ok((await watch('window.busy.press("z", { ctrlKey: true })')).every((s) => !s.spinner));
+    assertSpinnerFirst(await watch('window.busy.press("y", { ctrlKey: true })'), 2, 2104);
+    assert.equal(await text(), pasted);
+  });
+
+  await step("Spinner: with 2,000 nodes to make it does not show and they are made in the same task, with 2,001 it shows", async () => {
+    for (const [count, expected] of [[2000, false], [2001, true]]) {
+      await start(branch(count));
+      assert.equal(await shown(), 3);
+      const seen = await watch("window.h.view.canvas.expandAll()");
+      assert.equal(seen[0].nodes, expected ? 3 : 2003, "in the same task");
+      assert.equal(seen.some((s) => s.spinner), expected, String(count));
+      assert.equal(seen.at(-1).nodes, count + 3);
+    }
+  });
+
+  await step("Spinner: keys, the pointer, the wheel, a paste and a drop do nothing while it shows, and work again after it", async () => {
+    await start(branch(2100));
+    await select("枝");
+    const note = await text();
+    const state = () =>
+      page.evaluate(() => ({
+        text: window.h.text(), selected: window.busy.selected(), folds: window.h.view.canvas.getFoldedPaths(), field: !!document.querySelector(".mind-sweeper-field"),
+        menus: window.h.log.menus?.length ?? 0, view: document.querySelector(".mind-sweeper-world").style.transform, focused: document.activeElement === document.querySelector(".mind-sweeper-root"),
+        saves: window.h.log.saves, search: !!document.querySelector(".mind-sweeper-search:not([hidden])"),
+      }));
+    // Before the nodes are made: the events come in the task of the change
+    const early = await page.evaluate(() => {
+      const root = document.querySelector(".mind-sweeper-root");
+      const [x, y] = (({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".mind-sweeper-node.is-selected").getBoundingClientRect());
+      window.h.view.canvas.expandAll();
+      const target = document.elementFromPoint(x, y);
+      const sent = [
+        ...["Delete", "ArrowDown", "Enter", "Tab", "a", " ", "F2"].map((key) => new KeyboardEvent("keydown", { key })),
+        new KeyboardEvent("keydown", { key: "f", ctrlKey: true }),
+      ].map((e) => {
+        const event = new KeyboardEvent("keydown", { key: e.key, ctrlKey: e.ctrlKey, bubbles: true, cancelable: true });
+        // As Obsidian's key scope hands it over, and as the page does
+        const taken = window.h.view.canvas.handleKey(event);
+        root.dispatchEvent(event);
+        return taken && event.defaultPrevented;
+      });
+      for (const type of ["pointerdown", "pointerup"]) target.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      return { sent, covered: !!target.closest(".mind-sweeper-busy"), selected: window.busy.selected(), text: window.h.text(), field: !!document.querySelector(".mind-sweeper-field") };
+    });
+    assert.deepEqual(early, { sent: Array(8).fill(true), covered: true, selected: "枝", text: note, field: false });
+    await calm();
+    await page.evaluate(() => {
+      window.h.view.canvas.collapseAll();
+      window.busy.stay(true);
+      window.h.view.canvas.expandAll();
+    });
+    // After they are made, with real input
+    await page.waitForFunction(() => window.busy.state().placed);
+    await settle();
+    const before = await state();
+    assert.deepEqual([before.selected, before.focused, before.folds], ["枝", true, []]);
+    // The root, which is in the pane at every zoom
+    const on = await box("検討メモ");
+    assert.ok(on.x > 0 && on.y > 60 && on.y < 800, JSON.stringify(on));
+    for (const k of ["Delete", "ArrowDown", "Enter", "Tab", "b", "Space", "F2", "Control+x", "Control+v", "Control+z", "Control+f", "ContextMenu"]) await page.keyboard.press(k);
+    for (const options of [{}, { button: "right" }, { clickCount: 2 }]) await page.mouse.click(on.x + on.w / 2, on.y + on.h / 2, options);
+    await page.mouse.move(400, 300);
+    await page.mouse.down();
+    await page.mouse.move(600, 500, { steps: 5 });
+    await page.mouse.up();
+    await page.mouse.wheel(0, 300);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -300);
+    await page.keyboard.up("Control");
+    const drop = await page.evaluate(() => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(4)], "資料.pdf"));
+      return ["dragover", "drop"].map((type) => {
+        const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: 700, clientY: 450 });
+        document.elementFromPoint(700, 450).dispatchEvent(event);
+        return event.defaultPrevented;
+      });
+    });
+    assert.deepEqual(drop, [true, true], "not opened by the browser or by Obsidian either");
+    await page.waitForTimeout(700);
+    assert.equal(await spinner(), 1);
+    assert.deepEqual(await state(), before);
+    await page.evaluate(() => window.busy.stay(false));
+    await calm();
+    assert.deepEqual(await state(), before, "nothing comes afterwards");
+    await key("ArrowDown");
+    assert.equal(await selected(), "隣");
+    await page.mouse.wheel(0, 100);
+    assert.notEqual((await state()).view, before.view);
+  });
+
+  await step("Spinner: what is typed in the search field while it shows is kept", async () => {
+    await page.evaluate(() => {
+      window.h.view.canvas.collapseAll();
+      window.h.view.canvas.openSearch();
+    });
+    await settle();
+    await page.evaluate(() => {
+      window.busy.stay(true);
+      window.h.view.canvas.expandAll();
+    });
+    await page.keyboard.type("項目 7");
+    await page.waitForFunction(() => window.busy.state().placed);
+    await page.keyboard.type("77");
+    assert.equal(await spinner(), 1);
+    assert.equal(await page.locator(".mind-sweeper-search-input").inputValue(), "項目 777");
+    await page.evaluate(() => window.busy.stay(false));
+    await calm();
+    await longSettle();
+    assert.equal(await selected(), "項目 777");
+    assert.deepEqual(await d.holes(), []);
+    await page.keyboard.press("Escape");
+  });
+
+  await step("Spinner: an input field that needs the new nodes opens at once, without it", async () => {
+    await start(branch(2100));
+    await select("枝");
+    // A new child of the folded node: the node is unfolded, and the field takes the next key
+    const open = await page.evaluate(() => {
+      window.busy.press("Tab");
+      return { ...window.busy.state(), focused: document.activeElement.classList.contains("mind-sweeper-field") };
+    });
+    assert.deepEqual([open.spinner, open.nodes, open.focused], [false, 2104, true]);
+    await page.keyboard.type("足した");
+    await key("Enter");
+    assert.ok((await text()).includes("- 項目 2099\n- 足した\n"));
+    assert.equal(await selected(), "足した");
+    assert.deepEqual(await d.holes(), []);
+    // The note is changed outside while a node is being edited
+    await start("# 枝\n\n# 隣\n", false);
+    await select("枝");
+    await key("F2");
+    await page.keyboard.type("を書きかけ");
+    const reloaded = await page.evaluate((note) => {
+      window.h.view.setViewData(note, false);
+      return window.busy.state();
+    }, branch(2100));
+    assert.deepEqual([reloaded.spinner, reloaded.nodes], [false, 2103]);
+    assert.deepEqual([(await field()).text, (await field()).focused], ["# 枝を書きかけ", true]);
+    await key("Escape");
+    assert.equal(await text(), branch(2100));
+  });
+
+  await step("Spinner: a change of the tree while the nodes wait is in the map that appears", async () => {
+    await start(branch(2100));
+    const after = await page.evaluate(async (note) => {
+      const { canvas } = window.h.view;
+      const seen = await window.busy.watch(() => {
+        canvas.expandAll();
+        // From outside the map: the outline folds a heading, another pane adds a node, the note is renamed
+        window.h.view.setViewData(note + "\n# 三つ目\n\n- 子\n", false);
+        canvas.foldHeadings(new Map([[canvas.headingFolds().at(-1).line, true]]));
+        canvas.setRootTitle("別の名前");
+      });
+      return { first: seen[0], last: seen.at(-1), title: document.querySelector(".mind-sweeper-root-node").children[3].textContent };
+    }, branch(2100));
+    assert.deepEqual([after.first.spinner, after.first.nodes], [true, 3]);
+    // The third heading is there, folded
+    assert.deepEqual([after.last.nodes, after.title], [2104, "別の名前"]);
+    assert.deepEqual(await d.holes(), []);
+  });
+
+  await step("Spinner: another note loaded while it shows takes it away, before the nodes are made and after", async () => {
+    for (const made of [false, true]) {
+      await start(branch(2100));
+      await page.evaluate((made) => {
+        window.busy.stay(made);
+        window.h.view.canvas.expandAll();
+      }, made);
+      if (made) await page.waitForFunction(() => window.busy.state().placed);
+      assert.equal(await spinner(), 1);
+      const right = await page.evaluate(() => {
+        window.busy.stay(false);
+        window.busy.load("# 次のノート\n\n- 一つ\n");
+        return window.busy.state();
+      });
+      assert.deepEqual([right.spinner, right.nodes], [false, 3], "a small note is there at once");
+      await page.waitForTimeout(600);
+      assert.deepEqual([await spinner(), await shown()], [0, 3]);
+      assert.ok(await box("一つ"));
+      assert.equal(await page.locator(".is-loading, .is-waiting").count(), 0);
+    }
+    // A large one after a large one
+    const seen = await page.evaluate(async ([a, b]) => {
+      window.h.view.canvas.run("expandAll");
+      return window.busy.watch(() => {
+        window.busy.load(a);
+        window.busy.load(b);
+      });
+    }, [branch(2100), branch(2200)]);
+    assertSpinnerFirst(seen, 3, 2203);
+  });
+
+  await step("Spinner: an export asked for while the nodes wait has them all", async () => {
+    const picture = (first) =>
+      page.evaluate(async (first) => {
+        const { canvas } = window.h.view;
+        if (first) canvas.expandAll();
+        const waits = window.busy.state().spinner;
+        const image = await canvas.exportImage(canvas.editor.root.children.at(-1));
+        return { waits, data: image.canvas.toDataURL() };
+      }, first);
+    const note = branch(2100) + "\n" + Array.from({ length: 8 }, (_, i) => `- 子 ${i}\n`).join("");
+    await start(note);
+    const waited = await picture(true);
+    await calm();
+    await longSettle();
+    const plain = await picture(false);
+    assert.deepEqual([waited.waits, plain.waits], [true, false]);
+    assert.ok(waited.data === plain.data, "the same picture");
+    // However long the nodes wait, the layout does not say that it has settled before they are made
+    const settled = await page.evaluate(async () => {
+      const { layout } = window.h.view.canvas.parts;
+      const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
+      const seen = [];
+      layout.hold(true);
+      layout.schedule();
+      void layout.idle().then(() => seen.push("settled"));
+      await pause();
+      seen.push("released");
+      layout.hold(false);
+      await pause();
+      return seen;
+    });
+    assert.deepEqual(settled, ["released", "settled"]);
+  });
+
+  await step("Spinner: a window that gets no frames does not wait for them", async () => {
+    await start(branch(2100));
+    const made = await page.evaluate(async () => {
+      const [request, cancel] = [window.requestAnimationFrame, window.cancelAnimationFrame];
+      const asked = new Map();
+      let id = 0;
+      window.requestAnimationFrame = (fn) => (asked.set(--id, fn), id);
+      window.cancelAnimationFrame = (id) => void asked.delete(id);
+      window.h.view.canvas.expandAll();
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const { nodes } = window.busy.state();
+      // The window is shown again
+      [window.requestAnimationFrame, window.cancelAnimationFrame] = [request, cancel];
+      for (const fn of asked.values()) requestAnimationFrame(fn);
+      return nodes;
+    });
+    assert.equal(made, 2103);
+    await calm();
+    await settle();
+    assert.deepEqual(await d.holes(), []);
+  });
+
+  await step("Spinner: it turns also when the animation setting is off, and while the page's script is busy", async () => {
+    await page.evaluate(() => {
+      const { canvas } = window.h.view;
+      canvas.setOptions({ ...canvas.stage.options, animate: false });
+      canvas.collapseAll();
+    });
+    await longSettle();
+    const client = await page.context().newCDPSession(page);
+    const pictures = [];
+    client.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+      pictures.push({ data, time: metadata.timestamp * 1000 });
+      void client.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+    });
+    await client.send("Page.startScreencast", { format: "png" });
+    const { from, to, animation } = await page.evaluate(async () => {
+      const { nodes } = window.h.view.canvas.parts;
+      const times = {};
+      nodes.syncAll = function () {
+        delete this.syncAll;
+        times.from = performance.timeOrigin + performance.now();
+        for (const from = performance.now(); performance.now() - from < 800; );
+        times.to = performance.timeOrigin + performance.now();
+        this.syncAll();
+      };
+      let animation;
+      await window.busy.watch(() => {
+        window.h.view.canvas.expandAll();
+        const [turn, ...more] = document.querySelector(".mind-sweeper-busy").getAnimations({ subtree: true });
+        animation = { more: more.length, state: turn.playState, times: turn.effect.getTiming().iterations, moves: Object.keys(turn.effect.getKeyframes()[1]).filter((name) => !["offset", "computedOffset", "easing", "composite"].includes(name)) };
+      });
+      return { ...times, animation };
+    });
+    await client.send("Page.stopScreencast");
+    await client.detach();
+    // Only transform, which the browser animates without the page
+    assert.deepEqual(animation, { more: 0, state: "running", times: Infinity, moves: ["transform"] });
+    const during = pictures.filter(({ time }) => time > from + 50 && time < to);
+    assert.ok(new Set(during.map(({ data }) => data)).size > 3, `pictures of the pane while the script ran: ${during.length}`);
+    await page.evaluate(() => window.h.view.canvas.setOptions({ ...window.h.view.canvas.stage.options, animate: true }));
+    await calm();
+  });
+
+  await step("Spinner: closing the note while it shows leaves nothing behind", async () => {
+    for (const made of [false, true]) {
+      await open("?big=3000");
+      await prepare();
+      await page.evaluate(async (made) => {
+        window.busy.stay(made);
+        window.h.view.canvas.expandAll();
+        if (made) await new Promise((resolve) => setTimeout(resolve, 300));
+      }, made);
+      if (made) await page.waitForFunction(() => window.busy.state().placed);
+      assert.equal(await spinner(), 1);
+      const note = await text();
+      await page.evaluate(() => window.h.view.onClose());
+      assert.equal(await spinner(), 0);
+      await page.evaluate(() => window.busy.leave?.());
+      await page.waitForTimeout(600);
+      assert.deepEqual([await spinner(), await shown(), await text()], [0, 0, note]);
+      assert.deepEqual(errors, []);
+    }
   });
 };

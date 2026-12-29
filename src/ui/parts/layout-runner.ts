@@ -8,7 +8,7 @@ import { ANIMATION_MS, Stage, writePlace } from "../stage";
 type Needs = {
   viewport: Pick<
     ViewportPort,
-    "scale" | "restoreOrFit" | "resized" | "follow" | "reveal" | "settleCenter" | "applyTransform" | "markBaseline" | "stepPan"
+    "scale" | "restoreOrFit" | "resized" | "follow" | "reveal" | "settleCenter" | "applyTransform" | "markBaseline" | "stepPan" | "extendRefit"
   >;
   nodes: Pick<NodesPort, "pending">;
   edges: Pick<EdgesPort, "draw">;
@@ -31,10 +31,16 @@ const SIZE_STEPS_MANY = 64;
 export class LayoutRunner implements LayoutPort {
   needsFit = true;
   private fitDeadline = 0;
+  /** How long the requested fit waits for rendering (ms), to start that wait again after a hold. */
+  private fitWait = 0;
   /** The node to bring into view on the next layout. */
   private revealId: number | null = null;
   /** The node to center on screen on the next layout. */
   private centerId: number | null = null;
+  /** Since when nothing is laid out, because nodes are waiting for their elements (`hold`). null when it is not held. */
+  private heldSince: number | null = null;
+  /** When the last hold ended. */
+  private releasedAt = 0;
   private layoutQueued = false;
   private tickQueued = false;
   private frame = 0;
@@ -84,6 +90,7 @@ export class LayoutRunner implements LayoutPort {
 
   requestFit(waitMs: number): void {
     this.needsFit = true;
+    this.fitWait = waitMs;
     this.fitDeadline = waitMs > 0 ? this.stage.now() + waitMs : 0;
     // While waiting, nodes that are not placed yet are not shown (they would sit at the root's place)
     this.stage.root.classList.toggle("is-waiting", waitMs > 0);
@@ -100,11 +107,30 @@ export class LayoutRunner implements LayoutPort {
     });
   }
 
+  hold(on: boolean): void {
+    if (on === (this.heldSince !== null)) return;
+    const now = this.stage.now();
+    if (on) {
+      this.heldSince = now;
+      return;
+    }
+    const held = now - this.heldSince!;
+    this.heldSince = null;
+    this.releasedAt = now;
+    // Making the nodes can have used up the time in which they are rendered, and the time in which the whole map is fitted
+    if (this.needsFit && this.fitWait > 0) this.requestFit(this.fitWait);
+    this.to.viewport.extendRefit(held);
+    this.schedule();
+  }
+
   idle(): Promise<void> {
     return new Promise((resolve) => {
       const started = this.stage.now();
       const check = () => {
-        if (this.stage.destroyed || (this.to.nodes.pending === 0 && !this.layoutQueued) || this.stage.now() - started > 3000) resolve();
+        const settled = this.heldSince === null && this.to.nodes.pending === 0 && !this.layoutQueued;
+        // A hold always ends, and it can end long after it began. The longest wait is counted from there
+        const late = this.heldSince === null && this.stage.now() - Math.max(started, this.releasedAt) > 3000;
+        if (this.stage.destroyed || settled || late) resolve();
         else this.stage.win.setTimeout(check, 30);
       };
       check();
@@ -113,7 +139,7 @@ export class LayoutRunner implements LayoutPort {
 
   private layout(): void {
     const { stage } = this;
-    if (stage.destroyed) return;
+    if (stage.destroyed || this.heldSince !== null) return;
     const width = stage.root.clientWidth;
     const height = stage.root.clientHeight;
     if (!width || !height) return; // A hidden tab. It runs again from the ResizeObserver when shown

@@ -76,6 +76,8 @@ export interface ViewportPort {
   reveal(id: number, animate: boolean): void;
   /** Centers the node id and keeps it there for a while. When id is null, re-centers the node being kept. */
   settleCenter(id: number | null, animate: boolean): void;
+  /** The layout was held for so long (ms): the refitting goes on for as much longer. */
+  extendRefit(ms: number): void;
   /** Makes the view right after opening the baseline for notifications (merely opening does not notify the outside). */
   markBaseline(): void;
   /** Advances the pan animation and what is carried on after a swipe or pinch one frame. true if either continues. */
@@ -100,8 +102,27 @@ export interface LayoutPort {
   animate(): void;
   /** Places a node at its position. If animate is false, at once. */
   place(animate: boolean): void;
-  /** Waits for pending rendering and for the next placement to finish. */
+  /** Waits for pending rendering and for the next placement to finish. While the layout is held it waits for the release too. */
   idle(): Promise<void>;
+  /**
+   * While true, nothing is laid out: the tree has nodes whose elements are not made yet. What is asked for meanwhile is kept for the
+   * layout that the release schedules. The time held does not count as time waited for rendering, nor as time of refitting.
+   */
+  hold(on: boolean): void;
+}
+
+/** The spinner while many nodes are prepared. While it shows, keys, the pointer and the wheel do nothing on the map. */
+export interface BusyPort {
+  /** Work is waiting for the spinner to be painted. */
+  readonly waiting: boolean;
+  /** Whether what arrives at this element (null: nowhere in particular) does nothing now. What is typed in the search field goes on. */
+  blocks(target: EventTarget | null): boolean;
+  /** Shows the spinner, does the work once it has been painted, and takes it away when the layout has settled. The layout is held until the work is done. */
+  run(work: () => void): void;
+  /** Does the waiting work now and takes the spinner away, before something needs the new elements (to open an input field, for example). */
+  flush(): void;
+  /** Takes the spinner away, and drops the work that is still waiting. */
+  end(): void;
 }
 
 /** What is drawn: on a large map only what is near the pane. */

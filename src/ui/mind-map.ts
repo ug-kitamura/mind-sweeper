@@ -5,6 +5,7 @@ import { ReadonlyNode, isMultiline } from "../domain/tree";
 import { Editor, EditorChange } from "../editor/editor";
 import type { HeadingFold } from "../editor/access";
 import type { KeptHistory } from "../editor/history";
+import { Busy } from "./parts/busy";
 import { Clipboard } from "./parts/clipboard";
 import { Commands } from "./parts/commands";
 import { DrawnArea } from "./parts/drawn-area";
@@ -26,6 +27,7 @@ import { ToolPanel } from "./parts/tool-panel";
 import { Viewport } from "./parts/viewport";
 import type { MapHost, MapMessage, MapOptions, ViewState } from "./ports/host";
 import type { MapPort } from "./ports/parts";
+import { BUSY_NODES, freshNodes } from "./rules/busy";
 import type { CommandName, CommandState, ShownCommand } from "./rules/commands";
 import { DEVICES } from "./rules/device";
 import { kindNotice, othersNotice, ruleNotice } from "./rules/notices";
@@ -35,6 +37,7 @@ import { HelpDialog } from "./widgets/help-dialog";
 /** The table of the parts and the ports to the outside. Every part gets this table (a part sees only what its own Needs lists). */
 type Wiring = MapHost & {
   map: MapPort;
+  busy: Busy;
   viewport: Viewport;
   layout: LayoutRunner;
   edges: Edges;
@@ -74,6 +77,8 @@ export class MindMap implements MapPort {
     // The table is filled while the parts are created. A part calls another only after everything is created (when an event or command arrives),
     // so the creation order decides only the order they are appended to the root element (panel → search bar).
     const p = (this.parts = { ...host, map: this } as Partial<Wiring> as Wiring);
+    // First, because its listeners decide whether an event reaches the others
+    p.busy = new Busy(stage, p);
     p.nodes = new NodeRenderer(stage, p);
     p.layout = new LayoutRunner(stage, p);
     p.viewport = new Viewport(stage, p);
@@ -161,7 +166,16 @@ export class MindMap implements MapPort {
   }
 
   refresh(): void {
-    if (this.stage.destroyed) return;
+    const p = this.parts;
+    // While nodes wait to be made, the tree is synced as it is when their turn comes
+    if (this.stage.destroyed || p.busy.waiting) return;
+    // Making thousands of nodes blocks the page, so a spinner is painted first. The node of an open input field is needed at once
+    const { views } = this.stage;
+    if (!p.input.editing && freshNodes(this.editor.root, (id) => views.has(id), BUSY_NODES) > BUSY_NODES) p.busy.run(() => this.sync());
+    else this.sync();
+  }
+
+  private sync(): void {
     const p = this.parts;
     p.nodes.syncAll();
     p.finder.recount();
@@ -192,6 +206,7 @@ export class MindMap implements MapPort {
     this.help.close(false);
 
     if (reset) {
+      p.busy.end();
       p.layout.requestFit(600);
       p.viewport.reset(opts.view ?? null);
       this.root.classList.add("is-loading");
@@ -277,6 +292,7 @@ export class MindMap implements MapPort {
     this.editor.settleInput("close"); // Commit the input in progress before closing
     p.viewport.flushView();
     this.stage.destroyed = true;
+    p.busy.end();
     p.pointer.cancel();
     p.keys.stopMenuKey();
     p.panel.destroy();
@@ -316,6 +332,8 @@ export class MindMap implements MapPort {
   handleKey(e: KeyboardEvent): boolean {
     // While the keyboard shortcut table is open, the map's keys do not work
     if (this.help.isOpen) return this.help.handleKey(e);
+    // While the spinner shows a key does nothing, and it does not become Obsidian's either
+    if (this.parts.busy.blocks(e.target)) return true;
     return this.parts.keys.handle(e);
   }
 
@@ -393,7 +411,7 @@ export class MindMap implements MapPort {
 
   /**
    * Shows a short message at the bottom right of the map (progress, a result, a failure).
-   * If ms is greater than 0, it starts to disappear after that time. If 0, it stays until hide is called.
+   * If ms is greater than 0, it starts to disappear after that time. If 0, it shows work in progress: it stays until its work ends, with a spinner.
    */
   showMessage(message: string, ms?: number): MapMessage {
     return this.parts.messages.show(message, ms);

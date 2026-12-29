@@ -15,9 +15,9 @@ Second change for issue #82, after `draw-only-what-is-near-the-pane`. That chang
 Every change of the tree reaches the screen through `MindMap.refresh` (`syncAll`, then the counts, the panel, the buttons and a layout). That is the one place that knows a long sync is about to start, whatever asked for it ("Expand all", a load, a fold, a jump, an undo or redo). So the wait is there, not in the commands:
 
 1. `refresh` counts the nodes to create. At 2,000 or fewer it does what it does today, in the same task.
-2. Above, it asks the new part (`parts/busy.ts`, `BusyPort.run(work)`): the part shows the spinner, holds the layout, and calls `work` (the rest of `refresh`) after the spinner has been painted: after two animation frames, or after 100 ms if no frame comes (a window that is not shown gets no frames). Then it waits for the layout to settle (`LayoutPort.idle`) and one more frame, and removes the spinner.
-3. A `refresh` that arrives while one is waiting does nothing: the waiting one will sync the tree as it is then.
-4. No wait when an input field is open or about to be reopened (a reload from outside while typing): `load` restarts the input right after the tree changed and needs the node's element. That case syncs at once, as today.
+2. Above, it asks the new part (`parts/busy.ts`, `BusyPort.run(work)`): the part shows the spinner, holds the layout, and calls `work` (the rest of `refresh`) after the spinner has been painted: in a task of its own after two animation frames, or after 100 ms without a frame (a window that is not shown gets no frames). A task after the frame and not the frame itself: otherwise that frame goes through the thousands of new nodes once before they are placed (about 0.1 s on the harness). Then it waits for the layout to settle (`LayoutPort.idle`) and one more frame, and removes the spinner.
+3. A `refresh` that arrives while one is waiting does nothing: the waiting one will sync the tree as it is then. A note loaded in its place ends the wait first, so that a small note is not delayed by a large one before it.
+4. No wait when an input field is open. When one is about to be opened, the wait ends there: the input field part asks for the new elements at once (`BusyPort.flush`) after it has made its node visible. (Corrected during implementation: the first version named only a reload from outside while typing, which `load` could have told `refresh`. `Tab` on a folded node with thousands of children is the same case: the new child's field opens in the task of the key, and without the element the draft would stay without a field.) The spinner is then taken away before it is ever painted.
 
 ### The layout is held while the nodes are not built
 
@@ -25,17 +25,26 @@ Between the change of the tree and the delayed sync, the tree has nodes without 
 
 `requestFit(waitMs)` starts its wait for Markdown rendering when it is called. The delayed sync can use that time up before any rendering starts, so releasing the hold starts the wait again when a fit is still requested (the same number of milliseconds).
 
+Two more times would run out during the hold (found during implementation):
+
+- `Viewport.fitOnLayout(true)` ("Expand all") says "the whole map, and again on every layout for 1.5 seconds", as a point in time. Without the spinner it is called after the nodes are made; with it, before. So the release moves that point by as long as the layout was held (`ViewportPort.extendRefit`).
+- The first of these fits was decided by the same clock: when making and measuring took longer than 1.5 s, the map was fitted like a note opened for the first time (50% to 100%) and not whole. That was so before this change (reproduced on `d095ed5` with the processor slowed to a third: 50% instead of 20%), and it is what a freeze of about 4 s in the real app would have met. `restoreOrFit` now fits the whole map whenever that was asked and not cancelled, and starts the 1.5 s there if they are over.
+
+`LayoutPort.idle` (the export, and the spinner itself) waits for the release too. Its longest wait of 3 s is counted from the release, because making the nodes can take as long. It cannot hang: every hold ends (below).
+
 ### Input is ignored while it shows
 
 - The spinner's element covers the pane and takes pointer events (`shield`), so nothing under it is pressed, dragged or scrolled.
-- Keys: the coordinator's `keydown` listener stops the event while busy. So does the wheel.
+- What goes to the element with the focus, or up from the spinner to the root: the part listens on the root in the capture phase, before every other listener, and stops `keydown`, `pointerdown`, `wheel`, `contextmenu`, `copy`, `cut`, `paste`, `dragover` and `drop` (with their defaults, so that a dropped file is not opened by the browser or Obsidian). `pointerup` and `pointercancel` go on: a press that began before the spinner must end, and one that began on it is unknown to the pointer part.
+- Obsidian hands the keys of the map to `MindMap.handleKey` through its key scope, not through the page. That answers "handled" while the spinner shows, so the key does not become Obsidian's (`F2` would rename the file).
+- What is typed in the search field goes on. A character lost there would leave a wrong word in the field. The jump it causes is a change like the ones from outside the map, below.
 - Events that the browser queued while the script was busy arrive after the sync; the spinner is still up until the layout settles, so they are ignored too. This is deliberate: a key pressed blind during a freeze should not act on a map the user has not seen yet.
 - Commands from outside the map (Obsidian's command palette, the header buttons, the outline) are not blocked by this: they change the tree, and `refresh` does nothing until the waiting sync runs, which then shows the latest tree.
 
 ### The look
 
 - A ring, 28px in the pane and 1em in a message, drawn with borders (three sides in `--text-faint`, one in `--interactive-accent`), turning once in 0.8 s by `@keyframes` on `transform`, with `will-change: transform` so that it has a layer of its own and the compositor turns it while the main thread is busy. This is the one place where `will-change` is right: the layer is tiny.
-- In the pane it sits at the center, on a round patch of `--background-primary` with the same shadow as the messages, so that it reads on top of a map and in an empty pane, in the light and the dark theme. The map behind is not dimmed (a flash of dimming on every large unfold would be noise).
+- In the pane it sits at the center, on a round patch of `--background-primary` (10px around the ring) with the same shadow as the messages, so that it reads on top of a map and in an empty pane, in the light and the dark theme. The map behind is not dimmed (a flash of dimming on every large unfold would be noise).
 - `role="status"` and `aria-label` (wording `busy`: "Working…" / "処理しています…").
 - It is not part of an exported picture (it is outside the world element, like the messages).
 - The setting "Animation" does not stop it. That setting is about decoration (nodes gliding, messages fading); a spinner that does not turn says the app hangs.
@@ -52,9 +61,9 @@ Between the change of the tree and the delayed sync, the tree has nodes without 
 
 ## Risks
 
-- The delay makes a tree change asynchronous for large changes. Tests and callers that read the page right after such a change see the old page for two frames. Only changes above 2,000 new nodes are affected; the existing interaction tests stay below it (the largest, `?big=1300`, creates 1,008 nodes at once).
-- A layout held forever would freeze the map. The hold is released in a `finally`, on teardown, and when a new note is loaded.
-- Whether the spinner really keeps turning during the freeze depends on the compositor of the real app (Electron on a PC, WebKit on a phone and a tablet). The harness cannot show it; `docs/verification.md` number 46.
+- The delay makes a tree change asynchronous for large changes. Tests and callers that read the page right after such a change see the old page for two frames. Only changes above 2,000 new nodes are affected. Of the existing interaction tests one meets it (it loads an unfolded note of 2,439 nodes, and waits for the map to appear as it did); the largest "Expand all" of the others creates 1,872 (`?big=2400`).
+- A layout held forever would freeze the map. The hold is released in a `finally`, on teardown, when a new note is loaded, and when an input field opens.
+- Whether the spinner really keeps turning during the freeze depends on the compositor of the real app (Electron on a PC, WebKit on a phone and a tablet). In the harness's Chromium it does: pictures of the page taken while the script is busy differ from frame to frame, and an interaction test holds that. For the real app: `docs/verification.md` number 46.
 
 ## For the author to confirm
 

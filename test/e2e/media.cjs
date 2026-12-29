@@ -842,6 +842,7 @@ module.exports = async ({
     await page.waitForTimeout(250);
     assert.deepEqual(await shownMessages(), []);
     await page.waitForFunction(() => document.querySelector(".mind-sweeper-toast")?.textContent === "コピーしています…");
+    const copying = await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-toast"), "::before").animationName);
     assert.equal(await text(), "- 資料\n");
     // When done, the same box turns into the result in place
     await page.evaluate(() => (document.querySelector(".mind-sweeper-toast").dataset.mark = "同じ箱"));
@@ -849,6 +850,8 @@ module.exports = async ({
     await settle();
     assert.deepEqual(await shownMessages(), ["コピーしました: 大きい.pdf"]);
     assert.equal(await page.evaluate(() => document.querySelector(".mind-sweeper-toast").dataset.mark), "同じ箱");
+    // The spinner before the text turned while it was copied, and is gone with the result
+    assert.deepEqual([copying, await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-toast"), "::before").animationName)], ["mind-sweeper-spin", "none"]);
     await page.locator(".mind-sweeper-toast").click();
     await page.waitForFunction(() => !document.querySelector(".mind-sweeper-toast"));
     // Files that cannot be imported: no node is added and it is reported at the bottom right (a console error is allowed here)

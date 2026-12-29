@@ -169,6 +169,10 @@ export class Viewport implements ViewportPort {
     else this.stop("fitOnceAsked");
   }
 
+  extendRefit(ms: number): void {
+    if (this.refitUntil) this.refitUntil += ms;
+  }
+
   /** The tree changed (a fold, an edit). Stop refitting, so the view does not jump under the user's hands. */
   stopRefit(): void {
     this.stop("treeChanged");
@@ -183,8 +187,10 @@ export class Viewport implements ViewportPort {
       this.stop("viewRestored");
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
-    } else if (this.stage.now() < this.refitUntil) {
-      // "Expand all" asked for the whole map, the same way as "Fit to view"
+    } else if (this.refitUntil) {
+      // "Expand all" asked for the whole map, the same way as "Fit to view". Making and measuring thousands of nodes can take longer than the
+      // time of the refitting: the whole map is fitted all the same, and that time starts here
+      if (this.stage.now() >= this.refitUntil) this.refitUntil = this.stage.now() + SETTLE_MS;
       this.fitView(MIN_SCALE, MAX_SCALE);
     } else {
       // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens),

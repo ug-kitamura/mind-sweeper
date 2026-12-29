@@ -430,4 +430,46 @@ module.exports = async ({
     // The message disappears like the other results
     await page.waitForFunction((m) => ![...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].some((t) => t.textContent === m), refusal, { timeout: 8000 });
   });
+
+  await step("Export: the progress message has a spinner to the left of its text, also when the animation setting is off, and the result has none", async () => {
+    await open();
+    await page.evaluate(() => {
+      const { canvas } = window.h.view;
+      canvas.setOptions({ ...canvas.stage.options, animate: false });
+      // Every state of the message, from the start of the export to its result
+      const seen = (window.seen = []);
+      const look = () => {
+        const el = document.querySelector(".mind-sweeper-toast");
+        if (!el) return;
+        const ring = getComputedStyle(el, "::before");
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const [turn] = el.getAnimations({ subtree: true }).filter((a) => a.animationName === "mind-sweeper-spin");
+        const state = {
+          text: el.textContent, ring: ring.content !== "none", turns: turn?.playState ?? null,
+          // The place left free for the ring, between the padding of the box and the text
+          room: Math.round(text.left - box.left - parseFloat(getComputedStyle(el).paddingLeft)), size: ring.width === "auto" ? 0 : parseFloat(ring.width),
+        };
+        if (JSON.stringify(seen.at(-1)) !== JSON.stringify(state)) seen.push(state);
+      };
+      new MutationObserver(look).observe(document.querySelector(".mind-sweeper-root"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      let top = canvas.selected;
+      while (top.parent) top = top.parent;
+      void window.h.view.exportNode(top.children.find((n) => n.text === "操作"), "png");
+    });
+    await exported("検討メモ - 操作.png");
+    await settle();
+    const [progress, result, ...more] = await page.evaluate(() => window.seen);
+    assert.deepEqual(more, []);
+    assert.deepEqual([progress.text, progress.ring, progress.turns, progress.size], ["エクスポートしています…", true, "running", 15]);
+    assert.equal(progress.room, progress.size + 8, JSON.stringify(progress));
+    assert.deepEqual(result, { text: "エクスポートしました: 検討メモ - 操作.png", ring: false, turns: null, room: 0, size: 0 });
+    // An ordinary message never has one
+    await page.evaluate(() => window.h.view.canvas.showMessage("知らせ"));
+    assert.equal(await page.evaluate(() => getComputedStyle([...document.querySelectorAll(".mind-sweeper-toast")].at(-1), "::before").content), "none");
+    // It is not in the picture: the messages are outside what is drawn
+    assert.equal(await page.locator(".mind-sweeper-world .mind-sweeper-toast, .mind-sweeper-world .mind-sweeper-busy").count(), 0);
+  });
 };

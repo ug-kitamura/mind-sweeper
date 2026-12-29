@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A spinner while many nodes are prepared
-When a change of the tree is about to create the elements of more than 2,000 nodes at once, the map MUST first show a spinner at the center of the pane, build the nodes only after the spinner has been painted, and remove it when the new nodes are placed. While it shows, keys, the pointer and the wheel MUST do nothing on the map. The result MUST be the same as without the spinner. With 2,000 nodes or fewer to create, no spinner MUST be shown and the change MUST NOT be delayed.
+When a change of the tree is about to create the elements of more than 2,000 nodes at once, the map MUST first show a spinner at the center of the pane, build the nodes only after it has been painted, and remove it when they are placed. The result MUST be the same as without it. With 2,000 nodes or fewer, no spinner MUST be shown and the change MUST NOT be delayed. When an input field is open, or opens on one of the new nodes, the nodes MUST be built at once, without a spinner.
 
 #### Scenario: Expand all on a large note
 - **WHEN** "Expand all" is used on a folded note of several thousand nodes
@@ -19,13 +19,24 @@ When a change of the tree is about to create the elements of more than 2,000 nod
 - **WHEN** "Expand all" creates 2,000 nodes or fewer
 - **THEN** no spinner appears, and the nodes are created in the same task as before
 
-#### Scenario: Input while it shows
-- **WHEN** a key is pressed or the map is clicked while the spinner shows
-- **THEN** nothing is selected, edited, folded or moved by it
+#### Scenario: An input field on one of the new nodes
+- **WHEN** a child is added with `Tab` to a folded node with more than 2,000 hidden children, or the note is changed outside by that many nodes while a node is being edited
+- **THEN** the input field is open and takes the next key, and no spinner appears
 
 #### Scenario: The note is closed while it shows
 - **WHEN** the tab is closed or another note is loaded while the spinner shows
 - **THEN** no error occurs and no spinner is left behind
+
+### Requirement: Input while the spinner shows
+While the spinner over the map shows, keys, the pointer and the wheel MUST do nothing on the map, neither then nor afterwards. What is typed in the search field MUST be kept.
+
+#### Scenario: Input while it shows
+- **WHEN** a key is pressed or the map is clicked while the spinner shows
+- **THEN** nothing is selected, edited, folded or moved by it
+
+#### Scenario: Typing in the search field while it shows
+- **WHEN** the search bar is open and its field has the focus while the spinner shows
+- **THEN** the characters typed are in the field, and the search goes to the match when the map is there
 
 ### Requirement: A spinner in a progress message
 A message at the bottom right that stays until its work ends (the progress of an export, and of copying an imported file into the vault) MUST show the same spinner to the left of its text. When the text is replaced by the result, the spinner MUST go away.

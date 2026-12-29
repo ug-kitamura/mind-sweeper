@@ -7,4 +7,4 @@
 - [x] 5. Interaction tests: keyword on a phone (places, color, zoom, clipping), jump on a tablet, desktop unchanged
 - [x] 6. `docs/design-notes.md` (Search), `docs/verification.md`
 - [x] 7. Lint, build, structure, unit and interaction tests
-- [ ] 8. The author checks on an iPhone and an iPad; then archive
+- [x] 8. The author checks on an iPhone and an iPad; then archive

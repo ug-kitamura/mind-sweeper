@@ -166,7 +166,7 @@ Click ▶ at the top right of the map: the map alone fills the screen and is sho
 
 ### Exporting as a picture (PNG, PDF)
 
-Right-click a node and choose "Export branch (PNG)" or "Export branch (PDF)" to save that node and everything below it as one picture in the same folder as the note. Choosing it on the root exports the whole map. Only the nodes you can see now are included (folded branches are not).
+Right-click a node and choose "Export branch (PNG)" or "Export branch (PDF)" to save that node and everything below it as one picture in the same folder as the note. Choosing it on the root exports the whole map. Only the nodes you can see now are included (folded branches are not). A picture holds up to 2,000 nodes; when more are showing, a message asks you to fold some branches or to export a branch.
 
 ### The view of the whole map
 

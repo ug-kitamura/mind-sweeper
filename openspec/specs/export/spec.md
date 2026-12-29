@@ -80,7 +80,7 @@ The file name MUST be "note name" for the whole map and "note name - node text" 
 - **THEN** the file is saved in the same folder as the note and that place is reported
 
 ### Requirement: Export messages
-The export messages (exporting, saved place, failure) MUST appear as messages at the bottom right of the map (place, dismissal and fading as in `messages`). While exporting, "Exporting…" MUST stay shown, and when done it MUST change in place to the result text (the saved place, or the failure). When saving is cancelled, it MUST only disappear. The result message MUST start to disappear after about 5 seconds.
+The export messages (exporting, saved place, failure, too many nodes) MUST appear as messages at the bottom right of the map (place, dismissal and fading as in `messages`). While exporting, "Exporting…" MUST stay shown, and when done it MUST change in place to the result text (the saved place, the failure, or that there are too many nodes). When saving is cancelled, it MUST only disappear. The result message MUST start to disappear after about 5 seconds.
 
 #### Scenario: Shown at the bottom right
 - **WHEN** a branch is exported as PNG
@@ -114,6 +114,10 @@ The export messages (exporting, saved place, failure) MUST appear as messages at
 - **WHEN** the save dialog is cancelled
 - **THEN** the box of "Exporting…" disappears and no result message appears
 
+#### Scenario: Too many nodes
+- **WHEN** an export is refused because there are too many nodes
+- **THEN** one message says so at the bottom right, and it disappears like the other results
+
 ### Requirement: Margin and size limit of the picture
 The exported picture MUST have a 24px margin around it. A PNG picture MUST NOT exceed 16000 pixels on a side or 50 million pixels in total. For a map that would exceed this at double resolution, the resolution MUST be lowered until it fits (the map is not cropped).
 
@@ -138,3 +142,18 @@ On Obsidian's mobile app (a phone or a tablet) the menu of a node MUST NOT offer
 #### Scenario: The node menu on desktop
 - **WHEN** on desktop a node is right-clicked
 - **THEN** the menu has the items that export to PNG and to PDF
+
+### Requirement: Too many nodes
+When the nodes that would be exported (the chosen node and its visible descendants) are more than 2,000, the export MUST NOT be done: no picture, no save dialog and no file. A message MUST say that there are too many nodes and that folding branches or exporting a branch helps (`Export messages`). Nodes behind a fold or outside the branch MUST NOT be counted. Refusing MUST NOT change the note or the selection, zoom, position or folding of the map.
+
+#### Scenario: The whole of a large map
+- **WHEN** a map shows more than 2,000 nodes and "Export whole map (PNG)" is chosen on the root
+- **THEN** no file is created, no save dialog opens, and a message at the bottom right says that there are too many nodes to export
+
+#### Scenario: A branch of a large map
+- **WHEN** in the same map "Export branch (PNG)" is chosen on a heading with a few visible nodes below it
+- **THEN** the branch is exported as before
+
+#### Scenario: A large map with folds
+- **WHEN** enough branches of the same map are folded that 2,000 nodes or fewer are visible, and the whole map is exported
+- **THEN** the map is exported as before, with the fold marks

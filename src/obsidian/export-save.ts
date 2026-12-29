@@ -1,11 +1,10 @@
-import { App, TFile } from "obsidian";
-import { exportName, splitExtension } from "../domain/names";
+import { App, TFile, normalizePath } from "obsidian";
+import { ExportTarget, exportFolder, exportName, splitExtension } from "../domain/names";
 import type { ReadonlyNode } from "../domain/tree";
 import type { MindMap } from "../ui/mind-map";
 import type { Translate } from "../ui/rules/i18n";
 import { ExportFormat, pdfBytes, pngBytes } from "../ui/widgets/export-image";
 import { saveWithDialog } from "./desktop";
-import type { ExportTarget } from "./stored-data";
 import { folderOfFile, freePath, vaultBasePath } from "./vault-paths";
 
 /** What exporting needs. */
@@ -42,6 +41,7 @@ export async function exportNode(ctx: ExportContext, node: ReadonlyNode, format:
 /**
  * Saves the exported file. Returns where it was saved. null when cancelled.
  * By default it is saved in the same folder as the note (a number is added for a duplicate name).
+ * With "The out folder beside the note" it is saved in the folder `out` there, which is created with the first file.
  * When the setting is "Ask every time" and a save dialog is available (desktop), it is saved where the dialog says.
  */
 async function save(ctx: ExportContext, name: string, format: ExportFormat, bytes: ArrayBuffer): Promise<string | null> {
@@ -55,7 +55,10 @@ async function save(ctx: ExportContext, name: string, format: ExportFormat, byte
     return ask(options, bytes);
   }
   const { base, ext } = splitExtension(name);
-  const path = freePath(app, folderOfFile(source), base, ext);
+  // "Ask every time" without a dialog falls back to the note's folder
+  const folder = exportFolder(folderOfFile(source), ctx.exportTo);
+  if (folder && !app.vault.getAbstractFileByPath(normalizePath(folder))) await app.vault.createFolder(normalizePath(folder));
+  const path = freePath(app, folder, base, ext);
   await app.vault.createBinary(path, bytes);
   return path;
 }

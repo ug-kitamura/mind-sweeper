@@ -2,6 +2,7 @@ import { App, Plugin, PluginSettingTab, Setting, requireApiVersion } from "obsid
 import type { SettingDefinitionItem } from "obsidian";
 import { MEDIA_TARGETS } from "../domain/names";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
+import { EXPORT_TARGETS } from "../domain/names";
 import { LANGUAGE_NAMES, LANGUAGE_SETTINGS, Translate } from "../ui/rules/i18n";
 import type { PluginData } from "./stored-data";
 
@@ -61,7 +62,8 @@ export class MindSweeperSettingTab extends PluginSettingTab {
         name: t("settingExportTo"),
         desc: t("settingExportToDesc"),
         kind: "choice",
-        options: { note: t("settingExportToNote"), ask: t("settingExportToAsk") },
+        // The order shown: the note's folder, the out folder, the dialog
+        options: { note: t("settingExportToNote"), out: t("settingExportToOut"), ask: t("settingExportToAsk") },
       },
       {
         key: "importMediaTo",
@@ -105,7 +107,7 @@ export class MindSweeperSettingTab extends PluginSettingTab {
     } else if (key === "animate") {
       data.animate = value === true;
     } else if (key === "exportTo") {
-      data.exportTo = value === "ask" ? "ask" : "note";
+      data.exportTo = EXPORT_TARGETS.find((one) => one === value) ?? "note";
     } else if (key === "importMediaTo") {
       data.importMediaTo = MEDIA_TARGETS.find((one) => one === value) ?? "note";
     } else if (key === "defaultIndent") {

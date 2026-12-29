@@ -334,4 +334,40 @@ module.exports = async ({
     await exported("検討メモ - マウス 1.png");
     await page.evaluate(() => (window.h.plugin.data.exportTo = "note"));
   });
+
+  await step("Export: with 'The out folder beside the note' it saves in the folder out, created with the first file; the same name gets a number there. The settings tab lists it second", async () => {
+    await page.evaluate(() => {
+      window.h.log.folders.length = 0;
+      window.h.plugin.data.exportTo = "out";
+    });
+    const before = await page.evaluate(() => window.h.log.created.length);
+    const b = await need("マウス");
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    const png = await exported("out/検討メモ - マウス.png");
+    assert.equal(png.head.slice(1, 4), "PNG");
+    assert.deepEqual(await page.evaluate((n) => window.h.log.created.slice(n), before), ["out", "out/検討メモ - マウス.png"]);
+    // The second time the folder is not created again, and the number is counted inside out
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PDF）");
+    await exported("out/検討メモ - マウス.pdf");
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    await exported("out/検討メモ - マウス 1.png");
+    assert.deepEqual(await page.evaluate(() => window.h.log.folders.slice()), ["out"]);
+    // A note inside a folder: out is beside that note
+    await page.evaluate(() => {
+      window.h.log.folders.length = 0;
+      window.h.view.file.parent = { isRoot: () => false, path: "メモ/検討" };
+    });
+    await page.mouse.click(b.x + 30, b.y + b.h / 2, { button: "right" });
+    await pick("枝をエクスポート（PNG）");
+    await exported("メモ/検討/out/検討メモ - マウス.png");
+    assert.deepEqual(await page.evaluate(() => window.h.log.folders.slice()), ["メモ/検討/out"]);
+    await page.evaluate(() => {
+      window.h.view.file.parent = { isRoot: () => true, path: "/" };
+      window.h.plugin.data.exportTo = "note";
+      window.h.log.folders.length = 0;
+    });
+  });
 };

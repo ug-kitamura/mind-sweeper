@@ -1,0 +1,6 @@
+## 1. Release 0.2.2
+
+- [x] 1.1 Raise the version to 0.2.2 (`manifest.json`, `package.json`, `package-lock.json`, `versions.json`)
+- [x] 1.2 Lint, build, structure check, version check, privacy check, unit tests and interaction tests pass
+- [x] 1.3 "Review branch" on the community dashboard shows no error for this branch
+- [x] 1.4 Archive this change; the merge and the tag `0.2.2` follow

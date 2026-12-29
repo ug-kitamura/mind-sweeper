@@ -13,7 +13,7 @@ export class Pan {
     readonly pointerId: number,
     /** Where the press began. */
     private from: { x: number; y: number },
-    /** How fast the pointer is going. null for a kind of pointer without momentum. */
+    /** How fast the pointer is going. null for a pointer without momentum. */
     private track: Tracker | null,
   ) {
     this.tx = viewport.tx;

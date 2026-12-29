@@ -15,10 +15,17 @@ export function pointerKind(type: string, touchRules: boolean): PointerKind {
   return touchRules && type !== "mouse" ? "touch" : "mouse";
 }
 
+/**
+ * The view is carried on when a pointer of this `pointerType` was still moving fast as it was lifted. Only a finger does that, and only
+ * where the device follows the rules of touch. A pen follows every other rule of a finger there, but it leaves the view exactly where it
+ * was lifted, as the mouse does: this is why the answer is not an entry of `POINTERS`.
+ */
+export function carriesOn(type: string, touchRules: boolean): boolean {
+  return touchRules && type === "touch";
+}
+
 /** What differs between the kinds of pointer once something is in progress. */
 export const POINTERS: Record<PointerKind, {
-  /** The view is carried on when the pointer was still moving fast as it was lifted. */
-  momentum: boolean;
   /**
    * What chooses the place of a drop. The label of the mouse is at its lower right, and the pointer chooses. A finger hides what is under
    * it, so there the label lies above the finger, is drawn at the zoom of the map, and chooses the place itself.
@@ -29,8 +36,8 @@ export const POINTERS: Record<PointerKind, {
   /** Dropped where it cannot go, the label goes back to its node. Otherwise it just disappears. */
   labelReturns: boolean;
 }> = {
-  mouse: { momentum: false, dropBy: "pointer", scrollsAtEdge: false, labelReturns: false },
-  touch: { momentum: true, dropBy: "label", scrollsAtEdge: true, labelReturns: true },
+  mouse: { dropBy: "pointer", scrollsAtEdge: false, labelReturns: false },
+  touch: { dropBy: "label", scrollsAtEdge: true, labelReturns: true },
 };
 
 /** A press that has gone this far is no longer a click or a hold (px). */

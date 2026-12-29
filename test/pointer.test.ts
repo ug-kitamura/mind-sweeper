@@ -3,7 +3,7 @@
 // in the design of the change restructure-4-pointer), row by row.
 import { strict as assert } from "node:assert";
 import {
-  NodePlace, POINTERS, PointerKind, ReleaseStep, menuSelects, onFirstMove, onHold, onMenuRequest, onNodePress, onPress, onRelease, pointerKind,
+  NodePlace, POINTERS, PointerKind, ReleaseStep, menuSelects, onFirstMove, onHold, onMenuRequest, onNodePress, onPress, onRelease, carriesOn, pointerKind,
 } from "../src/ui/rules/pointer";
 
 let passed = 0;
@@ -161,8 +161,13 @@ test("Moved from the root, and from any node while presenting: the view pans, li
 // ------------------------------------------------------------------ While carrying and panning
 
 test("Carrying: the mouse chooses the place itself; by touch the label does, the view scrolls at an edge and the label goes back", () => {
-  assert.deepEqual(POINTERS.mouse, { momentum: false, dropBy: "pointer", scrollsAtEdge: false, labelReturns: false });
-  assert.deepEqual(POINTERS.touch, { momentum: true, dropBy: "label", scrollsAtEdge: true, labelReturns: true });
+  assert.deepEqual(POINTERS.mouse, { dropBy: "pointer", scrollsAtEdge: false, labelReturns: false });
+  assert.deepEqual(POINTERS.touch, { dropBy: "label", scrollsAtEdge: true, labelReturns: true });
+});
+
+test("Momentum: only a finger carries the view on, and only where the device follows the rules of touch; never a pen or the mouse", () => {
+  assert.deepEqual(["mouse", "touch", "pen"].map((type) => carriesOn(type, true)), [false, true, false]);
+  assert.deepEqual(["mouse", "touch", "pen"].map((type) => carriesOn(type, false)), [false, false, false]);
 });
 
 // ------------------------------------------------------------------ Release

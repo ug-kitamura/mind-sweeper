@@ -2,7 +2,7 @@
 // stays does nothing until all are lifted; a menu asked for while a finger or a pen is down (or was a moment ago) comes from it.
 import type { CommandsPort, ViewportPort } from "../../ports/parts";
 import { Tracker, zoomMomentum } from "../../rules/momentum";
-import { POINTERS, PointerKind, TOUCH_MENU_MS, pointerKind } from "../../rules/pointer";
+import { PointerKind, TOUCH_MENU_MS, carriesOn, pointerKind } from "../../rules/pointer";
 import type { Stage } from "../../stage";
 
 export class Touches {
@@ -41,9 +41,9 @@ export class Touches {
     this.last = this.stage.now();
   }
 
-  /** Starts measuring a speed. null for a kind of pointer that does not carry the view on after it is lifted. */
+  /** Starts measuring a speed. null for a pointer that does not carry the view on after it is lifted (the mouse, a pen, a finger on desktop). */
   tracker(e: PointerEvent, values: number[]): Tracker | null {
-    if (!POINTERS[this.kindOf(e)].momentum) return null;
+    if (!carriesOn(e.pointerType, this.stage.profile.touch)) return null;
     const tracker = new Tracker();
     tracker.add(e.timeStamp, values);
     return tracker;

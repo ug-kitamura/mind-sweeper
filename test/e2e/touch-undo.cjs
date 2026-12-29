@@ -307,17 +307,30 @@ module.exports = async ({ step, withTouch, asked, paneMenu, menuOf, choose, hist
         sameState(await t.state(), before, device);
         assert.deepEqual(await dimmed(t), ["undo"], device);
 
+        // "Expand all" with a folded branch, then "Collapse all": both are steps, and neither shows the buttons
+        await t.page.evaluate(() => {
+          const { canvas } = window.h.view;
+          canvas.run("toggleFold", canvas.selected.children.find((n) => n.children.length));
+        });
+        await t.wait();
+        const folded = await t.state();
+        assert.ok(folded.nodes < before.nodes, device);
         await t.page.evaluate(() => window.h.view.setPresenting(true));
         await t.wait(400);
-        await t.page.evaluate(() => window.h.view.canvas.run("collapseAll"));
-        await t.wait(400);
-        assert.equal((await historyButtons(t)).shown, false, device);
+        for (const command of ["expandAll", "collapseAll"]) {
+          await t.page.evaluate((name) => window.h.view.canvas.run(name), command);
+          await t.wait(400);
+          assert.equal((await historyButtons(t)).shown, false, device + command);
+        }
         await t.page.evaluate(() => window.h.view.setPresenting(false));
         await t.wait(400);
         assert.deepEqual(await dimmed(t), ["redo"], device);
         await tapHistory(t, "undo");
         await t.wait(400);
         assert.equal((await t.state()).nodes, before.nodes, device);
+        await tapHistory(t, "undo");
+        await t.wait(400);
+        assert.equal((await t.state()).nodes, folded.nodes, device);
       });
     }
   });

@@ -185,7 +185,16 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     const off = Object.keys(now.nodes).filter((t) => !samePlace(now.nodes[t], then.nodes[t]));
     assert.deepEqual(off, [], label + ": nodes at another place, like " + JSON.stringify([now.nodes[off[0]], then.nodes[off[0]]]));
   };
-  /** Presses a key and records every frame: the zoom, and where the nodes that are not hidden are. */
+  /** The node is wholly inside the pane. */
+  const inPane = async (title) => {
+    const b = await box(title);
+    const pane = await page.evaluate(() => {
+      const r = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    });
+    assert.ok(b && b.x >= pane.left && b.y >= pane.top && b.x + b.w <= pane.right && b.y + b.h <= pane.bottom, title + ": " + JSON.stringify([b, pane]));
+  };
+  /** Carries out a command and records every frame: the zoom, and where the nodes that are not hidden are. */
   const framesOf = async (command) =>
     page.evaluate(
       (name) =>
@@ -279,9 +288,10 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await longSettle();
   });
 
+  /** A note with text, tables and code that are rendered a moment later. */
+  const rich = Array.from({ length: 12 }, (_, i) => `# Part ${i}\n\n- **bold ${i}** and [a link](https://example.com/a-long-address) and \`code\`\n  - ==mark== ${i}\n\n| a | b |\n| --- | --- |\n| ${i} | **x** |\n\n`).join("");
   await step("Undo and redo of expand all and collapse all show no zoom or place in between, also with text, tables and code that are rendered a moment later", async () => {
     const plain = await text();
-    const rich = Array.from({ length: 12 }, (_, i) => `# Part ${i}\n\n- **bold ${i}** and [a link](https://example.com/a-long-address) and \`code\`\n  - ==mark== ${i}\n\n| a | b |\n| --- | --- |\n| ${i} | **x** |\n\n`).join("");
     // [the note, the command]. Before "Expand all" everything is folded or a few nodes are; before "Collapse all" the map is open
     for (const [note, command] of [[plain, "expandAll"], [plain, "collapseAll"], [rich, "expandAll"], [rich, "collapseAll"]]) {
       if (note !== (await text())) {
@@ -332,6 +342,99 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await quick("undo", "expandAll");
     assertFitted(await fitInfo(), "undo, expand all");
     samePicture(await quick("undo"), before, "and the undo of that");
+    // The same with "Collapse all", which is fitted once: nothing would correct a wrong view later
+    await quick("expandAll");
+    await quick("undo", "collapseAll");
+    const f = await fitInfo();
+    assert.ok(Math.abs(f.scale - 1) < 0.001 && Math.abs((f.left + f.right) / 2 - f.vw / 2) < 2, "undo, collapse all: " + JSON.stringify(f));
+    samePicture(await quick("undo"), before, "and the undo of that");
+    // An edit undone right after it keeps the zoom that is coming back, and its node is shown
+    await key("Delete");
+    await quick("collapseAll");
+    await quick("undo", "undo");
+    assert.ok(Math.abs((await fitInfo()).scale - 1.5) < 0.002, "undo, undo of an edit: " + (await fitInfo()).scale);
+    assert.equal(await selected(), "文 1-1-3 の内容を少し長めに書いておく。");
+    await inPane("文 1-1-3 の内容を少し長めに書いておく。");
+  });
+
+  await step("Undo of a step whose view is not known brings the selected node into view and keeps the zoom", async () => {
+    const node = "文 1-1-3 の内容を少し長めに書いておく。";
+    // "Collapse all" while the fit of "Expand all" is still waiting: there is no view to remember
+    await page.evaluate(() => ["expandAll", "collapseAll"].forEach((name) => window.h.view.canvas.run(name)));
+    await page.waitForTimeout(700);
+    await zoomTo(2);
+    await page.mouse.wheel(0, 2500);
+    await longSettle();
+    await page.evaluate(() => window.h.view.canvas.focus());
+    await key("Control+z");
+    await longSettle();
+    assert.equal(await selected(), node);
+    assert.ok(Math.abs((await fitInfo()).scale - 2) < 0.002, "倍率: " + (await fitInfo()).scale);
+    await inPane(node);
+    await key("Control+z");
+    await longSettle();
+  });
+
+  await step("Several selected nodes are shown as selected again after the undo of collapse all", async () => {
+    const chosen = () => page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node.is-selected, .mind-sweeper-node.is-picked")].map((n) => n.children[3].textContent).sort());
+    await goTo("- 文 1-1-3 の内容を少し長めに書いておく。");
+    await page.evaluate(() => window.h.view.canvas.focus());
+    await page.keyboard.press("Shift+ArrowDown");
+    await key("Shift+ArrowDown");
+    const several = await chosen();
+    assert.equal(several.length, 3, JSON.stringify(several));
+    await page.evaluate(() => window.h.view.canvas.run("collapseAll"));
+    await longSettle();
+    assert.deepEqual(await chosen(), ["章 1"]);
+    await key("Control+z");
+    await longSettle();
+    assert.deepEqual(await chosen(), several);
+    await key("Escape");
+  });
+
+  await step("Undo pressed while a note is still being loaded leaves the note's remembered view alone", async () => {
+    const node = "文 1-1-3 の内容を少し長めに書いておく。";
+    /** Leaves the note at 130%, opens it again and presses "Undo" before the first layout. */
+    const undoWhileLoading = async () => {
+      await zoomTo(1.3);
+      await page.waitForTimeout(600);
+      await page.evaluate(async () => {
+        const { view } = window.h;
+        const note = view.getViewData();
+        await view.onUnloadFile(view.file);
+        view.setViewData(note, true);
+        view.canvas.run("undo");
+      });
+      await page.waitForTimeout(700);
+      assert.ok(Math.abs((await fitInfo()).scale - 1.3) < 0.002, "倍率: " + (await fitInfo()).scale);
+      assert.ok(await box(node));
+    };
+    // An edit
+    await goTo("- " + node);
+    await key("Delete");
+    await undoWhileLoading();
+    // A step of folds alone whose view is not known
+    await page.evaluate(() => ["expandAll", "collapseAll"].forEach((name) => window.h.view.canvas.run(name)));
+    await longSettle();
+    await undoWhileLoading();
+    await page.evaluate(() => window.h.view.canvas.run("undo"));
+    await longSettle();
+  });
+
+  await step("Undo of collapse all after the file was renamed brings back the folds and keeps the new name", async () => {
+    const rename = (path) => page.evaluate((p) => window.h.app.fileManager.renameFile(window.h.view.file, p), path);
+    const rootName = () => page.evaluate(() => document.querySelector(".mind-sweeper-node").children[3].textContent);
+    await page.evaluate(() => window.h.view.canvas.run("collapseAll"));
+    await longSettle();
+    await rename("新しい名前.md");
+    await settle();
+    assert.equal(await rootName(), "新しい名前");
+    await page.evaluate(() => window.h.view.canvas.run("undo"));
+    await longSettle();
+    assert.ok(await box("節 1-1"));
+    assert.equal(await rootName(), "新しい名前");
+    await rename("検討メモ.md");
+    await settle();
   });
 
   await step("A node centered by a jump just before the undo does not take the view", async () => {
@@ -366,6 +469,50 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     assert.ok(b.x > 0 && b.y > 0 && b.x < f.vw && b.y < 820, JSON.stringify(b));
   });
 
+  await step("Undo and redo before the unfolded nodes are placed (slow rendering) do not leave the unfolded map at the old zoom", async () => {
+    await page.evaluate((v) => {
+      delete window.h.plugin.data.folds["検討メモ.md"];
+      window.h.view.setViewData(v, true);
+    }, rich);
+    await longSettle();
+    await goTo("# Part 5");
+    await key("Space");
+    await zoomTo(1.2);
+    const before = await picture();
+    await page.evaluate(() => {
+      const port = window.h.view.canvas.parts.markdown;
+      port.fast = port.renderMarkdown;
+      port.renderMarkdown = (markdown, el) => {
+        const { done, dispose } = port.fast(markdown, el);
+        return { done: done.then(() => new Promise((r) => setTimeout(r, 200))), dispose };
+      };
+    });
+    const quickly = async (...names) => {
+      await page.evaluate(async (list) => {
+        for (const name of list) {
+          window.h.view.canvas.run(name);
+          await new Promise((r) => setTimeout(r, 30));
+        }
+      }, names);
+      await page.waitForTimeout(900);
+    };
+    await quickly("expandAll", "undo", "redo");
+    const f = await fitInfo();
+    assert.equal(await page.locator(".mind-sweeper-node").count(), 1 + 12 * 4, "everything is unfolded");
+    // Like a note opened for the first time
+    assertFitted(f, "undo, redo");
+    assert.ok(f.scale < 1, "倍率: " + f.scale);
+    assert.equal(await selected(), "Part 5");
+    await inPane("Part 5");
+    // The view from before "Expand all" is still in its record
+    await quickly("undo");
+    samePicture(await picture(), before, "undo");
+    await page.evaluate(() => {
+      const port = window.h.view.canvas.parts.markdown;
+      port.renderMarkdown = port.fast;
+    });
+  });
+
   await step("Collapse all during a presentation: undo does nothing there, and brings the folds back after it", async () => {
     await page.evaluate(() => {
       window.h.view.setViewData("# A\n\n<!-- memo -->\n\n- a1\n  - a2\n\n# B\n\n- b1\n", true);
@@ -377,6 +524,8 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await select("b1");
     await page.getByRole("button", { name: "プレゼンモードを開始" }).click();
     await longSettle();
+    // A zoom that the normal pane does not have, before or after the presentation
+    await zoomTo(1.1);
     await page.getByRole("button", { name: "すべて折りたたむ" }).click();
     await longSettle();
     const collapsed = await picture();
@@ -387,9 +536,13 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await key("Escape");
     await longSettle();
     assert.equal(await box("b1"), null);
+    const normal = (await fitInfo()).scale;
     await key("Control+z");
     await longSettle();
     assert.ok(await box("b1"));
+    // The view of the presentation does not come back in the normal pane
+    assert.ok(Math.abs((await fitInfo()).scale - normal) < 0.001, "倍率: " + JSON.stringify([normal, (await fitInfo()).scale]));
+    await inPane("b1");
     assert.equal(await box("a1"), null);
     assert.equal(await selected(), "b1");
     await select("A");

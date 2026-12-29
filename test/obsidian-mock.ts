@@ -74,7 +74,16 @@ export class Scope {
   }
 }
 
-export class TextFileView extends Component {
+export class View extends Component {}
+
+/** A heading by its text, as far as the tests need it (the real one also finds blocks and nested headings). */
+export function resolveSubpath(cache: any, subpath: string): any {
+  const heading = (cache.headings ?? []).find((h: any) => h.heading === subpath.replace(/^#/, ""));
+  return heading ? { type: "heading", current: heading, start: heading.position.start, end: null } : null;
+}
+
+export class TextFileView extends View {
+  setEphemeralState(_state: unknown): void {}
   app: any;
   file: any = null;
   data = "";

@@ -17,6 +17,7 @@ const AREAS = [
   "large-notes",
   "panel",
   "search",
+  "outline",
   "media",
   "view",
   "export",

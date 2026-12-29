@@ -169,7 +169,7 @@ test("Stops: every situation stops exactly the motions it did when each was stop
     wheelTurned: ["glide", "centerKeep", "refit"],
     wheelScrolled: ["pan"],
     zoomed: ["pan"],
-    keyPanned: ["refit"],
+    keyPanned: ["centerKeep", "refit"],
     centered: ["pan", "glide"],
     glideStarts: ["pan"],
     panTakesOver: ["glide"],

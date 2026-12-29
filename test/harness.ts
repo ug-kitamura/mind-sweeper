@@ -138,6 +138,55 @@ async function start() {
     /** The note panes in the Markdown view (none until a test opens one). */
     noteLeaves: [] as any[],
     workspaceHandlers: {} as Record<string, (() => void)[]>,
+    cacheHandlers: {} as Record<string, (...args: any[]) => void>,
+    /** The panes asked to become active, with what was passed. */
+    activated: [] as any[],
+  };
+  /** The headings Obsidian's cache holds for the note as the map would save it (front matter and code fences are not read). */
+  const headings = () => {
+    const found: any[] = [];
+    let fence = false;
+    const lines: string[] = view.getViewData().split("\n");
+    let from = 0;
+    if (lines[0] === "---") from = lines.indexOf("---", 1) + 1;
+    for (let line = from; line < lines.length; line++) {
+      if (/^\s*```/.test(lines[line])) fence = !fence;
+      const m = fence ? null : /^(#{1,6})[ \t]+(.+?)\s*$/.exec(lines[line]);
+      if (m) found.push({ heading: m[2], level: m[1].length, position: { start: { line, col: 0 }, end: { line, col: lines[line].length } } });
+    }
+    return found;
+  };
+  /**
+   * A stand-in for Obsidian's outline view, with the parts the plugin reaches for (they are not public API; read from
+   * Obsidian 1.8.10 and 1.16.2): the tree of items, and the method that marks one.
+   */
+  const outline: any = {
+    file: null,
+    /** The heading marked ("text@line"), null when the mark was removed, undefined when nothing was ever asked. */
+    marked: undefined as string | null | undefined,
+    tree: { root: { vChildren: { children: [] as any[] } } },
+    setHighlightedItem(item: any) {
+      this.marked = item ? item.heading.heading + "@" + item.heading.position.start.line : null;
+    },
+    /** What the outline does shortly after the cache reports a change: builds its list again and forgets the mark. */
+    rebuild() {
+      this.file = view.file;
+      this.marked = null;
+      const root = { heading: { level: 0 }, vChildren: { children: [] as any[] } };
+      const open: any[] = [root];
+      for (const heading of headings()) {
+        const item = { heading, selfEl: document.createElement("div"), vChildren: { children: [] as any[] } };
+        while (open[open.length - 1].heading.level >= heading.level) open.pop();
+        open[open.length - 1].vChildren.children.push(item);
+        open.push(item);
+      }
+      this.tree.root = root;
+    },
+    /** What a click on the nth heading does when the pane does not show the Markdown view. */
+    choose(n: number) {
+      state.sidebar = true;
+      view.setEphemeralState({ line: headings()[n].position.start.line });
+    },
   };
   /** What Obsidian tells the plugin about the workspace ("layout-change", "active-leaf-change"). */
   const fire = (name: string) => (state.workspaceHandlers[name] ?? []).forEach((fn) => fn());
@@ -163,7 +212,11 @@ async function start() {
         return {};
       },
       onLayoutReady: (fn: () => void) => fn(),
-      getLeavesOfType: (type: string) => (type === "markdown" ? state.noteLeaves : [leaf]),
+      getLeavesOfType: (type: string) => (type === "markdown" ? state.noteLeaves : type === "outline" ? [{ view: outline }] : [leaf]),
+      setActiveLeaf: (target: any, options: any) => {
+        state.activated.push({ own: target === leaf, ...options });
+        state.sidebar = false;
+      },
       getActiveViewOfType: (type: any) => (!state.sidebar && leaf.view instanceof type ? leaf.view : null),
       getMostRecentLeaf: () => leaf,
       getLastOpenFiles: () => ["議事録/2026-12-08 定例.md"],
@@ -173,6 +226,11 @@ async function start() {
       rightSplit: { expand: () => void state.expanded.push("right") },
     },
     metadataCache: {
+      getFileCache: () => ({ headings: headings() }),
+      on: (name: string, fn: (...args: any[]) => void) => {
+        state.cacheHandlers[name] = fn;
+        return {};
+      },
       // The images and videos in the vault. Looked up by the last name of the path
       getFirstLinkpathDest: (link: string) => {
         const name = link.replace(/^.*\//, "");
@@ -256,7 +314,7 @@ async function start() {
       }
     }
   }).observe(document.body, { childList: true, subtree: true });
-  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData(), fire, openNote, showNote, customIcons };
+  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData(), fire, outline, openNote, showNote, customIcons };
 }
 
 void start();

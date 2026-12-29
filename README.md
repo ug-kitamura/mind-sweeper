@@ -127,6 +127,8 @@ While you edit, the text field also shows the marker at the start of the line, l
 
 `Ctrl+F`, or the magnifier at the top right of the map, shows the search bar. It jumps to the nodes that contain what you type; `Enter` goes to the next match and `Shift+Enter` to the previous one. Nodes inside folded branches are searched too. `Esc` closes it.
 
+Obsidian's outline (in the right sidebar) works with the map too: choose a heading there and the map jumps to its node.
+
 ### Rules
 
 A line with only `---` (also `***` and `___`) is shown as a dotted line in the same color as the branches (the branch leading to it is dotted too). Its length follows the widest node at the same level (kept within a fixed range so that it is neither too short nor too long). A rule appears where it is written, just like ordinary text. A rule written between two headings appears at the bottom of the preceding heading.
@@ -160,7 +162,7 @@ A comment cannot have children, formatting (such as bold) or icons (a bullet who
 
 ### Showing it to others (presentation mode)
 
-Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
+Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. Tall code, quotes and tables open and close with a click, like a node with children: the first click selects, the next ones show the whole or cut it again. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
 
 ### Exporting as a picture (PNG, PDF)
 

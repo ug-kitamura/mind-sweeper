@@ -14,11 +14,20 @@ type Needs = {
 
 /** The name of the keyword highlight (CSS Custom Highlight API). */
 const SEARCH_HIGHLIGHT = "mind-sweeper-search";
+/** The name of the highlight of the node jumped to on Obsidian's request. The same color (styles.css). */
+const JUMP_HIGHLIGHT = "mind-sweeper-jump";
+
+type HighlightWindow = {
+  CSS?: { highlights?: Map<string, unknown> };
+  Highlight?: new (...ranges: Range[]) => unknown;
+};
 
 export class SearchController implements FinderPort {
   private search: SearchBar;
   /** The nodes matching the search, in document order. */
   private hits: number[] = [];
+  /** The node jumped to on Obsidian's request. Its whole text is painted, since there is no keyword. */
+  private jumpId: number | null = null;
 
   constructor(
     private stage: Stage,
@@ -35,6 +44,8 @@ export class SearchController implements FinderPort {
 
   destroy(): void {
     this.hits = [];
+    this.jumpId = null;
+    this.paintJump();
     this.paintHits();
     this.search.destroy();
   }
@@ -57,6 +68,32 @@ export class SearchController implements FinderPort {
 
   repaint(): void {
     if (this.search.isOpen) this.paintHits();
+    this.paintJump();
+  }
+
+  get jumped(): number | null {
+    return this.jumpId;
+  }
+
+  markJump(id: number | null): void {
+    if (id === this.jumpId) return;
+    this.jumpId = id;
+    this.paintJump();
+  }
+
+  /** Paints the whole text of the node jumped to, or removes the color when there is none. The node being edited is not painted. */
+  private paintJump(): void {
+    const win = this.stage.win as unknown as HighlightWindow;
+    const registry = win.CSS?.highlights;
+    if (!registry || !win.Highlight) return;
+    const view = this.jumpId === null ? undefined : this.stage.views.get(this.jumpId);
+    if (!view || this.to.input.editing?.id === this.jumpId) {
+      registry.delete(JUMP_HIGHLIGHT);
+      return;
+    }
+    const range = view.titleEl.ownerDocument.createRange();
+    range.selectNodeContents(view.titleEl);
+    registry.set(JUMP_HIGHLIGHT, new win.Highlight(range));
   }
 
   /** Shows the search bar and focuses its input. If editing, commits first. */
@@ -111,10 +148,7 @@ export class SearchController implements FinderPort {
    * The node being edited is not painted. Does nothing where the API is unavailable.
    */
   private paintHits(): void {
-    const win = this.stage.win as unknown as {
-      CSS?: { highlights?: Map<string, unknown> };
-      Highlight?: new (...ranges: Range[]) => unknown;
-    };
+    const win = this.stage.win as unknown as HighlightWindow;
     const registry = win.CSS?.highlights;
     if (!registry || !win.Highlight) return;
     const query = this.search.query.toLowerCase();

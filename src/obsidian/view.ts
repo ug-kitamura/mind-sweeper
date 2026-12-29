@@ -1,4 +1,4 @@
-import { Keymap, Menu, Scope, TFile, TextFileView, WorkspaceLeaf } from "obsidian";
+import { Keymap, Menu, Scope, TFile, TextFileView, View, WorkspaceLeaf } from "obsidian";
 import type { ReadonlyNode } from "../domain/tree";
 import { MindMap } from "../ui/mind-map";
 import { DEVICES } from "../ui/rules/device";
@@ -12,6 +12,7 @@ import { currentDevice } from "./device";
 import { exportNode } from "./export-save";
 import { createHost, readMedia } from "./host";
 import type { KeptHistories } from "./kept-histories";
+import { OUTLINE_VIEW_TYPE, OutlineMark, markOutlineHeading, placeLine } from "./outline";
 import { PresentationScreen } from "./presentation";
 import type { StoredData } from "./stored-data";
 
@@ -41,6 +42,8 @@ export class MindMapView extends TextFileView {
   private screen: PresentationScreen;
   private chrome: PaneChrome;
   private bottomInset = new BottomInsetWatcher(this);
+  /** Keeps the mark of Obsidian's outline on the heading the selected node is under. */
+  private outline = new OutlineMark(() => this.markOutline());
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -93,9 +96,18 @@ export class MindMapView extends TextFileView {
     });
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
-        if (leaf === this.leaf) this.canvas?.focus();
+        if (leaf !== this.leaf) return;
+        this.canvas?.focus();
+        this.outline.schedule();
       }),
     );
+    // The outline rebuilds its list when the file's cache changes, and forgets its mark
+    this.registerEvent(
+      this.app.metadataCache.on("changed", (file) => {
+        if (file === this.file) this.outline.schedule();
+      }),
+    );
+    this.register(() => this.outline.stop());
     // Keep what the map shows at its bottom above Obsidian's navigation bar, which floats over the bottom of the pane
     if (profile.avoidsBottomBar) this.bottomInset.start();
   }
@@ -128,6 +140,35 @@ export class MindMapView extends TextFileView {
   private keepHistory(file: TFile | null): void {
     const history = file ? this.canvas?.keepHistory() : null;
     if (file && history) this.owner.histories.keep(file.path, history);
+  }
+
+  /**
+   * Obsidian asks to show a place of the note: a heading chosen in the outline, or a link to a heading or a block that opens
+   * in this pane. The map jumps to the node on that line. A state without a place (a restored pane, history) is left alone.
+   */
+  setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state);
+    const line = placeLine(this.app, this.file, state);
+    if (line === null || !this.canvas?.jumpToLine(line)) return;
+    // Chosen in the outline (the sidebar is active, or nothing else is): the keys go to the map, as they go to a note
+    const active = this.app.workspace.getActiveViewOfType(View);
+    if (!active || active === this || active.getViewType() === OUTLINE_VIEW_TYPE) {
+      this.app.workspace.setActiveLeaf(this.leaf, { focus: true });
+      this.canvas.focus();
+    }
+    this.outline.schedule();
+  }
+
+  /** The selection or the view changed. */
+  noteViewChange(): void {
+    this.outline.schedule();
+  }
+
+  /** Marks the heading of the selected node in the outline, while this pane is the one the outline follows. */
+  private markOutline(): void {
+    if (!this.file || !this.canvas || this.canvas.isDestroyed) return;
+    if (this.app.workspace.getMostRecentLeaf() !== this.leaf) return;
+    markOutlineHeading(this.app, this.file, this.canvas.headingLine());
   }
 
   getViewData(): string {

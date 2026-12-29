@@ -1,0 +1,230 @@
+// Obsidian's outline and links to a heading: the map jumps to the node on the line it is asked to show.
+const assert = require("node:assert/strict");
+
+module.exports = async ({ step, page, open, text, saves, settle, select, selected, key, editing, pan, SAMPLE, centered, scale }) => {
+  await open();
+  const load = async (t) => {
+    await page.evaluate((v) => window.h.view.setViewData(v, true), t);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+    await page.waitForTimeout(250);
+  };
+  /** What a click on a heading of the outline does. The outline lists the headings in document order. */
+  const choose = async (title, nth = 0) => {
+    await page.evaluate(
+      ([t, n]) => {
+        const { outline, app } = window.h;
+        const all = app.metadataCache.getFileCache().headings;
+        const at = all.map((h, i) => (h.heading === t ? i : -1)).filter((i) => i >= 0)[n];
+        outline.choose(at);
+      },
+      [title, nth],
+    );
+    await settle();
+  };
+  const show = async (state) => {
+    await page.evaluate((s) => window.h.view.setEphemeralState(s), state);
+    await settle();
+  };
+  const painted = (name = "mind-sweeper-jump") =>
+    page.evaluate((n) => {
+      const h = CSS.highlights.get(n);
+      return h ? [...h].map((r) => r.toString().trim()) : [];
+    }, name);
+  /** The heading the stand-in outline was last asked to mark. The plugin sets it a little after the reason. */
+  const marked = async () => {
+    await page.waitForTimeout(600);
+    return page.evaluate(() => window.h.outline.marked);
+  };
+  const lineOf = (title, nth = 0) => {
+    const lines = SAMPLE.split("\n");
+    return lines.map((l, i) => (l.replace(/^#+ /, "") === title ? i : -1)).filter((i) => i >= 0)[nth];
+  };
+  const folded = (title) =>
+    page.evaluate((t) => {
+      const find = (n) => (n.text === t ? n : n.children.map(find).find(Boolean));
+      return find(window.h.view.canvas.selected.parent ? rootOf(window.h.view.canvas.selected) : window.h.view.canvas.selected).collapsed;
+      function rootOf(n) {
+        while (n.parent) n = n.parent;
+        return n;
+      }
+    }, title);
+
+  await step("Outline: choosing a heading unfolds its ancestors, selects and centers its node, keeps the zoom and its own fold, and paints its text orange", async () => {
+    await page.evaluate(() => window.h.outline.rebuild());
+    await select("マウス");
+    await page.mouse.move(700, 400);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -200);
+    await page.keyboard.up("Control");
+    await settle();
+    await page.evaluate(() => window.h.view.canvas.collapseAll());
+    await settle();
+    const zoom = await scale();
+    const savesBefore = await saves();
+    assert.equal(await selected(), "操作");
+    await choose("キーボード");
+    assert.equal(await selected(), "キーボード");
+    await centered("キーボード");
+    assert.equal(await scale(), zoom);
+    // The parent was unfolded; the node itself stays folded, and its sibling too
+    assert.deepEqual([await folded("操作"), await folded("キーボード"), await folded("マウス")], [false, true, true]);
+    assert.deepEqual(await painted(), ["キーボード"]);
+    // Nothing is written
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await saves(), savesBefore);
+    // The map's pane was made active with focus, so the keys work at once
+    assert.deepEqual(await page.evaluate(() => window.h.state.activated), [{ own: true, focus: true }]);
+    await key("ArrowDown");
+    assert.equal(await selected(), "マウス");
+  });
+
+  await step("Outline: the orange goes when another node is selected, and stays through a search", async () => {
+    assert.deepEqual(await painted(), []);
+    await choose("書き戻し");
+    assert.equal(await selected(), "書き戻し");
+    assert.deepEqual(await painted(), ["書き戻し"]);
+    await key("Control+f");
+    await page.keyboard.type("zzz");
+    await settle();
+    assert.deepEqual(await painted(), ["書き戻し"]);
+    await key("Escape");
+    assert.deepEqual(await painted(), ["書き戻し"]);
+    // Choosing the same heading again keeps it
+    await choose("書き戻し");
+    assert.deepEqual(await painted(), ["書き戻し"]);
+    await key("ArrowLeft");
+    assert.equal(await selected(), "仕様");
+    assert.deepEqual(await painted(), []);
+  });
+
+  await step("Outline: the orange goes when the note changes", async () => {
+    await choose("今後");
+    assert.deepEqual(await painted(), ["今後"]);
+    await key("F2");
+    assert.equal(await editing(), 1);
+    assert.deepEqual(await painted(), []);
+    await page.keyboard.type("!");
+    await key("Enter");
+    assert.equal(await selected(), "今後!");
+    assert.deepEqual(await painted(), []);
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("Outline: an input in progress is committed before the jump", async () => {
+    await page.evaluate(() => window.h.view.canvas.expandAll());
+    await settle();
+    await select("F2: 編集");
+    await key("F2");
+    await page.keyboard.type("?");
+    assert.equal(await editing(), 1);
+    await choose("目的");
+    assert.equal(await editing(), 0);
+    assert.equal(await selected(), "目的");
+    assert.ok((await text()).includes("- F2: 編集?"));
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("Outline: a state without a place, or a place in the front matter, moves nothing", async () => {
+    await choose("マウス");
+    const before = await pan();
+    for (const state of [{}, null, { scroll: 12 }, { line: 0 }, { line: 1 }, { line: "7" }, { subpath: "#無い見出し" }]) {
+      await show(state);
+      assert.equal(await selected(), "マウス", JSON.stringify(state));
+      assert.deepEqual(await pan(), before, JSON.stringify(state));
+    }
+    assert.deepEqual(await painted(), ["マウス"]);
+  });
+
+  await step("Outline: a link to a heading jumps the same way. A line inside a block goes to the block", async () => {
+    await show({ subpath: "#ノードになるもの" });
+    assert.equal(await selected(), "ノードになるもの");
+    await centered("ノードになるもの");
+    assert.deepEqual(await painted(), ["ノードになるもの"]);
+    // "# これはコメント" inside the code block is not a heading: the line belongs to the block
+    await show({ line: SAMPLE.split("\n").indexOf("# これはコメント") });
+    assert.equal(await page.evaluate(() => window.h.view.canvas.selected.kind), "code");
+  });
+
+  await step("Outline: the outline marks the heading the selected node is under, and follows the selection", async () => {
+    await choose("キーボード");
+    assert.equal(await marked(), "キーボード@" + lineOf("キーボード"));
+    // A list item under it, a heading of its own, and a node above the first heading
+    await page.evaluate(() => window.h.view.canvas.fit());
+    await settle();
+    await select("Enter: 兄弟ノード");
+    assert.equal(await marked(), "キーボード@" + lineOf("キーボード"));
+    await select("操作");
+    assert.equal(await marked(), "操作@" + lineOf("操作"));
+    await select("社内向けマインドマップツールの検討メモ。");
+    assert.equal(await marked(), null);
+    // After the outline builds its list again (the file's cache changed), the mark is put back
+    await select("マウス");
+    assert.equal(await marked(), "マウス@" + lineOf("マウス"));
+    await page.evaluate(() => {
+      window.h.outline.rebuild();
+      window.h.state.cacheHandlers.changed(window.h.view.file);
+    });
+    assert.equal(await page.evaluate(() => window.h.outline.marked), null);
+    assert.equal(await marked(), "マウス@" + lineOf("マウス"));
+    // A change of another file is not a reason
+    await page.evaluate(() => {
+      window.h.outline.marked = undefined;
+      window.h.state.cacheHandlers.changed({ path: "other.md" });
+    });
+    assert.equal(await marked(), undefined);
+  });
+
+  await step("Outline: an outline that shows another file, or one of another shape, is left alone without an error", async () => {
+    await page.evaluate(() => {
+      window.h.outline.marked = undefined;
+      window.h.outline.file = { path: "other.md" };
+    });
+    await select("キーボード");
+    assert.equal(await marked(), undefined);
+    await page.evaluate(() => {
+      const { outline, view } = window.h;
+      outline.file = view.file;
+      outline.kept = outline.setHighlightedItem;
+      outline.setHighlightedItem = undefined;
+    });
+    await select("マウス");
+    assert.equal(await marked(), undefined);
+    // The tree is not where it was: the mark is removed, nothing fails
+    await page.evaluate(() => {
+      const { outline } = window.h;
+      outline.setHighlightedItem = outline.kept;
+      outline.tree = {};
+    });
+    await select("キーボード");
+    assert.equal(await marked(), null);
+    await page.evaluate(() => window.h.outline.rebuild());
+  });
+
+  await step("Outline: two headings with the same text are told apart by their line", async () => {
+    await load("# A\n\n## Notes\n\n- x\n\n# B\n\n## Notes\n\n- y\n");
+    await page.evaluate(() => window.h.outline.rebuild());
+    await choose("Notes", 1);
+    assert.deepEqual(await page.evaluate(() => [window.h.view.canvas.selected.text, window.h.view.canvas.selected.parent.text]), ["Notes", "B"]);
+    assert.equal(await marked(), "Notes@8");
+    await choose("Notes", 0);
+    assert.equal(await page.evaluate(() => window.h.view.canvas.selected.parent.text), "A");
+    assert.equal(await marked(), "Notes@2");
+  });
+
+  await step("Outline: during a presentation a heading is jumped to, and a node that is not shown is not", async () => {
+    await load("# A\n\n<!-- memo -->\n\n- a\n\n# B\n\n- b\n");
+    await page.evaluate(() => window.h.view.setPresenting(true));
+    await settle();
+    await show({ line: 6 });
+    assert.equal(await selected(), "B");
+    assert.deepEqual(await painted(), ["B"]);
+    await show({ line: 2 });
+    assert.equal(await selected(), "B");
+    await page.evaluate(() => window.h.view.setPresenting(false));
+    await settle();
+    await show({ line: 2 });
+    assert.equal(await page.evaluate(() => window.h.view.canvas.selected.kind), "comment");
+  });
+};

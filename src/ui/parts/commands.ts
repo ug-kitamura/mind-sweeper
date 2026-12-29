@@ -254,6 +254,12 @@ export class Commands implements CommandsPort {
     this.to.layout.show(node.id);
   }
 
+  /** A fold asked from outside the map (Obsidian's outline), by the line each heading starts on. The first heading that changed is shown, as after a fold on the map. */
+  foldHeadings(changes: ReadonlyMap<number, boolean>): void {
+    const first = this.editor.setHeadingFolds(changes);
+    if (first !== null) this.to.layout.show(first);
+  }
+
   /** Unfolds everything and fits the whole map, the same way as "Fit to view". */
   private expandAll(): void {
     this.setAllCollapsed(false);

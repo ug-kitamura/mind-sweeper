@@ -13,6 +13,7 @@ import { exportNode } from "./export-save";
 import { createHost, readMedia } from "./host";
 import type { KeptHistories } from "./kept-histories";
 import { OUTLINE_VIEW_TYPE, OutlineMark, markOutlineHeading, placeLine } from "./outline";
+import { OutlineFolds } from "./outline-folds";
 import { PresentationScreen } from "./presentation";
 import type { StoredData } from "./stored-data";
 
@@ -44,6 +45,13 @@ export class MindMapView extends TextFileView {
   private bottomInset = new BottomInsetWatcher(this);
   /** Keeps the mark of Obsidian's outline on the heading the selected node is under. */
   private outline = new OutlineMark(() => this.markOutline());
+  /** Keeps the folds of the headings the same here and in Obsidian's outline. */
+  private outlineFolds = new OutlineFolds(this.app, {
+    file: () => this.file,
+    isFront: () => !!this.canvas && !this.canvas.isDestroyed && this.app.workspace.getMostRecentLeaf() === this.leaf,
+    headings: () => this.canvas?.headingFolds() ?? null,
+    fold: (changes) => this.canvas?.foldHeadings(changes),
+  });
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -96,18 +104,25 @@ export class MindMapView extends TextFileView {
     });
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
+        // Whichever pane it is: the outline's folds are matched when this one is in front, and let go when another is
+        this.outlineFolds.schedule();
         if (leaf !== this.leaf) return;
         this.canvas?.focus();
         this.outline.schedule();
       }),
     );
+    // An outline opened later is matched too
+    this.registerEvent(this.app.workspace.on("layout-change", () => this.outlineFolds.schedule()));
     // The outline rebuilds its list when the file's cache changes, and forgets its mark
     this.registerEvent(
       this.app.metadataCache.on("changed", (file) => {
-        if (file === this.file) this.outline.schedule();
+        if (file !== this.file) return;
+        this.outline.schedule();
+        this.outlineFolds.schedule();
       }),
     );
     this.register(() => this.outline.stop());
+    this.register(() => this.outlineFolds.stop());
     // Keep what the map shows at its bottom above Obsidian's navigation bar, which floats over the bottom of the pane
     if (profile.avoidsBottomBar) this.bottomInset.start();
   }
@@ -164,6 +179,11 @@ export class MindMapView extends TextFileView {
     this.outline.schedule();
   }
 
+  /** A node was folded or unfolded on the map, or a note was loaded with its folds. */
+  noteFoldChange(): void {
+    this.outlineFolds.schedule();
+  }
+
   /** Marks the heading of the selected node in the outline, while this pane is the one the outline follows. */
   private markOutline(): void {
     if (!this.file || !this.canvas || this.canvas.isDestroyed) return;
@@ -189,6 +209,7 @@ export class MindMapView extends TextFileView {
     });
     // From now on this note has been opened as a map: what is folded is remembered even when nothing is
     if (clear && this.file && !folded) store.setFolds(this.file.path, canvas.getFoldedPaths());
+    this.outlineFolds.schedule();
   }
 
   clear(): void {

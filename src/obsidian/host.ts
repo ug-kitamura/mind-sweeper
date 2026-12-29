@@ -18,6 +18,7 @@ export function createHost(view: MindMapView, owner: ViewOwner, chrome: PaneChro
   // Folds are remembered by the list of titles, so update them when a title or the structure changes too
   const syncFolds = () => {
     if (view.file && view.canvas) store.setFolds(view.file.path, view.canvas.getFoldedPaths());
+    view.noteFoldChange();
   };
   const show = (text: string, ms?: number) => view.canvas?.showMessage(text, ms) ?? null;
   const menus = (): MenuContext | null => {

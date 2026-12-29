@@ -7,6 +7,13 @@
 import type { ReadonlyNode } from "../domain/tree";
 import type { Failure, NodeRef, PendingInput } from "./state";
 
+/** A heading of the note as Obsidian's outline pairs with it: by the line it starts on in the Markdown as `text()` gives it (0-based). */
+export interface HeadingFold {
+  line: number;
+  folded: boolean;
+  hasChildren: boolean;
+}
+
 /** What can be read of the open note. Nothing here changes the note, the selection, the folds or the undo records, and nothing notifies. */
 export interface EditorReader {
   readonly root: ReadonlyNode;
@@ -34,6 +41,8 @@ export interface EditorReader {
   /** The first line of the heading a node is under (its own when it is a heading). null when it is under none. */
   headingLine(ref: NodeRef): number | null;
   foldedPaths(): string[];
+  /** Every heading of the note in document order: the line it starts on, whether its node is folded, whether it has children. */
+  headingFolds(): HeadingFold[];
 }
 
 /** The session of an open input field: from the preparation to the commit. Only the input field part gets it, because it owns the field. */

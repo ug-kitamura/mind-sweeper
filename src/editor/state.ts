@@ -162,7 +162,7 @@ export abstract class EditorState {
     return this.lines().find((entry) => entry[0] === id)?.[1] ?? null;
   }
 
-  private lines(): [id: number, line: number][] {
+  protected lines(): [id: number, line: number][] {
     return nodeLines(this.draft ? { ...this.doc, root: this.draft.snapshot.root } : this.doc);
   }
 

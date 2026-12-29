@@ -47,7 +47,7 @@ export function createHost(view: MindMapView, owner: ViewOwner, chrome: PaneChro
     files: {
       importFiles: async (files, pasted) => {
         const source = view.file;
-        return source ? importFiles({ app, source, t, show }, files, pasted) : [];
+        return source ? importFiles({ app, source, mediaTo: store.data.importMediaTo, t, show }, files, pasted) : [];
       },
       draggedLinks: (event) => (view.file ? draggedLinks(app, event, view.file) : null),
     },

@@ -6,6 +6,8 @@ export const log = {
   created: [] as string[],
   /** The contents of files created in the vault (path → bytes). */
   files: {} as Record<string, ArrayBuffer>,
+  /** The folders created with `Vault.createFolder`. */
+  folders: [] as string[],
   notices: [] as string[],
   /** The messages shown at the bottom right of the map (kept after they disappear). */
   toasts: [] as string[],

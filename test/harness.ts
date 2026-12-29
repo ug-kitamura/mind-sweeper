@@ -158,10 +158,16 @@ async function start() {
   };
   /**
    * A stand-in for Obsidian's outline view, with the parts the plugin reaches for (they are not public API; read from
-   * Obsidian 1.8.10 and 1.16.2): the tree of items, and the method that marks one.
+   * Obsidian 1.8.10 and 1.16.2): the tree of items, the method that marks one, and the fold of each item.
    */
   const outline: any = {
     file: null,
+    /** The outline's element. A folded item has the class `is-collapsed` on its element, as in Obsidian. */
+    containerEl: document.createElement("div"),
+    /** The items of the last list. Obsidian keeps the items whose level and text are unchanged, and with them their folds. */
+    items: [] as any[],
+    /** How many times the plugin set a fold. */
+    foldsSet: 0,
     /** The heading marked ("text@line"), null when the mark was removed, undefined when nothing was ever asked. */
     marked: undefined as string | null | undefined,
     tree: { root: { vChildren: { children: [] as any[] } } },
@@ -174,13 +180,56 @@ async function start() {
       this.marked = null;
       const root = { heading: { level: 0 }, vChildren: { children: [] as any[] } };
       const open: any[] = [root];
+      const kept: any[] = this.items;
+      this.items = [];
+      this.containerEl.replaceChildren();
+      const self = this;
       for (const heading of headings()) {
-        const item = { heading, selfEl: document.createElement("div"), vChildren: { children: [] as any[] } };
+        const at = kept.findIndex((k) => k.heading.level === heading.level && k.heading.heading === heading.heading);
+        const item =
+          at >= 0
+            ? kept.splice(at, 1)[0]
+            : {
+                selfEl: document.createElement("div"),
+                el: document.createElement("div"),
+                collapsible: false,
+                collapsed: false,
+                setCollapsed(folded: boolean, _animate: boolean, byUser = false) {
+                  if (this.collapsed === folded) return;
+                  if (!byUser) self.foldsSet++;
+                  this.collapsed = folded;
+                  this.el.classList.toggle("is-collapsed", folded);
+                },
+              };
+        item.heading = heading;
+        item.vChildren = { children: [] as any[] };
         while (open[open.length - 1].heading.level >= heading.level) open.pop();
         open[open.length - 1].vChildren.children.push(item);
         open.push(item);
+        this.items.push(item);
+        this.containerEl.append(item.el);
+      }
+      for (const item of this.items) {
+        item.collapsible = item.vChildren.children.length > 0;
+        if (!item.collapsible && item.collapsed) {
+          item.collapsed = false;
+          item.el.classList.remove("is-collapsed");
+        }
       }
       this.tree.root = root;
+    },
+    /** What a press on the arrow of a heading does (the nth with this text). */
+    toggle(title: string, n = 0) {
+      const item = this.items.filter((i: any) => i.heading.heading === title)[n];
+      if (item.collapsible) item.setCollapsed(!item.collapsed, true, true);
+    },
+    /** The outline's "Collapse all" and "Expand all". */
+    setAll(folded: boolean) {
+      for (const item of this.items) if (item.collapsible) item.setCollapsed(folded, false, true);
+    },
+    /** The texts of the folded headings, in document order. */
+    folded() {
+      return this.items.filter((i: any) => i.collapsed).map((i: any) => i.heading.heading);
     },
     /** What a click on the nth heading does when the pane does not show the Markdown view. */
     choose(n: number) {

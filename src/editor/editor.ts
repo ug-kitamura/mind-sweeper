@@ -17,7 +17,7 @@ import { isSamePlace } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { selectionAfterRemoval } from "../domain/selection";
 import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, NodeKind, relink, Zone } from "../domain/tree";
-import type { EditorReader, InputSession } from "./access";
+import type { EditorReader, HeadingFold, InputSession } from "./access";
 import { ActionName } from "./input-rules";
 import { planLine } from "./line-commit";
 import { EditorState, Failure, MoveResult, NodeRef } from "./state";
@@ -30,6 +30,39 @@ let lastCopy: { text: string; nodes: MapNode[] } | null = null;
 const sameText = (a: string, b: string): boolean => a.replace(/\r\n?/g, "\n") === b.replace(/\r\n?/g, "\n");
 
 export class Editor extends EditorState implements EditorReader, InputSession {
+  // ------------------------------------------------------------------ Folds of headings (asked by line, for Obsidian's outline)
+
+  headingFolds(): HeadingFold[] {
+    const found: HeadingFold[] = [];
+    for (const [id, line] of this.lines()) {
+      const node = this.nodes.get(id);
+      if (!node?.parent || node.kind !== "heading") continue;
+      found.push({ line, folded: node.collapsed && node.children.length > 0, hasChildren: node.children.length > 0 });
+    }
+    return found;
+  }
+
+  /**
+   * Folds (true) or unfolds (false) the headings that start on these lines, in one notification. Lines without a heading that has
+   * children are skipped. The selection moves to a folded heading it was inside. Returns the first node that changed, null if none did.
+   */
+  setHeadingFolds(changes: ReadonlyMap<number, boolean>): number | null {
+    // The lines are read before the input is settled: they are the ones the caller saw
+    const asked = this.lines().filter(([, line]) => changes.has(line));
+    this.settleInput("toggleFold");
+    let first: number | null = null;
+    for (const [id, line] of asked) {
+      const node = this.nodes.get(id);
+      const folded = changes.get(line);
+      if (!node?.parent || node.kind !== "heading" || !node.children.length || node.collapsed === folded) continue;
+      node.collapsed = !!folded;
+      if (node.collapsed && isAncestorOrSelf(node, this.current)) this.selId = node.id;
+      first ??= node.id;
+    }
+    if (first !== null) this.emit({ tree: true, folds: true });
+    return first;
+  }
+
   // ------------------------------------------------------------------ Add, remove, paste
 
   /** Adds a child and makes it a draft waiting for its title. Cannot be added to code, quotes or tables. */

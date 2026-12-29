@@ -20,11 +20,11 @@
 
 ## 3b. Second cycle (after the review)
 
-- [ ] 3b.1 A handed-back view that is still waiting is dropped when a later undo or redo hands none back (not the view of a note being loaded); interaction test with a slow renderer ("Expand all", `Ctrl+Z`, `Ctrl+Shift+Z` within the wait)
-- [ ] 3b.2 A bulk press in view-only mode records no view; interaction test of the view after the presentation
-- [ ] 3b.3 `restore` keeps the root's current title; unit tests (an edit and a bulk step undone after `setRootTitle`, and with a kept history after a rename); interaction test for the bulk step
-- [ ] 3b.4 Test gaps: the selected node brought into view when no view comes back (screen), the waiting view dropped by a bulk press (`fitOnLayout`), several selected nodes painted again after the undo (screen), "Expand all" in the tablet scenario of the presentation
-- [ ] 3b.5 All checks of 4.1 and 4.2 again
+- [x] 3b.1 A handed-back view that is still waiting is dropped when a later undo or redo of a step of folds alone hands none back (not by an edit, and not the view of a note being loaded); interaction test with a slow renderer ("Expand all", `Ctrl+Z`, `Ctrl+Shift+Z` within the wait)
+- [x] 3b.2 A bulk press in view-only mode records no view; interaction test of the view after the presentation
+- [x] 3b.3 `restore` keeps the root's current title; unit tests (an edit and a bulk step undone after `setRootTitle`, and with a kept history after a rename); interaction test for the bulk step
+- [x] 3b.4 Test gaps: the selected node brought into view when no view comes back (screen), the waiting view dropped by a bulk press (`fitOnLayout`), several selected nodes painted again after the undo (screen), "Expand all" in the tablet scenario of the presentation
+- [x] 3b.5 All checks of 4.1 and 4.2 again
 
 ## 4. Checks
 

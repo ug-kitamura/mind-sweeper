@@ -54,7 +54,7 @@ The source is divided into four layers (`domain`, `editor`, `ui`, `obsidian`). I
     - `carry.ts` Carrying nodes: the places that take a drop (`dropTarget`), the half the mouse is on (`pointerZone`), the place the label of a finger chooses (`labelHit`), the scroll at the edges (`edgeVelocity`), the numbers of the label
     - `i18n.ts` The Japanese and English wording, and the type of what looks it up (`Translate`)
   - `widgets/` — Small screen tools the parts and the coordinator use. They hold no state of the map, and do not import a part, the coordinator, the stage, the port types or the `editor` layer (`check:structure`); what they need is handed to them
-    - `palette.ts` The panel at the top right, `search-bar.ts` the search bar, `viewer.ts` the modal that shows images and videos large, `help-dialog.ts` the modal that shows the tables of `rules/help.ts`
+    - `palette.ts` The panel at the top right, `search-bar.ts` the search bar, `text-marks.ts` rectangles of color behind stretches of text, `viewer.ts` the modal that shows images and videos large, `help-dialog.ts` the modal that shows the tables of `rules/help.ts`
     - `text-field.ts` Tools for the input (`isImeKey`, `execInsert`, `execDelete`, ranges counted in characters). `keyCode` and `execCommand` appear only here
     - `dom.ts` Small screen tools (carried files `carriedFiles`, and `shield`, which stops operations over overlaid parts)
     - `icon-svg.ts` The line drawings of the tools, and `setSvg`, which puts a line drawing on the screen
@@ -132,7 +132,7 @@ The files mainly responsible for each spec (`openspec/specs/`):
 | `pointer-operations` | `ui/rules/pointer.ts`, `ui/rules/carry.ts`, `ui/parts/pointer/`, `ui/rules/camera.ts`, `ui/parts/viewport.ts`, `ui/rules/surfaces.ts`, `ui/parts/map-buttons.ts`, `obsidian/menus.ts` |
 | `map-appearance` | `ui/parts/node-renderer.ts`, `ui/parts/edges.ts`, `ui/parts/layout-runner.ts`, `domain/layout.ts`, `styles.css` |
 | `tool-palette` | `ui/parts/tool-panel.ts`, `ui/widgets/palette.ts`, `domain/icons.ts` |
-| `search` | `ui/parts/search-controller.ts`, `ui/widgets/search-bar.ts`, `domain/search.ts` |
+| `search` | `ui/parts/search-controller.ts`, `ui/widgets/search-bar.ts`, `ui/widgets/text-marks.ts`, `domain/search.ts` |
 | `media` | `ui/parts/node-media.ts`, `ui/widgets/viewer.ts`, `domain/media.ts` |
 | `file-import` | `ui/parts/file-drop.ts`, `obsidian/file-import.ts`, `domain/names.ts` |
 | `messages` | `ui/parts/messages.ts` |
@@ -268,6 +268,7 @@ The files mainly responsible for each spec (`openspec/specs/`):
 
 - The keyword color is painted with the CSS Custom Highlight API (`::highlight(mind-sweeper-search)`), and the rendered DOM is not rewritten. A match that crosses a formatting boundary is not colored.
 - The color is orange to tell it apart from the yellow of `==highlight==` (a concern of the author).
+- On a phone and a tablet the orange (the keyword, and the node jumped to from the outline) is not a CSS highlight but rectangles drawn by the map (`drawsTextMarks` in the device table, `ui/widgets/text-marks.ts`; issue 76, 2026-12-29). The map has `user-select: none`, and WebKit, on which Obsidian for iPhone and iPad runs, paints no custom highlight on text that cannot be selected (WebKit bug 278455, open since 2024); the engine cannot be asked whether it paints, so the device decides. Dropped: making the painted text selectable (a long press would select text and bring the system's callout instead of lifting the node), and wrapping the matches in elements (the rendered DOM belongs to Obsidian's renderer). Desktop keeps the highlight, which follows the text by itself. The rectangles are children of the node's element in the node's own coordinates (the browser's rectangles of each range, minus the node's corner, divided by the zoom), so they move and zoom with the node and are redrawn only where the highlight is set again: after every layout, on every search, when the jump mark changes. The node gets `isolation: isolate` and the rectangles `z-index: -1`, which puts them above the node's own ground and below its text; they are cut to the box of the text, so nothing shows over the hidden part of tall code. The keyword is not drawn in the node jumped to: two translucent rectangles would add up, and highlights do not. When this WebKit bug is fixed and old iOS versions no longer matter, the entry and the widget can go.
 - Jumping is done by `jumpTo` (unfold the ancestors, select, and center with `centerId`; the zoom does not change). Switching to previous and next in the modal goes through the same path.
 
 ## Images and videos (`domain/media.ts`, `ui/widgets/viewer.ts`, and `node-media.ts`, `file-drop.ts` in `ui/parts/`)

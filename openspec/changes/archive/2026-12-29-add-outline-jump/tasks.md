@@ -27,4 +27,4 @@
 - [x] 5.2 `docs/design-notes.md`, `docs/verification.md`
 - [x] 5.3 `npm run lint`, `npm run build`, `npm run check:structure`, `npm run check:privacy`, `npm run test:unit`, `npm run test:e2e`
 - [x] 5.4 `openspec validate add-outline-jump --strict`
-- [ ] 5.5 Archive after the author has checked it in the real Obsidian
+- [x] 5.5 Archive after the author has checked it in the real Obsidian

@@ -27,7 +27,7 @@
 - [x] 4.1 `test/e2e/large-notes.cjs`: every scenario of the spec delta (drawn count after "Expand all" at 100%, no hole while panning by wheel and by dragging, zooming out, a small map, folding below the number, the same fit and places as with everything drawn, a jump, arrow keys past the edge, the node being edited, a crossing branch, a change outside the pane, the export, a node with a picture)
 - [x] 4.2 A touch step: the carried label finds its target on a large map; the painted marks appear on a node that comes into the pane
 - [x] 4.3 Lint, build, structure check, unit tests and the whole interaction suite pass
-- [ ] 4.4 `node test/compare-builds.cjs origin/main`: no difference on ordinary maps (differences only in steps on maps with more than 400 shown nodes, each explained)
+- [x] 4.4 `node test/compare-builds.cjs origin/main`: no difference on ordinary maps (differences only in steps on maps with more than 400 shown nodes, each explained)
 - [x] 4.5 Measure again with `bench.cjs` and put the numbers in `design.md` and `docs/design-notes.md`
 
 ## 5. Real app

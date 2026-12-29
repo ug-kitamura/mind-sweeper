@@ -22,6 +22,23 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     assert.ok(Math.abs((await rootSpot()).middle - f.vh / 2) < 2, "ルートは中央の高さ");
   });
 
+  await step("Every node is contained for layout and style, and not for paint or size", async () => {
+    const found = await page.evaluate(() => {
+      const nodes = [...document.querySelectorAll(".mind-sweeper-node")];
+      const values = new Set(nodes.map((el) => getComputedStyle(el).contain));
+      const parent = document.querySelector(".mind-sweeper-node.has-children");
+      const mark = parent.querySelector(".mind-sweeper-fold").getBoundingClientRect();
+      return { count: nodes.length, values: [...values], markRight: mark.right, nodeRight: parent.getBoundingClientRect().right };
+    });
+    assert.ok(found.count > 10, "ノードの数: " + found.count);
+    assert.equal(found.values.length, 1, JSON.stringify(found.values));
+    const parts = found.values[0].split(" ");
+    assert.ok(parts.includes("layout") && parts.includes("style"), found.values[0]);
+    assert.ok(!parts.includes("paint") && !parts.includes("size") && !parts.includes("strict") && !parts.includes("content"), found.values[0]);
+    // The fold mark still reaches outside the node's box
+    assert.ok(found.markRight > found.nodeRight, JSON.stringify(found));
+  });
+
   await step("Expand all fits the whole map the same way as fit to view", async () => {
     await page.getByRole("button", { name: "すべて折りたたむ" }).click();
     await longSettle();

@@ -79,6 +79,10 @@
 
 .mind-sweeper-node {
   position: absolute;
+  /* The inside of a node does not affect the layout of the others, so the browser can work on each node by itself
+     (about half the time of "Expand all" on thousands of nodes). No paint containment: the fold mark and the marks of
+     the selection are drawn outside the box */
+  contain: layout style;
   left: 0;
   top: 0;
   display: flex;

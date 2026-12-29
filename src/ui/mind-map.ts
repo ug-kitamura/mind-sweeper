@@ -7,7 +7,7 @@ import type { KeptHistory } from "../editor/history";
 import { Clipboard } from "./parts/clipboard";
 import { Commands } from "./parts/commands";
 import { Edges } from "./parts/edges";
-import { Exporter } from "./parts/exporter";
+import { Exporter, type ExportOutcome } from "./parts/exporter";
 import { FieldRange } from "./parts/field-range";
 import { FileDrop } from "./parts/file-drop";
 import { InlineEditor } from "./parts/inline-editor";
@@ -28,7 +28,6 @@ import type { CommandName, CommandState, ShownCommand } from "./rules/commands";
 import { DEVICES } from "./rules/device";
 import { kindNotice, othersNotice, ruleNotice } from "./rules/notices";
 import { Stage } from "./stage";
-import type { ExportImage } from "./widgets/export-image";
 import { HelpDialog } from "./widgets/help-dialog";
 
 /** The table of the parts and the ports to the outside. Every part gets this table (a part sees only what its own Needs lists). */
@@ -381,9 +380,10 @@ export class MindMap implements MapPort {
 
   /**
    * Turns a node and its visible descendants into a picture at 100% size. Nodes and lines outside the branch, the line coming in from the parent, and the selection color are not drawn.
+   * The answer is "too-many", without a picture, when more nodes than the export limit would be drawn.
    * Neither the file nor the selection, zoom, position or folds change.
    */
-  exportImage(node?: ReadonlyNode): Promise<ExportImage | null> {
+  exportImage(node?: ReadonlyNode): Promise<ExportOutcome> {
     return this.parts.exporter.run(node);
   }
 }

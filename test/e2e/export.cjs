@@ -370,4 +370,59 @@ module.exports = async ({
       window.h.log.folders.length = 0;
     });
   });
+
+  await step("Export: more than 2,000 visible nodes are refused with a message and nothing is made; a branch, and the whole with folds, export as before", async () => {
+    await open("?big=2400");
+    const limit = 2000;
+    const refusal = "ノードが 2,000 個を超えるので、エクスポートできません。枝を折りたたむか、枝を選んでエクスポートしてください。";
+    const shown = () => page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].map((t) => t.textContent));
+    const state = () =>
+      page.evaluate(() => ({
+        nodes: document.querySelectorAll(".mind-sweeper-node").length,
+        created: window.h.log.created.length,
+        transform: getComputedStyle(document.querySelector(".mind-sweeper-world")).transform,
+        selected: document.querySelector(".mind-sweeper-node.is-selected")?.textContent ?? null,
+      }));
+    const before = await state();
+    const note = await text();
+    assert.ok(before.nodes > limit, "見えているノード: " + before.nodes);
+    await page.evaluate(() => {
+      window.dialogLog = { asked: [] };
+      window.require = () => ({ remote: { dialog: { showSaveDialog: async (o) => (window.dialogLog.asked.push(o), { canceled: true }) } } });
+      window.h.plugin.data.exportTo = "ask";
+    });
+    // The whole map, from the menu of the root
+    const root = await need("検討メモ");
+    await page.mouse.click(root.x + 20, root.y + root.h / 2, { button: "right" });
+    await pick("全体をエクスポート（PDF）");
+    await page.waitForFunction((m) => [...document.querySelectorAll(".mind-sweeper-toast")].some((t) => t.textContent === m), refusal);
+    // One message (the progress text changed in place), no dialog, no file, and the map as it was
+    assert.deepEqual(await shown(), [refusal]);
+    assert.equal(await page.evaluate(() => window.dialogLog.asked.length), 0);
+    assert.deepEqual(await state(), before);
+    assert.equal(await text(), note);
+    await page.evaluate(() => {
+      delete window.require;
+      window.h.plugin.data.exportTo = "note";
+    });
+    // A branch of the same map
+    await page.evaluate(() => {
+      let top = window.h.view.canvas.selected;
+      while (top.parent) top = top.parent;
+      void window.h.view.exportNode(top.children.find((n) => n.text === "章 0"), "png");
+    });
+    await exported("検討メモ - 章 0.png");
+    // The whole map once enough of it is folded
+    await page.getByRole("button", { name: "すべて折りたたむ" }).click();
+    await page.waitForTimeout(450);
+    assert.ok((await state()).nodes <= limit);
+    await page.evaluate(() => {
+      let top = window.h.view.canvas.selected;
+      while (top.parent) top = top.parent;
+      void window.h.view.exportNode(top, "png");
+    });
+    await exported("検討メモ.png");
+    // The message disappears like the other results
+    await page.waitForFunction((m) => ![...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].some((t) => t.textContent === m), refusal, { timeout: 8000 });
+  });
 };

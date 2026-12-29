@@ -26,6 +26,10 @@ export async function exportNode(ctx: ExportContext, node: ReadonlyNode, format:
   const message = map.showMessage(t("exporting"), 0);
   try {
     const image = await map.exportImage(node);
+    if (image === "too-many") {
+      message.set(t("exportTooMany"));
+      return;
+    }
     if (!image) throw new Error("nothing to export");
     const bytes = format === "png" ? await pngBytes(image) : await pdfBytes(image);
     const name = exportName(source.basename, node.parent ? node.text : null) + "." + format;

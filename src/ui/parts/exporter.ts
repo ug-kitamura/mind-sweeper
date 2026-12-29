@@ -4,6 +4,12 @@ import type { CommandsPort, EdgesPort, LayoutPort, MapPort, NodesPort } from "..
 import { Stage, isBoxed } from "../stage";
 import { ExportImage, renderWorld } from "../widgets/export-image";
 
+/** An export draws at most this many nodes. Above it the picture takes too long, is too small to read, or cannot be made. */
+export const EXPORT_NODE_LIMIT = 2000;
+
+/** What an export attempt gives: the picture, "too-many" when more nodes than the limit would be drawn, null when there is nothing to draw. */
+export type ExportOutcome = ExportImage | "too-many" | null;
+
 type Needs = {
   map: MapPort;
   layout: Pick<LayoutPort, "idle" | "place">;
@@ -20,9 +26,10 @@ export class Exporter {
 
   /**
    * Turns a node and its visible descendants into a picture at 100% size. Nodes and lines outside the branch, the line coming in from the parent, and the selection color are not drawn.
+   * When more nodes than `EXPORT_NODE_LIMIT` would be drawn, no picture is made and the answer is "too-many".
    * Neither the file nor the selection, zoom, position or folds change.
    */
-  async run(node: ReadonlyNode = this.stage.editor.root): Promise<ExportImage | null> {
+  async run(node: ReadonlyNode = this.stage.editor.root): Promise<ExportOutcome> {
     this.to.commands.settleInput("exportImage");
     const top = this.stage.editor.node(node.id);
     if (!top || this.stage.destroyed) return null;
@@ -37,6 +44,8 @@ export class Exporter {
     };
     visit(top);
     if (!ids.size) return null;
+    // Refused before anything on the screen is changed for the picture
+    if (ids.size > EXPORT_NODE_LIMIT) return "too-many";
     this.to.nodes.setExporting(true);
     this.to.edges.setExportTop(top.id);
     try {

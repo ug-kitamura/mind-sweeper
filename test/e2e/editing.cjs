@@ -1361,7 +1361,8 @@ module.exports = async ({
     await page.getByRole("button", { name: "すべて展開" }).click();
     await settle();
     assert.equal(await page.locator(".mind-sweeper-node").count(), count);
-    assert.equal(await page.evaluate(() => window.h.plugin.data.folds["検討メモ.md"]), undefined);
+    // Nothing folded is remembered as an empty list (the note has been opened as a map)
+    assert.deepEqual(await page.evaluate(() => window.h.plugin.data.folds["検討メモ.md"]), []);
     assert.equal(await text(), SAMPLE);
     // 'Expand all' enlarges a small map like 'Fit to view'; the scenes after this one expect 100%
     await resetView();

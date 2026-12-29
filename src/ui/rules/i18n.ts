@@ -1,6 +1,7 @@
 const ja = {
   untitled: "（無題）",
   cannotPlace: "コード・引用・表は、見出しより後ろには置けません。",
+  openedFolded: "大きいノートなので、2 階層目まで開いた状態で表示しました。",
   openAsMindmap: "マインドマップとして開く",
   openAsMarkdown: "Markdown として開く",
   openRightSidebar: "右サイドバーを開く",
@@ -180,6 +181,7 @@ export type Translate = (key: StringKey) => string;
 const en: Record<StringKey, string> = {
   untitled: "(untitled)",
   cannotPlace: "Code, quote and table nodes cannot be placed after a heading.",
+  openedFolded: "This note is large, so it was opened folded to the second level.",
   openAsMindmap: "Open as mind map",
   openAsMarkdown: "Open as Markdown",
   openRightSidebar: "Open right sidebar",

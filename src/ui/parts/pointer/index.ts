@@ -3,7 +3,7 @@
 // what several fingers do (touches.ts). This file owns the press: there is one at a time, and `end` cleans up whatever it had started.
 import type { ReadonlyNode } from "../../../domain/tree";
 import type { MenuPort } from "../../ports/host";
-import type { CommandsPort, InputPort, KeysPort, RangePort, ThumbsPort, ViewportPort } from "../../ports/parts";
+import type { CommandsPort, InputPort, KeysPort, NodesPort, RangePort, ThumbsPort, ViewportPort } from "../../ports/parts";
 import type { Translate } from "../../rules/i18n";
 import { MOVE_START, NodePlace, PointerKind, ReleaseStep, menuSelects, onFirstMove, onHold, onMenuRequest, onNodePress, onPress, onRelease } from "../../rules/pointer";
 import type { Stage } from "../../stage";
@@ -18,6 +18,7 @@ type Needs = {
   range: Pick<RangePort, "setFieldRange" | "openEditMenu">;
   keys: Pick<KeysPort, "openMenuOnce">;
   thumbs: Pick<ThumbsPort, "openViewer">;
+  nodes: Pick<NodesPort, "isLong">;
   commands: Pick<
     CommandsPort,
     "run" | "settleInput" | "select" | "restoreSelection" | "pickRange" | "togglePick" | "selection" | "edit" | "moveNodes"
@@ -288,6 +289,8 @@ export class Pointer {
       wasSelected: press.wasSelected,
       group: press.group,
       hasChildren: node.children.length > 0,
+      tall: this.to.nodes.isLong(node),
+      presenting: this.stage.editor.readOnly,
       root: !node.parent,
       lifted: press.hold.lifted,
     });

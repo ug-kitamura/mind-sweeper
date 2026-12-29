@@ -150,6 +150,9 @@ export function onRelease(at: {
   /** It was one of several selected nodes when it was pressed. */
   group: boolean;
   hasChildren: boolean;
+  /** Code, a quote or a table taller than the maximum height (cut or shown in full). */
+  tall: boolean;
+  presenting: boolean;
   root: boolean;
   lifted: boolean;
 }): ReleaseStep[] {
@@ -162,7 +165,8 @@ export function onRelease(at: {
   else if (at.place === "check") steps.push("toggleCheck");
   else if (at.place === "fold") steps.push("toggleFold");
   else if (at.wasSelected && !at.onLink) {
-    if (at.hasChildren) steps.push("toggleFold");
+    // While presenting nothing is edited, so tall code, quotes and tables open and close like a node with children
+    if (at.hasChildren || (at.presenting && at.tall)) steps.push("toggleFold");
     // By touch nothing is edited by accident. The root is edited by F2 only. (While presenting the editor refuses to edit)
     else if (!at.root && at.pointer === "mouse") steps.push("edit");
   }

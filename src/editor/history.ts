@@ -1,5 +1,12 @@
 import { IndentUnit, MapNode } from "../domain/tree";
 
+/** Where the view of the map was: the zoom, and the point of the map at the center of the pane. The editor only carries it for the screen and never reads it. */
+export interface MapView {
+  readonly scale: number;
+  readonly x: number;
+  readonly y: number;
+}
+
 /** A record for undo: the tree and the selection at that time. */
 export interface Snapshot {
   root: MapNode;
@@ -7,6 +14,13 @@ export interface Snapshot {
   indent: IndentUnit | null;
   selectedId: number;
   picked: number[];
+  /**
+   * The step changes folds alone ("Expand all", "Collapse all"), not the note. It says something about the step, not about this state,
+   * so undo and redo pass it on to the record they push on the other side.
+   */
+  foldsOnly: boolean;
+  /** Where the view was at that time. Used only for a step of folds alone. null when it is not known. */
+  view: MapView | null;
 }
 
 /**
@@ -54,7 +68,7 @@ export class History {
   undo(current: () => Snapshot): Snapshot | null {
     const snap = this.undoStack.pop();
     if (!snap) return null;
-    this.redoStack.push(current());
+    this.redoStack.push({ ...current(), foldsOnly: snap.foldsOnly });
     return snap;
   }
 
@@ -62,7 +76,7 @@ export class History {
   redo(current: () => Snapshot): Snapshot | null {
     const snap = this.redoStack.pop();
     if (!snap) return null;
-    this.undoStack.push(current());
+    this.undoStack.push({ ...current(), foldsOnly: snap.foldsOnly });
     return snap;
   }
 

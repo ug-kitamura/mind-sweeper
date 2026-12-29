@@ -25,6 +25,7 @@ import { ToolPanel } from "./parts/tool-panel";
 import { Viewport } from "./parts/viewport";
 import type { MapHost, MapMessage, MapOptions, ViewState } from "./ports/host";
 import type { MapPort } from "./ports/parts";
+import { UNFOLD_RENDER_WAIT_MS } from "./rules/camera";
 import type { CommandName, CommandState, ShownCommand } from "./rules/commands";
 import { DEVICES } from "./rules/device";
 import { kindNotice, othersNotice, ruleNotice } from "./rules/notices";
@@ -142,7 +143,7 @@ export class MindMap implements MapPort {
       p.viewport.noteView();
     }
     // The color of the node jumped to on Obsidian's request lasts until another node is selected or the note changes
-    if ((change.selectionBefore && this.editor.selectedId !== p.finder.jumped) || change.content) p.finder.markJump(null);
+    if (((change.selectionBefore || change.restored) && this.editor.selectedId !== p.finder.jumped) || change.content) p.finder.markJump(null);
     if (change.tree) {
       // A change of the tree ends the refitting that follows "Expand all" and entering or leaving the presentation (those ask for it after their own change)
       p.viewport.stopRefit();
@@ -150,7 +151,11 @@ export class MindMap implements MapPort {
       // so the buttons on the map are up to date after this
       this.refresh();
     }
-    if (change.restored) p.layout.show(this.editor.selectedId);
+    if (change.view) {
+      // "Expand all" or "Collapse all" was undone or redone: the view of that moment comes back together with the folds
+      p.layout.requestFit(UNFOLD_RENDER_WAIT_MS);
+      p.viewport.returnTo(change.view);
+    } else if (change.restored) p.layout.show(this.editor.selectedId);
     if (change.content) p.store.onChange();
     if (change.folds) p.store.onFoldChange();
     const notices = [kindNotice(p.t, change.converted), ruleNotice(p.t, change.rulesMoved), othersNotice(p.t, change.othersMoved)];

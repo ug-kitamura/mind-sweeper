@@ -1,5 +1,5 @@
 /**
- * Commands that change the tree (add, remove, paste, marks, icons, checkbox, move, commit input).
+ * Commands that change the tree (add, remove, paste, marks, icons, checkbox, move, commit input), and those that change many folds at once.
  * State and the flow of a command are in `state.ts`.
  */
 import { hasIcon, toggleIcon } from "../domain/icons";
@@ -16,8 +16,9 @@ import {
 import { isSamePlace } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { selectionAfterRemoval } from "../domain/selection";
-import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, NodeKind, relink, Zone } from "../domain/tree";
+import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, NodeKind, relink, walk, Zone } from "../domain/tree";
 import type { EditorReader, HeadingFold, InputSession } from "./access";
+import type { MapView } from "./history";
 import { ActionName } from "./input-rules";
 import { planLine } from "./line-commit";
 import { EditorState, Failure, MoveResult, NodeRef } from "./state";
@@ -61,6 +62,30 @@ export class Editor extends EditorState implements EditorReader, InputSession {
     }
     if (first !== null) this.emit({ tree: true, folds: true });
     return first;
+  }
+
+  // ------------------------------------------------------------------ Folds of the whole map
+
+  /**
+   * Folds or unfolds everything. Even when folding, the root stays open. The only folds that are a step of undo (in view-only mode too),
+   * and only when a fold changed. view is where the view is just before, handed back when the step is undone.
+   */
+  setAllCollapsed(collapsed: boolean, view: MapView | null = null): void {
+    this.settleInput("foldAll");
+    const before = this.snapshot(view);
+    let changed = false;
+    walk(this.doc.root, (n) => {
+      const folded = collapsed && !!n.parent && n.children.length > 0;
+      if (n.children.length > 0 && n.collapsed !== folded) changed = true;
+      n.collapsed = folded;
+    });
+    if (collapsed) {
+      let top = this.current;
+      while (top.parent && top.parent.parent) top = top.parent;
+      this.selId = top.id;
+    }
+    if (changed) this.history.record({ ...before, foldsOnly: true });
+    this.emit({ tree: true, folds: true });
   }
 
   // ------------------------------------------------------------------ Add, remove, paste

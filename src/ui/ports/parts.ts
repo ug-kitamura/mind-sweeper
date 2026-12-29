@@ -4,9 +4,10 @@
 import type { Mark, RangeMark } from "../../domain/markdown";
 import type { MediaKind } from "../../domain/media";
 import type { ReadonlyNode, Zone } from "../../domain/tree";
+import type { MapView } from "../../editor/history";
 import type { ActionName } from "../../editor/input-rules";
 import type { CommandName, CommandState, ShownCommand } from "../rules/commands";
-import type { MapMessage } from "./host";
+import type { MapMessage, ViewState } from "./host";
 
 // ------------------------------------------------------------------ Values passed around
 
@@ -65,6 +66,10 @@ export interface ViewportPort {
   stopPan(): void;
   /** The map was pressed. Stops keeping the centered node centered, refitting, and what is carried on after a swipe or pinch. */
   releaseCenter(): void;
+  /** The current zoom, position and selection. A view waiting to be put back counts as the current one. null when not on screen, and while a fit is waiting. */
+  getViewState(): ViewState | null;
+  /** Puts this view back on the next layout, instead of the fit requested for it (`LayoutPort.requestFit`). */
+  returnTo(view: MapView): void;
   /** On the first layout after opening or after a requested fit, restores the previous view state. If there is none, fits everything. */
   restoreOrFit(width: number, height: number): void;
   /** Reports the pane's size on every layout. If the size changed, the point seen at the center stays at the center. */

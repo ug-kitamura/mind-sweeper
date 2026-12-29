@@ -106,7 +106,7 @@ module.exports = async ({ step, withTouch }) => {
     await t.fingers("touchEnd", [], start + (ms + hold) / 1000);
   };
 
-  await step("Phone: a fast swipe carries the view on and it slows down to a stop; a slow one and one that stopped before lifting do not; a touch stops it. No momentum for the mouse or a finger on desktop, or with animation off", async () => {
+  await step("Phone: a fast swipe carries the view on and it slows down to a stop; a slow one and one that stopped before lifting do not; a touch stops it. A pen on a tablet has it too. No momentum for the mouse or a finger on desktop, or with animation off", async () => {
     await withTouch(390, 844, "phone", async (t) => {
       // Up and to the left, from a node: 1.2 and 1.6px per ms, carried on by 120 times that. The node is not selected
       const b = await t.box("目的");
@@ -178,6 +178,21 @@ module.exports = async ({ step, withTouch }) => {
       await t.wait(2000);
       const after = await t.state();
       assert.ok(Math.abs(after.tx - before.tx - 440) < 6, `tablet: ${after.tx - before.tx}`);
+    });
+    // A pen on a tablet follows the rules of a finger, so it has it too
+    await withTouch(1024, 768, "tablet", async (t) => {
+      const [x, y] = await t.background();
+      const before = await t.state();
+      const start = Date.now() / 1000 - 0.105;
+      await t.pen("mousePressed", x, y, start);
+      for (let i = 1; i <= 5; i++) await t.pen("mouseMoved", x + 40 * i, y, start + 0.02 * i);
+      await t.pen("mouseReleased", x + 200, y, start + 0.105);
+      const lifted = await t.state();
+      assert.ok(lifted.tx >= before.tx + 199 && lifted.tx < before.tx + 400, `pen, at the lift ${lifted.tx - before.tx}`);
+      await t.wait(2000);
+      const after = await t.state();
+      assert.ok(Math.abs(after.tx - before.tx - 440) < 6, `pen on a tablet: ${after.tx - before.tx}`);
+      assert.ok(Math.abs(after.ty - before.ty) < 1 && after.scale === before.scale);
     });
     // On desktop neither a finger nor the mouse has it
     await withTouch(1000, 700, "", async (t) => {

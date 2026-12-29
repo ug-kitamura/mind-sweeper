@@ -5,7 +5,7 @@ const path = require("node:path");
 
 module.exports = async ({
   step, shots, page, open, text, saves, notices, messages, shownMessages, settle, box, need, click, select, selected, key, type,
-  editing, retype, foldSize, fieldText, pan, fitInfo, assertFitted, resetView, diff, drag, SAMPLE, menus, pick,
+  editing, retype, foldSize, fieldText, pan, fitInfo, assertFitted, resetView, diff, drag, SAMPLE, menus, pick, action,
 }) => {
   // =====================================================================
   await open();
@@ -1752,6 +1752,30 @@ module.exports = async ({
     await click("line 1");
     assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 1);
     await key("Escape");
+    assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
+    // While presenting nothing is edited, so a click on the selected code expands and shrinks it, like a node with children.
+    // A click on it while another node is selected only selects it
+    await action("play").click();
+    await settle();
+    assert.equal(await selected(), "line 1");
+    await click("line 1");
+    assert.ok((await need("line 1")).cls.includes("is-expanded"));
+    await click("line 1");
+    assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
+    await click("マウス");
+    await click("line 1");
+    assert.equal(await selected(), "line 1");
+    assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
+    await click("line 1");
+    assert.ok((await need("line 1")).cls.includes("is-expanded"));
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 0);
+    await action("pause").click();
+    await settle();
+    // Back in the normal view the click edits again
+    await click("line 1");
+    assert.equal(await page.locator("textarea.mind-sweeper-block-field").count(), 1);
+    await key("Escape");
+    await key("Backspace");
     assert.ok(!(await need("line 1")).cls.includes("is-expanded"));
     await key("Backspace");
     assert.equal(await selected(), "マウス");

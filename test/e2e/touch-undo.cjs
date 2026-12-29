@@ -218,6 +218,110 @@ module.exports = async ({ step, withTouch, asked, paneMenu, menuOf, choose, hist
     });
   });
 
+  /** The zoom and the position are remembered rounded (0.001 of the zoom, 0.1 of a point of the map). */
+  const sameState = (now, then, label) => {
+    const near = Math.abs(now.tx - then.tx) < 2 && Math.abs(now.ty - then.ty) < 2 && Math.abs(now.scale - then.scale) < 0.001;
+    assert.ok(near, label + JSON.stringify([now, then]));
+    assert.deepEqual({ ...now, tx: 0, ty: 0, scale: 0 }, { ...then, tx: 0, ty: 0, scale: 0 }, label);
+  };
+  /** The titles of the folded nodes, in document order. */
+  const foldedOf = (t) =>
+    t.page.evaluate(() => {
+      const out = [];
+      const walk = (n) => {
+        if (n.collapsed && n.children.length) out.push(n.text);
+        n.children.forEach(walk);
+      };
+      let root = window.h.view.canvas.selected;
+      while (root.parent) root = root.parent;
+      walk(root);
+      return out;
+    });
+
+  await step("Collapse all and expand all from the header, the background menu, the pane menu and Obsidian's command are each one step of undo", async () => {
+    await withTouch(1000, 700, "", async (t) => {
+      const original = (await t.state()).text;
+      await clickNode(t, "キーボード");
+      await t.page.keyboard.press("Space");
+      await t.wait();
+      // Folding one node is not a step
+      assert.deepEqual(await paneMenuOff(t), ["元に戻す", "やり直す"]);
+      const command = (id) => t.page.evaluate((id) => {
+        const c = window.h.plugin.commands.find((c) => c.id === id);
+        if (c.checkCallback) c.checkCallback(false);
+        else c.callback();
+      }, id);
+      const fromMenu = async (title) => {
+        await rightClickBackground(t);
+        await choose(t, title);
+      };
+      const header = (icon) => t.page.locator(`.mock-action[data-icon="${icon}"]`).click();
+      const collapses = [
+        ["the header", () => header("chevrons-down-up")],
+        ["the background menu", () => fromMenu("すべて折りたたむ")],
+        ["the command", () => command("collapse-all")],
+      ];
+      for (const [name, press] of collapses) {
+        const before = await t.state();
+        await press();
+        await t.wait(400);
+        assert.deepEqual((await t.state()).selected, ["操作"], name);
+        assert.ok((await t.state()).nodes < before.nodes, name);
+        assert.deepEqual(await paneMenuOff(t), ["やり直す"], name);
+        await fromMenu("元に戻す");
+        await t.wait(400);
+        sameState(await t.state(), before, name);
+        assert.deepEqual(await foldedOf(t), ["キーボード"], name);
+        assert.deepEqual(await paneMenuOff(t), ["元に戻す"], name);
+      }
+      for (const [name, press] of [["the header", () => header("chevrons-up-down")], ["the background menu", () => fromMenu("すべて展開")], ["the command", () => command("expand-all")]]) {
+        const before = await t.state();
+        await press();
+        await t.wait(400);
+        assert.deepEqual(await foldedOf(t), [], name);
+        await paneMenu(t, "元に戻す");
+        await t.wait(400);
+        sameState(await t.state(), before, name);
+        await paneMenu(t, "やり直す");
+        await t.wait(400);
+        assert.deepEqual(await foldedOf(t), [], name);
+        await paneMenu(t, "元に戻す");
+        await t.wait(400);
+      }
+      assert.equal((await t.state()).text, original);
+    });
+  });
+
+  await step("Phone and tablet: collapse all lights Undo, the button brings the folds and the view back; nothing is offered during a presentation", async () => {
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        const collapse = () => (device === "phone" ? paneMenu(t, "すべて折りたたむ") : t.page.locator('.mock-action[data-icon="chevrons-down-up"]').click());
+        const before = await t.state();
+        assert.deepEqual(await dimmed(t), ["undo", "redo"], device);
+        await collapse();
+        await t.wait(400);
+        assert.ok((await t.state()).nodes < before.nodes, device);
+        assert.deepEqual(await dimmed(t), ["redo"], device);
+        await tapHistory(t, "undo");
+        await t.wait(400);
+        sameState(await t.state(), before, device);
+        assert.deepEqual(await dimmed(t), ["undo"], device);
+
+        await t.page.evaluate(() => window.h.view.setPresenting(true));
+        await t.wait(400);
+        await t.page.evaluate(() => window.h.view.canvas.run("collapseAll"));
+        await t.wait(400);
+        assert.equal((await historyButtons(t)).shown, false, device);
+        await t.page.evaluate(() => window.h.view.setPresenting(false));
+        await t.wait(400);
+        assert.deepEqual(await dimmed(t), ["redo"], device);
+        await tapHistory(t, "undo");
+        await t.wait(400);
+        assert.equal((await t.state()).nodes, before.nodes, device);
+      });
+    }
+  });
+
   await step("Pane menu: Undo and Redo work from it and are disabled when there is nothing, on desktop, a tablet and a phone", async () => {
     for (const [width, height, device] of [[1000, 700, ""], [820, 1180, "tablet"], [390, 844, "phone"]]) {
       await withTouch(width, height, device, async (t) => {

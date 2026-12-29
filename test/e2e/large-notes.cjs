@@ -1,7 +1,7 @@
 // The view after "Expand all" and "Collapse all", and a note with more than 1000 nodes (its first opening, and responsiveness).
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, page, open, text, settle, box, click, select, selected, key, fitInfo, assertFitted }) => {
+module.exports = async ({ step, page, open, text, settle, box, click, select, selected, key, fitInfo, assertFitted, saves }) => {
   // ---------- View after expand all and collapse all ----------
   /** Where the root sits in the pane: its left edge and the height of its center. */
   const rootSpot = () =>
@@ -145,6 +145,257 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     assert.ok(f.scale < 0.5, "倍率: " + f.scale);
     await key("Escape");
     await longSettle();
+  });
+
+  // ---------- Undo and redo of expand all and collapse all ----------
+  await open("?big=120");
+  /** Goes to the node written on that line of the note and centers it, as the outline does. */
+  const goTo = async (line) => {
+    const at = (await text()).split("\n").indexOf(line);
+    assert.ok(at >= 0, line);
+    await page.evaluate((n) => window.h.view.canvas.jumpToLine(n), at);
+    await longSettle();
+  };
+  /** Zooms around the middle of the pane to about this zoom. */
+  const zoomTo = async (to) => {
+    const { vw, vh, scale } = await fitInfo();
+    const left = await page.evaluate(() => document.querySelector(".mind-sweeper-root").getBoundingClientRect().x);
+    const top = await page.evaluate(() => document.querySelector(".mind-sweeper-root").getBoundingClientRect().y);
+    await page.mouse.move(left + vw / 2, top + vh / 2);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -Math.log(to / scale) / 0.0015);
+    await page.keyboard.up("Control");
+    await longSettle();
+    assert.ok(Math.abs((await fitInfo()).scale - to) < 0.002, "倍率: " + (await fitInfo()).scale);
+  };
+  /** The nodes that can be seen: where each is on the screen; and the zoom. */
+  const picture = () =>
+    page.evaluate(() => {
+      const nodes = {};
+      for (const el of document.querySelectorAll(".mind-sweeper-node")) {
+        const r = el.getBoundingClientRect();
+        nodes[el.children[3].textContent] = [r.left, (r.top + r.bottom) / 2];
+      }
+      return { scale: new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a, nodes };
+    });
+  const samePlace = (a, b) => Math.abs(a[0] - b[0]) < 2 && Math.abs(a[1] - b[1]) < 2;
+  const samePicture = (now, then, label) => {
+    assert.deepEqual(Object.keys(now.nodes).sort(), Object.keys(then.nodes).sort(), label + ": the nodes shown");
+    assert.ok(Math.abs(now.scale - then.scale) < 0.002, label + ": the zoom " + JSON.stringify([now.scale, then.scale]));
+    const off = Object.keys(now.nodes).filter((t) => !samePlace(now.nodes[t], then.nodes[t]));
+    assert.deepEqual(off, [], label + ": nodes at another place, like " + JSON.stringify([now.nodes[off[0]], then.nodes[off[0]]]));
+  };
+  /** Presses a key and records every frame: the zoom, and where the nodes that are not hidden are. */
+  const framesOf = async (command) =>
+    page.evaluate(
+      (name) =>
+        new Promise((resolve) => {
+          const seen = [];
+          const t0 = performance.now();
+          const snap = () => {
+            const nodes = {};
+            for (const el of document.querySelectorAll(".mind-sweeper-node")) {
+              if (getComputedStyle(el).visibility === "hidden") continue;
+              const r = el.getBoundingClientRect();
+              nodes[el.children[3].textContent] = [r.left, (r.top + r.bottom) / 2];
+            }
+            seen.push({ scale: new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a, nodes });
+            if (performance.now() - t0 < 600) requestAnimationFrame(snap);
+            else resolve(seen);
+          };
+          window.h.view.canvas.run(name);
+          requestAnimationFrame(snap);
+        }),
+      command,
+    );
+  /** Every frame shows either the picture from before or the one after: no other zoom, no node on its way, none at a wrong place. */
+  const onlyTwoPictures = (frames, before, after, label) => {
+    for (const [i, frame] of frames.entries()) {
+      const from = [before, after].find((p) => Math.abs(p.scale - frame.scale) < 0.002);
+      assert.ok(from, `${label}: frame ${i} has another zoom: ${frame.scale}`);
+      const off = Object.keys(frame.nodes).filter((t) => !from.nodes[t] || !samePlace(from.nodes[t], frame.nodes[t]));
+      assert.deepEqual(off, [], `${label}: frame ${i} shows nodes at a wrong place`);
+    }
+  };
+
+  await step("Undo of expand all brings back the folds, the zoom and the position, and redo the fitted map; no save is asked", async () => {
+    await goTo("## 節 0-1");
+    await key("Space");
+    await goTo("## 節 1-2");
+    await key("Space");
+    await zoomTo(1);
+    const asked = await saves();
+    const before = await picture();
+    assert.ok(before.nodes["節 1-2"] && !before.nodes["文 1-2-0 の内容を少し長めに書いておく。"]);
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await longSettle();
+    const expanded = await picture();
+    assert.ok(expanded.scale < 0.5 && expanded.nodes["文 1-2-0 の内容を少し長めに書いておく。"]);
+    await page.evaluate(() => window.h.view.canvas.focus());
+    await key("Control+z");
+    await longSettle();
+    samePicture(await picture(), before, "undo");
+    assert.equal(await selected(), "節 1-2");
+    await key("Control+Shift+z");
+    await longSettle();
+    samePicture(await picture(), expanded, "redo");
+    // The view is not fitted again after that, and the folds are the ones remembered for the note
+    await key("Control+z");
+    await longSettle();
+    samePicture(await picture(), before, "undo again");
+    assert.deepEqual(await page.evaluate(() => window.h.plugin.data.folds["検討メモ.md"]), ["章 0\t節 0-1", "章 1\t節 1-2"]);
+    assert.equal(await saves(), asked, "no save is asked");
+  });
+
+  await step("Undo of collapse all brings back the deep node, its selection and the zoom", async () => {
+    await goTo("- 文 1-1-3 の内容を少し長めに書いておく。");
+    await zoomTo(1.5);
+    const before = await picture();
+    await page.getByRole("button", { name: "すべて折りたたむ" }).click();
+    await longSettle();
+    assert.equal(await selected(), "章 1");
+    await page.evaluate(() => window.h.view.canvas.focus());
+    await key("Control+z");
+    await longSettle();
+    samePicture(await picture(), before, "undo");
+    assert.equal(await selected(), "文 1-1-3 の内容を少し長めに書いておく。");
+  });
+
+  await step("The view that was moved after the step comes back with redo", async () => {
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await longSettle();
+    await zoomTo(0.8);
+    await page.mouse.wheel(0, 150);
+    await longSettle();
+    const moved = await picture();
+    await page.evaluate(() => window.h.view.canvas.focus());
+    await key("Control+z");
+    await longSettle();
+    assert.ok(Math.abs((await fitInfo()).scale - 1.5) < 0.002);
+    await key("Control+Shift+z");
+    await longSettle();
+    samePicture(await picture(), moved, "redo");
+    await key("Control+z");
+    await longSettle();
+  });
+
+  await step("Undo and redo of expand all and collapse all show no zoom or place in between, also with text, tables and code that are rendered a moment later", async () => {
+    const plain = await text();
+    const rich = Array.from({ length: 12 }, (_, i) => `# Part ${i}\n\n- **bold ${i}** and [a link](https://example.com/a-long-address) and \`code\`\n  - ==mark== ${i}\n\n| a | b |\n| --- | --- |\n| ${i} | **x** |\n\n`).join("");
+    // [the note, the command]. Before "Expand all" everything is folded or a few nodes are; before "Collapse all" the map is open
+    for (const [note, command] of [[plain, "expandAll"], [plain, "collapseAll"], [rich, "expandAll"], [rich, "collapseAll"]]) {
+      if (note !== (await text())) {
+        await page.evaluate((v) => window.h.view.setViewData(v, true), note);
+        await longSettle();
+      }
+      if (note === rich && command === "expandAll") {
+        await goTo("# Part 5");
+        await key("Space");
+        await zoomTo(1.2);
+      }
+      const before = await picture();
+      await page.evaluate((name) => window.h.view.canvas.run(name), command);
+      await page.waitForTimeout(700);
+      const after = await picture();
+      const undone = await framesOf("undo");
+      samePicture(await picture(), before, command + " undone");
+      onlyTwoPictures(undone, after, before, command + " undone");
+      const redone = await framesOf("redo");
+      samePicture(await picture(), after, command + " redone");
+      onlyTwoPictures(redone, before, after, command + " redone");
+      await framesOf("undo");
+    }
+    await open("?big=120");
+    // Something to unfold for the steps below
+    for (const line of ["## 節 0-1", "## 節 1-2"]) {
+      await goTo(line);
+      await key("Space");
+    }
+    await goTo("- 文 1-1-3 の内容を少し長めに書いておく。");
+    await zoomTo(1.5);
+  });
+
+  await step("Undo right after expand all, before it is on the screen, and the same commands pressed quickly one after the other", async () => {
+    const before = await picture();
+    const quick = async (...names) => {
+      await page.evaluate((list) => list.forEach((name) => window.h.view.canvas.run(name)), names);
+      await page.waitForTimeout(700);
+      return picture();
+    };
+    samePicture(await quick("expandAll", "undo"), before, "expand all, undo");
+    samePicture(await quick("collapseAll", "undo"), before, "collapse all, undo");
+    const collapsed = await quick("collapseAll");
+    samePicture(await quick("undo", "redo"), collapsed, "undo, redo");
+    samePicture(await quick("undo", "redo", "undo"), before, "undo, redo, undo");
+    // A new press right after the undo decides the view
+    await quick("collapseAll");
+    await quick("undo", "expandAll");
+    assertFitted(await fitInfo(), "undo, expand all");
+    samePicture(await quick("undo"), before, "and the undo of that");
+  });
+
+  await step("A node centered by a jump just before the undo does not take the view", async () => {
+    await goTo("## 節 1-2");
+    await page.evaluate(() => window.h.view.canvas.run("fit"));
+    await longSettle();
+    const before = await picture();
+    await page.evaluate(() => window.h.view.canvas.run("expandAll"));
+    await longSettle();
+    await zoomTo(1);
+    const line = (await text()).split("\n").indexOf("## 節 1-2");
+    await page.evaluate((n) => {
+      window.h.view.canvas.jumpToLine(n);
+    }, line);
+    await page.waitForTimeout(250);
+    await page.evaluate(() => window.h.view.canvas.run("undo"));
+    await page.waitForTimeout(700);
+    samePicture(await picture(), before, "undo");
+  });
+
+  await step("Undo of an edit keeps the zoom and brings the node back into view, as before", async () => {
+    await goTo("## 節 0-3");
+    await zoomTo(1);
+    await key("Delete");
+    await goTo("## 節 1-3");
+    await key("Control+z");
+    await longSettle();
+    const f = await fitInfo();
+    assert.ok(Math.abs(f.scale - 1) < 0.002);
+    assert.equal(await selected(), "節 0-3");
+    const b = await box("節 0-3");
+    assert.ok(b.x > 0 && b.y > 0 && b.x < f.vw && b.y < 820, JSON.stringify(b));
+  });
+
+  await step("Collapse all during a presentation: undo does nothing there, and brings the folds back after it", async () => {
+    await page.evaluate(() => {
+      window.h.view.setViewData("# A\n\n<!-- memo -->\n\n- a1\n  - a2\n\n# B\n\n- b1\n", true);
+      window.h.view.canvas.focus();
+    });
+    await longSettle();
+    await select("A");
+    await key("Space");
+    await select("b1");
+    await page.getByRole("button", { name: "プレゼンモードを開始" }).click();
+    await longSettle();
+    await page.getByRole("button", { name: "すべて折りたたむ" }).click();
+    await longSettle();
+    const collapsed = await picture();
+    await page.evaluate(() => window.h.view.canvas.focus());
+    await key("Control+z");
+    await longSettle();
+    samePicture(await picture(), collapsed, "nothing in the presentation");
+    await key("Escape");
+    await longSettle();
+    assert.equal(await box("b1"), null);
+    await key("Control+z");
+    await longSettle();
+    assert.ok(await box("b1"));
+    assert.equal(await box("a1"), null);
+    assert.equal(await selected(), "b1");
+    await select("A");
+    await key("Space");
+    assert.ok(await box("a1"));
+    assert.ok(await box("<!-- memo -->"), "the comment is shown");
   });
 
   await open("?big=300");

@@ -279,6 +279,36 @@ module.exports = async ({ step, page, open, text, saves, settle, select, selecte
     assert.deepEqual(await outlineFolded(), []);
   });
 
+  await step("Outline folds: undo and redo of collapse all on the map", async () => {
+    await select("操作");
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), ["操作"]);
+    const savesBefore = await saves();
+    await page.evaluate(() => window.h.view.canvas.collapseAll());
+    assert.deepEqual(await outlineFolded(), ["仕様", "操作", "今後"]);
+    await key("Control+z");
+    assert.deepEqual(await outlineFolded(), ["操作"]);
+    assert.deepEqual(await mapFolded(), ["操作"]);
+    await key("Control+Shift+z");
+    assert.deepEqual(await outlineFolded(), ["仕様", "操作", "今後"]);
+    await key("Control+z");
+    assert.equal(await saves(), savesBefore);
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+  });
+
+  await step("Outline folds: the color of the heading jumped to goes when an undo selects another node", async () => {
+    const painted = () => page.evaluate(() => window.h.view.canvas.parts.finder.jumped !== null);
+    await select("目的");
+    await page.evaluate(() => window.h.view.canvas.collapseAll());
+    await choose("マウス");
+    assert.equal(await selected(), "マウス");
+    assert.equal(await painted(), true);
+    await key("Control+z");
+    assert.equal(await selected(), "目的");
+    assert.equal(await painted(), false);
+  });
+
   await step("Outline folds: a fold in the outline folds that node on the map, moves the selection out of it, shows it and is remembered", async () => {
     await select("ドラッグで移動");
     const savesBefore = await saves();

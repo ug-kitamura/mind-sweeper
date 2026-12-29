@@ -1,0 +1,41 @@
+## 1. Before the change
+
+- [x] 1.1 Measure main on the test harness (8,322 nodes): panning, zooming, folding, arrow keys, "Expand all", with a trace of where the time goes
+- [x] 1.2 Prototype `display: none` outside the pane and measure again
+- [x] 1.3 Measure "not appending the empty parts of a node" (dropped)
+- [ ] 1.4 Measure 0.2.2 in the real Obsidian on a PC with a generated note of the same size (frame intervals while panning and zooming, time of "Expand all")
+
+## 2. Rules
+
+- [ ] 2.1 `src/ui/rules/camera.ts`: `MANY_NODES` (400, moved from `ANIMATION_NODE_LIMIT`), `DRAW_MARGIN`, `drawnArea`, `touches`, the box of a branch
+- [ ] 2.2 `test/camera.test.ts`: the area at several zooms and positions, boxes that touch and do not touch, a branch whose ends are both outside but that crosses the area
+
+## 3. Parts
+
+- [ ] 3.1 `stage.ts`: the new fields of `NodeView`
+- [ ] 3.2 `parts/drawn-area.ts` and `DrawnPort` in `ports/parts.ts`; wired in `mind-map.ts`
+- [ ] 3.3 `viewport.ts`: the pass at the end of `applyTransform`; `reveal` and `center` use the size the layout read
+- [ ] 3.4 `layout-runner.ts`: measure only what is drawn, clear the flags, write only places that changed, put off the write for nodes that are not drawn, the pass after `place`
+- [ ] 3.5 `node-renderer.ts`: keep `is-outside` in `sync`, write `className` only when it differs, set the flags, the observer rule, `setOptions` flags everything, `setExporting` draws everything
+- [ ] 3.6 `edges.ts`: write `d` and `class` only when they differ; the class on paths outside the area
+- [ ] 3.7 `pointer/carry.ts`: skip nodes that are not drawn
+- [ ] 3.8 `search-controller.ts`: paint the marks again when a node is drawn again (touch devices)
+- [ ] 3.9 `styles.css`: `.is-outside`
+
+## 4. Tests
+
+- [ ] 4.1 `test/e2e/large-notes.cjs`: every scenario of the spec delta (drawn count after "Expand all" at 100%, no hole while panning by wheel and by dragging, zooming out, a small map, folding below the number, the same fit and places as with everything drawn, a jump, arrow keys past the edge, the node being edited, a crossing branch, a change outside the pane, the export, a node with a picture)
+- [ ] 4.2 A touch step: the carried label finds its target on a large map; the painted marks appear on a node that comes into the pane
+- [ ] 4.3 Lint, build, structure check, unit tests and the whole interaction suite pass
+- [ ] 4.4 `node test/compare-builds.cjs origin/main`: no difference on ordinary maps (differences only in steps on maps with more than 400 shown nodes, each explained)
+- [ ] 4.5 Measure again with `bench.cjs` and put the numbers in `design.md` and `docs/design-notes.md`
+
+## 5. Real app
+
+- [ ] 5.1 A trial build in the real Obsidian on a PC: the same measurement as 1.4, and the list of `docs/verification.md` number 45
+- [ ] 5.2 `docs/design-notes.md` (Look) and `docs/verification.md`
+
+## 6. Finish
+
+- [ ] 6.1 Review
+- [ ] 6.2 Archive this change

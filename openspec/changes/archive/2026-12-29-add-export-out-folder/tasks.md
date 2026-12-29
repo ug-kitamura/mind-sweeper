@@ -7,4 +7,4 @@
 - [x] 5 Interaction tests (`test/e2e/export.cjs`), harness (`createFolder`)
 - [x] 6 Documents: README (both), `docs/design-notes.md`, `docs/verification.md`
 - [x] 7 Lint, build, structure check, unit tests and interaction tests pass
-- [ ] 8 The author tries the trial build; then archive this change
+- [x] 8 The author tries the trial build; then archive this change

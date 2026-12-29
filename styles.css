@@ -1146,6 +1146,19 @@ button:is(
   background-color: rgba(255, 138, 0, 0.5);
 }
 
+/* The same orange where the browser paints no highlight on text that cannot be selected (a phone and a tablet): rectangles drawn by the
+   map behind the text of a node, above the node's own ground */
+.mind-sweeper-has-text-marks {
+  isolation: isolate;
+}
+
+.mind-sweeper-text-mark {
+  position: absolute;
+  z-index: -1;
+  background-color: rgba(255, 138, 0, 0.5);
+  pointer-events: none;
+}
+
 /* ---- Image and video thumbnails. Lined up on the same line after the text ---- */
 
 .mind-sweeper-media {

@@ -28,6 +28,7 @@ const AREAS = [
   "touch-undo",
   "touch-edit",
   "touch-carry",
+  "touch-marks",
   "touch-keyboard",
 ];
 

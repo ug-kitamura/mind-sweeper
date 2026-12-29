@@ -4,6 +4,7 @@ import type { CommandsPort, FinderPort, InputPort, KeysPort } from "../ports/par
 import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
 import { SearchBar } from "../widgets/search-bar";
+import { clearTextMarks, drawTextMarks } from "../widgets/text-marks";
 
 type Needs = {
   input: Pick<InputPort, "editing" | "focus">;
@@ -83,17 +84,37 @@ export class SearchController implements FinderPort {
 
   /** Paints the whole text of the node jumped to, or removes the color when there is none. The node being edited is not painted. */
   private paintJump(): void {
+    if (this.stage.profile.drawsTextMarks) return this.drawMarks();
     const win = this.stage.win as unknown as HighlightWindow;
     const registry = win.CSS?.highlights;
     if (!registry || !win.Highlight) return;
+    const range = this.jumpRange();
+    if (range) registry.set(JUMP_HIGHLIGHT, new win.Highlight(range));
+    else registry.delete(JUMP_HIGHLIGHT);
+  }
+
+  /** The whole text of the node jumped to, if it is shown and not being edited. */
+  private jumpRange(): Range | null {
     const view = this.jumpId === null ? undefined : this.stage.views.get(this.jumpId);
-    if (!view || this.to.input.editing?.id === this.jumpId) {
-      registry.delete(JUMP_HIGHLIGHT);
-      return;
-    }
+    if (!view || this.to.input.editing?.id === this.jumpId) return null;
     const range = view.titleEl.ownerDocument.createRange();
     range.selectNodeContents(view.titleEl);
-    registry.set(JUMP_HIGHLIGHT, new win.Highlight(range));
+    return range;
+  }
+
+  /**
+   * Where the browser does not paint a highlight (`drawsTextMarks`): draws both colors as rectangles behind the text, all of them again.
+   * The keyword is not drawn in the node jumped to, whose whole text is already orange (highlights do not add up either).
+   */
+  private drawMarks(): void {
+    clearTextMarks(this.stage.world);
+    const jump = this.jumpRange();
+    const jumpView = jump && this.jumpId !== null ? this.stage.views.get(this.jumpId) : undefined;
+    for (const [id, ranges] of this.hitRanges()) {
+      const view = this.stage.views.get(id);
+      if (view && view !== jumpView) drawTextMarks(view.el, view.titleEl, ranges);
+    }
+    if (jump && jumpView) drawTextMarks(jumpView.el, jumpView.titleEl, [jump]);
   }
 
   /** Shows the search bar and focuses its input. If editing, commits first. */
@@ -148,19 +169,25 @@ export class SearchController implements FinderPort {
    * The node being edited is not painted. Does nothing where the API is unavailable.
    */
   private paintHits(): void {
+    if (this.stage.profile.drawsTextMarks) return this.drawMarks();
     const win = this.stage.win as unknown as HighlightWindow;
     const registry = win.CSS?.highlights;
     if (!registry || !win.Highlight) return;
+    const ranges = [...this.hitRanges().values()].flat();
+    if (ranges.length) registry.set(SEARCH_HIGHLIGHT, new win.Highlight(...ranges));
+    else registry.delete(SEARCH_HIGHLIGHT);
+  }
+
+  /** The places that match the search text in each visible node, while the bar is showing. */
+  private hitRanges(): Map<number, Range[]> {
+    const found = new Map<number, Range[]>();
     const query = this.search.query.toLowerCase();
-    if (!query || !this.hits.length) {
-      registry.delete(SEARCH_HIGHLIGHT);
-      return;
-    }
+    if (!this.search.isOpen || !query) return found;
     const doc = this.stage.root.ownerDocument;
-    const ranges: Range[] = [];
     for (const id of this.hits) {
       const view = this.stage.views.get(id);
       if (!view || this.to.input.editing?.id === id) continue;
+      const ranges: Range[] = [];
       const texts = doc.createTreeWalker(view.titleEl, 4 /* NodeFilter.SHOW_TEXT */);
       for (let n = texts.nextNode(); n; n = texts.nextNode()) {
         const text = (n.nodeValue ?? "").toLowerCase();
@@ -171,7 +198,8 @@ export class SearchController implements FinderPort {
           ranges.push(range);
         }
       }
+      if (ranges.length) found.set(id, ranges);
     }
-    registry.set(SEARCH_HIGHLIGHT, new win.Highlight(...ranges));
+    return found;
   }
 }

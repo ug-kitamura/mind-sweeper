@@ -55,6 +55,11 @@ export interface DeviceProfile {
   help: readonly ("gestures" | "keys")[];
   /** The name of the help: its title, its button and its item in the menu. */
   helpName: StringKey;
+  /**
+   * The orange of the search keyword and of a node jumped to is drawn by the map as rectangles behind the text, not by the browser as a CSS
+   * highlight. The map's text cannot be selected, and WebKit (Obsidian on an iPhone and an iPad) paints no highlight on such text.
+   */
+  drawsTextMarks: boolean;
   /** The classes put on the root of the map, for `styles.css`. `mind-sweeper-touch`: the things that are pressed are larger. */
   rootClasses: readonly string[];
   /**
@@ -88,6 +93,7 @@ export const DEVICES: Record<Device, DeviceProfile> = {
     avoidsBottomBar: false,
     help: ["keys"],
     helpName: "helpTitle",
+    drawsTextMarks: false,
     rootClasses: [],
     paneClasses: [],
   },
@@ -108,6 +114,7 @@ export const DEVICES: Record<Device, DeviceProfile> = {
     avoidsBottomBar: true,
     help: ["gestures", "keys"],
     helpName: "helpControls",
+    drawsTextMarks: true,
     rootClasses: ["mind-sweeper-touch"],
     paneClasses: ["mind-sweeper-mobile"],
   },
@@ -128,6 +135,7 @@ export const DEVICES: Record<Device, DeviceProfile> = {
     avoidsBottomBar: true,
     help: ["gestures"],
     helpName: "helpControls",
+    drawsTextMarks: true,
     rootClasses: ["mind-sweeper-touch"],
     paneClasses: ["mind-sweeper-phone", "mind-sweeper-mobile"],
   },

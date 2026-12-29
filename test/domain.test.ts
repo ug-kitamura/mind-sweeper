@@ -24,7 +24,7 @@ import {
 } from "../src/domain/selection";
 import { findMatches, nextMatch } from "../src/domain/search";
 import { hidesWhenPresenting, markComments } from "../src/domain/comments";
-import { applyFolds, foldKey, foldedPaths } from "../src/domain/folds";
+import { LARGE_NOTE_NODES, applyFolds, foldForFirstOpening, foldKey, foldedPaths } from "../src/domain/folds";
 import {
   hasBadNameChars,
   importName,
@@ -331,6 +331,54 @@ test("Folds: nodes with the remembered names are folded when reopened", () => {
   const again = load();
   applyFolds(again.root, []);
   assert.deepEqual(foldedPaths(again.root), []);
+});
+
+/** A note of chapters (level 1), sections (level 2), items (level 3) and one note under the first item of each section (level 4). */
+const sized = (chapters: number, sections: number, items: number): string => {
+  const lines: string[] = [];
+  for (let i = 0; i < chapters; i++) {
+    lines.push("# C" + i, "");
+    for (let j = 0; j < sections; j++) {
+      lines.push("## S" + i + "-" + j, "");
+      for (let k = 0; k < items; k++) lines.push("- I" + i + "-" + j + "-" + k);
+      lines.push("  - N" + i + "-" + j, "");
+    }
+  }
+  return lines.join("\n") + "\n";
+};
+const countNodes = (doc: MapDoc): number => docOrder(doc.root).length - 1;
+
+test("Folds: a large note opened for the first time is unfolded down to the second level only", () => {
+  // 10 chapters x (1 + 10 sections x (1 + 9 items + 1 note)) = 1110 nodes
+  const doc = load(sized(10, 10, 9));
+  assert.equal(countNodes(doc), 1110);
+  assert.equal(foldForFirstOpening(doc.root), true);
+  assert.equal(doc.root.collapsed, false);
+  // Chapters stay unfolded, so the sections show. Sections and every deeper node with children are folded
+  assert.equal(find(doc, "C3").collapsed, false);
+  assert.equal(find(doc, "S3-4").collapsed, true);
+  assert.equal(find(doc, "I3-4-8").collapsed, true, "the item that has the note under it");
+  assert.equal(find(doc, "I3-4-0").collapsed, false, "no children, no fold");
+  assert.equal(foldedPaths(doc.root).length, 200);
+});
+
+test("Folds: the threshold is more than 1000 nodes, the root not counted", () => {
+  assert.equal(LARGE_NOTE_NODES, 1000);
+  // 10 x (1 + 9 x 11) = 1000 nodes: not large
+  const at = load(sized(10, 9, 9));
+  assert.equal(countNodes(at), 1000);
+  assert.equal(foldForFirstOpening(at.root), false);
+  assert.deepEqual(foldedPaths(at.root), []);
+  const over = load(sized(10, 9, 9) + "\n# One more\n");
+  assert.equal(countNodes(over), 1001);
+  assert.equal(foldForFirstOpening(over.root), true);
+});
+
+test("Folds: a large note with only two levels has nothing to fold", () => {
+  const lines: string[] = [];
+  for (let i = 0; i < 1100; i++) lines.push("- item " + i);
+  const doc = load(lines.join("\n") + "\n");
+  assert.equal(foldForFirstOpening(doc.root), false);
 });
 
 test("File names: characters that cannot be used", () => {

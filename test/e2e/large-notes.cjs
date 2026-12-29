@@ -1,7 +1,7 @@
-// The view after "Expand all" and "Collapse all", and a note with more than 1000 nodes.
+// The view after "Expand all" and "Collapse all", and a note with more than 1000 nodes (its first opening, and responsiveness).
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, page, open, text, settle, box, click, select, key, fitInfo, assertFitted }) => {
+module.exports = async ({ step, page, open, text, settle, box, click, select, selected, key, fitInfo, assertFitted }) => {
   // ---------- View after expand all and collapse all ----------
   /** Where the root sits in the pane: its left edge and the height of its center. */
   const rootSpot = () =>
@@ -162,6 +162,54 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, ke
 
   // ---------- Large notes ----------
   await open("?big=1300");
+  const shown = () => page.locator(".mind-sweeper-node").count();
+  const storedFolds = () => page.evaluate(() => window.h.plugin.data.folds["検討メモ.md"]);
+  const reopen = () => page.evaluate(() => window.h.view.setViewData(window.h.view.getViewData(), true));
+  await step("A note with more than 1000 nodes opened for the first time shows two levels, says so, and is fitted", async () => {
+    // 21 chapters, each with 4 sections, plus the root
+    assert.equal(await shown(), 1 + 21 + 21 * 4);
+    assert.ok(await box("節 0-0"), "2 階層目は見える");
+    assert.equal(await box("文 0-0-0 の内容を少し長めに書いておく。"), null, "3 階層目は畳まれている");
+    // The message is shown while the note is loaded, before the harness starts recording messages, so read the screen
+    assert.ok((await page.locator(".mind-sweeper-toast").allTextContents()).some((m) => m.includes("2 階層目まで")), "右下の知らせ");
+    const f = await fitInfo();
+    assert.ok(f.scale >= 0.5 && f.scale <= 1, "初めて開いたときの倍率: " + f.scale);
+    // What is folded is remembered right away
+    assert.ok((await storedFolds()).length > 21 * 4 - 1, "畳みの覚え");
+  });
+
+  await step("Unfolding one branch of it shows one more level only", async () => {
+    // The section is above the pane at this zoom, so go to its line as the outline does
+    await page.evaluate(() => window.h.view.canvas.jumpToLine(2));
+    await settle();
+    assert.equal(await selected(), "節 0-0");
+    await page.keyboard.press("ArrowRight");
+    await settle();
+    assert.ok(await box("文 0-0-0 の内容を少し長めに書いておく。"));
+    assert.equal(await box("補足 0-0-0"), null, "その下はまだ畳まれている");
+    assert.equal(await shown(), 1 + 21 + 21 * 4 + 6);
+  });
+
+  await step("Reopened, it is as it was left, and no message is shown again", async () => {
+    await page.evaluate(() => (window.h.log.toasts.length = 0));
+    await reopen();
+    await longSettle();
+    assert.equal(await shown(), 1 + 21 + 21 * 4 + 6);
+    assert.deepEqual(await page.evaluate(() => window.h.log.toasts), []);
+  });
+
+  await step("After expand all, the empty list of folds is remembered and the note reopens fully unfolded", async () => {
+    await page.getByRole("button", { name: "すべて展開" }).click();
+    await longSettle();
+    const all = await shown();
+    assert.ok(all > 1000, "ノード数: " + all);
+    assert.deepEqual(await storedFolds(), []);
+    await reopen();
+    await longSettle();
+    assert.equal(await shown(), all);
+    assert.deepEqual(await page.evaluate(() => window.h.log.toasts), []);
+  });
+
   await step("Even in a note with more than 1000 nodes, keys respond at once", async () => {
     const count = await page.locator(".mind-sweeper-node").count();
     assert.ok(count > 1000, "ノード数: " + count);

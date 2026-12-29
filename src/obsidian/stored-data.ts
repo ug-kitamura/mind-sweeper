@@ -11,7 +11,7 @@ export interface PluginData extends MapOptions {
   exportTo: ExportTarget;
   /** The language of the strings. auto follows Obsidian's language. */
   language: LanguageSetting;
-  /** The folded nodes, per file. */
+  /** The folded nodes, per file. A file that was opened as a map has an entry, empty when nothing is folded. */
   folds: Record<string, string[]>;
   /** The zoom, position and selected node, per file. */
   views: Record<string, ViewState>;
@@ -78,10 +78,13 @@ export class StoredData {
     return this.write(this.data);
   }
 
-  /** Remembers the folded nodes of that note. Forgets them when empty. */
+  /**
+   * Remembers the folded nodes of that note. An empty list is remembered too: a note with no entry was never opened as a map,
+   * and only such a note is folded by its size when it is opened.
+   */
   setFolds(path: string, folds: string[]): void {
     delete this.data.folds[path];
-    if (folds.length) this.data.folds[path] = folds;
+    this.data.folds[path] = folds;
     trim(this.data.folds);
     this.saveSoon();
   }

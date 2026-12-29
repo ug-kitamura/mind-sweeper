@@ -26,6 +26,14 @@
 - [x] 3b.4 Test gaps: the selected node brought into view when no view comes back (screen), the waiting view dropped by a bulk press (`fitOnLayout`), several selected nodes painted again after the undo (screen), "Expand all" in the tablet scenario of the presentation
 - [x] 3b.5 All checks of 4.1 and 4.2 again
 
+## 3c. Third cycle (after the second review)
+
+- [ ] 3c.1 `ui/mind-map.ts`: every undo or redo of a bulk step asks for the fitting layout with the wait; without a view, also `layout.show(selected)`, so the node is brought into view in that layout after the first-opening fit
+- [ ] 3c.2 Interaction tests on a long note with tables and code and a node far down selected: the press during a presentation undone after it, and the press while a fit is waiting undone; the selected node inside the pane after the drawing settles (also with a slow renderer), the zoom between the limits of a first opening; the existing tests of the unknown view updated to the new rule
+- [ ] 3c.3 A test that fails without `handedBack = null` in `Viewport.reset` (a view handed back while the pane is hidden, then another note is loaded), if it can be written on the harness; otherwise say why
+- [ ] 3c.4 `docs/design-notes.md`, item 44 of `docs/verification.md`
+- [ ] 3c.5 All checks of 4.1 and 4.2 again
+
 ## 4. Checks
 
 - [x] 4.1 `npm run lint`, `npm run build`, `npm run check:structure`, `npm run check:privacy`, `npm run test:unit`, `npm run test:e2e`

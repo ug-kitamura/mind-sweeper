@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: View after undoing expand all or collapse all
-"Undo" of an "Expand all" or "Collapse all" step MUST also put the view back: the zoom, and the point of the map at the center of the pane, as they were just before the step. "Redo" of such a step MUST put the view back as it was when "Undo" was asked. Nodes that come back MUST NOT be shown at another place or zoom first. When that view is not known, the selected node MUST be brought into view instead. For every other step the view MUST behave as before.
+"Undo" of an "Expand all" or "Collapse all" step MUST also put the view back: the zoom, and the point of the map at the center of the pane, as they were just before the step. "Redo" of such a step MUST put the view back as it was when "Undo" was asked. Nodes that come back MUST NOT be shown at another place or zoom first. When that view is not known, the map MUST be fitted like a note opened for the first time, with the selected node in view. Other steps keep their view rule.
 
 #### Scenario: Undo expand all
 - **WHEN** a map with folded branches is shown at 100% with a node away from the root at the center, "Expand all" is pressed (the whole map is fitted at a smaller zoom) and then `Ctrl+Z`
@@ -21,11 +21,11 @@
 
 #### Scenario: Undo and redo before the nodes are placed
 - **WHEN** "Expand all" is pressed on a map shown at 120%, and `Ctrl+Z` and then `Ctrl+Shift+Z` are pressed before the unfolded nodes are placed
-- **THEN** everything is unfolded, the selected node is in view, and the map is not left at the zoom and position it had before "Expand all"
+- **THEN** everything is unfolded, the map is fitted like a note opened for the first time with the selected node in view, and it is not left at the zoom and position it had before "Expand all"
 
 #### Scenario: The view is not known
-- **WHEN** "Collapse all" is pressed while the view is not known, and then `Ctrl+Z`
-- **THEN** the folds and the selection return and the selected node is brought into view
+- **WHEN** on a long note with tables and code a node far down is selected, "Collapse all" is pressed while the view is not known, and then `Ctrl+Z`
+- **THEN** the folds and the selection return, the map is fitted like a note opened for the first time (between 50% and 100% on desktop), and the selected node is inside the pane once the tables and code are drawn
 
 #### Scenario: Undo of an edit
 - **WHEN** a node is deleted and `Ctrl+Z` is pressed

@@ -25,7 +25,7 @@
 
 #### Scenario: The view is not known
 - **WHEN** on a long note with tables and code a node far down is selected, "Collapse all" is pressed while the view is not known, and then `Ctrl+Z`
-- **THEN** the folds and the selection return, the map is fitted like a note opened for the first time (between 50% and 100% on desktop), and the selected node is inside the pane once the tables and code are drawn
+- **THEN** the folds and the selection return, the map is fitted like a note opened for the first time (between 50% and 100% on desktop), and the selected node is inside the pane, as long as the tables and code are drawn within the wait that "Expand all" allows for drawing (0.3 seconds)
 
 #### Scenario: Undo of an edit
 - **WHEN** a node is deleted and `Ctrl+Z` is pressed

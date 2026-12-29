@@ -271,8 +271,9 @@ export class Commands implements CommandsPort {
 
   private setAllCollapsed(collapsed: boolean): void {
     this.editor.settleInput("foldAll");
-    // Read before the fit is asked for: from then on the view is the one of the command
-    const view = this.to.viewport.getViewState();
+    // Read before the fit is asked for: from then on the view is the one of the command. The view of a presentation is not for the
+    // normal pane, where the step will be undone
+    const view = this.editor.readOnly ? null : this.to.viewport.getViewState();
     // Unfolded nodes are rendered a moment later. Fitting before that would show one zoom and then another
     this.to.layout.requestFit(collapsed ? 0 : UNFOLD_RENDER_WAIT_MS);
     this.editor.setAllCollapsed(collapsed, view);

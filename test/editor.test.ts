@@ -1033,6 +1033,36 @@ test("A step of folds alone is kept with the other records when the note is left
   assert.deepEqual(next.foldedPaths(), folded);
 });
 
+test("The root keeps the file name it has now: undo and redo after a rename do not bring back the old name", () => {
+  const { ed, find } = setup();
+  ed.toggleCheck(find("b1"));
+  ed.setAllCollapsed(true);
+  ed.setRootTitle("New name");
+  const title = (): string => ed.root.text;
+  ed.undo();
+  assert.deepEqual([title(), ed.foldedPaths()], ["New name", []]);
+  ed.undo();
+  assert.deepEqual([title(), ed.text()], ["New name", SAMPLE]);
+  ed.redo();
+  ed.redo();
+  assert.equal(title(), "New name");
+  // Renamed while the map showed something else: the kept records hold the old name
+  const kept = ed.keepHistory();
+  const left = ed.text();
+  const next = new Editor(() => {});
+  next.setDefaultIndent("space2");
+  next.load(left, "Newer name", { reset: true, history: kept });
+  next.undo();
+  next.undo();
+  assert.deepEqual([next.root.text, next.text()], ["Newer name", SAMPLE]);
+  // A command that cannot be done goes back to its own record; so does a new node that is dropped
+  next.redo();
+  const made = next.addChild(next.root.children[0]).id as number;
+  next.setRootTitle("Newest name");
+  next.finishLine(made, { shown: "- ", text: "- ", commit: false, explicit: false });
+  assert.deepEqual([next.has(made), next.root.text], [false, "Newest name"]);
+});
+
 test("Revealing and selecting a node inside a fold: the unfolding is remembered when jumping from search, not when starting to edit", () => {
   const { ed, find, take, sel } = setup();
   ed.toggleFold(find("A"));

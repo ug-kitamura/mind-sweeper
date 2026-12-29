@@ -411,7 +411,9 @@ export abstract class EditorState {
   }
 
   protected restore(snap: Snapshot): void {
+    const title = this.doc.root.text;
     this.doc.root = cloneTree(snap.root);
+    this.doc.root.text = title; // The file name: never from a record, because the file may have been renamed since
     this.doc.indent = snap.indent;
     relink(this.doc.root);
     this.nodes = indexNodes(this.doc.root);

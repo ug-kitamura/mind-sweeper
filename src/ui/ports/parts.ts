@@ -68,8 +68,11 @@ export interface ViewportPort {
   releaseCenter(): void;
   /** The current zoom, position and selection. A view waiting to be put back counts as the current one. null when not on screen, and while a fit is waiting. */
   getViewState(): ViewState | null;
-  /** Puts this view back on the next layout, instead of the fit requested for it (`LayoutPort.requestFit`). */
-  returnTo(view: MapView): void;
+  /**
+   * Puts this view back on the next layout, instead of the fit requested for it (`LayoutPort.requestFit`). null drops one given here
+   * before that is still waiting, but not the remembered view of a note that is being loaded.
+   */
+  returnTo(view: MapView | null): void;
   /** On the first layout after opening or after a requested fit, restores the previous view state. If there is none, fits everything. */
   restoreOrFit(width: number, height: number): void;
   /** Reports the pane's size on every layout. If the size changed, the point seen at the center stays at the center. */

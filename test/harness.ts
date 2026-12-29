@@ -251,6 +251,10 @@ async function start() {
       },
       getAbstractFileByPath: (path: string) => (log.created.includes(path) ? { path } : null),
       getMarkdownFiles: () => NOTES,
+      createFolder: async (path: string) => {
+        log.created.push(path);
+        log.folders.push(path);
+      },
       // Make imported files findable by name
       createBinary: async (path: string, data: ArrayBuffer) => {
         const name = path.replace(/^.*\//, "");

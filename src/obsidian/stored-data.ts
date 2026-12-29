@@ -1,10 +1,10 @@
 import { debounce } from "obsidian";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
+import { EXPORT_TARGETS, ExportTarget } from "../domain/names";
 import type { MapOptions, ViewState } from "../ui/ports/host";
 import { LANGUAGE_SETTINGS, LanguageSetting } from "../ui/rules/i18n";
 
 /** The export location. note: the same folder as the note; ask: show a save dialog every time. */
-export type ExportTarget = "note" | "ask";
 
 /** What is remembered in `data.json`. The names and shapes of the fields stay the same as in earlier versions of `data.json`. */
 export interface PluginData extends MapOptions {
@@ -66,6 +66,8 @@ export class StoredData {
     };
     // An unknown indent (from a hand-edited data.json, for example) goes back to the default
     if (!INDENT_UNITS.includes(this.data.defaultIndent)) this.data.defaultIndent = DEFAULT_INDENT;
+    // An unknown export location goes back to the note's folder
+    if (!EXPORT_TARGETS.includes(this.data.exportTo)) this.data.exportTo = "note";
     // An unknown language goes back to "Follow Obsidian"
     if (!LANGUAGE_SETTINGS.includes(this.data.language)) this.data.language = "auto";
     // The "node direction" of earlier versions is not used (nodes go to the right only). The maximum width changed from px to characters

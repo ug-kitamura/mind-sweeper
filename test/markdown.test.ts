@@ -19,7 +19,7 @@ import {
 import { findMedia, mediaKind, mediaName, stripMedia } from "../src/domain/media";
 import { autolink, mapProseLines } from "../src/domain/links";
 import { buildPdf, pixelRatioFor } from "../src/ui/widgets/export-image";
-import { exportName } from "../src/domain/names";
+import { EXPORT_TARGETS, exportFolder, exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
 import { IndentUnit, MAX_LEVEL, MapDoc, MapNode, NodeKind, isBlock, levelOf, sameTree, walk } from "../src/domain/tree";
 import { applyLine, insertChild, insertSibling, moveNode, pasteNodes, removeNode, reorder, settle, toggleCheck } from "../src/domain/operations";
@@ -1500,6 +1500,18 @@ function randomEdits(rules: boolean): void {
 test("After random edits too, writing out and re-parsing gives the same tree", () => randomEdits(false));
 
 test("Random edits with rules mixed in: the written text does not change when re-parsed, and the re-parsed tree no longer changes", () => randomEdits(true));
+
+test("Export location: only the choice 'out' leaves the note's folder, for the folder out beside the note", () => {
+  // The order is the order shown in the settings
+  assert.deepEqual([...EXPORT_TARGETS], ["note", "out", "ask"]);
+  assert.equal(exportFolder("メモ/検討", "note"), "メモ/検討");
+  assert.equal(exportFolder("メモ/検討", "out"), "メモ/検討/out");
+  // Without a dialog, "ask" saves beside the note
+  assert.equal(exportFolder("メモ/検討", "ask"), "メモ/検討");
+  // A note at the top of the vault
+  assert.equal(exportFolder("", "out"), "out");
+  assert.equal(exportFolder("", "note"), "");
+});
 
 test("Export names: the note's name for the whole map, 'note name - node text' for a branch", () => {
   assert.equal(exportName("検討メモ", null), "検討メモ");

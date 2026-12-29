@@ -257,7 +257,7 @@ You can assign hotkeys of your choice in Obsidian's settings to switching to the
 | Characters per line (full-width) | 50 | Longer text wraps inside the node. Two half-width characters (such as Latin letters) count as one |
 | Maximum height of code, quotes and tables | 220px | Taller ones are shown only partway. Set 0 to always show them in full |
 | Animation | On | Animates node positions when you add or fold nodes, and fades the messages at the bottom right of the map in and out |
-| Export location | Same folder as the note | "Ask every time" opens a dialog for choosing where to save |
+| Export location | Same folder as the note | "The out folder beside the note" saves in a folder named `out` in the note's folder (created when it does not exist). "Ask every time" opens a dialog for choosing where to save |
 | Default indentation | Tab | The indentation used when a child is first written under an item in a note that has no indented lines yet (Tab / 4 spaces / 2 spaces). In a note that has indented lines, the note's own indentation is used |
 
 ## Things to know

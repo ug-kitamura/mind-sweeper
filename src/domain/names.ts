@@ -72,3 +72,18 @@ export function exportName(note: string, nodeText: string | null): string {
   const short = Array.from(text).slice(0, NAME_LIMIT).join("").trim();
   return short ? `${base} - ${short}` : base;
 }
+
+/** Where exported files are saved. note: the same folder as the note; out: the folder `out` beside the note; ask: where a save dialog says. */
+export const EXPORT_TARGETS = ["note", "out", "ask"] as const;
+export type ExportTarget = (typeof EXPORT_TARGETS)[number];
+
+/** The name of the folder beside the note that the choice "out" saves to. */
+export const EXPORT_FOLDER = "out";
+
+/**
+ * The folder inside the vault an exported file is saved to when no dialog decides the place.
+ * Only "out" leaves the note's folder ("ask" falls back to the note's folder where no dialog is available).
+ */
+export function exportFolder(noteFolder: string, target: ExportTarget): string {
+  return target === "out" ? joinPath(noteFolder, EXPORT_FOLDER) : noteFolder;
+}

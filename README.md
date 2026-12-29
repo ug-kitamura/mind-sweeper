@@ -127,7 +127,7 @@ While you edit, the text field also shows the marker at the start of the line, l
 
 `Ctrl+F`, or the magnifier at the top right of the map, shows the search bar. It jumps to the nodes that contain what you type; `Enter` goes to the next match and `Shift+Enter` to the previous one. Nodes inside folded branches are searched too. `Esc` closes it.
 
-Obsidian's outline (in the right sidebar) works with the map too: choose a heading there and the map jumps to its node.
+Obsidian's outline (in the right sidebar) works with the map too: choose a heading there and the map jumps to its node. Folding a heading on the map folds it in the outline too, and the other way round.
 
 ### Rules
 

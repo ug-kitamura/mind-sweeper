@@ -227,4 +227,215 @@ module.exports = async ({ step, page, open, text, saves, settle, select, selecte
     await show({ line: 2 });
     assert.equal(await page.evaluate(() => window.h.view.canvas.selected.kind), "comment");
   });
+
+  /** The plugin matches the folds a little after the reason. */
+  const outlineFolded = async () => {
+    await page.waitForTimeout(350);
+    return page.evaluate(() => window.h.outline.folded());
+  };
+  const mapFolded = () =>
+    page.evaluate(() => {
+      const out = [];
+      const walk = (n) => {
+        if (n.collapsed && n.children.length) out.push(n.text);
+        n.children.forEach(walk);
+      };
+      let root = window.h.view.canvas.selected;
+      while (root.parent) root = root.parent;
+      walk(root);
+      return out;
+    });
+  const toggleInOutline = (title, nth = 0) => page.evaluate(([t, n]) => window.h.outline.toggle(t, n), [title, nth]);
+  const cacheChanged = () =>
+    page.evaluate(() => {
+      window.h.outline.rebuild();
+      window.h.state.cacheHandlers.changed(window.h.view.file);
+    });
+
+  await step("Outline folds: a fold on the map folds the heading in the outline; a heading with list items only is left alone", async () => {
+    await load(SAMPLE);
+    await page.evaluate(() => window.h.outline.rebuild());
+    assert.deepEqual(await outlineFolded(), []);
+    await select("仕様");
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), ["仕様"]);
+    // "キーボード" has only list items under it: the outline has no fold for it
+    await select("キーボード");
+    await key(" ");
+    assert.deepEqual(await mapFolded(), ["仕様", "キーボード"]);
+    assert.deepEqual(await outlineFolded(), ["仕様"]);
+    await key(" ");
+    await select("仕様");
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+  });
+
+  await step("Outline folds: collapse all and expand all on the map, and a jump that unfolds ancestors", async () => {
+    await page.evaluate(() => window.h.view.canvas.collapseAll());
+    assert.deepEqual(await outlineFolded(), ["仕様", "操作", "今後"]);
+    await choose("マウス");
+    assert.deepEqual(await outlineFolded(), ["仕様", "今後"]);
+    await page.evaluate(() => window.h.view.canvas.expandAll());
+    assert.deepEqual(await outlineFolded(), []);
+  });
+
+  await step("Outline folds: a fold in the outline folds that node on the map, moves the selection out of it, shows it and is remembered", async () => {
+    await select("ドラッグで移動");
+    const savesBefore = await saves();
+    await toggleInOutline("操作");
+    assert.deepEqual(await outlineFolded(), ["操作"]);
+    assert.deepEqual(await mapFolded(), ["操作"]);
+    assert.equal(await selected(), "操作");
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await saves(), savesBefore);
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await page.evaluate(() => window.h.plugin.store.data.folds[window.h.view.file.path]), ["操作"]);
+    // Unfolding: the headings under it keep their own folds
+    await toggleInOutline("操作");
+    assert.deepEqual(await outlineFolded(), []);
+    assert.deepEqual(await mapFolded(), []);
+    // The outline's "Collapse all" and "Expand all"
+    await page.evaluate(() => window.h.outline.setAll(true));
+    assert.deepEqual(await outlineFolded(), ["仕様", "操作", "今後"]);
+    assert.deepEqual(await mapFolded(), ["仕様", "操作", "今後"]);
+    await page.evaluate(() => window.h.outline.setAll(false));
+    assert.deepEqual(await outlineFolded(), []);
+    assert.deepEqual(await mapFolded(), []);
+  });
+
+  await step("Outline folds: an input in progress is committed before a fold from the outline", async () => {
+    await select("F2: 編集");
+    await key("F2");
+    await page.keyboard.type("?");
+    assert.equal(await editing(), 1);
+    await toggleInOutline("仕様");
+    assert.deepEqual(await outlineFolded(), ["仕様"]);
+    assert.equal(await editing(), 0);
+    assert.deepEqual(await mapFolded(), ["仕様"]);
+    assert.ok((await text()).includes("- F2: 編集?"));
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    // The undo puts the folds back as they were before the commit, and the outline follows
+    assert.deepEqual(await outlineFolded(), []);
+    assert.deepEqual(await mapFolded(), []);
+  });
+
+  await step("Outline folds: after the outline rebuilds its list it follows the map; a note opened with remembered folds folds the outline", async () => {
+    await select("操作");
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), ["操作"]);
+    await cacheChanged();
+    assert.deepEqual(await outlineFolded(), ["操作"]);
+    assert.deepEqual(await mapFolded(), ["操作"]);
+    // A list built anew (another outline, a restart) knows no folds: the map decides
+    await page.evaluate(() => {
+      window.h.outline.items = [];
+      window.h.outline.rebuild();
+      window.h.state.cacheHandlers.changed(window.h.view.file);
+    });
+    assert.deepEqual(await outlineFolded(), ["操作"]);
+    await page.waitForTimeout(1200);
+    await load(SAMPLE);
+    assert.deepEqual(await mapFolded(), ["操作"]);
+    assert.deepEqual(await outlineFolded(), ["操作"]);
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+  });
+
+  await step("Outline folds: nothing is folded while the outline does not list the headings of the map", async () => {
+    // A heading added on the map is not in the outline until the file is saved and read again
+    await select("目的");
+    await key("Enter");
+    await page.keyboard.type("新しい見出し");
+    await key("Enter");
+    const set = await page.evaluate(() => window.h.outline.foldsSet);
+    await select("操作");
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+    // A fold in the outline waits too
+    await toggleInOutline("仕様");
+    assert.deepEqual(await outlineFolded(), ["仕様"]);
+    assert.deepEqual(await mapFolded(), ["操作"]);
+    assert.equal(await page.evaluate(() => window.h.outline.foldsSet), set);
+    // Saved: the outline lists the new heading, and both changes are carried over
+    await cacheChanged();
+    assert.deepEqual(await outlineFolded(), ["仕様", "操作"]);
+    assert.deepEqual(await mapFolded(), ["仕様", "操作"]);
+    await key("Control+z");
+    assert.equal(await text(), SAMPLE);
+    await cacheChanged();
+    await page.evaluate(() => window.h.view.canvas.expandAll());
+    assert.deepEqual(await outlineFolded(), []);
+  });
+
+  await step("Outline folds: an outline of another file, another pane in front, and a presentation are left alone", async () => {
+    await page.evaluate(() => (window.h.outline.file = { path: "other.md" }));
+    await select("仕様");
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+    await toggleInOutline("操作");
+    assert.deepEqual(await outlineFolded(), ["操作"]);
+    assert.deepEqual(await mapFolded(), ["仕様"]);
+    // Back on this file (Obsidian builds new items for a file it comes to): the map decides
+    await page.evaluate(() => {
+      window.h.outline.file = window.h.view.file;
+      window.h.outline.items = [];
+      window.h.outline.rebuild();
+      window.h.fire("layout-change");
+    });
+    assert.deepEqual(await outlineFolded(), ["仕様"]);
+    // Another pane in front: a fold there is not carried to the map, now or when the map comes back
+    await page.evaluate(() => {
+      const { app } = window.h;
+      app.workspace.keptRecent = app.workspace.getMostRecentLeaf;
+      app.workspace.getMostRecentLeaf = () => ({});
+      window.h.fire("active-leaf-change");
+    });
+    await page.waitForTimeout(300);
+    await toggleInOutline("操作");
+    assert.deepEqual(await outlineFolded(), ["仕様", "操作"]);
+    assert.deepEqual(await mapFolded(), ["仕様"]);
+    await page.evaluate(() => {
+      const { app } = window.h;
+      app.workspace.getMostRecentLeaf = app.workspace.keptRecent;
+      window.h.fire("active-leaf-change");
+    });
+    assert.deepEqual(await outlineFolded(), ["仕様"]);
+    assert.deepEqual(await mapFolded(), ["仕様"]);
+    // During a presentation the map does not change, and the outline goes back to it
+    await page.evaluate(() => window.h.view.setPresenting(true));
+    await settle();
+    await toggleInOutline("操作");
+    assert.deepEqual(await outlineFolded(), ["仕様"]);
+    assert.deepEqual(await mapFolded(), ["仕様"]);
+    await page.evaluate(() => window.h.view.setPresenting(false));
+    await settle();
+    await select("仕様");
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+  });
+
+  await step("Outline folds: an outline whose items are of another shape is left alone without an error", async () => {
+    await page.evaluate(() => {
+      for (const item of window.h.outline.items) {
+        item.kept = item.setCollapsed;
+        item.setCollapsed = undefined;
+      }
+    });
+    await select("仕様");
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+    assert.deepEqual(await mapFolded(), ["仕様"]);
+    await page.evaluate(() => {
+      for (const item of window.h.outline.items) item.setCollapsed = item.kept;
+      window.h.outline.tree = {};
+    });
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+    await page.evaluate(() => window.h.outline.rebuild());
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), ["仕様"]);
+    await key(" ");
+    assert.deepEqual(await outlineFolded(), []);
+  });
 };

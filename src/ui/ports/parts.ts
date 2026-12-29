@@ -282,4 +282,6 @@ export interface CommandsPort {
   toggleFold(node?: ReadonlyNode): void;
   /** Jumps to a node: unfolds its folded ancestors, selects it and centers it on screen. */
   jumpTo(node: ReadonlyNode): void;
+  /** Folds (true) or unfolds (false) the headings that start on these lines of the note, and shows the first that changed. */
+  foldHeadings(changes: ReadonlyMap<number, boolean>): void;
 }

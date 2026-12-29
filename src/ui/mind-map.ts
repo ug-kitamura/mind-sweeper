@@ -3,6 +3,7 @@
 import { nodeAt } from "../domain/navigation";
 import { ReadonlyNode, isMultiline } from "../domain/tree";
 import { Editor, EditorChange } from "../editor/editor";
+import type { HeadingFold } from "../editor/access";
 import type { KeptHistory } from "../editor/history";
 import { Clipboard } from "./parts/clipboard";
 import { Commands } from "./parts/commands";
@@ -332,6 +333,17 @@ export class MindMap implements MapPort {
   /** The first line of the heading the selected node is under (its own when it is a heading). null when it is under none. */
   headingLine(): number | null {
     return this.editor.headingLine(this.editor.selected);
+  }
+
+  /** Every heading in document order: its line in the note (0-based), whether its node is folded, whether it has children. */
+  headingFolds(): HeadingFold[] {
+    return this.editor.headingFolds();
+  }
+
+  /** Folds (true) or unfolds (false) the headings on these lines, as Obsidian's outline asks. Not during a presentation. */
+  foldHeadings(changes: ReadonlyMap<number, boolean>): void {
+    if (this.stage.destroyed || this.isPresenting) return;
+    this.parts.commands.foldHeadings(changes);
   }
 
   /** Carries out a command of the catalog (rules/commands.ts). node is the node a menu was opened on; without it, the selected node. */

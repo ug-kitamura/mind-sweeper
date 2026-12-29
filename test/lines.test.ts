@@ -131,4 +131,41 @@ test("looking up a line changes nothing and notifies nobody", () => {
   assert.deepEqual([notes, ed.selectedId, ed.text()], [0, before, NOTE]);
 });
 
+const FOLDS = "intro\n\n# A\n\n- a\n  - deep\n\n## A1\n\ntext\n\n## A2\n\n# B\n";
+
+test("the headings with their lines and folds, in document order; a heading without children is never folded", () => {
+  const { ed, find } = open(FOLDS);
+  const lines = () => ed.headingFolds().map((h) => [h.line, h.folded, h.hasChildren]);
+  assert.deepEqual(lines(), [[2, false, true], [7, false, true], [11, false, false], [13, false, false]]);
+  ed.toggleFold(find("A"));
+  assert.deepEqual(lines(), [[2, true, true], [7, false, true], [11, false, false], [13, false, false]]);
+});
+
+test("folding headings by line: only the lines asked, one notification, the selection moves out of a folded heading", () => {
+  let notes: { tree?: boolean; folds?: boolean }[] = [];
+  const ed = new Editor((change) => notes.push(change));
+  ed.load(FOLDS, "Memo", { reset: true });
+  const find = (text: string): ReadonlyNode => {
+    let found: ReadonlyNode | null = null;
+    walk(ed.root as MapNode, (n) => void (n.text === text && (found ??= n)));
+    return found!;
+  };
+  ed.select([find("text").id]);
+  notes = [];
+  // Line 4 is a list item, 11 a heading without children, 99 nothing: all skipped
+  assert.equal(ed.setHeadingFolds(new Map([[2, true], [4, true], [11, true], [99, true]])), find("A").id);
+  assert.deepEqual([find("A").collapsed, find("A1").collapsed, find("A2").collapsed, find("a").collapsed], [true, false, false, false]);
+  assert.equal(ed.selectedId, find("A").id);
+  assert.equal(notes.length, 1);
+  assert.deepEqual([notes[0].tree, notes[0].folds], [true, true]);
+  assert.equal(ed.text(), FOLDS);
+  // Already as asked: nothing changes and nobody is told
+  notes = [];
+  assert.equal(ed.setHeadingFolds(new Map([[2, true]])), null);
+  assert.equal(notes.length, 0);
+  // Several at once; the first that changed is returned
+  assert.equal(ed.setHeadingFolds(new Map([[7, true], [2, false]])), find("A").id);
+  assert.deepEqual([find("A").collapsed, find("A1").collapsed], [false, true]);
+});
+
 console.log(`lines: ${passed} tests passed`);

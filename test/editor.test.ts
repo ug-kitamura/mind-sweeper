@@ -98,6 +98,37 @@ test("Loading restores the previous folds and selection. If the selected node wa
   assert.equal(ed.selected.text, "A");
 });
 
+test("A large note with nothing remembered is loaded folded below the second level; remembered folds, even none, are used as they are", () => {
+  const lines: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    lines.push("# C" + i, "");
+    for (let j = 0; j < 10; j++) {
+      lines.push("## S" + i + "-" + j, "");
+      for (let k = 0; k < 10; k++) lines.push("- I" + i + "-" + j + "-" + k);
+      lines.push("");
+    }
+  }
+  const big = lines.join("\n") + "\n";
+  const ed = new Editor(() => {});
+  ed.setDefaultIndent("space2");
+  // Opened for the first time. The node selected last time is deep, so its folded ancestor is selected
+  assert.equal(ed.load(big, "Memo", { reset: true, selectedPath: [2, 3, 4] }), true);
+  assert.equal(ed.foldedPaths().length, 100);
+  assert.equal(ed.selected.text, "S2-3");
+  assert.equal(ed.text(), big);
+  // Remembered as fully unfolded
+  assert.equal(ed.load(big, "Memo", { reset: true, folded: [] }), false);
+  assert.deepEqual(ed.foldedPaths(), []);
+  assert.equal(ed.load(big, "Memo", { reset: true, folded: ["C1"] }), false);
+  assert.deepEqual(ed.foldedPaths(), ["C1"]);
+  // A file changed outside while open is not folded
+  assert.equal(ed.load(big + "\n# More\n", "Memo", { reset: false }), false);
+  assert.deepEqual(ed.foldedPaths(), ["C1"]);
+  // A small note opens fully unfolded
+  assert.equal(ed.load(SAMPLE, "Memo", { reset: true }), false);
+  assert.deepEqual(ed.foldedPaths(), []);
+});
+
 test("Reloading a file changed outside keeps node numbers, selection and folds, and empties the undo records", () => {
   const { ed, find, take, sel, add } = setup();
   add("A2", "- x");

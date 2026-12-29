@@ -27,6 +27,7 @@ import { hidesWhenPresenting, markComments } from "../src/domain/comments";
 import { LARGE_NOTE_NODES, applyFolds, foldForFirstOpening, foldKey, foldedPaths } from "../src/domain/folds";
 import {
   hasBadNameChars,
+  importFolder,
   importName,
   joinPath,
   numberedName,
@@ -420,6 +421,20 @@ test("File names: imported files", () => {
   assert.deepEqual(importName("IMAGE.PNG", true, now), { base: "Pasted image 20261223125000", ext: ".PNG" });
   assert.deepEqual(importName("image.png", false, now), { base: "image", ext: ".png" });
   assert.deepEqual(importName("写真.jpg", true, now), { base: "写真", ext: ".jpg" });
+});
+
+test("Where an imported file is copied: only images and videos follow the setting", () => {
+  // The default: everything beside the note (an empty string is the top of the vault)
+  assert.equal(importFolder("Maps", true, "note"), "Maps");
+  assert.equal(importFolder("", true, "note"), "");
+  // The assets folder beside the note
+  assert.equal(importFolder("Maps", true, "assets"), "Maps/assets");
+  assert.equal(importFolder("", true, "assets"), "assets");
+  // null: Obsidian's setting for new attachments decides
+  assert.equal(importFolder("Maps", true, "obsidian"), null);
+  // Other files stay beside the note whatever the setting
+  assert.equal(importFolder("Maps", false, "assets"), "Maps");
+  assert.equal(importFolder("Maps", false, "obsidian"), "Maps");
 });
 
 console.log(`domain: ${passed} tests passed`);

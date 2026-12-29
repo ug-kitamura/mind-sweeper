@@ -27,6 +27,10 @@
 - **WHEN** two nodes deep in the map are selected together, "Collapse all" is pressed and then `Ctrl+Z`
 - **THEN** both nodes are selected again
 
+#### Scenario: The file was renamed in between
+- **WHEN** "Collapse all" is pressed, the file is renamed, and `Ctrl+Z` is pressed
+- **THEN** the folds return and the root still shows the new file name
+
 #### Scenario: Another note in the same tab and back
 - **WHEN** "Collapse all" is pressed in the map of note "A", note "B" is opened in the same tab, note "A" is opened again and `Ctrl+Z` is pressed
 - **THEN** the folds of "A" are as they were before "Collapse all"

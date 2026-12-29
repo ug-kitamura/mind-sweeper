@@ -19,6 +19,14 @@
 - **WHEN** "Expand all" is pressed, the view is scrolled and zoomed by hand, `Ctrl+Z` is pressed and then `Ctrl+Shift+Z`
 - **THEN** after the redo the view is where it was scrolled and zoomed to
 
+#### Scenario: Undo and redo before the nodes are placed
+- **WHEN** "Expand all" is pressed on a map shown at 120%, and `Ctrl+Z` and then `Ctrl+Shift+Z` are pressed before the unfolded nodes are placed
+- **THEN** everything is unfolded, the selected node is in view, and the map is not left at the zoom and position it had before "Expand all"
+
+#### Scenario: The view is not known
+- **WHEN** "Collapse all" is pressed while the view is not known, and then `Ctrl+Z`
+- **THEN** the folds and the selection return and the selected node is brought into view
+
 #### Scenario: Undo of an edit
 - **WHEN** a node is deleted and `Ctrl+Z` is pressed
 - **THEN** the zoom does not change and the node that returns is brought into view, as before

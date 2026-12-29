@@ -18,9 +18,17 @@
 - [x] 3.1 `README.md`, `README.ja.md`: one sentence where undo is explained
 - [x] 3.2 `docs/design-notes.md` (the reasons of `design.md`, "Source layout", the flow of a command), `docs/verification.md` (a new item for the real Obsidian), the header comment of `editor/state.ts`
 
+## 3b. Second cycle (after the review)
+
+- [ ] 3b.1 A handed-back view that is still waiting is dropped when a later undo or redo hands none back (not the view of a note being loaded); interaction test with a slow renderer ("Expand all", `Ctrl+Z`, `Ctrl+Shift+Z` within the wait)
+- [ ] 3b.2 A bulk press in view-only mode records no view; interaction test of the view after the presentation
+- [ ] 3b.3 `restore` keeps the root's current title; unit tests (an edit and a bulk step undone after `setRootTitle`, and with a kept history after a rename); interaction test for the bulk step
+- [ ] 3b.4 Test gaps: the selected node brought into view when no view comes back (screen), the waiting view dropped by a bulk press (`fitOnLayout`), several selected nodes painted again after the undo (screen), "Expand all" in the tablet scenario of the presentation
+- [ ] 3b.5 All checks of 4.1 and 4.2 again
+
 ## 4. Checks
 
-- [ ] 4.1 `npm run lint`, `npm run build`, `npm run check:structure`, `npm run check:privacy`, `npm run test:unit`, `npm run test:e2e`
-- [ ] 4.2 `openspec validate undo-bulk-folds --strict`
+- [x] 4.1 `npm run lint`, `npm run build`, `npm run check:structure`, `npm run check:privacy`, `npm run test:unit`, `npm run test:e2e`
+- [x] 4.2 `openspec validate undo-bulk-folds --strict`
 - [ ] 4.3 A trial build checked in the real Obsidian on a PC (the item of `docs/verification.md`)
 - [ ] 4.4 Archive

@@ -185,14 +185,29 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     const off = Object.keys(now.nodes).filter((t) => !samePlace(now.nodes[t], then.nodes[t]));
     assert.deepEqual(off, [], label + ": nodes at another place, like " + JSON.stringify([now.nodes[off[0]], then.nodes[off[0]]]));
   };
+  /** From now on the rendered Markdown arrives this much later (ms). 0: as usual. */
+  const renderAfter = (delay) =>
+    page.evaluate((ms) => {
+      const port = window.h.view.canvas.parts.markdown;
+      port.fast ??= port.renderMarkdown;
+      port.renderMarkdown = !ms
+        ? port.fast
+        : (markdown, el) => {
+            // The text itself arrives late, so the nodes change size late
+            const draft = document.createElement("div");
+            const { done, dispose } = port.fast(markdown, draft);
+            const late = done.then(() => new Promise((r) => setTimeout(r, ms))).then(() => el.replaceChildren(...draft.childNodes));
+            return { done: late, dispose };
+          };
+    }, delay);
   /** The node is wholly inside the pane. */
-  const inPane = async (title) => {
+  const inPane = async (title, label = "") => {
     const b = await box(title);
     const pane = await page.evaluate(() => {
       const r = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
     });
-    assert.ok(b && b.x >= pane.left && b.y >= pane.top && b.x + b.w <= pane.right && b.y + b.h <= pane.bottom, title + ": " + JSON.stringify([b, pane]));
+    assert.ok(b && b.x >= pane.left && b.y >= pane.top && b.x + b.w <= pane.right && b.y + b.h <= pane.bottom, label + " " + title + ": " + JSON.stringify([b, pane]));
   };
   /** Carries out a command and records every frame: the zoom, and where the nodes that are not hidden are. */
   const framesOf = async (command) =>
@@ -357,7 +372,7 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await inPane("文 1-1-3 の内容を少し長めに書いておく。");
   });
 
-  await step("Undo of a step whose view is not known brings the selected node into view and keeps the zoom", async () => {
+  await step("Undo of a step whose view is not known fits the map like a first opening, with the selected node in view", async () => {
     const node = "文 1-1-3 の内容を少し長めに書いておく。";
     // "Collapse all" while the fit of "Expand all" is still waiting: there is no view to remember
     await page.evaluate(() => ["expandAll", "collapseAll"].forEach((name) => window.h.view.canvas.run(name)));
@@ -369,7 +384,8 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await key("Control+z");
     await longSettle();
     assert.equal(await selected(), node);
-    assert.ok(Math.abs((await fitInfo()).scale - 2) < 0.002, "倍率: " + (await fitInfo()).scale);
+    // This map does not fit at 50%, the smallest zoom of a first opening
+    assert.ok(Math.abs((await fitInfo()).scale - 0.5) < 0.001, "倍率: " + (await fitInfo()).scale);
     await inPane(node);
     await key("Control+z");
     await longSettle();
@@ -479,14 +495,7 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await key("Space");
     await zoomTo(1.2);
     const before = await picture();
-    await page.evaluate(() => {
-      const port = window.h.view.canvas.parts.markdown;
-      port.fast = port.renderMarkdown;
-      port.renderMarkdown = (markdown, el) => {
-        const { done, dispose } = port.fast(markdown, el);
-        return { done: done.then(() => new Promise((r) => setTimeout(r, 200))), dispose };
-      };
-    });
+    await renderAfter(200);
     const quickly = async (...names) => {
       await page.evaluate(async (list) => {
         for (const name of list) {
@@ -507,9 +516,89 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     // The view from before "Expand all" is still in its record
     await quickly("undo");
     samePicture(await picture(), before, "undo");
-    await page.evaluate(() => {
-      const port = window.h.view.canvas.parts.markdown;
-      port.renderMarkdown = port.fast;
+    await renderAfter(0);
+  });
+
+  await step("Undo when the view is not known, on a long note with tables and code: the selected node far down is in view once they are drawn", async () => {
+    const long = (block) => Array.from({ length: 30 }, (_, i) => `# Part ${i}\n\n- item ${i}\n  - other ${i}\n\n${block}\n\n`).join("");
+    const table = long("| a | b |\n| --- | --- |\n| x | x |\n| y | z |\n| y | z |");
+    const code = long("```js\nconst a = 1;\nconst b = 2;\nconst c = 3;\n```");
+    /** Two ways to press "Collapse all" without a view to remember. */
+    const presses = {
+      "during a presentation": async () => {
+        await page.evaluate(() => window.h.view.setPresenting(true));
+        await longSettle();
+        await page.evaluate(() => window.h.view.canvas.run("collapseAll"));
+        await longSettle();
+        await page.evaluate(() => window.h.view.setPresenting(false));
+        await longSettle();
+      },
+      "while a fit is waiting": async () => {
+        await page.evaluate(() => ["expandAll", "collapseAll"].forEach((name) => window.h.view.canvas.run(name)));
+        await longSettle();
+      },
+    };
+    for (const [kind, note, line, node] of [["table", table, "# Part 20", "Part 20"], ["code", code, "  - other 28", "other 28"]]) {
+      for (const [when, press] of Object.entries(presses)) {
+        for (const delay of [0, 150]) {
+          const label = [kind, when, delay, node].join(", ");
+          await page.evaluate((v) => {
+            delete window.h.plugin.data.folds["検討メモ.md"];
+            delete window.h.plugin.data.views["検討メモ.md"];
+            window.h.view.setViewData(v, true);
+            window.h.view.canvas.focus();
+          }, note);
+          await longSettle();
+          await goTo(line);
+          await zoomTo(1);
+          // A folded branch, so that "Expand all" is a step too
+          await page.evaluate(() => {
+            const { canvas } = window.h.view;
+            let root = canvas.selected;
+            while (root.parent) root = root.parent;
+            canvas.run("toggleFold", root.children[0]);
+          });
+          await longSettle();
+          await press();
+          await renderAfter(delay);
+          await page.evaluate(() => window.h.view.canvas.run("undo"));
+          await page.waitForTimeout(delay + 500);
+          await renderAfter(0);
+          assert.equal(await selected(), node, label);
+          const { scale } = await fitInfo();
+          assert.ok(scale >= 0.499 && scale <= 1.001, label + " 倍率: " + scale);
+          await inPane(node, label);
+        }
+      }
+    }
+  });
+
+  await step("A view handed back while the pane is hidden is not given to the next note", async () => {
+    await zoomTo(1.5);
+    await page.evaluate(() => window.h.view.canvas.run("collapseAll"));
+    await longSettle();
+    await page.evaluate(async () => {
+      const { view } = window.h;
+      const pane = view.canvas.root;
+      pane.style.display = "none";
+      view.canvas.run("undo");
+      await new Promise((r) => setTimeout(r, 100));
+      const home = view.file;
+      await view.onUnloadFile(home);
+      view.file = { ...home, path: "別のノート.md", basename: "別のノート" };
+      view.setViewData("# ほかの話\n\n- あれこれ\n", true);
+      await new Promise((r) => setTimeout(r, 100));
+      pane.style.display = "";
+      window.h.home = home;
+    });
+    await page.waitForTimeout(700);
+    const f = await fitInfo();
+    assert.equal(await selected(), "別のノート");
+    assert.ok(Math.abs(f.scale - 1) < 0.001 && Math.abs((f.left + f.right) / 2 - f.vw / 2) < 2, "初めて開いたとき: " + JSON.stringify(f));
+    await page.evaluate(async () => {
+      const { view, home } = window.h;
+      await view.onUnloadFile(view.file);
+      view.file = home;
     });
   });
 
@@ -536,12 +625,13 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await key("Escape");
     await longSettle();
     assert.equal(await box("b1"), null);
-    const normal = (await fitInfo()).scale;
     await key("Control+z");
     await longSettle();
     assert.ok(await box("b1"));
-    // The view of the presentation does not come back in the normal pane
-    assert.ok(Math.abs((await fitInfo()).scale - normal) < 0.001, "倍率: " + JSON.stringify([normal, (await fitInfo()).scale]));
+    // Neither the zoom of the presentation (110%) nor the one after it (250%): fitted like a first opening, never above 100%
+    const f = await fitInfo();
+    assert.ok(Math.abs(f.scale - 1) < 0.001, "倍率: " + f.scale);
+    assert.ok(Math.abs((f.left + f.right) / 2 - f.vw / 2) < 2 && Math.abs((f.top + f.bottom) / 2 - f.vh / 2) < 2, "中央: " + JSON.stringify(f));
     await inPane("b1");
     assert.equal(await box("a1"), null);
     assert.equal(await selected(), "b1");

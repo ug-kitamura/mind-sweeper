@@ -1,4 +1,5 @@
 import { debounce } from "obsidian";
+import { MEDIA_TARGETS, MediaTarget } from "../domain/names";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
 import { EXPORT_TARGETS, ExportTarget } from "../domain/names";
 import type { MapOptions, ViewState } from "../ui/ports/host";
@@ -9,6 +10,8 @@ import { LANGUAGE_SETTINGS, LanguageSetting } from "../ui/rules/i18n";
 /** What is remembered in `data.json`. The names and shapes of the fields stay the same as in earlier versions of `data.json`. */
 export interface PluginData extends MapOptions {
   exportTo: ExportTarget;
+  /** Where images and videos brought in from outside the vault are saved. */
+  importMediaTo: MediaTarget;
   /** The language of the strings. auto follows Obsidian's language. */
   language: LanguageSetting;
   /** The folded nodes, per file. */
@@ -24,6 +27,7 @@ export const DEFAULT_DATA: PluginData = {
   paletteOpen: true,
   defaultIndent: DEFAULT_INDENT,
   exportTo: "note",
+  importMediaTo: "note",
   language: "auto",
   folds: {},
   views: {},
@@ -70,6 +74,8 @@ export class StoredData {
     if (!EXPORT_TARGETS.includes(this.data.exportTo)) this.data.exportTo = "note";
     // An unknown language goes back to "Follow Obsidian"
     if (!LANGUAGE_SETTINGS.includes(this.data.language)) this.data.language = "auto";
+    // An unknown place for imported images and videos goes back to the note's folder
+    if (!MEDIA_TARGETS.includes(this.data.importMediaTo)) this.data.importMediaTo = "note";
     // The "node direction" of earlier versions is not used (nodes go to the right only). The maximum width changed from px to characters
     delete (this.data as { layout?: unknown }).layout;
     delete (this.data as { nodeMaxWidth?: unknown }).nodeMaxWidth;

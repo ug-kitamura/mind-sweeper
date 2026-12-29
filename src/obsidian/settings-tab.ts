@@ -1,5 +1,6 @@
 import { App, Plugin, PluginSettingTab, Setting, requireApiVersion } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
+import { MEDIA_TARGETS } from "../domain/names";
 import { DEFAULT_INDENT, INDENT_UNITS } from "../domain/tree";
 import { EXPORT_TARGETS } from "../domain/names";
 import { LANGUAGE_NAMES, LANGUAGE_SETTINGS, Translate } from "../ui/rules/i18n";
@@ -14,7 +15,7 @@ export interface SettingsOwner {
   saveSettings(): Promise<void>;
 }
 
-const SETTING_KEYS = ["language", "nodeMaxChars", "bodyMaxHeight", "animate", "exportTo", "defaultIndent"] as const;
+const SETTING_KEYS = ["language", "nodeMaxChars", "bodyMaxHeight", "animate", "exportTo", "importMediaTo", "defaultIndent"] as const;
 type SettingKey = (typeof SETTING_KEYS)[number];
 
 /** One setting, described once. Both ways of drawing the tab are built from these rows, so they cannot fall out of step. */
@@ -65,6 +66,17 @@ export class MindSweeperSettingTab extends PluginSettingTab {
         options: { note: t("settingExportToNote"), out: t("settingExportToOut"), ask: t("settingExportToAsk") },
       },
       {
+        key: "importMediaTo",
+        name: t("settingImportMediaTo"),
+        desc: t("settingImportMediaToDesc"),
+        kind: "choice",
+        options: {
+          note: t("settingImportMediaToNote"),
+          assets: t("settingImportMediaToAssets"),
+          obsidian: t("settingImportMediaToObsidian"),
+        },
+      },
+      {
         key: "defaultIndent",
         name: t("settingIndent"),
         desc: t("settingIndentDesc"),
@@ -96,6 +108,8 @@ export class MindSweeperSettingTab extends PluginSettingTab {
       data.animate = value === true;
     } else if (key === "exportTo") {
       data.exportTo = EXPORT_TARGETS.find((one) => one === value) ?? "note";
+    } else if (key === "importMediaTo") {
+      data.importMediaTo = MEDIA_TARGETS.find((one) => one === value) ?? "note";
     } else if (key === "defaultIndent") {
       data.defaultIndent = INDENT_UNITS.find((unit) => unit === value) ?? DEFAULT_INDENT;
     }

@@ -51,6 +51,22 @@ export function importName(name: string, pasted: boolean, now: Date): { base: st
   if (pasted && /^image$/i.test(split.base)) split.base = "Pasted image " + timestamp(now);
   return split;
 }
+
+/** Where imported images and videos are saved. note: the same folder as the note; assets: the folder `assets` beside the note; obsidian: where Obsidian puts new attachments. */
+export const MEDIA_TARGETS = ["note", "assets", "obsidian"] as const;
+export type MediaTarget = (typeof MEDIA_TARGETS)[number];
+
+/** The name of the folder beside the note that the choice "assets" saves to. */
+export const MEDIA_FOLDER = "assets";
+
+/**
+ * The folder an imported file is copied to. Only images and videos follow the setting; every other file goes to the note's folder.
+ * null means "ask Obsidian" (its setting for new attachments decides).
+ */
+export function importFolder(noteFolder: string, media: boolean, target: MediaTarget): string | null {
+  if (!media || target === "note") return noteFolder;
+  return target === "assets" ? joinPath(noteFolder, MEDIA_FOLDER) : null;
+}
 const NAME_LIMIT = 40;
 
 /**

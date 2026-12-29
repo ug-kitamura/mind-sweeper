@@ -266,6 +266,13 @@ async function start() {
       },
     },
     fileManager: {
+      // Obsidian's place for new attachments: the folder "添付" here; a duplicate name gets a number
+      getAvailablePathForAttachment: async (name: string) => {
+        const dot = name.lastIndexOf(".");
+        let path = "添付/" + name;
+        for (let n = 1; log.created.includes(path); n++) path = `添付/${name.slice(0, dot)} ${n}${name.slice(dot)}`;
+        return path;
+      },
       generateMarkdownLink: (file: any) =>
         file.extension && file.extension !== "md" ? "![[" + file.name + "]]" : "[[" + file.basename + "]]",
       renameFile: async (file: any, path: string) => {

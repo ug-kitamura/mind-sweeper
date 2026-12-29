@@ -144,7 +144,7 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 ### Images and videos
 
 - An image or video written in a node (`![[figure.png]]`) is shown as a small thumbnail. Click it to see it large; `←` `→` switch to the previous and next image, and `Ctrl+wheel` changes the size.
-- Drop an image or video file from your computer onto a node to copy it into the same folder as the note and add it as a child of that node. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
+- Drop an image or video file from your computer onto a node to copy it into the same folder as the note (or the folder chosen in the setting "Location for imported images and videos") and add it as a child of that node. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
 - Files that are not images or videos (such as PDFs) can be dropped or pasted in the same way: the file is copied into the same folder as the note, and a node with a link to it (`[[paper.pdf]]`) is added.
 - A file that is already in the vault is not copied. The node points to that file as it is.
 
@@ -258,6 +258,7 @@ You can assign hotkeys of your choice in Obsidian's settings to switching to the
 | Maximum height of code, quotes and tables | 220px | Taller ones are shown only partway. Set 0 to always show them in full |
 | Animation | On | Animates node positions when you add or fold nodes, and fades the messages at the bottom right of the map in and out |
 | Export location | Same folder as the note | "The out folder beside the note" saves in a folder named `out` in the note's folder (created when it does not exist). "Ask every time" opens a dialog for choosing where to save |
+| Location for imported images and videos | Same folder as the note | Where images and videos you drop or paste from outside the vault are saved: the same folder as the note, the `assets` folder beside the note, or Obsidian's attachment folder (Obsidian's own setting "Default location for new attachments"). Other files are always saved in the same folder as the note |
 | Default indentation | Tab | The indentation used when a child is first written under an item in a note that has no indented lines yet (Tab / 4 spaces / 2 spaces). In a note that has indented lines, the note's own indentation is used |
 
 ## Things to know
@@ -278,7 +279,7 @@ The detailed rules (such as the cases in which a kind is changed automatically) 
 ## Files and network use
 
 - This plugin does not send the content of your notes or any usage data anywhere. The only network access happens when a note embeds an image or video at an outside address, like `![](https://…)`. In that case the image or video is loaded from that address to show it on the map.
-- Files outside the vault are read only when you drop or paste an outside file (an image, a video or any other file) onto the map. The file is copied into the same folder as the note.
+- Files outside the vault are read only when you drop or paste an outside file (an image, a video or any other file) onto the map. The file is copied into the same folder as the note, or, for an image or a video, into the folder chosen in the setting "Location for imported images and videos".
 - Files are written outside the vault only when you set "Export location" to "Ask every time" and choose a place outside the vault.
 - Copy, cut and paste read and write the clipboard.
 - While you type `[[` in a node, the names of the notes in your vault are listed to suggest link targets. The list is only shown to you; it is not stored or sent anywhere.

@@ -234,9 +234,9 @@ module.exports = async ({ page, browser, errors, url }) => {
       /** at: when it happened (seconds, like Date.now() / 1000), where the speed of the fingers matters. Without it, now. */
       fingers: (type, points, at) =>
         cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })), ...(at ? { timestamp: at } : {}) }),
-      /** A pen (what an Apple Pencil is to the page): "mousePressed", "mouseMoved" or "mouseReleased" at a point. */
-      pen: (type, x, y) =>
-        cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "pen" }),
+      /** A pen (what an Apple Pencil is to the page): "mousePressed", "mouseMoved" or "mouseReleased" at a point. at: as for the fingers. */
+      pen: (type, x, y, at) =>
+        cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "pen", ...(at ? { timestamp: at } : {}) }),
       wait: (ms = 300) => tp.waitForTimeout(ms),
       state: () =>
         tp.evaluate(() => {

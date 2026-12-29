@@ -170,7 +170,7 @@ test("Carrying: the mouse chooses the place itself; by touch the label does, the
 type Released = Parameters<typeof onRelease>[0];
 const released = (pointer: PointerKind, more: Partial<Released> = {}): ReleaseStep[] =>
   onRelease({
-    pointer, button: LEFT, place: "node", onLink: false, wasSelected: false, group: false, hasChildren: false, root: false, lifted: false, ...more,
+    pointer, button: LEFT, place: "node", onLink: false, wasSelected: false, group: false, hasChildren: false, tall: false, presenting: false, root: false, lifted: false, ...more,
   });
 
 test("Released on a selected node without children: the mouse edits, a finger does nothing but select", () => {
@@ -183,6 +183,20 @@ test("Released on a selected node with children (the root too): both toggle the 
     assert.deepEqual(released("mouse", { wasSelected: true, hasChildren: true, root }), ["toggleFold"]);
     assert.deepEqual(released("touch", { wasSelected: true, hasChildren: true, root }), ["select", "toggleFold"]);
   }
+});
+
+test("Released on selected tall code, a quote or a table: while presenting both toggle it, otherwise as any node without children", () => {
+  assert.deepEqual(released("mouse", { wasSelected: true, tall: true, presenting: true }), ["toggleFold"]);
+  assert.deepEqual(released("touch", { wasSelected: true, tall: true, presenting: true }), ["select", "toggleFold"]);
+  assert.deepEqual(released("mouse", { wasSelected: true, tall: true }), ["edit"]);
+  assert.deepEqual(released("touch", { wasSelected: true, tall: true }), ["select"]);
+  // Not tall: nothing to toggle (the editor refuses to edit while presenting)
+  assert.deepEqual(released("mouse", { wasSelected: true, presenting: true }), ["edit"]);
+  assert.deepEqual(released("touch", { wasSelected: true, presenting: true }), ["select"]);
+  // Not selected yet, or one of several: it is only selected
+  assert.deepEqual(released("mouse", { tall: true, presenting: true }), []);
+  assert.deepEqual(released("touch", { tall: true, presenting: true }), ["select"]);
+  for (const pointer of BOTH) assert.deepEqual(released(pointer, { group: true, tall: true, presenting: true }), ["select"]);
 });
 
 test("Released on the selected root without children: neither edits", () => {

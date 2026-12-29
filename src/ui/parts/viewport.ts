@@ -3,7 +3,7 @@
 import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
 import type { DisplayPort, StorePort, ViewState } from "../ports/host";
-import type { LayoutPort, ViewportPort } from "../ports/parts";
+import type { DrawnPort, LayoutPort, ViewportPort } from "../ports/parts";
 import {
   CENTER_KEEP_MS, FIT_PAD, MAX_SCALE, MIN_SCALE, MIN_VISIBLE_HEIGHT, PanAnimation, REVEAL_MARGIN, SETTLE_MS, STOPS, StopEvent,
   VIEW_NOTIFY_MS, View, centerPosition, fitTransform, panFrame, revealShift, visibleHeight, zoomAround,
@@ -14,6 +14,7 @@ import { r } from "../widgets/dom";
 
 type Needs = {
   layout: Pick<LayoutPort, "needsFit" | "animate">;
+  drawn: Pick<DrawnPort, "update">;
   store: Pick<StorePort, "onViewChange">;
   display: Pick<DisplayPort, "onScaleChange">;
 };
@@ -284,6 +285,8 @@ export class Viewport implements ViewportPort {
       this.shownScale = this.scale;
       this.to.display.onScaleChange(this.scale);
     }
+    // In the same task, so nothing that comes near the pane is seen to arrive late
+    this.to.drawn.update();
     this.noteView();
   }
 
@@ -305,18 +308,23 @@ export class Viewport implements ViewportPort {
     this.scale = view.scale;
   }
 
+  /** The pane's size. During a layout it is the one the layout has read; reading it again after the nodes were placed would lay out the page. */
+  private paneSize(): { width: number; height: number } {
+    return this.size ?? { width: this.stage.root.clientWidth, height: this.stage.root.clientHeight };
+  }
+
   /** The height of the pane that can be seen. Less than the pane's own height while an on-screen keyboard covers its lower part. */
   private visibleHeight(): number {
-    const height = this.stage.root.clientHeight;
     const seen = this.stage.win.visualViewport;
-    if (!seen || !this.stage.profile.screenKeyboard) return height;
+    if (!seen || !this.stage.profile.screenKeyboard) return this.paneSize().height;
+    const height = this.stage.root.clientHeight;
     return visibleHeight(height, this.stage.root.getBoundingClientRect().top, seen, MIN_VISIBLE_HEIGHT);
   }
 
   reveal(id: number, animate: boolean): void {
     const p = this.stage.pos.get(id);
     if (!p) return;
-    const { dx, dy } = revealShift(p, this, this.stage.root.clientWidth, this.visibleHeight(), REVEAL_MARGIN);
+    const { dx, dy } = revealShift(p, this, this.paneSize().width, this.visibleHeight(), REVEAL_MARGIN);
     if (!dx && !dy) return;
     if (animate) {
       this.panAnimation = { start: this.stage.now(), fromX: this.tx, fromY: this.ty, toX: this.tx + dx, toY: this.ty + dy };
@@ -342,7 +350,8 @@ export class Viewport implements ViewportPort {
   private center(id: number, animate: boolean): void {
     const p = this.stage.pos.get(id);
     if (!p) return;
-    const { tx: toX, ty: toY } = centerPosition(p, this.scale, this.stage.root.clientWidth, this.stage.root.clientHeight);
+    const { width, height } = this.paneSize();
+    const { tx: toX, ty: toY } = centerPosition(p, this.scale, width, height);
     if (animate) {
       this.panAnimation = { start: this.stage.now(), fromX: this.tx, fromY: this.ty, toX, toY };
       this.to.layout.animate();

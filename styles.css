@@ -69,6 +69,13 @@
   stroke-width: 1px;
 }
 
+/* On a map that shows many nodes, what is far outside the pane is not drawn: the browser would work through all of it on every step of
+   the view (rules/camera.ts, parts/drawn-area.ts) */
+.mind-sweeper-node.is-outside,
+.mind-sweeper-edge.is-outside {
+  display: none;
+}
+
 /* Rules and the branches leading to them: a dotted line in the same color and thickness as branches */
 .mind-sweeper-edge.is-rule {
   stroke-dasharray: 2 3;

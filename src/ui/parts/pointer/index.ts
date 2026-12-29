@@ -3,7 +3,7 @@
 // what several fingers do (touches.ts). This file owns the press: there is one at a time, and `end` cleans up whatever it had started.
 import type { ReadonlyNode } from "../../../domain/tree";
 import type { MenuPort } from "../../ports/host";
-import type { CommandsPort, InputPort, KeysPort, NodesPort, RangePort, ThumbsPort, ViewportPort } from "../../ports/parts";
+import type { CommandsPort, DrawnPort, InputPort, KeysPort, NodesPort, RangePort, ThumbsPort, ViewportPort } from "../../ports/parts";
 import type { Translate } from "../../rules/i18n";
 import { MOVE_START, NodePlace, PointerKind, ReleaseStep, menuSelects, onFirstMove, onHold, onMenuRequest, onNodePress, onPress, onRelease } from "../../rules/pointer";
 import type { Stage } from "../../stage";
@@ -15,6 +15,7 @@ import { Touches } from "./touches";
 type Needs = {
   viewport: Pick<ViewportPort, "tx" | "ty" | "scale" | "moveTo" | "stopPan" | "releaseCenter" | "pinch" | "glide">;
   input: Pick<InputPort, "editing" | "focus">;
+  drawn: Pick<DrawnPort, "draw">;
   range: Pick<RangePort, "setFieldRange" | "openEditMenu">;
   keys: Pick<KeysPort, "openMenuOnce">;
   thumbs: Pick<ThumbsPort, "openViewer">;

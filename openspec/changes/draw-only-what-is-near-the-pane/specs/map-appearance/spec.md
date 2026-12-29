@@ -11,6 +11,10 @@ When more than 400 nodes are shown (the number above which positions are not ani
 - **WHEN** the view of that map is panned with the wheel, by dragging the background, or with two fingers, step after step
 - **THEN** on every frame, every node and every branch that touches the pane is drawn
 
+#### Scenario: A pane that grows shows no hole
+- **WHEN** the pane of that map becomes larger (a sidebar is closed, the window is enlarged, a presentation begins)
+- **THEN** every node and every branch that touches the larger pane is drawn in the first frame that shows it
+
 #### Scenario: Zooming out draws what comes into the pane
 - **WHEN** the view of that map is zoomed out to the lowest zoom
 - **THEN** every node and every branch that touches the pane is drawn
@@ -40,7 +44,7 @@ When more than 400 nodes are shown (the number above which positions are not ani
 - **THEN** that curve is drawn
 
 ### Requirement: Not drawing a node changes nothing else
-Whether a node is drawn MUST NOT change the places and sizes of nodes, the bounds of the map, the selection, the search, the jumps, keyboard navigation, dragging, or what is written to the note. A node that is not drawn keeps its last measured size. When its content changes, or a setting that changes the size of nodes changes, it MUST be measured again before the layout uses its size. If it has another size when it is drawn again, the layout MUST be run again.
+Whether a node is drawn MUST NOT change the places and sizes of nodes, the bounds of the map, the selection, the search, the jumps, keyboard navigation, dragging, or what is written to the note. A node that is not drawn keeps its last measured size. When its content changes, or a setting or a presentation changes its size, it MUST be measured again before the layout uses its size. If it has another size when it is drawn again, the layout MUST be run again.
 
 #### Scenario: A change outside the pane uses the new size
 - **WHEN** the text of a node that is not drawn changes (an undo, an edit from another pane, a paste elsewhere that moves it)
@@ -50,16 +54,36 @@ Whether a node is drawn MUST NOT change the places and sizes of nodes, the bound
 - **WHEN** the setting "Characters per line" is changed while a large unfolded map is open
 - **THEN** every node is placed as when everything is drawn, also the nodes far outside the pane
 
+#### Scenario: A presentation changes the size of some nodes
+- **WHEN** a presentation is started on a large unfolded map in which a node far outside the pane has a comment inside its line
+- **THEN** every node is placed as when everything is drawn, that node with its size without the comment
+
+#### Scenario: A style changes sizes behind the map's back
+- **WHEN** a theme or a CSS snippet changes the size of nodes that are not drawn, and the view is moved to them
+- **THEN** the layout is run again with their new sizes
+
 ### Requirement: What is always drawn
-The node being edited, the selected node (the primary one), nodes being dragged, nodes that show an image or a video, and nodes that have not been measured and placed yet (just created, content just changed, or Markdown still being rendered) MUST be drawn wherever they are. While a picture is exported, everything MUST be drawn.
+The node being edited, the selected node (the primary one), a node with the keyboard focus inside it (a link), nodes being dragged, nodes that show an image or a video, and nodes that have not been measured and placed yet (just created, content just changed, or Markdown still being rendered) MUST be drawn wherever they are. While a picture is exported, everything MUST be drawn.
 
 #### Scenario: The node being edited stays
 - **WHEN** a node of a large unfolded map is being edited and the view is panned until that node is far outside the pane
 - **THEN** the input field is still there with what was typed and still has the focus, and panning back shows it as it was
 
+#### Scenario: A node can be edited before the next layout
+- **WHEN** a node that is not drawn is selected and its editing is started at once, before the map is laid out again (`End`, then `F2`)
+- **THEN** the input field opens on it and has the focus
+
+#### Scenario: Leaving a focused link does not take the keys away
+- **WHEN** a link in a node of a large unfolded map has the keyboard focus, another node is selected, and the view is moved until the node with the link is far outside the pane
+- **THEN** the arrow keys still move the selection
+
 #### Scenario: The export is complete
 - **WHEN** a branch of a large unfolded map with most of its nodes outside the pane is exported as a picture
 - **THEN** the picture shows every node and branch of it, and afterwards only what is near the pane is drawn again
+
+#### Scenario: Dragged nodes stay drawn
+- **WHEN** two selected nodes far apart are dragged together on a large unfolded map
+- **THEN** both are drawn until they are dropped
 
 #### Scenario: Nodes with pictures stay drawn
 - **WHEN** a large unfolded map has a node with an image far outside the pane

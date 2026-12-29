@@ -8,35 +8,39 @@ The author is away while this is built. The points the issue left "to decide" ar
 
 Test harness, `test/harness.html?big=9700` (8,322 nodes, 106,774 elements on the page once unfolded), 1400x820, headless Chromium without a GPU. Main-thread time from the DevTools protocol (`Performance.getMetrics`) and from a trace (`devtools.timeline`); the tools are `bench.cjs`, `cpuprof.cjs` and `trace-expand.cjs` (kept outside the repository, in the project files of the author's AI workspace, with the prototype patch).
 
-After "Expand all" and a zoom to 100% (63 nodes touch the pane):
+After "Expand all" and a zoom to 100% (63 nodes touch the pane, 75 are drawn with the margin):
 
 | 30 steps | task | script | style | layout | pre-paint | paint | hit test |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | wheel pan down/up, main | 2,794 ms | 6 | 53 | 0 | 86 | 623 | 663 |
-| the same, prototype | 740 ms | 93 | 325 | 40 | 12 | 38 | 6 |
+| the same, now | 620 ms | 39 | 256 | 30 | 10 | 30 | 7 |
 | wheel pan sideways, main | 2,593 ms | 11 | 49 | 0 | 79 | 559 | 735 |
-| the same, prototype | 385 ms | 84 | 33 | 3 | 6 | 17 | 10 |
+| the same, now | 290 ms | 30 | 35 | 4 | 5 | 14 | 9 |
 | wheel zoom, main | 2,540 ms | 18 | 53 | 164 | 87 | 1,094 | 444 |
-| the same, prototype | 704 ms | 82 | 196 | 36 | 10 | 36 | 8 |
+| the same, now | 507 ms | 37 | 154 | 29 | 8 | 25 | 7 |
 | dragging the background, main | 2,229 ms | 14 | 340 | 0 | 117 | 605 | 162 |
-| the same, prototype | 656 ms | 83 | 332 | 11 | 7 | 17 | 3 |
+| the same, now | 378 ms | 33 | 140 | 7 | 5 | 12 | 2 |
 
-| one operation | main | prototype |
+| one operation | main | now |
 | --- | --- | --- |
-| folding one branch | 521 ms | 259 ms |
-| unfolding it | 941 ms | 184 ms |
-| an arrow key (10 presses / 10) | 169 ms | 45 ms |
-| "Expand all" | 2,685 ms | 2,079 ms |
-| "Collapse all" | 545 ms | 385 ms |
+| folding one branch | 521 ms | 87 ms |
+| unfolding it | 941 ms | 79 ms |
+| an arrow key (10 presses / 10) | 169 ms | 19 ms |
+| "Expand all" | 2,685 ms | 1,596 ms |
+| "Collapse all" | 545 ms | 214 ms |
+
+"now" is the implementation of this change (the middle one of three runs, which were within 15% of it). The machine is not steady over a day: main, measured once more right after these runs, took 2,004, 2,140, 2,141 and 2,260 ms for the four rows of steps, 463 and 923 ms for the fold, 175 ms for an arrow key and 2,311 ms for "Expand all". Against that run a step down or up takes 31% of the time, the other steps 14 to 24%. The prototype it was proposed from took 740, 385, 704 and 656 ms for the four rows of steps above, 259 and 184 ms for the fold, 45 ms for an arrow key and 2,079 ms for "Expand all".
 
 The named columns do not add up to the task time on main: the rest is the browser's own bookkeeping per element in the same steps.
 
 What the numbers say:
 
 - A pan step on main costs about 90 ms of main-thread time and almost no script. Painting, the walk before painting and the hit test of the wheel event each go through every element. This does not depend on a GPU, so it is the same in the real app (rastering comes on top there).
-- With the nodes outside the pane at `display: none`, those three all but disappear. What is left in the prototype is the style and layout of the nodes that come into the pane on each step, and about 3 ms of script per step for going through 8,322 records.
-- Folding and unfolding one branch and the arrow keys get faster too, because the browser no longer lays out and paints thousands of nodes that moved outside the pane. The script that is left (about 25 ms per arrow key, about 90 ms per fold) is the layout writing the place of every node and the path of every branch whether they changed or not, and `reveal` forcing the page's layout right after those writes.
+- With the nodes outside the pane at `display: none`, those three all but disappear. What is left is the style and layout of the nodes that come into the pane on each step, and about 1 ms of script per step for going through 8,322 records.
+- Folding and unfolding one branch and the arrow keys get faster too, because the browser no longer lays out and paints thousands of nodes that moved outside the pane. The script that was left in the prototype (about 25 ms per arrow key, about 90 ms per fold) was the layout writing the place of every node and the path of every branch whether they changed or not, and `reveal` forcing the page's layout right after those writes. "Writing only what changed" below takes most of that away (about 11 ms and 50 ms are left).
 - "Expand all" is not solved by this: script 0.5 s, style 0.8 s and layout 0.45 s are the creation and the first measuring of 7,500 new nodes. Not appending the empty parts of a node (checkbox, icon, media, the expand mark) halves the elements (56,842) but was measured to change nothing (2,157 ms against 2,136 ms), so it is not done.
+
+The implementation does better than the prototype on every line, mostly for the reasons under "Writing only what changed": on a large map a place or a path is written only for what is drawn, and nothing reads the page between the writes and the end of a layout.
 
 ## Goals
 
@@ -65,11 +69,12 @@ The pane, enlarged on every side by `DRAW_MARGIN` screen pixels (200), converted
 
 - A node is outside when its box (`view.x`, `view.y`, `view.w`, `view.h`, the place it is drawn at) does not touch the area.
 - A branch is outside when the box around its curve and underline does not touch the area: from the parent's right edge to the child's right edge across, and from the higher to the lower of the two nodes' boxes down. A long curve whose two nodes are both outside is still drawn when it crosses the pane.
-- The pure parts (`drawnArea(view, width, height, margin)`, `touches(box, area)`) are in `ui/rules/camera.ts` with unit tests. The pane's size is the one the layout already read (`Viewport` keeps it in `size`); it is not read from the page on every step, which would force the page's layout.
+- The pane's size changes one frame before the layout that follows (`ResizeObserver`, then a layout in the next frame). So that a pane that grows does not show an empty strip for a frame, the observer's callback, which runs before the frame is painted, already decides again with the new size.
+- The pure parts (`drawnArea(view, width, height, margin)`, `touches(box, area)`) are in `ui/rules/camera.ts` with unit tests. The pane's size is the one the layout already read (it hands it to `update`, and the drawn-area part remembers it; `Viewport.size` stays what `resized` compares with); it is not read from the page on every step, which would force the page's layout.
 
 ### When it is decided again
 
-At the end of `Viewport.applyTransform` (every pan, zoom, fit, glide and animated pan step ends there) and after every placement of the layout (`LayoutRunner.place`, which `layout()` follows with `applyTransform` anyway; the pass must run once per layout, not twice). It runs in the same task, not in a later frame, so that a reader right after (a test, the export) sees a consistent page.
+At the end of `Viewport.applyTransform` (every pan, zoom, fit, glide and animated pan step ends there, and every layout does too, after `place`), and at the start of every layout, before anything is measured. The one at the start was not planned at first: a node whose content changed must be drawn before it can be measured, and when 400 nodes or fewer are left everything must be. Both are the same pass (`update`), because a second one that only shows would be one more thing to keep right, and a pass takes about 0.5 ms for 8,322 nodes and as many branches again. It runs in the same task, not in a later frame, so that a reader right after (a test, the export) sees a consistent page.
 
 The pass goes through all records once. It must stay small: no element is read, only numbers kept in the records, and a class is written only when the answer changed. Aim: under 1 ms for 10,000 nodes. If the edges need their parent's record, look it up once per layout, not once per pass.
 
@@ -78,8 +83,9 @@ The pass goes through all records once. It must stay small: no element is read, 
 | | why |
 | --- | --- |
 | the node being edited (`input.editing`) | its input field is inside the node element; `display: none` would take the focus away and commit or lose the input |
-| the selected node (primary) | the menu key opens the menu next to its element (`keyboard.ts`), and it is where the user is |
-| nodes with the class `is-dragging` | the pointer and the carried label refer to them |
+| the selected node (primary) | the menu key opens the menu next to its element (`keyboard.ts`), and it is where the user is. It is drawn at once when the selection changes (`paintSelection`), not at the next layout: `End` and then `F2` before a frame has passed opens the input field on it, and an element that is not drawn cannot take the focus |
+| the node that holds the focus of the page | a click on a link in a node leaves the focus on the link. Hidden, it would lose it to the page's body, and the arrow keys would no longer reach the map (found while implementing) |
+| nodes with the class `is-dragging` | the pointer and the carried label refer to them. Of several selected nodes some can be far away: they are drawn when they are picked up. The class is looked at only when a drawn node is about to be hidden, so the pass still reads nothing from the page for the thousands of others |
 | nodes with images or videos (a record flag set by `sync`) | a gif would restart and a video thumbnail reload each time; maps with thousands of pictures are not what this is for |
 | nodes that are not placed yet, or whose content `sync` just changed, or whose Markdown is being rendered | they must be measured first |
 | everything, while `setExporting(true)` | the export draws the page |
@@ -87,27 +93,29 @@ The pass goes through all records once. It must stay small: no element is read, 
 ### Measuring
 
 - `LayoutRunner.layout` measures every node that is drawn, on every layout, exactly as today, and skips nodes that are not drawn (their `w` and `h` stay). So on an ordinary map nothing changes, and on a large one the cost follows the pane.
-- A record gets a flag "to be measured" when it is created, when `sync` changes its text, kind, label, checkbox or icon, and when a Markdown rendering into it settles. A flagged node is drawn; the layout clears the flag after measuring it (only once nothing is pending for it).
-- `setOptions` (node width, maximum height of code) flags every node, so all are drawn, measured and then hidden again.
-- The `ResizeObserver` on the nodes fires when a node is hidden (its size becomes 0) and when it is drawn again. Its callback must not schedule a layout for those: it schedules one only when a drawn node's border box differs from the record's `w` and `h` (tolerance 0.01px; the observer reports sizes before the zoom, as the record keeps them). That is also how a size that changed while the node was not drawn (a theme, a font, a CSS snippet) is found and corrected when the node comes near the pane.
+- A record gets a flag "to be measured" when it is created and when `sync` changes its text, kind, level, label, checkbox, icon or classes (which classes change a size is up to the CSS, also a theme's). A flagged node is drawn; the layout clears the flag when it measures it, unless Markdown is still being rendered into it (the record counts the renderings).
+- `setOptions` flags every node when the node width or the maximum height of code changed, so all are drawn, measured and then hidden again. The other settings change no size and flag nothing (it takes about a second on 8,000 nodes).
+- Entering and leaving a presentation hides and shows the comments inside a line by CSS alone, which `sync` does not see. The nodes that have one are flagged when the mode changes (missing in the first version of this list).
+- The `ResizeObserver` on the nodes fires when a node is hidden (its size becomes 0) and when it is drawn again. Its callback must not schedule a layout for those: it schedules one only when a drawn node's border box differs from the record's `w` and `h` (tolerance 0.02px, a little more than the 64th of a pixel in which the browser cuts sizes; the observer reports sizes before the zoom, as the record keeps them). That is also how a size that changed while the node was not drawn (a theme, a font, a CSS snippet) is found and corrected when the node comes near the pane. With 400 nodes or fewer every callback schedules a layout, as before.
+- Sizes are read from the zoomed page, so the same size comes out about 0.001px different at another zoom, and as places are rounded to whole pixels that can move a node by a pixel. On main it does so on every layout after a zoom. On a large map the nodes would now be measured at different times and zooms, and the places would depend on where the view had been. So there sizes are rounded to the 64ths in which the browser cuts them, which takes the noise away; with 400 nodes or fewer they are rounded to thousandths as before.
 
 ### Writing only what changed
 
-- `place` (not animating): `style.transform` is written when the place differs from the one written before. For a node that is not drawn the write is put off until it is drawn (the record remembers that its element is stale), so a fold near the top of a large map does not touch thousands of elements.
-- `Edges.draw`: `d` and `class` are set when they differ from what was set before (kept per path). A path that is not drawn is not updated until it is drawn.
+- `place` (not animating): `style.transform` is written when the place differs from the one written before (`writePlace` in `stage.ts`; the record remembers the place written last). While only what is near the pane is drawn, `place` only notes the places and the pass that ends the layout writes them, for the nodes that are drawn: also the thousands of nodes that "Expand all" has just made are not written before they are hidden. So a fold near the top of a large map does not touch thousands of elements.
+- `Edges.draw`: `d` and `class` are set when the numbers they are made from differ from the ones before (kept per path). A path that is not drawn is not updated until it is drawn, and on a large map a new path starts as not drawn.
 - `NodeRenderer.sync`: `className` is written when the string differs.
 - `reveal` and `center` read `root.clientWidth` and the pane's rectangle right after the writes; they use the size the layout read at its start instead where that is the same value (not on a device with an on-screen keyboard, where `visibleHeight` must be current).
 
 ### Other parts that read node elements
 
 - `pointer/carry.ts`, the label carried by a finger: it reads the rectangle of every node element to find the drop target. It skips nodes that are not drawn (their rectangle is empty, and they cannot be under the label).
-- `search-controller.ts`, the rectangles painted on touch devices (`drawsTextMarks`): they are computed from the node's rectangle, so nothing can be painted in a node that is not drawn. When the pass draws a node again and marks are in use (the search bar is showing or a node was jumped to), the marks are painted again after the pass. The CSS highlights on desktop need nothing: a range in a node that is not drawn is painted when the node is.
-- `exporter.ts`: `setExporting(true)` draws everything before the export waits for the layout to settle, and `setExporting(false)` hides again.
+- `search-controller.ts`, the rectangles painted on touch devices (`drawsTextMarks`): they are computed from the node's rectangle, so nothing can be painted in a node that is not drawn. When the pass draws nodes again and marks are in use (the search bar is showing or a node was jumped to), the marks of just these nodes are painted after the pass (all of them again on every step of a pan would go through every match). The CSS highlights on desktop need nothing: a range in a node that is not drawn is painted when the node is.
+- `exporter.ts`: on a large map, once it is known that the branch is not over the limit of an export, everything is drawn (`showAll(true)`) and the export waits for one more layout, which measures every node; afterwards `showAll(false)` lets the next layout hide again. It is the exporter that asks, not `setExporting` of the node renderer, which only takes the look of the selection away.
 - The tests' helpers that read `getBoundingClientRect` of a node get an empty rectangle for a node that is not drawn; only steps on maps with more than 400 shown nodes can meet this.
 
 ### Structure
 
-A new part, `src/ui/parts/drawn-area.ts`, owns the decision: whether it is on, the area, the list of what is always drawn, and the class on the node elements. It is asked through a new port (`DrawnPort`: `update()`, `showAll(on)`), by the viewport and the layout. The edges part owns the path elements, so it applies the class to them itself, given the area by the same port. The record of a node (`NodeView` in `stage.ts`) gets the fields the parts share: whether it is outside, whether it is to be measured, whether its element's place is stale, whether it has media.
+A new part, `src/ui/parts/drawn-area.ts`, owns the decision: whether it is on, the area, the list of what is always drawn, and the class on the node elements. It is asked through a new port, `DrawnPort`: `on` (whether only a part is drawn now), `update(pane?)` (decide again; by the viewport and the layout), `draw(id)` (this node, now; by the selection and by carrying), `showAll(on)` (by the export). The edges part owns the path elements, so it applies the class to them itself, given the area (`EdgesPort.drawIn(area)`). The search is told which nodes are drawn again (`FinderPort.drawnAgain(ids)`). The record of a node (`NodeView` in `stage.ts`) gets the fields the parts share: whether it is outside, whether it is to be measured, how many renderings into it are going on, the place written last to its element, whether it has media.
 
 `viewport.ts` (391 lines) and the others stay under 500 lines.
 

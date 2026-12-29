@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-module.exports = async ({ step, shots, withTouch }) => {
+module.exports = async ({ step, shots, withTouch, slide, bigNote, drawnOn }) => {
   /** The rectangles drawn, and the places of the given text (or of the whole text of the nodes when `query` is empty) in the nodes holding them. */
   const look = (t, query) =>
     t.page.evaluate((q) => {
@@ -145,6 +145,64 @@ module.exports = async ({ step, shots, withTouch }) => {
       const seen = await look(t, "ノード");
       assert.deepEqual(seen.marks, []);
       assert.deepEqual(seen.highlights, ["mind-sweeper-search"]);
+    });
+  });
+
+  await step("Phone: on a large unfolded map the rectangles of the keyword and of a jump are there on the nodes that come into the pane", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      await t.page.evaluate((v) => window.h.view.setViewData(v, true), bigNote(1200));
+      await t.page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+      const d = await drawnOn(t.page);
+      await d.unfold();
+      await d.lookAt("補足 8-0-0");
+      // The keyword is in every second node. The search goes to the first of them
+      await search(t, "補足");
+      const holders = async () => {
+        const seen = await look(t, "補足");
+        // The ones in nodes that are not drawn any more are empty
+        for (const part of ["marks", "wanted"]) seen[part] = seen[part].filter((v) => v !== "0,0,0,0");
+        assert.ok(seen.marks.length >= 3 && close(seen.marks, seen.wanted), JSON.stringify(seen));
+        return seen.holders;
+      };
+      const first = await holders();
+      assert.ok(first.length < 100, "none is painted in the nodes that are not drawn: " + first.length);
+      // Two fingers move the view on, three times most of its height
+      for (let n = 0; n < 3; n++) {
+        await t.fingers("touchStart", [[150, 780], [250, 780]]);
+        await slide(t, [[150, 780], [250, 780]], [[150, 120], [250, 120]]);
+        await t.fingers("touchEnd", []);
+        await t.wait();
+      }
+      await holders();
+      /** The nodes in the pane whose text holds the keyword, and how many of them have no rectangle. */
+      const unpainted = () =>
+        t.page.evaluate(() => {
+          const pane = document.querySelector(".mind-sweeper-root").getBoundingClientRect();
+          const inside = [...document.querySelectorAll(".mind-sweeper-node:not(.is-outside)")].filter((el) => {
+            const r = el.getBoundingClientRect();
+            return el.textContent.includes("補足") && r.bottom > pane.top && r.top < pane.bottom && r.right > pane.left && r.left < pane.right;
+          });
+          return [inside.length, inside.filter((el) => el.querySelectorAll(".mind-sweeper-text-mark").length !== 1).map((el) => el.textContent)];
+        });
+      const [count, missing] = await unpainted();
+      assert.ok(count >= 3, "nodes with the keyword in the pane: " + count);
+      assert.deepEqual(missing, []);
+      // Back to where it began: the rectangles are not doubled
+      await d.lookAt(first[0]);
+      await t.wait();
+      assert.deepEqual((await unpainted())[1], []);
+      await t.page.keyboard.press("Escape");
+      await t.wait();
+      assert.deepEqual((await look(t, "補足")).marks, []);
+      // A node jumped to from the outline keeps its color when the view leaves it and comes back
+      await t.page.evaluate(() => window.h.view.canvas.jumpToLine(window.h.text().split("\n").indexOf("## 節 12-1")));
+      await t.wait(500);
+      assert.deepEqual((await look(t, "")).holders, ["節 12-1"]);
+      await d.lookAt("補足 2-0-0");
+      await t.wait();
+      await d.lookAt("節 12-1");
+      const jumped = await look(t, "");
+      assert.ok(jumped.marks.length === 1 && close(jumped.marks, jumped.wanted), JSON.stringify(jumped));
     });
   });
 };

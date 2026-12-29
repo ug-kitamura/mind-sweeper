@@ -1,7 +1,7 @@
 // Fingers: panning, zooming, the panel, and Obsidian's own swipes.
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, withTouch, slide, asked }) => {
+module.exports = async ({ step, withTouch, slide, asked, bigNote, drawnOn }) => {
   await step("Fingers: a tap selects and a drag on the background pans. Two fingers zoom around the point between them, stop at the limit, and pan together", async () => {
     await withTouch(1000, 700, "", async (t) => {
       await t.tapNode("目的");
@@ -306,6 +306,43 @@ module.exports = async ({ step, withTouch, slide, asked }) => {
       });
       assert.ok(left.during > 0, "the ancestors were marked");
       assert.deepEqual({ ...left, during: 0 }, { during: 0, path: 0, body: false, swipeOff: false, nextShown: true });
+    });
+  });
+
+  await step("Tablet: panning a large unfolded map with one and with two fingers, pinching it, and a swipe that carries it on show no hole on any frame", async () => {
+    await withTouch(820, 1180, "tablet", async (t) => {
+      await t.page.evaluate((v) => window.h.view.setViewData(v, true), bigNote(1200));
+      await t.page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+      const d = await drawnOn(t.page);
+      await d.unfold();
+      await d.lookAt("補足 10-0-0");
+      const c = await d.count();
+      assert.ok(c.shown > 1000 && c.drawn < c.shown / 5, JSON.stringify(c));
+      const [x, y] = await t.background();
+      let before = await t.state();
+      const seen = await d.watch(async () => {
+        // Two fingers, across and down
+        await t.fingers("touchStart", [[300, 900], [420, 900]]);
+        await slide(t, [[300, 900], [420, 900]], [[340, 250], [460, 250]], 14);
+        await slide(t, [[340, 250], [460, 250]], [[340, 700], [640, 700]], 10);
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        // One finger on the background, let go while it moves
+        for (let n = 0; n < 3; n++) {
+          await t.fingers("touchStart", [[x, y]]);
+          for (let i = 1; i <= 10; i++) {
+            await t.fingers("touchMove", [[x, y - i * 60]]);
+            await t.wait(12);
+          }
+          await t.fingers("touchEnd", []);
+          await t.wait(500);
+        }
+      });
+      assert.ok(seen.frames > 30, "frames: " + seen.frames);
+      assert.deepEqual(seen.holes, []);
+      const after = await t.state();
+      assert.ok(after.ty < before.ty - 1000 && after.scale > before.scale * 1.5, JSON.stringify([before.ty, after.ty, before.scale, after.scale]));
+      assert.ok((await d.count()).drawn < c.shown / 5, JSON.stringify(await d.count()));
     });
   });
 };

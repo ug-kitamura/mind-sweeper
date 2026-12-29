@@ -82,6 +82,11 @@ export class SearchController implements FinderPort {
     this.paintJump();
   }
 
+  drawnAgain(ids: readonly number[]): void {
+    if (!this.stage.profile.drawsTextMarks || (!this.search.isOpen && this.jumpId === null)) return;
+    this.drawMarks(new Set(ids));
+  }
+
   /** Paints the whole text of the node jumped to, or removes the color when there is none. The node being edited is not painted. */
   private paintJump(): void {
     if (this.stage.profile.drawsTextMarks) return this.drawMarks();
@@ -105,16 +110,18 @@ export class SearchController implements FinderPort {
   /**
    * Where the browser does not paint a highlight (`drawsTextMarks`): draws both colors as rectangles behind the text, all of them again.
    * The keyword is not drawn in the node jumped to, whose whole text is already orange (highlights do not add up either).
+   * only: just in these nodes. Nothing can be measured in a node that is not drawn, so it gets its rectangles when it is (`drawnAgain`).
    */
-  private drawMarks(): void {
-    clearTextMarks(this.stage.world);
+  private drawMarks(only?: ReadonlySet<number>): void {
+    if (only) for (const id of only) clearTextMarks(this.stage.views.get(id)!.el);
+    else clearTextMarks(this.stage.world);
     const jump = this.jumpRange();
     const jumpView = jump && this.jumpId !== null ? this.stage.views.get(this.jumpId) : undefined;
-    for (const [id, ranges] of this.hitRanges()) {
+    for (const [id, ranges] of this.hitRanges(only)) {
       const view = this.stage.views.get(id);
-      if (view && view !== jumpView) drawTextMarks(view.el, view.titleEl, ranges);
+      if (view && !view.outside && view !== jumpView) drawTextMarks(view.el, view.titleEl, ranges);
     }
-    if (jump && jumpView) drawTextMarks(jumpView.el, jumpView.titleEl, [jump]);
+    if (jump && jumpView && (!only || only.has(this.jumpId!))) drawTextMarks(jumpView.el, jumpView.titleEl, [jump]);
   }
 
   /** Shows the search bar and focuses its input. If editing, commits first. */
@@ -178,13 +185,14 @@ export class SearchController implements FinderPort {
     else registry.delete(SEARCH_HIGHLIGHT);
   }
 
-  /** The places that match the search text in each visible node, while the bar is showing. */
-  private hitRanges(): Map<number, Range[]> {
+  /** The places that match the search text in each visible node (or just in these), while the bar is showing. */
+  private hitRanges(only?: ReadonlySet<number>): Map<number, Range[]> {
     const found = new Map<number, Range[]>();
     const query = this.search.query.toLowerCase();
     if (!this.search.isOpen || !query) return found;
     const doc = this.stage.root.ownerDocument;
     for (const id of this.hits) {
+      if (only && !only.has(id)) continue;
       const view = this.stage.views.get(id);
       if (!view || this.to.input.editing?.id === id) continue;
       const ranges: Range[] = [];

@@ -5,6 +5,7 @@ import type { Mark, RangeMark } from "../../domain/markdown";
 import type { MediaKind } from "../../domain/media";
 import type { ReadonlyNode, Zone } from "../../domain/tree";
 import type { ActionName } from "../../editor/input-rules";
+import type { Box } from "../rules/camera";
 import type { CommandName, CommandState, ShownCommand } from "../rules/commands";
 import type { MapMessage } from "./host";
 
@@ -103,9 +104,30 @@ export interface LayoutPort {
   idle(): Promise<void>;
 }
 
+/** What is drawn: on a large map only what is near the pane. */
+export interface DrawnPort {
+  /**
+   * Whether only what is near the pane is drawn now. While it is, the layout and the lines only note the new places; what is drawn gets
+   * them from the next `update`.
+   */
+  readonly on: boolean;
+  /**
+   * Decides again what is drawn, after the view or the places changed, and writes the places of what is. pane: its size, when it has
+   * just been read from the screen (it is remembered).
+   */
+  update(pane?: { width: number; height: number }): void;
+  /** Draws this node now, before something needs its element on the screen (to focus it, for example). */
+  draw(id: number): void;
+  /** While true, everything is drawn (an export). After false, the next `update` decides again. */
+  showAll(on: boolean): void;
+}
+
 /** Lines. */
 export interface EdgesPort {
+  /** Matches the lines to the tree and to the places of the nodes. */
   draw(): void;
+  /** Draws only the lines that reach into this part of the map. null: all of them. */
+  drawIn(area: Box | null): void;
   remove(id: number): void;
   /** The head of the branch being exported. Its line is the underline only, without the curve from the parent. */
   setExportTop(id: number | null): void;
@@ -227,6 +249,8 @@ export interface FinderPort {
   readonly jumped: number | null;
   /** Paints the text of that node in the color of the keyword, or removes the color with null. */
   markJump(id: number | null): void;
+  /** These nodes are drawn again. Where the colors are rectangles measured on the screen, theirs are painted now. */
+  drawnAgain(ids: readonly number[]): void;
 }
 
 /** Panel. */

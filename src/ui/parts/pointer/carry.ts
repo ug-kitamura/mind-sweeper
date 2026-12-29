@@ -1,7 +1,7 @@
 // Carrying: the pressed node (or all the selected ones) is on its way to another place. A label shows what is carried, the place a drop
 // would go to is marked, and by touch the view scrolls at the edges of the map.
 import type { ReadonlyNode } from "../../../domain/tree";
-import type { ViewportPort } from "../../ports/parts";
+import type { DrawnPort, ViewportPort } from "../../ports/parts";
 import {
   DropTarget, LABEL_ABOVE, LABEL_LEFT, LABEL_MARGIN, LABEL_START, RETURN_MS, dropTarget, edgeVelocity, labelHit, pointerZone,
 } from "../../rules/carry";
@@ -25,7 +25,7 @@ export class Carry {
 
   constructor(
     private stage: Stage,
-    private to: { viewport: Pick<ViewportPort, "tx" | "ty" | "scale" | "moveTo">; t: Translate },
+    private to: { viewport: Pick<ViewportPort, "tx" | "ty" | "scale" | "moveTo">; drawn: Pick<DrawnPort, "draw">; t: Translate },
     private press: { readonly pointer: PointerKind; readonly id: number; readonly x: number; readonly y: number },
     /** The pressed node. The label has its name. */
     node: ReadonlyNode,
@@ -35,7 +35,11 @@ export class Carry {
     private going: () => boolean,
   ) {
     this.how = POINTERS[press.pointer];
-    for (const id of ids) stage.views.get(id)?.el.classList.add("is-dragging");
+    for (const id of ids) {
+      stage.views.get(id)?.el.classList.add("is-dragging");
+      // Of several nodes that are carried, some can be far outside the pane
+      to.drawn.draw(id);
+    }
     const label = stage.root.ownerDocument.createElement("div");
     label.className = "mind-sweeper-ghost";
     label.classList.toggle("is-touch", this.how.dropBy === "label");
@@ -84,7 +88,8 @@ export class Carry {
     const top = within(y - LABEL_ABOVE - h, h, rect.height);
     this.label.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
     const boxes = function* (views: Stage["views"]) {
-      for (const [id, view] of views) yield [id, view.el.getBoundingClientRect()] as const;
+      // A node that is not drawn is far outside the pane, so not under the label either
+      for (const [id, view] of views) if (!view.outside) yield [id, view.el.getBoundingClientRect()] as const;
     };
     const hit = this.armed ? labelHit(this.label.getBoundingClientRect(), boxes(this.stage.views)) : null;
     const on = hit && this.stage.editor.node(hit.on);

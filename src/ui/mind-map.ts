@@ -7,6 +7,7 @@ import type { HeadingFold } from "../editor/access";
 import type { KeptHistory } from "../editor/history";
 import { Clipboard } from "./parts/clipboard";
 import { Commands } from "./parts/commands";
+import { DrawnArea } from "./parts/drawn-area";
 import { Edges } from "./parts/edges";
 import { Exporter, type ExportOutcome } from "./parts/exporter";
 import { FieldRange } from "./parts/field-range";
@@ -37,6 +38,7 @@ type Wiring = MapHost & {
   viewport: Viewport;
   layout: LayoutRunner;
   edges: Edges;
+  drawn: DrawnArea;
   nodes: NodeRenderer;
   thumbs: NodeMedia;
   input: InlineEditor;
@@ -75,7 +77,8 @@ export class MindMap implements MapPort {
     p.nodes = new NodeRenderer(stage, p);
     p.layout = new LayoutRunner(stage, p);
     p.viewport = new Viewport(stage, p);
-    p.edges = new Edges(stage);
+    p.edges = new Edges(stage, p);
+    p.drawn = new DrawnArea(stage, p);
     p.panel = new ToolPanel(stage, p);
     p.thumbs = new NodeMedia(stage, p);
     p.finder = new SearchController(stage, p);

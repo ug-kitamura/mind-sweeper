@@ -29,6 +29,10 @@ export interface EditorReader {
   readonly canRedo: boolean;
   /** The Markdown to write to the file. */
   text(): string;
+  /** The node written on a line of that Markdown (0-based). null for a line before the first node. */
+  nodeAtLine(line: number): ReadonlyNode | null;
+  /** The first line of the heading a node is under (its own when it is a heading). null when it is under none. */
+  headingLine(ref: NodeRef): number | null;
   foldedPaths(): string[];
 }
 

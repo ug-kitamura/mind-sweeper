@@ -304,7 +304,9 @@ module.exports = async ({ step, page, open, settle, need, resetView, withTouch, 
     for (const wheel of [0, -300]) {
       await resetView();
       if (wheel) {
-        await page.mouse.move(700, 400);
+        // Zoom around the node itself, so that it stays in the view whatever the height of the map
+        const at = await need("Git の差分を小さく保つ");
+        await page.mouse.move(at.x + at.w / 2, at.y + at.h / 2);
         await page.keyboard.down("Control");
         await page.mouse.wheel(0, wheel);
         await page.keyboard.up("Control");

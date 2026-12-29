@@ -13,6 +13,8 @@ export interface LayoutOptions {
   hgap: number;
   /** Vertical gap between siblings. */
   vgap: number;
+  /** Vertical gap between two siblings that are both headings (their frames need a little more room than underlines do). */
+  headingGap: number;
   /** Padding added above and below the group of a node that has children. */
   groupPad: number;
 }
@@ -20,9 +22,16 @@ export interface LayoutOptions {
 export const DEFAULT_LAYOUT: LayoutOptions = {
   // Leave enough width to draw the branch with rounded corners
   hgap: 36,
-  vgap: 2,
+  // The author, 2026-12-29 (issue 83): 2 between all siblings looked cramped, most of all between the frames of headings
+  vgap: 4,
+  headingGap: 6,
   groupPad: 3,
 };
+
+/** The vertical gap between two siblings that follow each other. */
+export function siblingGap(above: { kind: string }, below: { kind: string }, opts: LayoutOptions): number {
+  return above.kind === "heading" && below.kind === "heading" ? opts.headingGap : opts.vgap;
+}
 
 /**
  * A horizontal tree layout in the style of FreeMind.
@@ -38,7 +47,7 @@ export function layoutTree<N extends NodeOf<N>>(
   const heights = new Map<number, number>();
 
   const stackHeight = (kids: readonly N[]): number =>
-    kids.reduce((sum, k) => sum + heights.get(k.id)!, 0) + opts.vgap * Math.max(0, kids.length - 1);
+    kids.reduce((sum, k, i) => sum + heights.get(k.id)! + (i > 0 ? siblingGap(kids[i - 1], k, opts) : 0), 0);
 
   const measure = (node: N): number => {
     const kids = childrenOf(node);
@@ -54,11 +63,12 @@ export function layoutTree<N extends NodeOf<N>>(
     placed.set(node.id, { x, y: centerY - h / 2, w, h, depth });
     const kids = childrenOf(node);
     let y = centerY - stackHeight(kids) / 2;
-    for (const k of kids) {
+    kids.forEach((k, i) => {
+      if (i > 0) y += siblingGap(kids[i - 1], k, opts);
       const kh = heights.get(k.id)!;
       place(k, x + w + opts.hgap, y + kh / 2, depth + 1);
-      y += kh + opts.vgap;
-    }
+      y += kh;
+    });
   };
 
   measure(root);

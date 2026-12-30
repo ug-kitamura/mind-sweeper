@@ -43,7 +43,7 @@ export class Keyboard implements KeysPort {
    * The order contexts are checked: modal → search → editing → presenting → normal.
    */
   handle(e: KeyboardEvent): boolean {
-    const { root, editor } = this.stage;
+    const { editor } = this.stage;
     if (e.defaultPrevented || this.stage.destroyed) return false;
     const target = e.target as HTMLElement | null;
     // While the image or video viewer is open, the map's keys do not work
@@ -52,12 +52,34 @@ export class Keyboard implements KeysPort {
     // While editing, only the keys for range marks work
     const editing = this.to.input.editing;
     if (editing) return target === editing.field && this.formatKey(e);
-    if (target && target !== root && target !== target.ownerDocument.body) {
-      if (!root.contains(target)) return false;
-      if (target.closest("input, textarea, select, [contenteditable]")) return false;
-    }
+    if (!this.onMap(target)) return false;
     if (editor.readOnly) return this.presentKey(e);
     return this.mapKey(e);
+  }
+
+  /** Whether `handle` would take this key press now, while no input field is open. Nothing is done with it. */
+  takes(e: KeyboardEvent): boolean {
+    if (e.defaultPrevented || this.stage.destroyed) return false;
+    if (this.to.thumbs.viewerOpen) return true;
+    if (!this.onMap(e.target as HTMLElement | null)) return false;
+    const press = pressOf(e);
+    if (findKey(press, "always") || (this.to.finder.isOpen && findKey(press, "search"))) return true;
+    const composing = isImeKey(e) || e.key === "Process";
+    if (this.stage.editor.readOnly) return !composing && findKey(press, "present") !== null;
+    return mapKey(press, composing, this.typable()) !== null;
+  }
+
+  /** Whether a key pressed on this element is one for the map: on the map or nowhere in particular, and not in a field. */
+  private onMap(target: HTMLElement | null): boolean {
+    const { root } = this.stage;
+    if (!target || target === root || target === target.ownerDocument.body) return true;
+    return root.contains(target) && !target.closest("input, textarea, select, [contenteditable]");
+  }
+
+  /** Whether typing on the selected node starts a one-line field. */
+  private typable(): boolean {
+    const node = this.stage.editor.selected;
+    return !isMultiline(node) && !!node.parent;
   }
 
   fieldKey(e: KeyboardEvent): boolean {
@@ -111,8 +133,7 @@ export class Keyboard implements KeysPort {
   /** Keys in the normal context. */
   private mapKey(e: KeyboardEvent): boolean {
     const node = this.stage.editor.selected;
-    const typable = !isMultiline(node) && !!node.parent;
-    const run = mapKey(pressOf(e), isImeKey(e) || e.key === "Process", typable);
+    const run = mapKey(pressOf(e), isImeKey(e) || e.key === "Process", this.typable());
     if (run === null) return false;
     if (run === "imeStart") {
       // Typing started with the Japanese IME. Empty the field and only move focus, letting the field receive the composing text

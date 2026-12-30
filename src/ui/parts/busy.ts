@@ -13,8 +13,8 @@ type Needs = {
 /** How long a frame is waited for. A window that is not shown gets none, and the work must not wait for it. */
 const FRAME_WAIT_MS = 100;
 /**
- * What does nothing on the map while the spinner shows. The end of a press is not here: a press that began before is let go as usual, and
- * one that began under the spinner is unknown to the pointer part.
+ * What does nothing on the map while the spinner shows. The end of a press is not here: a press that began before was dropped when the wait
+ * started, and one that began under the spinner is unknown to the pointer part.
  */
 const INPUTS = ["keydown", "pointerdown", "wheel", "contextmenu", "copy", "cut", "paste", "dragover", "drop"] as const;
 

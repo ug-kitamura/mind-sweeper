@@ -171,8 +171,10 @@ export class MindMap implements MapPort {
     if (this.stage.destroyed || p.busy.waiting) return;
     // Making thousands of nodes blocks the page, so a spinner is painted first. The node of an open input field is needed at once
     const { views } = this.stage;
-    if (!p.input.editing && freshNodes(this.editor.root, (id) => views.has(id), BUSY_NODES) > BUSY_NODES) p.busy.run(() => this.sync());
-    else this.sync();
+    if (!p.input.editing && freshNodes(this.editor.root, (id) => views.has(id), BUSY_NODES) > BUSY_NODES) {
+      p.pointer.interrupt();
+      p.busy.run(() => this.sync());
+    } else this.sync();
   }
 
   private sync(): void {
@@ -338,8 +340,8 @@ export class MindMap implements MapPort {
   handleKey(e: KeyboardEvent): boolean {
     // While the keyboard shortcut table is open, the map's keys do not work
     if (this.help.isOpen) return this.help.handleKey(e);
-    // While the spinner shows a key does nothing, and it does not become Obsidian's either
-    if (this.parts.busy.blocks(e.target)) return true;
+    // While the spinner shows a key of the map does nothing, and it does not become Obsidian's either
+    if (this.parts.busy.blocks(e.target)) return this.parts.keys.takes(e);
     return this.parts.keys.handle(e);
   }
 

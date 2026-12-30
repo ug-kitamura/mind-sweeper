@@ -51,6 +51,13 @@
   visibility: hidden;
 }
 
+/* The one being edited is not seen there either, but it must be able to take the focus, which a hidden element cannot */
+.mind-sweeper-root.is-loading .mind-sweeper-node.is-editing,
+.mind-sweeper-root.is-waiting .mind-sweeper-node.is-unplaced.is-editing {
+  visibility: visible;
+  opacity: 0;
+}
+
 /* ---- Branches. Not color-coded; drawn in one theme color ---- */
 
 .mind-sweeper-edges {

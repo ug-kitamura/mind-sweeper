@@ -29,4 +29,9 @@
 
 - [ ] 5.1 Review (the findings of the first one are fixed: below)
 - [x] 5.1.1 "Fit to view" while the spinner shows fits the map that appears (`commands.ts`, `viewport.ts`)
+- [x] 5.1.2 The field of a node that is not placed yet takes the focus (`styles.css`)
+- [x] 5.1.3 Keys outside the map go on (`keyboard.ts`, `mind-map.ts`)
+- [x] 5.1.4 A press that is going on when the wait starts is dropped (`pointer/`, `mind-map.ts`)
+- [x] 5.1.5 A change of the tree during the wait leaves the first fit whole (`viewport.ts`)
+- [x] 5.1.6 The test of the input sends `copy`, `cut` and `paste` events
 - [ ] 5.2 Translate nothing (already English); archive this change

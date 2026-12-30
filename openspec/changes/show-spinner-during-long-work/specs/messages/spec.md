@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A spinner while many nodes are prepared
-When a change of the tree is about to create the elements of more than 2,000 nodes at once, the map MUST first show a spinner at the center of the pane, build the nodes only after it has been painted, and remove it when they are placed. The result MUST be the same as without it. With 2,000 nodes or fewer, no spinner MUST be shown and the change MUST NOT be delayed. When an input field is open, or opens on one of the new nodes, the nodes MUST be built at once, without a spinner.
+When a change of the tree is about to create the elements of more than 2,000 nodes at once, the map MUST first show a spinner at the center of the pane, build the nodes only after it has been painted, and remove it when they are placed. The result MUST be the same as without it. With 2,000 nodes or fewer, no spinner MUST be shown and the change MUST NOT be delayed.
 
 #### Scenario: Expand all on a large note
 - **WHEN** "Expand all" is used on a folded note of several thousand nodes
@@ -19,20 +19,39 @@ When a change of the tree is about to create the elements of more than 2,000 nod
 - **WHEN** "Expand all" creates 2,000 nodes or fewer
 - **THEN** no spinner appears, and the nodes are created in the same task as before
 
-#### Scenario: An input field on one of the new nodes
-- **WHEN** a child is added with `Tab` to a folded node with more than 2,000 hidden children, or the note is changed outside by that many nodes while a node is being edited
-- **THEN** the input field is open and takes the next key, and no spinner appears
+#### Scenario: Another change of the tree while the spinner shows
+- **WHEN** "Expand all" is used on a large note and a heading is folded in Obsidian's outline while the spinner shows
+- **THEN** the map appears with that heading folded, fitted whole
 
 #### Scenario: The note is closed while it shows
 - **WHEN** the tab is closed or another note is loaded while the spinner shows
 - **THEN** no error occurs and no spinner is left behind
 
+### Requirement: An input field does not wait for the spinner
+When an input field is open, or opens on one of the nodes that are about to be made, the nodes MUST be built at once, without a spinner, and the field MUST have the focus.
+
+#### Scenario: An input field on one of the new nodes
+- **WHEN** a child is added with `Tab` to a folded node with more than 2,000 hidden children, or the note is changed outside by that many nodes while a node is being edited
+- **THEN** the input field is open and takes the next key, and no spinner appears
+
+#### Scenario: A node added by a command while the spinner shows
+- **WHEN** "Expand all" is used on a large note and "Add child" or "Add sibling" is run from outside the map before the nodes are there
+- **THEN** the spinner goes away, and what is typed next is the title of the new node
+
 ### Requirement: Input while the spinner shows
-While the spinner over the map shows, keys, the pointer and the wheel MUST do nothing on the map, neither then nor afterwards. What is typed in the search field MUST be kept. "Fit to view" from outside the map (the header, the command palette) MUST fit the whole map as it is when the nodes are there.
+While the spinner over the map shows, keys, the pointer and the wheel MUST do nothing on the map, neither then nor afterwards. A press on the map that is going on when the spinner appears MUST be dropped. Keys pressed outside the map MUST work as without the spinner. What is typed in the search field MUST be kept. "Fit to view" from outside the map (the header, the command palette) MUST fit the whole map as it is when the nodes are there.
 
 #### Scenario: Input while it shows
 - **WHEN** a key is pressed or the map is clicked while the spinner shows
 - **THEN** nothing is selected, edited, folded or moved by it
+
+#### Scenario: A press that began before
+- **WHEN** a node is being dragged, or is held down, when the spinner appears, and it is let go while the spinner shows
+- **THEN** nothing is moved, folded or opened
+
+#### Scenario: A key outside the map
+- **WHEN** the title field of the pane has the focus and `Enter` is pressed while the spinner shows
+- **THEN** the key does what it does without the spinner
 
 #### Scenario: Fit to view while it shows
 - **WHEN** "Expand all" is used on a large note, or a very large branch is unfolded, and "Fit to view" in the header is pressed while the spinner shows

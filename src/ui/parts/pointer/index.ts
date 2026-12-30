@@ -162,6 +162,12 @@ export class Pointer {
     this.end(false);
   }
 
+  /** The map takes no input for a while (the spinner). What is in progress is dropped, and fingers that stay on the map do nothing until they are lifted. */
+  interrupt(): void {
+    this.cancel();
+    this.touches.rest();
+  }
+
   // ------------------------------------------------------------------ The press
 
   private pressNode(e: PointerEvent, target: HTMLElement, id: number): void {

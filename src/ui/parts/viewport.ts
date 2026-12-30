@@ -37,6 +37,8 @@ export class Viewport implements ViewportPort {
   private size: { width: number; height: number } | null = null;
   /** Right after entering or leaving the presentation, or after "Expand all". Until this time, the whole map is fitted again on every layout. 0 means no refit. */
   private refitUntil = 0;
+  /** The fit requested for the next layout is of the whole map, like "Fit to view" (`fitOnLayout`). A change of the tree before that layout does not take it back. */
+  private fitWhole = false;
   /** The zoom the outside has been told. */
   private shownScale = 0;
 
@@ -84,6 +86,7 @@ export class Viewport implements ViewportPort {
     this.viewTimer = 0;
     this.viewKey = null;
     this.pendingView = view;
+    this.fitWhole = false;
     this.stop("noteLoaded");
   }
 
@@ -167,6 +170,7 @@ export class Viewport implements ViewportPort {
   fitOnLayout(whole: boolean): void {
     // Asked for before the first layout of a note: it is what the user wants now, not the view from last time
     this.pendingView = null;
+    this.fitWhole = whole;
     if (whole) this.refitUntil = this.stage.now() + SETTLE_MS;
     else this.stop("fitOnceAsked");
   }
@@ -182,17 +186,19 @@ export class Viewport implements ViewportPort {
 
   restoreOrFit(width: number, height: number): void {
     const view = this.pendingView;
+    const whole = this.fitWhole;
     this.pendingView = null;
+    this.fitWhole = false;
     if (view) {
       // Restore the previous zoom and position: put the point that was at the center of the screen at the center of the current screen
       this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));
       this.stop("viewRestored");
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
-    } else if (this.refitUntil) {
+    } else if (whole) {
       // "Expand all" asked for the whole map, the same way as "Fit to view". Making and measuring thousands of nodes can take longer than the
-      // time of the refitting: the whole map is fitted all the same, and that time starts here
-      if (this.stage.now() >= this.refitUntil) this.refitUntil = this.stage.now() + SETTLE_MS;
+      // time of the refitting: the whole map is fitted all the same, and that time starts here (unless the refitting has been stopped)
+      if (this.refitUntil && this.stage.now() >= this.refitUntil) this.refitUntil = this.stage.now() + SETTLE_MS;
       this.fitView(MIN_SCALE, MAX_SCALE);
     } else {
       // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens),

@@ -1119,9 +1119,17 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
         return taken && event.defaultPrevented;
       });
       for (const type of ["pointerdown", "pointerup"]) target.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
-      return { sent, covered: !!target.closest(".mind-sweeper-busy"), selected: window.busy.selected(), text: window.h.text(), field: !!document.querySelector(".mind-sweeper-field") };
+      // With a mouse and a menu key nothing else arrives; from the menus of the browser and of the system these do
+      const clip = ["copy", "cut", "paste"].map((type) => {
+        const data = new DataTransfer();
+        if (type === "paste") data.setData("text/plain", "- 貼ったもの");
+        const event = new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true });
+        root.dispatchEvent(event);
+        return [type, event.defaultPrevented, data.getData("text/plain")];
+      });
+      return { sent, clip, covered: !!target.closest(".mind-sweeper-busy"), selected: window.busy.selected(), text: window.h.text(), field: !!document.querySelector(".mind-sweeper-field") };
     });
-    assert.deepEqual(early, { sent: Array(8).fill(true), covered: true, selected: "枝", text: note, field: false });
+    assert.deepEqual(early, { sent: Array(8).fill(true), clip: [["copy", true, ""], ["cut", true, ""], ["paste", true, "- 貼ったもの"]], covered: true, selected: "枝", text: note, field: false });
     await calm();
     await page.evaluate(() => {
       window.h.view.canvas.collapseAll();
@@ -1166,6 +1174,68 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     assert.equal(await selected(), "隣");
     await page.mouse.wheel(0, 100);
     assert.notEqual((await state()).view, before.view);
+  });
+
+  await step("Spinner: a key pressed outside the map goes on as without it", async () => {
+    await start(branch(2100));
+    const taken = await page.evaluate(() => {
+      const { canvas } = window.h.view;
+      const title = document.createElement("input");
+      document.body.append(title);
+      // As Obsidian's key scope hands them over: the scope is of the whole pane
+      const ask = (key, on, more) => {
+        const event = new KeyboardEvent("keydown", { key, cancelable: true, ...more });
+        Object.defineProperty(event, "target", { value: on });
+        return [canvas.handleKey(event), event.defaultPrevented];
+      };
+      const outside = () => ["Enter", "F2", "Delete", "Escape"].map((key) => ask(key, title));
+      const idle = outside();
+      canvas.expandAll();
+      const seen = { idle, spinner: window.busy.state().spinner, outside: outside(), onMap: ["Enter", "F2", "Delete"].map((key) => ask(key, canvas.root)[0]), unknown: ask("F9", canvas.root)[0] };
+      title.remove();
+      return seen;
+    });
+    const no = Array(4).fill([false, false]);
+    assert.deepEqual(taken, { idle: no, spinner: true, outside: no, onMap: [true, true, true], unknown: false });
+    await calm();
+  });
+
+  await step("Spinner: a press that began before it is dropped: nodes that are dragged go nowhere, and a node that is held is not opened", async () => {
+    await start(branch(2100));
+    const note = await text();
+    const left = () => page.locator(".is-dragging, .is-panning, .mind-sweeper-ghost, .mind-sweeper-drop-child, .mind-sweeper-drop-before").count();
+    const at = await box("隣");
+    const to = await box("枝");
+    await page.mouse.move(at.x + at.w / 2, at.y + at.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + at.w / 2 + 20, at.y + at.h / 2, { steps: 3 });
+    await page.mouse.move(to.x + to.w * 0.8, to.y + to.h / 2, { steps: 3 });
+    assert.ok((await left()) > 0, "being dragged onto the other one");
+    await page.evaluate(() => {
+      window.busy.stay(true);
+      window.h.view.canvas.expandAll();
+    });
+    assert.equal(await left(), 0);
+    await page.mouse.move(to.x + to.w * 0.8 + 3, to.y + to.h / 2);
+    await page.mouse.up();
+    await page.evaluate(() => window.busy.stay(false));
+    await calm();
+    assert.equal(await text(), note);
+    // A button that is only held down, longer than it takes to open the field
+    await start(branch(2100));
+    const on = await box("隣");
+    await page.mouse.move(on.x + on.w / 2, on.y + on.h / 2);
+    await page.mouse.down();
+    await page.evaluate(() => {
+      window.busy.stay(true);
+      window.h.view.canvas.expandAll();
+    });
+    await page.waitForTimeout(900);
+    assert.deepEqual([await spinner(), await field()], [1, null]);
+    await page.mouse.up();
+    await page.evaluate(() => window.busy.stay(false));
+    await calm();
+    assert.deepEqual([await field(), await text()], [null, note]);
   });
 
   await step("Spinner: what is typed in the search field while it shows is kept", async () => {
@@ -1218,6 +1288,62 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     assert.deepEqual([(await field()).text, (await field()).focused], ["# 枝を書きかけ", true]);
     await key("Escape");
     assert.equal(await text(), branch(2100));
+  });
+
+  await step("A node added by a command before the unfolded nodes are placed has the focus and takes what is typed, with the spinner and without it", async () => {
+    // How many nodes come, and whether the command comes in the task of "Expand all" or in a later one
+    for (const [count, later] of [[2100, true], [2100, false], [60, false]]) {
+      for (const [command, line] of [["addChild", "- 書いた"], ["addSibling", "# 書いた"]]) {
+        const said = JSON.stringify([count, later, command]);
+        await start(branch(count));
+        await select("枝");
+        const open = await page.evaluate(async ([command, later]) => {
+          const { canvas } = window.h.view;
+          canvas.expandAll();
+          if (later) await new Promise((resolve) => setTimeout(resolve, 0));
+          const spinner = window.busy.state().spinner;
+          canvas.run(command);
+          const el = document.querySelector(".mind-sweeper-field");
+          const node = el.closest(".mind-sweeper-node");
+          return { spinner, after: window.busy.state().spinner, focused: document.activeElement === el, seen: !node.classList.contains("is-unplaced") || getComputedStyle(node).opacity !== "0" };
+        }, [command, later]);
+        assert.deepEqual(open, { spinner: count > 2000, after: false, focused: true, seen: false }, said);
+        await page.keyboard.type("書いた");
+        await longSettle();
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-node.is-editing")).opacity), "1", said);
+        await key("Enter");
+        assert.ok((await text()).split("\n").includes(line), said);
+        assert.equal(await selected(), "書いた", said);
+      }
+    }
+    // While a note is loading
+    const open = await page.evaluate(() => {
+      window.busy.load("# 一つ\n");
+      window.h.view.canvas.run("addChild");
+      return [document.activeElement.classList.contains("mind-sweeper-field"), document.querySelector(".mind-sweeper-root").classList.contains("is-loading")];
+    });
+    assert.deepEqual(open, [true, true]);
+    await page.keyboard.type("早い");
+    await key("Enter");
+    assert.ok((await text()).includes("早い"));
+    await longSettle();
+  });
+
+  await step("Spinner: a heading folded from the outline while it shows is in the map fitted whole, as when it is folded after the map has appeared", async () => {
+    const two = branch(2100) + "\n" + Array.from({ length: 30 }, (_, i) => `- 子 ${i}\n`).join("");
+    const act = "window.h.view.canvas.expandAll()";
+    const fold = "window.h.view.canvas.foldHeadings(new Map([[window.h.view.canvas.headingFolds().at(-1).line, true]]))";
+    await start(two);
+    const seen = await watch(`${act}; ${fold}`);
+    assert.equal(seen[0].spinner, true);
+    assert.equal(await page.evaluate(() => window.h.view.canvas.parts.viewport.refitUntil), 0, "not fitted again after that");
+    const during = await d.places();
+    assert.ok(during.view.endsWith("scale(0.2)") && during.nodes.length === 2103, during.view + " " + during.nodes.length);
+    await start(two);
+    await watch(act);
+    await watch(fold);
+    const after = await d.places();
+    assert.deepEqual([during.view, during.nodes], [after.view, after.nodes]);
   });
 
   await step("Spinner: a change of the tree while the nodes wait is in the map that appears", async () => {
@@ -1281,11 +1407,14 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
       }, first);
     const note = branch(2100) + "\n" + Array.from({ length: 8 }, (_, i) => `- 子 ${i}\n`).join("");
     await start(note);
+    // The mark of a fold fades out for half a second after an unfolding, and the first picture could catch it on its way
+    const still = await page.addStyleTag({ content: ".mind-sweeper-fold, .mind-sweeper-fold::before { transition: none !important }" });
     const waited = await picture(true);
     await calm();
     await longSettle();
     const plain = await picture(false);
     assert.deepEqual([waited.waits, plain.waits], [true, false]);
+    await still.evaluate((el) => el.remove());
     assert.ok(waited.data === plain.data, "the same picture");
     // However long the nodes wait, the layout does not say that it has settled before they are made
     const settled = await page.evaluate(async () => {

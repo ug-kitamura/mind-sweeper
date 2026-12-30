@@ -17,8 +17,8 @@ import {
   toggleMark,
   toggleMarkRange,
 } from "../src/domain/markdown";
-import { findEmbeds, findMedia, mediaKind, mediaName, stripMedia } from "../src/domain/media";
-import { autolink, embedsToLinks, mapProseLines, namedLink } from "../src/domain/links";
+import { findEmbeds, findMedia, mediaKind, mediaName, stripMedia, youtubeVideo } from "../src/domain/media";
+import { autolink, embedText, embedsToLinks, mapProseLines, namedLink } from "../src/domain/links";
 import { buildPdf, pixelRatioFor } from "../src/ui/widgets/export-image";
 import { EXPORT_TARGETS, exportFolder, exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
@@ -648,6 +648,45 @@ test("Reads image and video embeds", () => {
   assert.deepEqual(read("![](c.mp4#t=3) ![](メモ.md#図.png)"), ["video:c.mp4"]);
   // An escaped "!" does not embed; an escaped backslash before it changes nothing
   assert.deepEqual(read("\\![[a.png]] \\![](b.png) \\\\![[c.png]]"), ["image:c.png"]);
+});
+
+test("YouTube videos: every form of the address gives the id and the start time", () => {
+  const id = "a-B_defgh1k";
+  const read = (address: string) => {
+    const video = youtubeVideo(address);
+    return video && `${video.id} ${video.start}`;
+  };
+  for (const address of [
+    `https://www.youtube.com/watch?v=${id}`, `http://youtube.com/watch?v=${id}`, `https://m.youtube.com/watch?app=desktop&v=${id}&list=PL1`,
+    `https://music.youtube.com/watch?v=${id}`, `HTTPS://WWW.YouTube.com/watch?v=${id}`, `https://www.youtube.com/watch/?v=${id}#x`,
+    `https://youtu.be/${id}`, `https://youtu.be/${id}?si=abc`, `https://www.youtube.com/shorts/${id}`, `https://www.youtube.com/live/${id}?feature=share`,
+    `https://www.youtube.com/embed/${id}/`, `https://www.youtube-nocookie.com/embed/${id}`, `https://youtube-nocookie.com/embed/${id}`,
+  ]) assert.equal(read(address), id + " 0", address);
+  for (const [time, seconds] of [
+    ["?t=90", 90], ["?t=90s", 90], ["?t=1m30s", 90], ["?t=1h2m3s", 3723], ["?t=2m", 120], ["?start=45", 45], ["?si=x&t=7", 7], ["#t=90", 90], ["?t=0", 0],
+    ["?t=", 0], ["?t=abc", 0], ["?t=-5", 0], ["?t=1e9", 0], ["?t=" + "9".repeat(400), 0], ["?t=5&autoplay=1%22", 5],
+  ] as const) assert.equal(read(`https://youtu.be/${id}${time}`), `${id} ${seconds}`, time);
+  for (const other of [
+    // The id has 11 characters of its own alphabet
+    "https://youtu.be/short", `https://youtu.be/${id}x`, "https://youtu.be/abc%22defghi", "https://www.youtube.com/watch?v=", "https://www.youtube.com/watch",
+    // Playlists, channels, and the two words of 11 letters that stand where an id would
+    "https://www.youtube.com/playlist?list=PL1234567890", "https://www.youtube.com/@channel", "https://www.youtube.com/channel/UCabcdefghi", "https://www.youtube.com/",
+    "https://www.youtube.com/embed/videoseries?list=PL1", "https://www.youtube.com/embed/live_stream?channel=UC1", `https://www.youtube.com/user/${id}`, `https://youtu.be/a/${id}`,
+    // Hosts that only look like it
+    `https://youtube.com.example.org/watch?v=${id}`, `https://example.org/youtube.com/watch?v=${id}`, `https://notyoutube.com/watch?v=${id}`, `https://youtu.be.example.org/${id}`,
+    `https://youtube.com@example.org/watch?v=${id}`, `https://@youtube.com/watch?v=${id}`, `https://youtube.com\\.example.org/watch?v=${id}`,
+    `https://example.org/?u=https://youtu.be/${id}`, `https://example.org#https://youtu.be/${id}`, `ftp://youtu.be/${id}`, `youtu.be/${id}`, `javascript:https://youtu.be/${id}`,
+  ]) assert.equal(youtubeVideo(other), null, other);
+});
+
+test("YouTube videos: an embed is read as media, a link and a pasted address are not", () => {
+  const address = "https://www.youtube.com/watch?v=abcdefghijk&t=5";
+  assert.deepEqual(findMedia(`話 ![](${address}) と ![講演](<${address}> "題")`).map((r) => [r.kind, r.link, r.alt]), [["youtube", address, ""], ["youtube", address, "講演"]]);
+  assert.deepEqual(findMedia(`${address} [話](${address}) \`![](${address})\` \\![](${address}) ![](https://www.youtube.com/@channel)`), []);
+  assert.equal(stripMedia(`話 ![](${address}) です`, findMedia(`話 ![](${address}) です`)), "話 です");
+  assert.equal(embedsToLinks(`![](${address})`), `![](${address})`);
+  // The text of an embed, without its size
+  assert.deepEqual(["", "講演", "講演|300", "300", "講演\\|300", "a|b"].map(embedText), ["", "講演", "講演", "", "講演", "a|b"]);
 });
 
 test("Embeds: brackets, white space and inline code are read as Obsidian reads them", () => {
@@ -1730,6 +1769,7 @@ test("Export names: the note's name for the whole map, 'note name - node text' f
   assert.equal(exportName("検討メモ", "まず ![[計画メモ]] を見る ![[構成図.png]]"), "検討メモ - まず 計画メモ を見る");
   assert.equal(exportName("検討メモ", "![[図.excalidraw|800]] と ![[計画メモ|計画]]"), "検討メモ - 図.excalidraw と 計画");
   assert.equal(exportName("検討メモ", "![[計画メモ|[案] 計画]] と [[計画メモ#[案] 費用]]"), "検討メモ - _案_ 計画 と 計画メモ__案_ 費用");
+  assert.equal(exportName("検討メモ", "講演 ![題](https://youtu.be/abcdefghijk) の話"), "検討メモ - 講演 の話");
   assert.equal(exportName("検討メモ", "![計画](a.md) と ![](notes/plan_memo%20(1).md)"), "検討メモ - 計画 と plan_memo (1)");
 });
 

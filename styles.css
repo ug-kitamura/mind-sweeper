@@ -1337,6 +1337,15 @@ button:is(
   pointer-events: none;
 }
 
+/* The picture of a YouTube video is always 16:9, so the size does not wait for it: the frame is the same without a network */
+.mind-sweeper-thumb[data-kind="youtube"] {
+  width: 128px;
+}
+
+.mind-sweeper-thumb[data-kind="youtube"] > img {
+  width: 100%;
+}
+
 /* Thumbnails inside tables and quotes go where they were written */
 .mind-sweeper-block .mind-sweeper-thumb {
   display: inline-flex;
@@ -1405,6 +1414,23 @@ button:is(
     0 10px 40px rgba(0, 0, 0, 0.35);
 }
 
+/* A YouTube video: a box of 16:9 as large as fits, up to the size of the large picture (1280 x 720). It holds the picture or the player */
+.mind-sweeper-viewer-media[data-kind="youtube"] {
+  width: min(1280px, calc(100vw - 144px), calc((100vh - 112px) * 16 / 9));
+  height: min(720px, calc((100vw - 144px) * 9 / 16), calc(100vh - 112px));
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+}
+
+.mind-sweeper-viewer-media[data-kind="youtube"] > :is(img, iframe) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+}
+
 .mind-sweeper-viewer-frame {
   position: relative;
   display: flex;
@@ -1445,8 +1471,10 @@ button:is(
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
+  box-sizing: border-box;
   display: flex;
   gap: 12px;
+  max-width: calc(100vw - 32px);
   padding: 4px 14px;
   border-radius: 999px;
   color: #fff;
@@ -1459,6 +1487,13 @@ button:is(
 .mind-sweeper-viewer-count {
   color: rgba(255, 255, 255, 0.7);
   font-variant-numeric: tabular-nums;
+}
+
+/* A long name (the text of a YouTube embed can be a sentence) is cut, so that the caption stays on the screen */
+.mind-sweeper-viewer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Drawn in white on a dark circle so it reads on bright backgrounds too */
@@ -1501,6 +1536,28 @@ button:is(
   right: 16px;
   top: 50%;
   margin-top: -20px;
+}
+
+/* On a phone held upright YouTube's player would be too small to use between the buttons. A YouTube video takes the width of the
+   screen, and previous and next go to the bottom, above the caption. 100px are kept free above and below it: the caption (14 + about 30),
+   the buttons (10 + 40) and 6 */
+@media (max-width: 600px) and (orientation: portrait) {
+  .mind-sweeper-viewer[data-kind="youtube"] .mind-sweeper-viewer-stage {
+    padding: 0;
+  }
+
+  .mind-sweeper-viewer-media[data-kind="youtube"] {
+    width: min(calc(100vw - 16px), calc((100vh - 200px) * 16 / 9));
+    height: min(calc((100vw - 16px) * 9 / 16), calc(100vh - 200px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 200px);
+  }
+
+  .mind-sweeper-viewer[data-kind="youtube"] :is(.mind-sweeper-viewer-prev, .mind-sweeper-viewer-next) {
+    top: auto;
+    bottom: 54px;
+    margin-top: 0;
+  }
 }
 
 /* ---- The keyboard shortcut table. In the middle of the window, over the same very faint backdrop as the image viewer ---- */

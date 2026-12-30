@@ -1,4 +1,5 @@
 import { App, TFile, getLinkpath, normalizePath } from "obsidian";
+import { namedLink } from "../domain/links";
 import { mediaKind } from "../domain/media";
 import { MediaTarget, importFolder, importName } from "../domain/names";
 import type { MapMessage } from "../ui/ports/host";
@@ -48,7 +49,7 @@ export async function importFiles(ctx: ImportContext, files: File[], pasted: boo
         target = await copyIntoVault(app, file, source, pasted, ctx.mediaTo);
         copied.push(target.name);
       }
-      links.push(linkTo(app, target, source));
+      links.push(linkTo(app, target, source.path));
     } catch (error) {
       console.error(error);
       failed.push(file.name);
@@ -72,14 +73,14 @@ export async function importFiles(ctx: ImportContext, files: File[], pasted: boo
 /** The text to write in a node for vault files dragged from inside Obsidian (from the file explorer, for example). Nothing is copied. */
 export function draggedLinks(app: App, event: DragEvent, source: TFile): string[] | null {
   const files = draggedVaultFiles(app, event, source.path);
-  return files ? files.map((file) => linkTo(app, file, source)) : null;
+  return files ? files.map((file) => linkTo(app, file, source.path)) : null;
 }
 
-/** The text that refers to a file. Images and videos are embeds (![[name]]), others are links ([[name]]). The form follows Obsidian's settings. */
-function linkTo(app: App, file: TFile, source: TFile): string {
+/** The text that refers to a file. Images and videos are embeds (![[name]]), others are links ([[name]]), never without a text. The form follows Obsidian's settings. source is the path of the note it is written in. */
+export function linkTo(app: App, file: TFile, source: string): string {
   // generateMarkdownLink returns a "!" for anything that is not a note, so remove it first and add it only for images and videos
-  const link = app.fileManager.generateMarkdownLink(file, source.path).replace(/^!/, "");
-  return mediaKind(file.name) !== null ? "!" + link : link;
+  const link = app.fileManager.generateMarkdownLink(file, source).replace(/^!/, "");
+  return mediaKind(file.name) !== null ? "!" + link : namedLink(link, file.name);
 }
 
 /**

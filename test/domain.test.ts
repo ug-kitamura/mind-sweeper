@@ -23,6 +23,7 @@ import {
   toggleSelection,
 } from "../src/domain/selection";
 import { findMatches, nextMatch } from "../src/domain/search";
+import { LINK_TARGETS, matchingTargets, nearestTargets, targetName } from "../src/domain/link-targets";
 import { hidesWhenPresenting, markComments } from "../src/domain/comments";
 import { LARGE_NOTE_NODES, applyFolds, foldForFirstOpening, foldKey, foldedPaths } from "../src/domain/folds";
 import {
@@ -435,6 +436,91 @@ test("Where an imported file is copied: only images and videos follow the settin
   // Other files stay beside the note whatever the setting
   assert.equal(importFolder("Maps", false, "assets"), "Maps");
   assert.equal(importFolder("Maps", false, "obsidian"), "Maps");
+});
+
+/** A file of a vault. */
+function vaultFile(path: string) {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return { path, name, basename: name.slice(0, dot), extension: name.slice(dot + 1) };
+}
+const paths = (files: { path: string }[]) => files.map((f) => f.path);
+/** The open note and what was used recently. */
+const around = (open: string, recent: string[] = []) => ({ open, recent });
+
+test("Link targets with nothing typed: the open note, its folder, below it, recent, the rest", () => {
+  const inOrder = [
+    "Maps/Plan.md",
+    // The same folder, notes and other files together
+    "Maps/Agenda.md",
+    "Maps/figure.png",
+    "Maps/Zebra.md",
+    // Any depth below it, by the name and not by the folder
+    "Maps/z/deep/apple.md",
+    "Maps/assets/demo.mp4",
+    // Recent, the last used first
+    "Old/zoo.md",
+    "Maps2/near.md",
+    "Old/bee.png",
+    // The rest. A folder whose name only starts the same is not the folder of the note
+    "Maps2/alpha.md",
+    "Map.md",
+    "Old/moss.md",
+    "top.md",
+  ];
+  // A file of an earlier group has its place there, also when it is recent
+  const recent = ["Maps/Zebra.md", "Old/zoo.md", "gone.md", "Maps2/near.md", "Maps/Plan.md", "Old/bee.png"];
+  const files = [...inOrder].reverse().map(vaultFile);
+  assert.deepEqual(paths(nearestTargets(files, around("Maps/Plan.md", recent))), inOrder);
+  // The given list is left as it is
+  assert.deepEqual(paths(files), [...inOrder].reverse());
+  assert.deepEqual(nearestTargets([], around("a.md")), []);
+});
+
+test("Link targets with nothing typed: for a note at the top of the vault no folder counts as below", () => {
+  const files = ["a/b.md", "a/c.md", "z.md", "note.md", "d/e.md"].map(vaultFile);
+  assert.deepEqual(paths(nearestTargets(files, around("note.md", ["d/e.md"]))), ["note.md", "z.md", "d/e.md", "a/b.md", "a/c.md"]);
+});
+
+test("Link targets: numbers in names by their value, and equal names by the path", () => {
+  const files = ["x/part 10.md", "x/part 2.md", "y/part 2.png", "y/part 2.md", "x/Part 1.md"].map(vaultFile);
+  assert.deepEqual(paths(nearestTargets(files, around("n.md"))), ["x/Part 1.md", "x/part 2.md", "y/part 2.md", "y/part 2.png", "x/part 10.md"]);
+});
+
+test("Link targets: at most 200, the first ones of the whole vault", () => {
+  const all = Array.from({ length: 1000 }, (_, i) => `far/n${i}.md`);
+  // In a mixed order: 7 has no factor in common with 1000
+  const mixed = all.map((_, i) => vaultFile(all[(i * 7) % 1000]));
+  const listed = nearestTargets([...mixed, vaultFile("near/b.md"), vaultFile("near/a.md")], around("near/a.md", ["far/n999.md"]));
+  assert.equal(LINK_TARGETS, 200);
+  assert.deepEqual(paths(listed), ["near/a.md", "near/b.md", "far/n999.md", ...all.slice(0, 197)]);
+  assert.deepEqual(paths(matchingTargets(mixed, "n", () => ({ score: 0 }), around("near/a.md"))), all.slice(0, 200));
+});
+
+test("Link targets for a typed text: one ranking, and what is compared", () => {
+  /** An earlier match scores higher. */
+  const find = (files: string[], query: string, near = around("note.md")) =>
+    paths(matchingTargets(files.map(vaultFile), query, (text) => (text.includes(query) ? { score: -text.indexOf(query) } : null), near));
+  // The better match first, whatever the kind of file and however far
+  assert.deepEqual(find(["my photo.md", "other.md", "far/photo.png"], "photo"), ["far/photo.png", "my photo.md"]);
+  // For the same score the nearer file, whatever its length, then the shorter name, then the alphabet
+  assert.deepEqual(
+    find(
+      ["o/photo.md", "r/photo 1.md", "M/x/photo.md", "q/photo 1.md", "M/photo.png", "M/photo b.md", "M/photo a.md", "M/photo.md", "M/photo of the day.md"],
+      "photo",
+      around("M/photo of the day.md", ["r/photo 1.md", "q/photo 1.md"]),
+    ),
+    ["M/photo of the day.md", "M/photo.md", "M/photo a.md", "M/photo b.md", "M/photo.png", "M/x/photo.md", "r/photo 1.md", "q/photo 1.md", "o/photo.md"],
+  );
+  // The extension counts, but not that of a note
+  assert.deepEqual(find(["a.png", "b.pdf", "c.md"], "png"), ["a.png"]);
+  assert.deepEqual(find(["a.png", "c.md"], "md"), []);
+  // With a "/" the whole path is compared, otherwise the name alone
+  const inFolders = ["img/a.png", "img/b.md", "doc/a.png"];
+  assert.deepEqual(find(inFolders, "img/"), ["img/b.md", "img/a.png"]);
+  assert.deepEqual(find(inFolders, "img"), []);
+  assert.equal(targetName(vaultFile("img/a.png")), "a.png");
+  assert.equal(targetName(vaultFile("img/b.md")), "b");
 });
 
 console.log(`domain: ${passed} tests passed`);

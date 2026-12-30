@@ -27,7 +27,7 @@ The README MUST NOT describe internals (source layout, function names), fine-gra
 - **THEN** the README does not list the cases and points to `openspec/specs/`
 
 ### Requirement: The README describes files and network use
-The README MUST state that the plugin sends nothing over the network and that the only network access is loading an image or video that a note embeds by an `http(s)` address, and MUST list the situations where it reads or writes files outside the vault (importing outside files, exporting with "Ask every time", the clipboard), as the Obsidian community plugin policy requires. It MUST also state that the names of the notes in the vault are listed to show the `[[` suggestions, and that the list stays inside Obsidian. A change that adds or alters such a situation MUST update this section in the same change.
+The README MUST state that the plugin sends nothing over the network and that the only network access is loading an image or video that a note embeds by an `http(s)` address, and MUST list the situations where it reads or writes files outside the vault (importing outside files, exporting with "Ask every time", the clipboard), as the Obsidian community plugin policy requires. It MUST also state that the names of the files in the vault (notes and others) are listed to show the `[[` suggestions, and that the list stays inside Obsidian. A change that adds or alters such a situation MUST update this section in the same change.
 
 #### Scenario: A new situation that reads outside files
 - **WHEN** a feature that reads a file outside the vault is added
@@ -39,7 +39,7 @@ The README MUST state that the plugin sends nothing over the network and that th
 
 #### Scenario: The listing says the plugin lists the vault's files
 - **WHEN** someone who saw "Vault enumeration" on the plugin's listing reads "Files and network use"
-- **THEN** it says that note names are listed only to suggest link targets while typing `[[`
+- **THEN** it says that the names of the files are listed only to suggest link targets while typing `[[`
 
 ### Requirement: AGENTS.md stays small
 `AGENTS.md` MUST stay small, as the entry point that people and AI read first when they start developing. It MUST contain only a one- or two-line description of the plugin, a guide to where things are, the working rules (only those that break things or cause disputes when ignored), the commands and an outline of the layout. It MUST NOT contain rules of behavior, reasons behind the design, history, verification records or candidates. It MUST NOT exceed 100 lines.
@@ -164,3 +164,10 @@ The picture of the screen of a phone in the section for phones and tablets of `R
 #### Scenario: Someone wonders how a map looks on a phone
 - **WHEN** someone looks at the picture in the section
 - **THEN** they see the whole map on the screen of a phone, with nothing cut off, and the buttons for undo, redo and edit
+
+### Requirement: The README says what is loaded from YouTube
+The section on files and network use of the README MUST state that for an embed of a YouTube video the picture of the video is loaded from YouTube when the map shows it, and that YouTube's player is loaded only when the video is played in the enlarged view.
+
+#### Scenario: A note embeds a YouTube video
+- **WHEN** someone reads "Files and network use" to learn what a YouTube embed loads
+- **THEN** it tells the picture from the player, and when each is loaded

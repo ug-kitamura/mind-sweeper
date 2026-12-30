@@ -49,7 +49,7 @@ export const TOUCH_MENU_MS = 700;
 
 /** The part of a node that was pressed. fold is the dot at the right end (and the mark of a cut-off block), check the checkbox, media a thumbnail. */
 export type NodePlace = "node" | "fold" | "check" | "media";
-/** Where on the map. field is the open input field (and the suggestions under it). */
+/** Where on the map. field is the open input field. */
 export type MapPlace = "field" | "node" | "background";
 
 const LEFT = 0;

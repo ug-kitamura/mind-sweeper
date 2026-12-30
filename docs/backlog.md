@@ -12,6 +12,7 @@ The notes of what was decided in the early interviews are in "後続の変更" o
 - Two CSS classes for the same devices: `mind-sweeper-touch` (on the root of the map) and `mind-sweeper-mobile` (on the pane) are both put on for a tablet and a phone (`rootClasses` and `paneClasses` in `src/ui/rules/device.ts`). 0.2.0 was released with both names (they were left as they are, 2026-12-28), so merging them later changes names that snippets and themes may already use
 - Undo: after a change made by a finger, offering "Undo" in the message at the bottom right for a few seconds (the two buttons at the bottom left are the first step; see `add-undo-redo-menus`). Showing the two buttons on desktop too, at the same place, if they are missed there
 - For the `[[` suggestions: specifying headings, blocks and aliases, and the inputs of code, quotes and tables
+- Files whose names hold characters that Obsidian cannot write in a link (`#`, `^`, `|`, `[`, `]`): chosen from the `[[` suggestions or dropped on the map from Obsidian's file list, they are written as Obsidian writes them, and the link or thumbnail may not find the file (`suggest-every-file`; a file copied in from outside gets `_` instead)
 - Reading setext headings (the form with `===` or `---` on the next line) as headings
 - Three things found while the pointer rules were taken apart (`restructure-4-pointer`, 2026-12-28), older than that change and left as they were. The author tried the final build and found none of them troubling (2026-12-28): not for 0.2.0, to be considered for a later update:
   - Two pointers at once (a mouse on a PC with a touch screen that is carrying a node, and a finger that lands): the press of the second takes the place of the first without ending it, so the label of the carried node stays on the map until the map is closed, a marked drop place stays marked, and the carried node stays pale until it is pressed again
@@ -56,7 +57,7 @@ These three are notes about what the plugin does, shown to users on the listing.
 
 | Finding | Where | What was done |
 | --- | --- | --- |
-| Vault enumeration (`vault.getMarkdownFiles`) | `src/obsidian/link-suggestions.ts:13` | **Kept.** It lists note names for the `[[` suggestions; nothing leaves the vault. From 0.1.1 "Files and network use" of both READMEs says so |
+| Vault enumeration (`vault.getMarkdownFiles`) | `src/obsidian/link-suggestions.ts:12` | **Kept.** It lists note names for the `[[` suggestions (from 0.3.1 the names of all files, `vault.getFiles`); nothing leaves the vault. From 0.1.1 "Files and network use" of both READMEs says so |
 | Clipboard access | `src/ui/parts/clipboard.ts` | **Kept.** Copy, cut and paste of nodes; stated in the README |
 | Local storage | `src/obsidian/plugin.ts` | **Fixed in 0.1.1.** The plugin no longer reads it (see `getLanguage()` below) |
 

@@ -1,4 +1,4 @@
-/** Turns bare addresses (http, https, mailto) and embeds of notes and other files in a node's text into links, for display only. */
+/** Links in a node's text: bare addresses (http, https, mailto) and embeds of notes and other files shown as links, and the text of a link to a file. */
 import { FENCE_CLOSE, colsOf, indentOf, isFenceOpen, parseItem } from "./markdown/line";
 import { decoded, findEmbeds, isEscaped, mediaName } from "./media";
 
@@ -61,6 +61,11 @@ function withoutSizes(inside: string): string {
   return count === parts.length ? inside : parts.slice(0, count).join("|").replace(/\\$/, "");
 }
 
+/** The text of an embed ![text](target), without its size. A "|" is put in front so that a text that is only a size goes too. */
+export function embedText(alt: string): string {
+  return withoutSizes("|" + alt).slice(1).trim();
+}
+
 /** What the link reads when an embed ![](target) has no text: the name of the file without .md, or the heading of the note itself. */
 function nameOf(link: string, target: string): string {
   const name = link ? mediaName(link).replace(/\.md$/i, "") : decoded(/#([^ \t\r\n>)]*)/.exec(target)?.[1] ?? "");
@@ -83,8 +88,7 @@ export function embedsToLinks(text: string): string {
     } else {
       const target = text.slice(start + alt.length + 3, end);
       if (OUTSIDE.test(target)) continue;
-      // With a "|" in front, a text that is only a size is dropped too
-      shown = "[" + (withoutSizes("|" + alt).slice(1).trim() || nameOf(link, target)) + "]" + target;
+      shown = "[" + (embedText(alt) || nameOf(link, target)) + "]" + target;
     }
     let before = text.slice(at, start);
     // A "!" written right before the embed would make the link an embed again
@@ -147,4 +151,9 @@ export function mapProseLines(text: string, fn: (line: string) => string): strin
       return line;
     })
     .join("\n");
+}
+
+/** Gives a Markdown link without a text (`[](path)`), which could not be seen in a node, the name as its text. Any other link stays as it is. */
+export function namedLink(link: string, name: string): string {
+  return link.startsWith("[](") ? "[" + name.replace(/[\\[\]]/g, "\\$&") + link.slice(1) : link;
 }

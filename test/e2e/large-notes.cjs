@@ -678,7 +678,9 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     page.evaluate(() => {
       const { canvas } = window.h.view;
       const { root, parts, editor } = canvas;
-      const run = parts.busy.run;
+      // The comparison of two versions (test/compare-builds.cjs) also runs this on one without the spinner. There the steps fail, not this
+      const busy = parts.busy ?? {};
+      const { run } = busy;
       const idle = parts.layout.idle;
       const state = () => {
         const el = root.querySelector(".mind-sweeper-busy");
@@ -707,7 +709,7 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
             requestAnimationFrame(look);
           }),
         /** While false, the nodes are made at once and no spinner is shown, as if there were none. */
-        on: (on) => void (parts.busy.run = on ? run : (work) => work()),
+        on: (on) => void (busy.run = on ? run : (work) => work()),
         /** While true, the spinner stays after the nodes are made: the layout does not say that it has settled. */
         stay(on) {
           if (on) parts.layout.idle = () => new Promise((resolve) => (this.leave = resolve));

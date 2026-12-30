@@ -17,8 +17,8 @@
 - [x] 3.1 `test/e2e/large-notes.cjs`: every scenario of the first requirement (the spinner is there on the frame after "Expand all" and before the nodes; gone after the fit; the same fit and places as a build without it; opening unfolded; unfolding one very large branch; undo and redo if the branch has them; 2,000 or fewer is not delayed; a key and a click while it shows do nothing; loading another note and closing while it shows)
 - [x] 3.2 `test/e2e/export.cjs`: the spinner in the progress message and not in the result
 - [x] 3.3 The setting "Animation" off: the spinner still has its animation
-- [ ] 3.4 Lint, build, structure check, unit tests and the whole interaction suite pass
-- [ ] 3.5 `node test/compare-builds.cjs` against the commit before this change: no difference apart from the new steps
+- [x] 3.4 Lint, build, structure check, unit tests and the whole interaction suite pass
+- [x] 3.5 `node test/compare-builds.cjs` against the commit before this change: no difference apart from the new steps (four older steps ended apart in time only: two while a message was fading out, which did not differ when run again; two by the momentum of a swipe or a pinch, which also differs between runs of the old source)
 
 ## 4. Real app
 

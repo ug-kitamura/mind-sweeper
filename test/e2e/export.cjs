@@ -472,4 +472,32 @@ module.exports = async ({
     // It is not in the picture: the messages are outside what is drawn
     assert.equal(await page.locator(".mind-sweeper-world .mind-sweeper-toast, .mind-sweeper-world .mind-sweeper-busy").count(), 0);
   });
+
+  await step("Messages: the progress of copying an imported file has the same spinner, and the result has none", async () => {
+    await page.evaluate(() => {
+      document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove());
+      const { vault } = window.h.app;
+      const create = vault.createBinary;
+      vault.createBinary = async (...args) => {
+        await new Promise((resolve) => (window.copyOn = resolve));
+        vault.createBinary = create;
+        return create(...args);
+      };
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(4)], "大きい.pdf"));
+      const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "操作").children[3];
+      const r = target.getBoundingClientRect();
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+    });
+    const message = () =>
+      page.evaluate(() => {
+        const el = document.querySelector(".mind-sweeper-toast");
+        return el && [el.textContent, getComputedStyle(el, "::before").animationName];
+      });
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-toast"));
+    assert.deepEqual(await message(), ["コピーしています…", "mind-sweeper-spin"]);
+    await page.evaluate(() => window.copyOn());
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-toast")?.textContent.startsWith("コピーしました"));
+    assert.deepEqual(await message(), ["コピーしました: 大きい.pdf", "none"]);
+  });
 };

@@ -11,7 +11,7 @@ Pictures and videos at outside addresses that end in an image or video extension
 - Nothing is asked of YouTube's player before the ▶ is pressed. The thumbnail is one picture loaded from YouTube's picture server.
 - The README names this network access.
 
-Open, asked of the author (2026-12-31): whether addresses that are only pasted, without the `!`, get a thumbnail too. This proposal is written for embeds only, the recommended answer; see "The open question" in the design.
+Decided by the author (2026-12-31): only embeds, written with the `!`, get a thumbnail. An address that is only pasted, and a link `[text](address)`, stay links.
 
 ## Impact
 

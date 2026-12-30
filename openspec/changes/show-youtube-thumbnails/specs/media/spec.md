@@ -11,6 +11,13 @@ An embed (`![text](address)`) whose address is a YouTube video (`youtube.com/wat
 - **WHEN** the same node is shown without a network
 - **THEN** a frame of the size of a thumbnail with a ▶ is there, and a click on it opens the viewer
 
+### Requirement: Addresses that are not embeds stay links
+An address written without the `!`, pasted as it is or as a link `[text](address)`, MUST stay a link without a thumbnail, whether it leads to YouTube, an image or a video.
+
+#### Scenario: A pasted address
+- **WHEN** the nodes `https://www.youtube.com/watch?v=abcdefghijk` and `https://example.com/photo.jpg` are shown
+- **THEN** each is a link, with no thumbnail, and nothing is requested from those sites
+
 ### Requirement: YouTube videos in the viewer
 In the viewer a YouTube video MUST first be shown as its picture with a ▶ at the center. Only pressing the ▶ or the picture, or `Space`, MUST load YouTube's player and play the video, from the start time in the address if it has one. Switching to another item and closing MUST remove the player. A button that opens the video in the browser MUST be shown for as long as the video is shown. The name shown MUST be the text of the embed, or "YouTube" when it has none.
 

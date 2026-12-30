@@ -29,7 +29,7 @@ What was made detached so far:
 | --- | --- |
 | Thumbnails (`node-media.ts`) | `makeThumb` and `paintCopy` get the parent. A canvas that cannot be painted is removed again |
 | The still of a gif | The canvas is made in the thumbnail with `prepend`, painted, and the `<img>` removed; if it cannot be painted the canvas is removed |
-| Comments and thumbnails in the middle of a text (`placeComments`, `placeIn`) | Both walk the texts and build a fragment, almost word for word the same. One function in `ui/widgets/dom.ts` does it for both: a `span` takes the place of the text, is filled, and is replaced by its contents. The result is the same DOM as today |
+| Comments and thumbnails in the middle of a text (`placeComments`, `placeIn`; now `replaceMarks`) | Both walk the texts and build a fragment, almost word for word the same. One function in `ui/widgets/dom.ts` does it for both: a `span` takes the place of the text, is filled, and is replaced by its contents. The result is the same DOM as today |
 | Pictures read ahead in the viewer | Made in the viewer's stage and taken out at once (nothing is painted in between), so that they belong to the viewer's window |
 | A video or YouTube's picture under its ▶ in the viewer (`withPlay`) | The frame is made in the stage, and the video or the box of the picture in the frame |
 | The canvas that stands for a video in the copy of an export (`frameOf`, `export-image.ts`) | Made in the parent of the copied video, painted, and put in its place |
@@ -44,15 +44,15 @@ The helper appends at once, so the children of a node are now added to an elemen
 
 ### 4. The stand-in
 
-- `test/obsidian-dom.ts` exports `installDomHelpers(win)`, which adds `createEl`, `createDiv`, `createSpan` and `createSvg` to `win.Node.prototype`. `harness.ts` calls it for its window before the plugin is loaded. Only what the plugin uses is there: a helper used without a stand-in fails the interaction tests at once.
-- It takes the options the plugin uses (`cls`, `text`, `attr`, `prepend`, a string for `cls`) and throws on any other option, so that a test never passes on an option that is silently ignored.
+- `test/obsidian-dom.ts` exports `installDomHelpers(win)`, which adds `createEl`, `createDiv`, `createSpan` and `createSvg` to `win.Node.prototype`. `harness.ts` calls it for its window before the plugin starts, and for the other window of the area `other-window` (`?window=other`). Only what the plugin uses is there: a helper used without a stand-in fails the interaction tests at once.
+- It takes the options the plugin uses (`cls` and `text` as strings, `attr` with strings, `prepend`, a string for `cls`) and throws on any other option, so that a test never passes on an option that is silently ignored.
 - It creates every element in the document of the window the harness was loaded in, also when it is called on a node of another window: the less convenient of the two possible behaviors. What passes with it also passes if Obsidian uses the parent's document.
 - The options and the callback order follow `obsidian.d.ts` ("called with the new element before it is appended").
 - Dropped: the package `obsidian-test-mocks`, which has the same helpers. It brings the whole API for four functions of a few lines, and the harness has its own `obsidian-mock.ts`.
 
 ### 5. The check
 
-`test/check-structure.mjs` reads every file under `src/` as a syntax tree already. It reports a property access named `createElement`, `createElementNS` or `createDocumentFragment`, and a function, method, property or variable declared with the name of a helper (`createEl`, `createDiv`, `createSpan`, `createSvg`, `createFragment`). No exceptions, as with the other rules.
+`test/check-structure.mjs` reads every file under `src/` as a syntax tree already. It reports the names `createElement`, `createElementNS` and `createDocumentFragment` wherever they stand in the code (so also `doc["createElement"]` and a name taken out of the document), and a function, method, property or variable declared, or a property set, with the name of a helper (`createEl`, `createDiv`, `createSpan`, `createSvg`, `createFragment`). No exceptions, as with the other rules.
 
 ### 6. The review can be imitated for this rule
 

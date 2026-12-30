@@ -6,27 +6,27 @@
 
 ## 2. The switch
 
-- [ ] 2.1 `test/obsidian-dom.ts`: `installDomHelpers(win)` as in design decision 4 (throws on an unknown option)
-- [ ] 2.2 `test/harness.ts` installs it before the plugin is loaded
-- [ ] 2.3 The interaction tests pass with the source unchanged
+- [x] 2.1 `test/obsidian-dom.ts`: `installDomHelpers(win)` as in design decision 4 (throws on an unknown option)
+- [x] 2.2 `test/harness.ts` installs it before the plugin is loaded
+- [x] 2.3 The interaction tests pass with the source unchanged
 
 ## 3. The source
 
-- [ ] 3.1 `ui/stage.ts`, `ui/parts/node-renderer.ts`, `ui/parts/edges.ts`
-- [ ] 3.2 `ui/widgets/dom.ts`: one function that puts elements in the place of marks in a text; `placeComments` and `placeIn` use it
-- [ ] 3.3 `ui/parts/node-media.ts` (thumbnails, copies, the still of a gif)
-- [ ] 3.4 The other parts: `inline-editor`, `map-buttons`, `messages`, `busy`, `link-suggest`, `pointer/carry`
-- [ ] 3.5 The widgets: `search-bar`, `palette`, `viewer`, `help-dialog`, `text-marks`, `export-image`, `youtube`
-- [ ] 3.6 `obsidian/chrome.ts`
+- [x] 3.1 `ui/stage.ts`, `ui/parts/node-renderer.ts`, `ui/parts/edges.ts`
+- [x] 3.2 `ui/widgets/dom.ts`: one function that puts elements in the place of marks in a text; `placeComments` and `placeIn` use it
+- [x] 3.3 `ui/parts/node-media.ts` (thumbnails, copies, the still of a gif)
+- [x] 3.4 The other parts: `inline-editor`, `map-buttons`, `messages`, `busy`, `link-suggest`, `pointer/carry`
+- [x] 3.5 The widgets: `search-bar`, `palette`, `viewer`, `help-dialog`, `text-marks`, `export-image`, `youtube`
+- [x] 3.6 `obsidian/chrome.ts`
 
 ## 4. Keeping it
 
-- [ ] 4.1 `test/check-structure.mjs` as in design decision 5; try each refused form once and see it fail
-- [ ] 4.2 An interaction test of the map in another window (an iframe with its own document): the nodes, a picture, a gif and a video as thumbnails, one of them in a table, the viewer with a step to the next picture, a YouTube video in it, the help, an export; every element is in that document and the pictures are loaded
-- [ ] 4.3 `docs/design-notes.md`: the source layout (`test/obsidian-dom.ts`), how elements are made and why from the parent, the switch, and that the review can be imitated for this rule
-- [ ] 4.4 `docs/backlog.md`: the row about `createElement`
-- [ ] 4.5 `docs/verification.md`: a new entry with the points of "Risks"
-- [ ] 4.6 `AGENTS.md`: one short line on how to make an element
+- [x] 4.1 `test/check-structure.mjs` as in design decision 5; try each refused form once and see it fail
+- [x] 4.2 An interaction test of the map in another window (`test/e2e/other-window.cjs`; an iframe with its own document): the nodes, a picture, a gif and a video as thumbnails, one of them in a table, the viewer with a step to the next picture, a YouTube video in it, the help, an export; every element is in that document and the pictures are loaded
+- [x] 4.3 `docs/design-notes.md`: the source layout (`test/obsidian-dom.ts`), how elements are made and why from the parent, the switch, and that the review can be imitated for this rule
+- [x] 4.4 `docs/backlog.md`: the row about `createElement`
+- [x] 4.5 `docs/verification.md`: a new entry with the points of "Risks"
+- [x] 4.6 `AGENTS.md`: one short line on how to make an element
 
 ## 5. Checks
 

@@ -179,27 +179,33 @@ export class NodeRenderer implements NodesPort {
     this.to.drawn.draw(primary);
   }
 
-  sync(node: ReadonlyNode, depth: number): void {
-    let view = this.stage.views.get(node.id);
-    if (!view) {
-      const el = this.stage.world.createDiv();
-      el.dataset.id = String(node.id);
-      const labelEl = el.createDiv("mind-sweeper-label");
-      const checkEl = el.createDiv("mind-sweeper-check");
-      const iconEl = el.createDiv("mind-sweeper-icon");
-      const titleEl = el.createDiv();
-      titleEl.dataset.placeholder = this.to.t("untitled");
-      const mediaEl = el.createDiv("mind-sweeper-media");
-      const foldEl = el.createDiv("mind-sweeper-fold");
-      // The expand mark shown at the bottom center of tall code, quotes and tables
-      setSvg(el.createDiv("mind-sweeper-more"), MORE_SVG);
-      this.nodeObserver.observe(el);
+  /** The elements of a new node, at the end of the world. They are made before the node is on the page: with thousands of nodes, adding each part to the page takes time. */
+  private makeView(id: number): NodeView {
+    let view!: NodeView;
+    this.stage.world.createDiv({ attr: { "data-id": String(id) } }, (el) => {
       view = {
-        el, labelEl, checkEl, iconEl, titleEl, mediaEl, foldEl, text: null, kind: null, label: null, check: null, icon: null,
-        dispose: null,
+        el,
+        labelEl: el.createDiv("mind-sweeper-label"),
+        checkEl: el.createDiv("mind-sweeper-check"),
+        iconEl: el.createDiv("mind-sweeper-icon"),
+        titleEl: el.createDiv({ attr: { "data-placeholder": this.to.t("untitled") } }),
+        mediaEl: el.createDiv("mind-sweeper-media"),
+        foldEl: el.createDiv("mind-sweeper-fold"),
+        text: null, kind: null, label: null, check: null, icon: null, dispose: null,
         x: 0, y: 0, w: 0, h: 0, placed: false, writtenX: NaN, writtenY: NaN,
         outside: false, unmeasured: true, rendering: 0, hasMedia: false,
       };
+      // The expand mark shown at the bottom center of tall code, quotes and tables
+      setSvg(el.createDiv("mind-sweeper-more"), MORE_SVG);
+    });
+    return view;
+  }
+
+  sync(node: ReadonlyNode, depth: number): void {
+    let view = this.stage.views.get(node.id);
+    if (!view) {
+      view = this.makeView(node.id);
+      this.nodeObserver.observe(view.el);
       this.stage.views.set(node.id, view);
     }
     const { el } = view;

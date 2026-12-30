@@ -21,7 +21,7 @@ The author asked to look once more for a better way before choosing. What was co
 
 ### 2. An element is made from the node it goes into
 
-`parent.createDiv(...)`, never the global `createDiv()` followed by `append`. In which document the global helpers create an element is not documented (they may use the document of the main window). Appending moves the element to the document of the parent, so a helper called on a node of the map gives an element of the right window under either behavior, before anything is set on it. This matters for pictures and videos, which a move to another document can make load again. Hence `src` and listeners are set after the helper returned, not in its callback. The one exception is the `<iframe>` of YouTube's player: it loads nothing before it is on the page, and on the page it would load an empty page first, so all its attributes, `src` included, are given to the helper (`attr`).
+`parent.createDiv(...)`, never the global `createDiv()` followed by `append`. In which document the global helpers create an element is not documented (they may use the document of the main window). Appending moves the element to the document of the parent, so a helper called on a node of the map gives an element of the right window under either behavior, before anything is set on it. This matters for pictures and videos, which a move to another document can make load again. Hence `src` and listeners are set after the helper returned, not in its callback (only the parts of a node are made in one, decision 3). The one exception is the `<iframe>` of YouTube's player: it loads nothing before it is on the page, and on the page it would load an empty page first, so all its attributes, `src` included, are given to the helper (`attr`).
 
 What was made detached so far:
 
@@ -38,9 +38,13 @@ So no global helper (`createEl()` on its own) is used anywhere. `cloneNode` and 
 
 An element that must not stand last (the block input field and its mirror) is made in the node and then put in its place with `insertBefore`.
 
-### 3. The order of building
+### 3. A node is built before it is on the map
 
-The helper appends at once, so the children of a node are now added to an element that is already in the map; before, the node was built first and appended whole. Tried on a copy of the harness (2026-12-30, `?big=9700`, 8,322 nodes, "Expand all", three runs each, headless Chromium): 1376, 1588, 2078 ms before; 1389, 1420, 1624 ms appended at once; 1418, 1379, 1396 ms built in the helper's callback, before it is appended. With 4,000 more style rules and 180 `:has()` rules, to come closer to the real app: 2679, 2574 / 2524, 2989 / 2626, 3005 ms. The differences are within the noise, so the plain form is used everywhere. No size is read while a node is built, so there is no layout in between.
+A helper appends at once. Used plainly, the seven parts of a node would each be added to an element that is already on the page, where before the node was built first and appended whole. On 8,322 nodes ("Expand all" on the test harness, `?big=9700`, headless Chromium, median of six alternating runs) that cost 1627 ms against 1502 ms, nearly all of it script (504 against 358 ms): every insertion on the page is work of its own, also for whoever watches the page (the harness has such an observer, and in the real app others can have one). So the parts of a node are made in the callback of the helper, which `obsidian.d.ts` says is called before the element is appended. Nothing in there loads or depends on the window, so decision 2 holds. If the callback came later in some version, the node would be the same, only slower.
+
+Everywhere else there are few elements, and the plain form is used.
+
+A first trial with three runs each had shown no difference between the two forms; it was too noisy to tell.
 
 ### 4. The stand-in
 
@@ -52,7 +56,7 @@ The helper appends at once, so the children of a node are now added to an elemen
 
 ### 5. The check
 
-`test/check-structure.mjs` reads every file under `src/` as a syntax tree already. It reports the names `createElement`, `createElementNS` and `createDocumentFragment` wherever they stand in the code (so also `doc["createElement"]` and a name taken out of the document), and a function, method, property or variable declared, or a property set, with the name of a helper (`createEl`, `createDiv`, `createSpan`, `createSvg`, `createFragment`). No exceptions, as with the other rules.
+`test/check-structure.mjs` reads every file under `src/` as a syntax tree already. It reports the names `createElement`, `createElementNS` and `createDocumentFragment` wherever they stand in the code (so also `doc["createElement"]` and a name taken out of the document), and a function, method, property or variable declared, or a property set, with the name of a helper (`createEl`, `createDiv`, `createSpan`, `createSvg`, `createFragment`). It also reports a call of a global helper (decision 2): `createDiv()` on its own, or on a window, which is told by its name (`window`, `globalThis`, `activeWindow`, `defaultView`, `win`). No exceptions, as with the other rules.
 
 ### 6. The review can be imitated for this rule
 

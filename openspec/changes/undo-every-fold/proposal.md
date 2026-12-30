@@ -20,8 +20,8 @@ author feels that undoing and redoing every fold is the intuitive rule and wants
 - Folds made during a presentation are steps too and can be undone after it, like "Expand all" and "Collapse all" already.
 - A step of folds alone no longer copies the tree: its record holds the folds, the selection and (for the two bulk commands)
   the view. In a note of 8,200 nodes 100 copies of the tree take about 130 MB; folds are far more frequent than edits.
-- Limits: up to 100 changes of the note can be undone, as before, and up to 500 steps in all. Folds between two edits do not
-  push the edits out.
+- Limits: up to 100 changes of the note can be undone, as before, and up to 500 steps in all. Folds do not take places
+  from the 100 changes; an edit is dropped by folds only once 500 steps have been made after it.
 - **Consequence the author accepts by trying this**: a fold made after an undo throws "Redo" away, like any new step, and going
   back to an older edit takes one `Ctrl+Z` for every fold made since.
 

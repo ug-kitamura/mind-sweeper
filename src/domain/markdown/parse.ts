@@ -6,6 +6,7 @@ import {
   THEMATIC,
   colsOf,
   commentEnd,
+  frontMatterEnd,
   indentOf,
   isFenceOpen,
   isPlain,
@@ -27,22 +28,16 @@ function unitOfLine(node: MapNode, parent: MapNode): IndentUnit | null {
   return "space4";
 }
 
-/** defaultIndent is the indent used for newly written nested lines in a note that has none (the setting's value). */
-export function parseMarkdown(text: string, rootTitle: string, defaultIndent: IndentUnit = DEFAULT_INDENT): MapDoc {
+/**
+ * defaultIndent is the indent used for newly written nested lines in a note that has none (the setting's value).
+ * isFile is false for a piece of text (what is pasted). Only a file has front matter; in a piece a `---` at the top is a rule.
+ */
+export function parseMarkdown(text: string, rootTitle: string, defaultIndent: IndentUnit = DEFAULT_INDENT, isFile = true): MapDoc {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text === "" ? [] : text.split(/\r?\n/);
 
-  let i = 0;
-  let frontMatter: string[] = [];
-  if (lines.length > 1 && lines[0].trimEnd() === "---") {
-    for (let j = 1; j < lines.length; j++) {
-      if (lines[j].trimEnd() === "---") {
-        frontMatter = lines.slice(0, j + 1);
-        i = j + 1;
-        break;
-      }
-    }
-  }
+  let i = isFile ? frontMatterEnd(lines) : 0;
+  const frontMatter = lines.slice(0, i);
 
   let keyCounter = 0;
   const makeRaw = (node: MapNode, parent: MapNode | null, fields: Partial<RawInfo>): RawInfo => ({

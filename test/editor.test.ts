@@ -531,6 +531,60 @@ test("Reorder: one up or down among siblings. At the ends it reverts and returns
   assert.equal(ed.text(), SAMPLE.replace("- a11\n- a12", "- a12\n- a11"));
 });
 
+test("A rule that becomes the first node does not turn the note into front matter, and undo and redo give the exact text", () => {
+  const FLAT = "a\n\n---\n\nb\n\n---\n";
+  const FLAT_AFTER = "\n---\n\nb\n\n---\n";
+  const DEEP = "# A\n\n- a\n\n---\n\n# B\n\n- b\n\n---\n";
+  type Setup = ReturnType<typeof setup>;
+  const cases: [name: string, source: string, run: (s: Setup) => unknown, after: string, nodes: string[]][] = [
+    ["delete", FLAT, (s) => s.ed.remove([s.find("a")]), FLAT_AFTER, ["---", "b", "---"]],
+    ["cut", FLAT, (s) => assert.equal(s.ed.cut([s.find("a")]), "a"), FLAT_AFTER, ["---", "b", "---"]],
+    ["reorder", FLAT, (s) => assert.equal(s.ed.reorder(s.find("---"), -1), true), "\n---\n\na\nb\n\n---\n", ["---", "a", "b", "---"]],
+    [
+      "move",
+      DEEP,
+      (s) => assert.equal(s.ed.move(s.find("---"), s.find("A"), "before"), "moved"),
+      "\n---\n\n# A\n\n- a\n\n# B\n\n- b\n\n---\n",
+      ["---", "A", "a", "B", "b", "---"],
+    ],
+  ];
+  for (const [name, source, run, after, nodes] of cases) {
+    const s = setup(source);
+    const texts = (): string[] => {
+      const found: string[] = [];
+      walk(s.ed.root, (n) => void (n.parent && found.push(n.text)));
+      return found;
+    };
+    const before = texts();
+    run(s);
+    assert.equal(s.ed.text(), after, name);
+    assert.deepEqual(texts(), nodes, name);
+    s.ed.undo();
+    assert.equal(s.ed.text(), source, name + ", undo");
+    assert.deepEqual(texts(), before, name + ", undo");
+    s.ed.redo();
+    assert.equal(s.ed.text(), after, name + ", redo");
+    assert.deepEqual(texts(), nodes, name + ", redo");
+  }
+});
+
+test("The blank line before a first rule is counted in the lines, and goes away when the rule is moved back", () => {
+  const { ed, find } = setup("a\n\n---\n\n# B\n\nb\n\n---\n");
+  const before = ed.text();
+  assert.equal(ed.reorder(find("---"), -1), true);
+  assert.equal(ed.text(), "\n---\n\na\n\n# B\n\nb\n\n---\n");
+  const lines = ed.text().split("\n");
+  assert.equal(ed.nodeAtLine(0), null);
+  assert.equal(ed.nodeAtLine(1), find("---"));
+  assert.equal(ed.nodeAtLine(lines.indexOf("a")), find("a"));
+  assert.equal(ed.nodeAtLine(lines.indexOf("b")), find("b"));
+  assert.equal(ed.headingLine(find("b")), lines.indexOf("# B"));
+  assert.deepEqual(ed.headingFolds().map((h) => h.line), [lines.indexOf("# B")]);
+  assert.equal(ed.reorder(find("---"), 1), true);
+  assert.equal(ed.text(), before);
+  assert.equal(ed.headingLine(find("b")), before.split("\n").indexOf("# B"));
+});
+
 // ------------------------------------------------------------------ Undo
 
 test("The undo records hold 100 steps", () => {

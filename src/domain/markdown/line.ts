@@ -67,6 +67,15 @@ export function stripCols(line: string, n: number): string {
   return line.slice(i);
 }
 
+/**
+ * How many lines from the top the front matter takes: from a first line `---` to the next line `---`. 0 when there is none.
+ * The writer asks this too, so that what it writes never gains front matter when read back.
+ */
+export function frontMatterEnd(lines: readonly string[]): number {
+  if (!lines.length || lines[0].trimEnd() !== "---") return 0;
+  return lines.findIndex((line, i) => i > 0 && line.trimEnd() === "---") + 1;
+}
+
 /** A rule line (`---` `***` `___`; spaces in between are allowed). */
 export const THEMATIC = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;

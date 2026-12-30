@@ -152,8 +152,6 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 - Files that are not images or videos (such as PDFs) can be dropped or pasted in the same way: the file is copied into the same folder as the note, and a node with a link to it (`[[paper.pdf]]`) is added.
 - A file that is already in the vault is not copied. The node points to that file as it is.
 
-<img src="assets/media.gif" alt="A video is dragged from the file list onto a node, a node with a thumbnail appears, a click enlarges it, Ctrl+wheel changes its size, and a click plays it" width="800">
-
 ### Code, quotes and tables
 
 A code block, a quote or a table becomes one node as a whole, and a table is shown as a table. `F2` edits it as Markdown; `Enter` confirms and `Alt+Enter` inserts a new line. Tall ones are shown only partway. `→`, or a click on the mark at the bottom, shows the whole.

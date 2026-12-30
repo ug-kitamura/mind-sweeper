@@ -1,8 +1,8 @@
 ## 1. Before starting
 
-- [ ] 1.1 Issues #109, #110 and #111 are in `main`; the branch is up to date with it
-- [ ] 1.2 Count the places again (`createElement`, `createElementNS`, `createDocumentFragment` under `src/`) and correct the table of design decision 2 for any new detached element
-- [ ] 1.3 Note the commit to compare with (`BASE` below)
+- [x] 1.1 The branch has `main` with #109, #111 and the YouTube thumbnails (#118). #110 (PR 115) touches one of the files (`link-suggest.ts`) and is merged in when it is in `main`
+- [x] 1.2 Count the places again (`createElement`, `createElementNS`, `createDocumentFragment` under `src/`) and correct the table of design decision 2 for any new detached element
+- [x] 1.3 The commit to compare with (`BASE` below): 2e28ff4 (66 places in 18 files); after the merge of #110, `main` with it
 
 ## 2. The switch
 
@@ -16,13 +16,13 @@
 - [ ] 3.2 `ui/widgets/dom.ts`: one function that puts elements in the place of marks in a text; `placeComments` and `placeIn` use it
 - [ ] 3.3 `ui/parts/node-media.ts` (thumbnails, copies, the still of a gif)
 - [ ] 3.4 The other parts: `inline-editor`, `map-buttons`, `messages`, `busy`, `link-suggest`, `pointer/carry`
-- [ ] 3.5 The widgets: `search-bar`, `palette`, `viewer`, `help-dialog`, `text-marks`, `export-image`
+- [ ] 3.5 The widgets: `search-bar`, `palette`, `viewer`, `help-dialog`, `text-marks`, `export-image`, `youtube`
 - [ ] 3.6 `obsidian/chrome.ts`
 
 ## 4. Keeping it
 
 - [ ] 4.1 `test/check-structure.mjs` as in design decision 5; try each refused form once and see it fail
-- [ ] 4.2 An interaction test of the map in another window (an iframe with its own document): the nodes, a picture, a gif and a video as thumbnails, one of them in a table, the viewer with a step to the next picture, the help; every element is in that document and the pictures are loaded
+- [ ] 4.2 An interaction test of the map in another window (an iframe with its own document): the nodes, a picture, a gif and a video as thumbnails, one of them in a table, the viewer with a step to the next picture, a YouTube video in it, the help, an export; every element is in that document and the pictures are loaded
 - [ ] 4.3 `docs/design-notes.md`: the source layout (`test/obsidian-dom.ts`), how elements are made and why from the parent, the switch, and that the review can be imitated for this rule
 - [ ] 4.4 `docs/backlog.md`: the row about `createElement`
 - [ ] 4.5 `docs/verification.md`: a new entry with the points of "Risks"

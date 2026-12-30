@@ -21,7 +21,7 @@ The author asked to look once more for a better way before choosing. What was co
 
 ### 2. An element is made from the node it goes into
 
-`parent.createDiv(...)`, never the global `createDiv()` followed by `append`. In which document the global helpers create an element is not documented (they may use the document of the main window). Appending moves the element to the document of the parent, so a helper called on a node of the map gives an element of the right window under either behavior, before anything is set on it. This matters for pictures and videos, which a move to another document can make load again. Hence `src`, listeners and `draggable` are set after the helper returned, not in its callback.
+`parent.createDiv(...)`, never the global `createDiv()` followed by `append`. In which document the global helpers create an element is not documented (they may use the document of the main window). Appending moves the element to the document of the parent, so a helper called on a node of the map gives an element of the right window under either behavior, before anything is set on it. This matters for pictures and videos, which a move to another document can make load again. Hence `src` and listeners are set after the helper returned, not in its callback. The one exception is the `<iframe>` of YouTube's player: it loads nothing before it is on the page, and on the page it would load an empty page first, so all its attributes, `src` included, are given to the helper (`attr`).
 
 What was made detached so far:
 
@@ -31,7 +31,10 @@ What was made detached so far:
 | The still of a gif | The canvas is made in the thumbnail with `prepend`, painted, and the `<img>` removed; if it cannot be painted the canvas is removed |
 | Comments and thumbnails in the middle of a text (`placeComments`, `placeIn`) | Both walk the texts and build a fragment, almost word for word the same. One function in `ui/widgets/dom.ts` does it for both: a `span` takes the place of the text, is filled, and is replaced by its contents. The result is the same DOM as today |
 | Pictures read ahead in the viewer | Made in the viewer's stage and taken out at once (nothing is painted in between), so that they belong to the viewer's window |
-| The canvas that tries whether a video can be read (`export-image.ts`) | The global `createEl("canvas")`. It is never shown and its document does not matter. The only use of a global helper |
+| A video or YouTube's picture under its ▶ in the viewer (`withPlay`) | The frame is made in the stage, and the video or the box of the picture in the frame |
+| The canvas that stands for a video in the copy of an export (`frameOf`, `export-image.ts`) | Made in the parent of the copied video, painted, and put in its place |
+
+So no global helper (`createEl()` on its own) is used anywhere. `cloneNode` and `importNode`, with which an export copies a branch and a drawing is put on the screen, stay: they copy, and keep the document right.
 
 An element that must not stand last (the block input field and its mirror) is made in the node and then put in its place with `insertBefore`.
 
@@ -41,7 +44,7 @@ The helper appends at once, so the children of a node are now added to an elemen
 
 ### 4. The stand-in
 
-- `test/obsidian-dom.ts` exports `installDomHelpers(win)`, which adds `createEl`, `createDiv`, `createSpan` and `createSvg` to `win.Node.prototype` and `createEl` to `win`. `harness.ts` calls it for its window before the plugin is loaded. Only what the plugin uses is there: a helper used without a stand-in fails the interaction tests at once.
+- `test/obsidian-dom.ts` exports `installDomHelpers(win)`, which adds `createEl`, `createDiv`, `createSpan` and `createSvg` to `win.Node.prototype`. `harness.ts` calls it for its window before the plugin is loaded. Only what the plugin uses is there: a helper used without a stand-in fails the interaction tests at once.
 - It takes the options the plugin uses (`cls`, `text`, `attr`, `prepend`, a string for `cls`) and throws on any other option, so that a test never passes on an option that is silently ignored.
 - It creates every element in the document of the window the harness was loaded in, also when it is called on a node of another window: the less convenient of the two possible behaviors. What passes with it also passes if Obsidian uses the parent's document.
 - The options and the callback order follow `obsidian.d.ts` ("called with the new element before it is appended").
@@ -53,7 +56,7 @@ The helper appends at once, so the children of a node are now added to an elemen
 
 ### 6. The review can be imitated for this rule
 
-`docs/design-notes.md` says the review cannot be reproduced locally. For this rule it can: `prefer-create-el` stays silent on `doc.createElement` because the type `Window` does not declare the helpers. With a declaration that adds them to `Window`, on a copy outside the repository, the rule reports 60 places of 0.3.0 (58 `createElement`, 2 `createDocumentFragment`; `createElementNS` with the namespace in a constant and a call inside a `try` with a silent `catch` are not seen). After the change it must report 0. The declaration is not added to the repository: it would let `src/` call helpers on a window, which decision 2 avoids. The preview scan of the review on the branch is still the final word.
+`docs/design-notes.md` says the review cannot be reproduced locally. For this rule it can: `prefer-create-el` stays silent on `doc.createElement` because the type `Window` does not declare the helpers. With a declaration that adds them to `Window`, on a copy outside the repository, the rule reports 60 places of the source of 0.3.0 (58 `createElement`, 2 `createDocumentFragment`; `createElementNS` with the namespace in a constant and a call inside a `try` with a silent `catch` are not seen). After the change it must report 0. The declaration is not added to the repository: it would let `src/` call helpers on a window, which decision 2 avoids. The preview scan of the review on the branch is still the final word.
 
 ## Risks
 

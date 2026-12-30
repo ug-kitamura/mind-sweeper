@@ -110,14 +110,23 @@ export class LinkSuggest implements SuggestPort {
       const row = doc.createElement("div");
       row.className = "mind-sweeper-suggest-item" + (i === suggest.index ? " is-selected" : "");
       row.dataset.index = String(i);
+      const text = doc.createElement("span");
+      text.className = "mind-sweeper-suggest-text";
+      row.appendChild(text);
       const title = doc.createElement("span");
       title.textContent = item.title;
-      row.appendChild(title);
+      text.appendChild(title);
       if (item.note) {
         const note = doc.createElement("span");
         note.className = "mind-sweeper-suggest-note";
         note.textContent = item.note;
-        row.appendChild(note);
+        text.appendChild(note);
+      }
+      if (item.label) {
+        const label = doc.createElement("span");
+        label.className = "mind-sweeper-suggest-label";
+        label.textContent = item.label;
+        row.appendChild(label);
       }
       suggest.el.appendChild(row);
     });

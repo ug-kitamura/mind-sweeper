@@ -1,5 +1,5 @@
 import { App, prepareFuzzySearch } from "obsidian";
-import { matchingTargets, recentTargets, targetName } from "../domain/link-targets";
+import { isNote, matchingTargets, recentTargets } from "../domain/link-targets";
 import type { LinkSuggestion } from "../ui/ports/host";
 import { linkTo } from "./file-import";
 import { folderOfFile } from "./vault-paths";
@@ -15,8 +15,9 @@ export function suggestLinks(app: App, source: string, query: string): LinkSugge
     ? matchingTargets(files, text, prepareFuzzySearch(text))
     : recentTargets(files, app.workspace.getLastOpenFiles(), source);
   return targets.map((file) => ({
-    title: targetName(file),
+    title: file.basename,
     note: folderOfFile(file),
+    label: isNote(file) ? "" : file.extension.toUpperCase(),
     insert: linkTo(app, file, source),
   }));
 }

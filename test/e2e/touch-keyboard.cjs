@@ -85,6 +85,7 @@ module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote,
         assert.ok((list.below >= 0 || list.above >= 0) && list.inside && list.still && list.box.bottom <= height && list.box.h > 60, name + ": " + JSON.stringify(list));
       const first = await suggestList(t.page);
       clear(first, 420, "opened");
+      assert.equal(first.misplaced, 0);
       assert.ok(first.most > 0 && !first.cut && !first.shown[7], JSON.stringify(first));
       await t.page.screenshot({ path: path.join(shots, "suggest-phone-keyboard.png") });
       // A finger scrolls the list. Nothing is chosen, the map stays and typing can go on
@@ -115,8 +116,8 @@ module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote,
       await t.tap(...at);
       assert.equal(await suggestList(t.page), null);
       const inserted = await openField(t);
-      const title = last.titles[7];
-      assert.equal(inserted, "- 項目" + (title.endsWith(".png") ? "!" : "") + `[[${title}]]`);
+      const [title, label] = [last.titles[7], last.labels[7]];
+      assert.equal(inserted, "- 項目" + (label === "PNG" ? "!" : "") + `[[${title}${label && "." + label.toLowerCase()}]]`);
       assert.ok(title.startsWith(LONG));
     });
   });

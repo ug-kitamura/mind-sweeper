@@ -20,11 +20,12 @@ export const LINK_TARGETS = 8;
 /** Of these, the places kept for notes while nothing is typed. The rest is for other files. */
 const NOTE_PLACES = 5;
 
-function isNote(file: LinkFile): boolean {
+/** Whether the file is a note. Any other file is told apart by its extension. */
+export function isNote(file: LinkFile): boolean {
   return file.extension === "md";
 }
 
-/** The name a file is listed and compared by: a note without the extension, any other file with it. */
+/** The name a file is compared by with what is typed: a note without the extension, any other file with it. */
 export function targetName(file: LinkFile): string {
   return isNote(file) ? file.basename : file.name;
 }

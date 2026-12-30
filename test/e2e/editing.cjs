@@ -1146,8 +1146,10 @@ module.exports = async ({
     const items = () =>
       page.evaluate(() =>
         [...document.querySelectorAll(".mind-sweeper-suggest-item")].map((el) => ({
-          title: el.children[0].textContent,
-          note: el.children[1]?.textContent ?? "",
+          title: el.querySelector(".mind-sweeper-suggest-text > span").textContent,
+          note: el.querySelector(".mind-sweeper-suggest-note")?.textContent ?? "",
+          label: el.querySelector(".mind-sweeper-suggest-label")?.textContent ?? "",
+          height: el.offsetHeight,
           on: el.classList.contains("is-selected"),
         })),
       );
@@ -1159,10 +1161,15 @@ module.exports = async ({
     assert.deepEqual(await titles(), []);
     await page.keyboard.type("[");
     // With nothing typed, five notes and then three other files, in each group the most recently opened first. The open note is
-    // not listed. A note has no extension, any other file has. The folder is shown dimmed
-    const first = ["2026-12-08 定例", "関連ノート", "2026-12-01 定例", "関連する調査", "README", "demo.mp4", "構成図.png", "wide.jpg"];
+    // not listed. No name has its extension; a file that is not a note has it as a label. The folder is shown dimmed
+    const first = ["2026-12-08 定例", "関連ノート", "2026-12-01 定例", "関連する調査", "README", "demo", "構成図", "wide"];
     assert.deepEqual(await titles(), first);
     assert.deepEqual((await items()).map((i) => i.note), ["議事録", "", "議事録", "設計", "", "", "", "img"]);
+    assert.deepEqual((await items()).map((i) => i.label), ["", "", "", "", "", "MP4", "PNG", "JPG"]);
+    // The list is wide enough for the names, the folders and the labels: every row has one line
+    const heights = (await items()).map((i) => i.height);
+    assert.ok(Math.max(...heights) < 1.5 * Math.min(...heights), "一行: " + heights);
+    assert.equal((await suggestList(page)).misplaced, 0);
     assert.equal(await chosen(), "2026-12-08 定例");
     /** Where the list is, from the input field and the map. */
     const placed = () => page.evaluate(() => {
@@ -1243,20 +1250,26 @@ module.exports = async ({
   });
 
   await step("Choosing an image or a video after '[[' writes an embed, any other file a link", async () => {
-    const titles = () => page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-suggest-item")].map((el) => el.children[0].textContent));
-    /** Types it at the end of the node, checks what is listed, and chooses the file of that name. */
+    /** The rows as they read: the name, and the label after a space. */
+    const listedNow = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(".mind-sweeper-suggest-item")].map((el) =>
+          [".mind-sweeper-suggest-text > span", ".mind-sweeper-suggest-label"].flatMap((q) => el.querySelector(q)?.textContent ?? []).join(" "),
+        ),
+      );
+    /** Types it at the end of the node, checks what is listed, and chooses the row that reads so. */
     const choose = async (typed, listed, name) => {
       await select("F2: 編集");
       await key("F2");
       await page.keyboard.type(typed);
-      assert.deepEqual(await titles(), listed);
+      assert.deepEqual(await listedNow(), listed);
       for (let i = listed.indexOf(name); i > 0; i--) await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
       assert.equal(await editing(), 1);
       return fieldText();
     };
-    // A note and an image with the same name are told apart by the extension. The image becomes a thumbnail
-    assert.equal(await choose("[[構成", ["構成図", "構成図.png"], "構成図.png"), "- F2: 編集![[構成図.png]]");
+    // A note and an image with the same name are told apart by the label. The image becomes a thumbnail
+    assert.equal(await choose("[[構成", ["構成図", "構成図 PNG"], "構成図 PNG"), "- F2: 編集![[構成図.png]]");
     await key("Enter");
     assert.deepEqual(diff(SAMPLE, await text()), [["- F2: 編集", "- F2: 編集![[構成図.png]]"]]);
     await page.waitForFunction(() => document.querySelectorAll(".mind-sweeper-thumb").length === 1);
@@ -1264,21 +1277,24 @@ module.exports = async ({
     await undoAll();
     assert.equal(await text(), SAMPLE);
     assert.equal(await page.locator(".mind-sweeper-thumb").count(), 0);
-    // The extension narrows the list. A "!" already typed is not doubled, and the text before it stays
-    assert.equal(await choose("見る! ![[png", ["構成図.png"], "構成図.png"), "- F2: 編集見る! ![[構成図.png]]");
+    // The extension, which the name does not show, still finds the file, alone or after the name
+    assert.equal(await choose("[[構成図.png", ["構成図 PNG"], "構成図 PNG"), "- F2: 編集![[構成図.png]]");
     await key("Escape");
-    assert.equal(await choose("![[mp4", ["demo.mp4"], "demo.mp4"), "- F2: 編集![[demo.mp4]]");
+    // A "!" already typed is not doubled, and the text before it stays
+    assert.equal(await choose("見る! ![[png", ["構成図 PNG"], "構成図 PNG"), "- F2: 編集見る! ![[構成図.png]]");
+    await key("Escape");
+    assert.equal(await choose("![[mp4", ["demo MP4"], "demo MP4"), "- F2: 編集![[demo.mp4]]");
     await key("Escape");
     // A PDF is a link
-    assert.equal(await choose("[[論", ["論文.pdf"], "論文.pdf"), "- F2: 編集[[論文.pdf]]");
+    assert.equal(await choose("[[論", ["論文 PDF"], "論文 PDF"), "- F2: 編集[[論文.pdf]]");
     await key("Escape");
     // A "!" typed before a link stays, for a note and for a PDF
     assert.equal(await choose("![[read", ["README"], "README"), "- F2: 編集![[README]]");
     await key("Escape");
-    assert.equal(await choose("![[論", ["論文.pdf"], "論文.pdf"), "- F2: 編集![[論文.pdf]]");
+    assert.equal(await choose("![[論", ["論文 PDF"], "論文 PDF"), "- F2: 編集![[論文.pdf]]");
     // The input's own undo brings back what was typed, "!" included
     await key("Escape");
-    assert.equal(await choose("![[png", ["構成図.png"], "構成図.png"), "- F2: 編集![[構成図.png]]");
+    assert.equal(await choose("![[png", ["構成図 PNG"], "構成図 PNG"), "- F2: 編集![[構成図.png]]");
     await key("Control+z");
     assert.equal(await fieldText(), "- F2: 編集![[png");
     await key("Escape");
@@ -1328,7 +1344,7 @@ module.exports = async ({
     const b = await t.box(title);
     return [b.x + Math.min(20, b.w / 2), b.y + b.h / 2];
   };
-  await step("Long names in the '[[' suggestions wrap, with the extension and the folder to be seen", async () => {
+  await step("Long names in the '[[' suggestions wrap, with the label of the extension and the folder to be seen", async () => {
     await withTouch(1200, 1100, "", async (t) => {
       await longNames(t.page, "項目");
       await t.wait();
@@ -1338,7 +1354,9 @@ module.exports = async ({
       await t.wait(100);
       const list = await suggestList(t.page);
       assert.equal(list.titles.length, 8);
-      for (const title of [LONG + ".png", LONG + ".pdf"]) assert.ok(list.titles.includes(title), title);
+      assert.equal(list.titles.filter((title) => title === LONG).length, 4);
+      assert.deepEqual(list.labels.filter(Boolean).sort(), ["PDF", "PNG"]);
+      assert.equal(list.misplaced, 0);
       assert.ok(list.notes.includes("資料/2026/構成") && list.notes.includes("保管/2025/構成"), list.notes.join());
       assert.ok(list.wrapped && !list.cut && list.inside, JSON.stringify(list));
       assert.ok(list.shown.every(Boolean), "all fit: " + JSON.stringify(list));

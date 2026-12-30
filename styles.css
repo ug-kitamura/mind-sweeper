@@ -718,6 +718,9 @@ textarea.mind-sweeper-block-field:focus {
 }
 
 .mind-sweeper-suggest-item {
+  display: flex;
+  /* The label stands on the first line of a name that wraps */
+  align-items: baseline;
   padding: 3px 8px;
   border-radius: 4px;
   white-space: normal;
@@ -728,10 +731,27 @@ textarea.mind-sweeper-block-field:focus {
   background: var(--background-modifier-hover);
 }
 
+/* The name and the folder run on as one text and wrap in what the label leaves */
+.mind-sweeper-suggest-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .mind-sweeper-suggest-note {
   margin-left: 8px;
   color: var(--text-faint);
   font-size: 0.9em;
+}
+
+/* The extension, with the variables of the extensions in Obsidian's file explorer */
+.mind-sweeper-suggest-label {
+  flex: none;
+  margin-left: 16px;
+  color: var(--nav-tag-color, var(--text-faint));
+  font-size: var(--nav-tag-size, 0.77em);
+  font-weight: var(--nav-tag-weight, 600);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 
 /* ---- Leading icons. The emoji colors are not used; a line drawing is shown in the single accent color ---- */

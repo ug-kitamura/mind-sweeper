@@ -431,11 +431,21 @@ module.exports = async ({ page, browser, errors, url }) => {
         return b.top >= l.top && b.bottom <= l.bottom && b.left >= l.left && b.right <= l.right;
       };
       return {
-        titles: rows.map((el) => el.children[0].textContent),
-        notes: rows.map((el) => el.children[1]?.textContent ?? ""),
+        titles: rows.map((el) => el.querySelector(".mind-sweeper-suggest-text > span").textContent),
+        notes: rows.map((el) => el.querySelector(".mind-sweeper-suggest-note")?.textContent ?? ""),
+        labels: rows.map((el) => el.querySelector(".mind-sweeper-suggest-label")?.textContent ?? ""),
+        /** The number of rows with a label that is not at the right end, not on the first line, or closer than 12px to the name and the folder. */
+        misplaced: rows.filter((el) => {
+          const label = el.querySelector(".mind-sweeper-suggest-label")?.getBoundingClientRect();
+          if (!label) return false;
+          const row = el.getBoundingClientRect();
+          const lines = [...el.querySelectorAll(".mind-sweeper-suggest-text > span")].flatMap((span) => [...span.getClientRects()]);
+          const free = label.left - Math.max(...lines.map((line) => line.right));
+          return Math.abs(row.right - 8 - label.right) > 1 || label.bottom > lines[0].bottom + 1 || label.top < lines[0].top - 1 || free < 12;
+        }).length,
         /** Whether any text is wider than the list. */
         cut: list.scrollWidth > list.clientWidth || rows.some((el) => el.scrollWidth > el.clientWidth),
-        wrapped: rows.some((el) => el.children[0].getClientRects().length > 1),
+        wrapped: rows.some((el) => el.querySelector(".mind-sweeper-suggest-text > span").getClientRects().length > 1),
         shown: rows.map(seen),
         chosen: rows.findIndex((el) => el.classList.contains("is-selected")),
         below: l.top - f.bottom,

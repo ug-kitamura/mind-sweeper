@@ -1,4 +1,4 @@
-/** Turns bare addresses (http, https, mailto) and embeds of notes and other files in a node's text into links, for display only. */
+/** Links in a node's text: bare addresses (http, https, mailto) and embeds of notes and other files shown as links, and the text of a link to a file. */
 import { FENCE_CLOSE, colsOf, indentOf, isFenceOpen, parseItem } from "./markdown/line";
 import { decoded, findEmbeds, isEscaped, mediaName } from "./media";
 
@@ -151,4 +151,9 @@ export function mapProseLines(text: string, fn: (line: string) => string): strin
       return line;
     })
     .join("\n");
+}
+
+/** Gives a Markdown link without a text (`[](path)`), which could not be seen in a node, the name as its text. Any other link stays as it is. */
+export function namedLink(link: string, name: string): string {
+  return link.startsWith("[](") ? "[" + name.replace(/[\\[\]]/g, "\\$&") + link.slice(1) : link;
 }

@@ -147,7 +147,7 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 
 ### Links
 
-- Type `[[` while editing to get suggestions of note names. Choose with `↑` `↓` and insert with `Enter`.
+- Type `[[` while editing to get suggestions of the notes and files (images, videos, PDFs and so on) in your vault. Choose with `↑` `↓` and insert with `Enter`. An image or a video is shown as a thumbnail, anything else becomes a link.
 - Click a link on the map to open that note. Text that starts with `https://…` can be opened with a click too.
 - A note or a file embedded with `![[name]]` that is not an image or a video is shown as a link. Its content is not shown on the map.
 - Drop a note or a file from Obsidian's file list onto a node to add a child node with a link to that file (`[[name]]`). Images and videos are shown as thumbnails. The file is not copied.
@@ -244,7 +244,7 @@ Keys while editing:
 | `Tab` | Confirm and add a child |
 | `Esc` | Cancel |
 | `Alt+Enter` | New line (while editing code, quotes and tables) |
-| `[[` | Suggest note names |
+| `[[` | Suggest notes and files |
 
 Mouse:
 
@@ -292,7 +292,7 @@ The detailed rules (such as the cases in which a kind is changed automatically) 
 - Files outside the vault are read only when you drop or paste an outside file (an image, a video or any other file) onto the map. The file is copied into the same folder as the note, or, for an image or a video, into the folder chosen in the setting "Location for imported images and videos".
 - Files are written outside the vault only when you set "Export location" to "Ask every time" and choose a place outside the vault.
 - Copy, cut and paste read and write the clipboard.
-- While you type `[[` in a node, the names of the notes in your vault are listed to suggest link targets. The list is only shown to you; it is not stored or sent anywhere.
+- While you type `[[` in a node, the names of the files in your vault (notes, images and others) are listed to suggest link targets. The list is only shown to you; it is not stored or sent anywhere.
 - The folded state and the view position are not written into notes. They are stored in the plugin's data (`data.json`) per note location (for the 300 most recent notes). A folded node is remembered by its text, so this data contains the text of folded nodes.
 
 ## License

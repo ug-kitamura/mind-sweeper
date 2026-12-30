@@ -4,7 +4,7 @@ import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
 import type { MapView } from "../../editor/history";
 import type { DisplayPort, StorePort, ViewState } from "../ports/host";
-import type { DrawnPort, LayoutPort, ViewportPort } from "../ports/parts";
+import type { DrawnPort, LayoutPort, SuggestPort, ViewportPort } from "../ports/parts";
 import {
   CENTER_KEEP_MS, FIT_PAD, MAX_SCALE, MIN_SCALE, MIN_VISIBLE_HEIGHT, PanAnimation, REVEAL_MARGIN, SETTLE_MS, STOPS, StopEvent,
   VIEW_NOTIFY_MS, View, centerPosition, fitTransform, panFrame, revealShift, visibleHeight, zoomAround,
@@ -16,6 +16,7 @@ import { r } from "../widgets/dom";
 type Needs = {
   layout: Pick<LayoutPort, "needsFit" | "animate">;
   drawn: Pick<DrawnPort, "update">;
+  suggest: Pick<SuggestPort, "place">;
   store: Pick<StorePort, "onViewChange">;
   display: Pick<DisplayPort, "onScaleChange">;
 };
@@ -319,6 +320,8 @@ export class Viewport implements ViewportPort {
     }
     // In the same task, so nothing that comes near the pane is seen to arrive late
     this.to.drawn.update();
+    // The node being typed in has moved under the open list
+    this.to.suggest.place();
     this.noteView();
   }
 
@@ -345,8 +348,7 @@ export class Viewport implements ViewportPort {
     return this.size ?? { width: this.stage.root.clientWidth, height: this.stage.root.clientHeight };
   }
 
-  /** The height of the pane that can be seen. Less than the pane's own height while an on-screen keyboard covers its lower part. */
-  private visibleHeight(): number {
+  visibleHeight(): number {
     const seen = this.stage.win.visualViewport;
     if (!seen || !this.stage.profile.screenKeyboard) return this.paneSize().height;
     const height = this.stage.root.clientHeight;

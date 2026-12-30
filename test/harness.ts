@@ -81,20 +81,24 @@ function bigSample(count: number): string {
   return lines.join("\n") + "\n";
 }
 
-/** The notes in the vault (they become "[[" suggestions). */
-const NOTES = ["関連ノート.md", "検討メモ.md", "議事録/2026-12-01 定例.md", "議事録/2026-12-08 定例.md", "設計/関連する調査.md", "README.md"].map(
-  (path, i) => {
-    const name = path.replace(/^.*\//, "");
-    const folder = path.includes("/") ? path.replace(/\/[^/]*$/, "") : "/";
-    return {
-      path,
-      basename: name.replace(/\.md$/, ""),
-      extension: "md",
-      stat: { mtime: 1000 - i },
-      parent: { isRoot: () => folder === "/", path: folder },
-    };
-  },
-);
+/** A file of the vault as Obsidian describes it. */
+const vaultFile = (path: string) => {
+  const name = path.replace(/^.*\//, "");
+  const folder = path.includes("/") ? path.replace(/\/[^/]*$/, "") : "/";
+  return {
+    path,
+    name,
+    basename: name.replace(/\.[^.]+$/, ""),
+    extension: name.replace(/^.*\./, ""),
+    parent: { isRoot: () => folder === "/", path: folder },
+  };
+};
+
+/** The notes in the vault (they become "[[" suggestions). One has the same name as an image. */
+const NOTES = ["関連ノート.md", "検討メモ.md", "議事録/2026-12-01 定例.md", "議事録/2026-12-08 定例.md", "設計/関連する調査.md", "README.md", "構成図.md"].map(vaultFile);
+
+/** The files in the vault that are not notes (they become "[[" suggestions too). The images and videos are those of `MEDIA`. */
+const OTHER_FILES = ["構成図.png", "img/wide.jpg", "操作.gif", "demo.mp4", "資料/論文.pdf"].map(vaultFile);
 
 /** The images and videos in the vault (name → test file). mp4 is replaced by a webm the test browser can play. */
 const MEDIA: Record<string, string> = {
@@ -269,7 +273,7 @@ async function start() {
       },
       getActiveViewOfType: (type: any) => (!state.sidebar && leaf.view instanceof type ? leaf.view : null),
       getMostRecentLeaf: () => leaf,
-      getLastOpenFiles: () => ["議事録/2026-12-08 定例.md"],
+      getLastOpenFiles: () => ["demo.mp4", "議事録/2026-12-08 定例.md"],
       getLeaf: () => leaf,
       openLinkText: async (href: string) => void log.opened.push(href),
       leftSplit: { expand: () => void state.expanded.push("left") },
@@ -301,6 +305,7 @@ async function start() {
       },
       getAbstractFileByPath: (path: string) => (log.created.includes(path) ? { path } : null),
       getMarkdownFiles: () => NOTES,
+      getFiles: () => [...OTHER_FILES, ...NOTES],
       createFolder: async (path: string) => {
         log.created.push(path);
         log.folders.push(path);

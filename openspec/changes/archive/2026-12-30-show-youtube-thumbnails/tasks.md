@@ -1,7 +1,7 @@
 ## 0. Before the implementation
 
 - [x] 0.1 The author's answer on pasted addresses: embeds only
-- [ ] 0.2 #114 is on `main`; this branch starts from it
+- [x] 0.2 #114 is on `main`; this branch starts from it
 
 ## 1. Tests first
 

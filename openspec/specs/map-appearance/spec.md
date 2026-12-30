@@ -421,7 +421,7 @@ Pressing, dragging and letting go the background or a node, moving the pointer o
 - **THEN** the buttons at the bottom left come down and go up with it, and in neither does the browser restyle 1,000 elements or more in one pass
 
 ### Requirement: What is always drawn
-The node being edited, the selected node (the primary one), a node with the keyboard focus inside it (a link), nodes being dragged, nodes that show an image or a video, and nodes that have not been measured and placed yet (just created, content just changed, or Markdown still being rendered) MUST be drawn wherever they are. While a picture is exported, everything MUST be drawn.
+The node being edited, the selected node (the primary one), a node with the keyboard focus inside it (a link), nodes being dragged, nodes that show an image or a video, and nodes that have not been measured and placed yet (just created, content just changed, or Markdown still being rendered) MUST be drawn wherever they are. When an export copies the map for its picture, everything MUST be drawn until it is copied.
 
 #### Scenario: The node being edited stays
 - **WHEN** a node of a large unfolded map is being edited and the view is panned until that node is far outside the pane

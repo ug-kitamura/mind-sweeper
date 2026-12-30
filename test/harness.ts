@@ -101,6 +101,7 @@ const MEDIA: Record<string, string> = {
   "構成図.png": "fixtures/diagram.png",
   "wide.jpg": "fixtures/wide.jpg",
   "操作.gif": "fixtures/anim.gif",
+  "photo (1).png": "fixtures/diagram.png",
   "demo.mp4": "fixtures/clip.webm",
 };
 

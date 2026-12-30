@@ -487,6 +487,89 @@ module.exports = async ({
     assert.equal(await saves(), saved);
   });
 
+  await step("Embeds of notes and other files: shown as links in every kind of node, and their content is never drawn. The file does not change", async () => {
+    const EMBEDS =
+      "# 章 ![[計画メモ]]\n\n- まず ![[計画メモ]] を見る\n- ![[構成図.png]] と ![[計画メモ|計画]] と ![[図面.excalidraw|800]]\n- ![](notes/Plan%20memo.md)\n" +
+      "- `![[計画メモ]]` と書く\n- 後で <!-- ![[計画メモ]] -->\n- 印 ![](https://example.com/badge)\n- 括弧 ![](photo%20(1).png)\n- 必読!![[計画メモ]]\n\n" +
+      "1. 番号 ![[#章]]\n\n文 ![[資料.pdf]]\n\n| 表 |\n| --- |\n| ![[計画メモ\\|計画]] |\n\n> 引用 ![[計画メモ#費用]]\n> ```\n> ![[計画メモ]]\n> ```\n\n```md\n![[計画メモ]]\n```\n";
+    // The outside picture is answered here
+    const outside = "https://example.com/**";
+    await page.route(outside, (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: fs.readFileSync(path.join(__dirname, "fixtures", "diagram.png")) }),
+    );
+    const saved = await saves();
+    await page.evaluate((t) => window.h.view.setViewData(t, true), EMBEDS);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+    await page.waitForFunction(() => document.querySelectorAll(".mind-sweeper-thumb").length === 2);
+    await page.getByRole("button", { name: "全体を表示" }).click();
+    await settle();
+    const nodes = await page.evaluate(() =>
+      [...document.querySelectorAll(".mind-sweeper-node")].slice(1).map((n) => [
+        n.dataset.kind,
+        n.children[3].textContent.trim().replace(/\s+/g, " "),
+        [...n.querySelectorAll("a.internal-link")].map((a) => a.dataset.href + ":" + a.textContent).join(),
+      ]),
+    );
+    assert.deepEqual(nodes, [
+      ["heading", "章 計画メモ", "計画メモ:計画メモ"],
+      ["bullet", "まず 計画メモ を見る", "計画メモ:計画メモ"],
+      ["bullet", "と 計画 と 図面.excalidraw", "計画メモ:計画,図面.excalidraw:図面.excalidraw"],
+      ["bullet", "Plan memo", "notes/Plan memo.md:Plan memo"],
+      ["bullet", "![[計画メモ]] と書く", ""],
+      ["bullet", "後で <!-- ![[計画メモ]] -->", ""],
+      ["bullet", "印", ""],
+      ["bullet", "括弧", ""],
+      ["bullet", "必読!計画メモ", "計画メモ:計画メモ"],
+      ["ordered", "番号 #章", "#章:#章"],
+      ["text", "文 資料.pdf", "資料.pdf:資料.pdf"],
+      ["table", "表計画", "計画メモ:計画"],
+      ["quote", "引用 計画メモ#費用![[計画メモ]]", "計画メモ#費用:計画メモ#費用"],
+      ["code", "![[計画メモ]]", ""],
+    ]);
+    assert.equal(await page.locator(".mind-sweeper-node .internal-embed").count(), 0);
+    // An image keeps its thumbnail beside the link, and an outside address still reaches the renderer as an image
+    assert.equal((await thumbs("と 計画 と 図面.excalidraw")).length, 1);
+    assert.equal((await thumbs("括弧")).length, 1);
+    assert.equal(await page.locator('.mind-sweeper-title img[src="https://example.com/badge"]').count(), 1);
+    await page.screenshot({ path: path.join(shots, "29-embeds-as-links.png") });
+    // A click opens the target
+    await select("まず 計画メモ を見る");
+    const opened = await page.evaluate(() => window.h.log.opened.length);
+    await page.locator(".mind-sweeper-node.is-selected a.internal-link").click();
+    await settle();
+    assert.deepEqual(await page.evaluate((n) => window.h.log.opened.slice(n), opened), ["計画メモ"]);
+    assert.equal(await editing(), 0);
+    // The input shows the text as written
+    await key("F2");
+    assert.equal(await fieldText(), "- まず ![[計画メモ]] を見る");
+    await key("Escape");
+    assert.equal(await text(), EMBEDS);
+    assert.equal(await saves(), saved);
+    await page.unroute(outside);
+  });
+
+  await step("Embeds of notes in quotes: after code of every shape, an embed outside it is a link and thumbnails and addresses show. Inside it they are text", async () => {
+    const QUOTES =
+      "> ```x``` は次\n> ![[計画メモ]] ![[構成図.png]]\n\n---\n\n> ````\n> ```\n> ![[計画メモ]]\n> ````\n> ![[計画メモ#[案] 費用]] https://example.com/a\n\n---\n\n> > ```\n> > ![[計画メモ]]\n>\n> 外 ![[計画メモ]]\n";
+    await page.evaluate((t) => window.h.view.setViewData(t, true), QUOTES);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && document.querySelectorAll(".mind-sweeper-thumb").length === 1);
+    await settle();
+    const quotes = await page.evaluate(() =>
+      [...document.querySelectorAll('.mind-sweeper-node[data-kind="quote"]')].map((n) => [
+        [...n.querySelectorAll("a")].map((a) => a.textContent).join(),
+        [...n.querySelectorAll("pre")].map((p) => p.textContent).join(),
+        n.querySelectorAll(".mind-sweeper-thumb").length,
+        n.querySelectorAll(".internal-embed").length,
+      ]),
+    );
+    assert.deepEqual(quotes, [
+      ["計画メモ", "", 1, 0],
+      ["計画メモ#[案] 費用,https://example.com/a", "```\n![[計画メモ]]", 0, 0],
+      ["計画メモ", "![[計画メモ]]", 0, 0],
+    ]);
+    assert.equal(await text(), QUOTES);
+  });
+
   await step("Outside files: a dropped file is copied to the note's folder and added at the end of the children of the node it was dropped on. Images and videos are embeds, others links", async () => {
     const START = "- 資料\n- ほか\n\n| 表 |\n| --- |\n| 中 |\n";
     await page.evaluate((t) => window.h.view.setViewData(t, true), START);

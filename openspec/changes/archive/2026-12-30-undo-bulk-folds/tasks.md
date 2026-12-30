@@ -38,5 +38,5 @@
 
 - [x] 4.1 `npm run lint`, `npm run build`, `npm run check:structure`, `npm run check:privacy`, `npm run test:unit`, `npm run test:e2e`
 - [x] 4.2 `openspec validate undo-bulk-folds --strict`
-- [ ] 4.3 A trial build checked in the real Obsidian on a PC (the item of `docs/verification.md`)
-- [ ] 4.4 Archive
+- [x] 4.3 A trial build checked in the real Obsidian on a PC (the item of `docs/verification.md`)
+- [x] 4.4 Archive

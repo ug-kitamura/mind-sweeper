@@ -15,5 +15,5 @@
 
 ## 3. Finish
 
-- [ ] 3.1 Review against this change, the spec and issue #105
-- [ ] 3.2 Archive this change
+- [x] 3.1 Review against this change, the spec and issue #105
+- [x] 3.2 Archive this change

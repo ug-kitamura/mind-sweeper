@@ -12,7 +12,7 @@ Writing the tree back to the file MUST NOT create front matter in a note that ha
 - **THEN** the front matter is unchanged, a blank line separates it from the rule as for any first node, and no further blank line is added
 
 ### Requirement: A blank line before a rule that would open front matter
-When the note has no front matter and the written file would start with a `---` line that would be read as the start of front matter (another `---` line follows somewhere), one blank line MUST be written before it. The rule MUST keep its markers. The blank line MUST NOT be written in any other case, and it MUST go away when a rule is no longer the first node.
+When the note has no front matter and the written file would start with a `---` line that would be read as the start of front matter (another `---` line follows somewhere), one blank line MUST be written before it. The rule MUST keep its markers. Writing MUST NOT add a blank line for this in any other case. Once in the file it is an ordinary blank line before the first node: it is kept while that node stays first, and it MUST go away when the rule is no longer the first node.
 
 #### Scenario: Delete the node before a rule at the top
 - **WHEN** a note without front matter holds the text "a", a rule, the text "b" and a rule, in that order, and "a" is deleted

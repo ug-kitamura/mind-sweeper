@@ -81,8 +81,8 @@ function bigSample(count: number): string {
   return lines.join("\n") + "\n";
 }
 
-/** A file of the vault as Obsidian describes it. The earlier in its list, the later it was changed. */
-const vaultFile = (path: string, i: number) => {
+/** A file of the vault as Obsidian describes it. */
+const vaultFile = (path: string) => {
   const name = path.replace(/^.*\//, "");
   const folder = path.includes("/") ? path.replace(/\/[^/]*$/, "") : "/";
   return {
@@ -90,7 +90,6 @@ const vaultFile = (path: string, i: number) => {
     name,
     basename: name.replace(/\.[^.]+$/, ""),
     extension: name.replace(/^.*\./, ""),
-    stat: { mtime: 1000 - i },
     parent: { isRoot: () => folder === "/", path: folder },
   };
 };

@@ -98,6 +98,7 @@ module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote,
       const scrolled = await suggestList(t.page);
       assert.ok(scrolled && scrolled.scroll > 20, "scrolled: " + JSON.stringify(scrolled));
       assert.equal(scrolled.view, first.view);
+      assert.equal(scrolled.chosen, 0, "a finger that scrolls does not choose");
       assert.equal(await openField(t), "- 項目[[2026年度");
       // The keyboard grows (a row of conversion candidates): the list keeps clear of it and stays scrolled
       await keyboard(340);

@@ -18,6 +18,8 @@ interface Suggest {
   /** The position of "[[" and of the caret (in characters from the start of the field's text). */
   start: number;
   end: number;
+  /** Where the mouse was last seen over the list. null before the first time. */
+  mouse: { x: number; y: number } | null;
 }
 
 export class LinkSuggest implements SuggestPort {
@@ -60,8 +62,9 @@ export class LinkSuggest implements SuggestPort {
         const item = (e.target as HTMLElement).closest<HTMLElement>(".mind-sweeper-suggest-item");
         if (item) this.accept(field, Number(item.dataset.index));
       });
+      el.addEventListener("pointermove", (e) => this.hover(e));
       this.stage.root.appendChild(el);
-      suggest = this.suggest = { el, field, items, index: 0, start, end: caret };
+      suggest = this.suggest = { el, field, items, index: 0, start, end: caret, mouse: null };
     }
     suggest.items = items;
     suggest.index = 0;
@@ -75,13 +78,14 @@ export class LinkSuggest implements SuggestPort {
   /**
    * Below the text from the "[[" to the caret (it can run over several lines) if the whole list fits there, else above it if it fits
    * there, else on the side with more room, as high as that room. Shifted left if it does not fit on the right.
+   * The stylesheet limits the height to five rows; here it only becomes less.
    */
   place(): void {
     const suggest = this.suggest;
     if (!suggest) return;
     const { el, field, start, end } = suggest;
     const scrolled = el.scrollTop;
-    // The whole height is measured, without the limit set last time
+    // The height without the limit set last time is measured
     el.style.removeProperty("max-height");
     const { offsetWidth: width, offsetHeight: height } = el;
     const frame = this.stage.root.getBoundingClientRect();
@@ -136,18 +140,42 @@ export class LinkSuggest implements SuggestPort {
     const suggest = this.suggest;
     if (!suggest) return;
     const count = suggest.items.length;
-    suggest.index = (suggest.index + delta + count) % count;
-    const { el } = suggest;
-    const scrolled = el.scrollTop;
-    this.draw();
-    // The rows are new, so the list is put back to where it was scrolled, and then only as far as the chosen row needs.
+    const row = this.mark((suggest.index + delta + count) % count);
+    if (!row) return;
+    // The list is scrolled only as far as the chosen row needs, with the air there is above the first row.
     // `scrollIntoView` is not used: it can scroll the map's own elements too
-    el.scrollTop = scrolled;
-    const row = el.children[suggest.index] as HTMLElement;
-    const top = row.offsetTop - GAP;
-    const bottom = row.offsetTop + row.offsetHeight + GAP;
+    const { el } = suggest;
+    const air = (el.firstElementChild as HTMLElement).offsetTop;
+    const top = row.offsetTop - air;
+    const bottom = row.offsetTop + row.offsetHeight + air;
     if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
     if (top < el.scrollTop) el.scrollTop = top;
+  }
+
+  /**
+   * The mouse moved over the list: the row under it is chosen. The browser also reports a move when rows scroll or change under a mouse
+   * that stands still; that chooses nothing. Nor does a finger, which only scrolls.
+   */
+  private hover(e: PointerEvent): void {
+    const suggest = this.suggest;
+    if (!suggest || e.pointerType !== "mouse") return;
+    const { mouse } = suggest;
+    suggest.mouse = { x: e.clientX, y: e.clientY };
+    if (!mouse || (mouse.x === e.clientX && mouse.y === e.clientY)) return;
+    const row = (e.target as HTMLElement).closest<HTMLElement>(".mind-sweeper-suggest-item");
+    if (row) this.mark(Number(row.dataset.index));
+  }
+
+  /** Makes another row the chosen one and returns it. The rows stay as they are. */
+  private mark(index: number): HTMLElement | null {
+    const suggest = this.suggest;
+    if (!suggest) return null;
+    const rows = suggest.el.children;
+    rows[suggest.index]?.classList.remove("is-selected");
+    suggest.index = index;
+    const row = rows[index] as HTMLElement;
+    row.classList.add("is-selected");
+    return row;
   }
 
   /** A suggestion was chosen. Replaces from "[[" to the caret (and a "]]" right after it, if any) with the link. */
@@ -155,19 +183,20 @@ export class LinkSuggest implements SuggestPort {
     const suggest = this.suggest;
     const item = suggest?.items[index];
     if (!suggest || !item) return;
+    const insert = item.insert();
     const text = field.textContent ?? "";
     const end = text.startsWith("]]", suggest.end) ? suggest.end + 2 : suggest.end;
     // An embed brings its own "!", so one typed before the "[[" is replaced too. Before a link it stays
-    const start = item.insert.startsWith("!") && text[suggest.start - 1] === "!" ? suggest.start - 1 : suggest.start;
+    const start = insert.startsWith("!") && text[suggest.start - 1] === "!" ? suggest.start - 1 : suggest.start;
     const range = rangeAt(field, start, end);
     this.close();
     const selection = this.stage.win.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
     // execCommand stays in the field's undo history. Where it is unavailable, rewrite directly
-    if (!execInsert(field.ownerDocument, item.insert)) {
+    if (!execInsert(field.ownerDocument, insert)) {
       range.deleteContents();
-      range.insertNode(field.ownerDocument.createTextNode(item.insert));
+      range.insertNode(field.ownerDocument.createTextNode(insert));
       selection?.collapseToEnd();
     }
     this.close();

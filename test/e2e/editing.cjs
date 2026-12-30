@@ -1160,26 +1160,28 @@ module.exports = async ({
     await page.keyboard.type(" [");
     assert.deepEqual(await titles(), []);
     await page.keyboard.type("[");
-    // With nothing typed, five notes and then three other files, in each group the most recently opened first. The open note is
-    // not listed. No name has its extension; a file that is not a note has it as a label. The folder is shown dimmed
-    const first = ["2026-12-08 定例", "関連ノート", "2026-12-01 定例", "関連する調査", "README", "demo", "構成図", "wide"];
-    assert.deepEqual(await titles(), first);
-    assert.deepEqual((await items()).map((i) => i.note), ["議事録", "", "議事録", "設計", "", "", "", "img"]);
-    assert.deepEqual((await items()).map((i) => i.label), ["", "", "", "", "", "MP4", "PNG", "JPG"]);
-    // The list is wide enough for the names, the folders and the labels: every row has one line
-    const heights = (await items()).map((i) => i.height);
-    assert.ok(Math.max(...heights) < 1.5 * Math.min(...heights), "一行: " + heights);
+    // With nothing typed: the open note, the files in its folder (the top of the vault, so nothing counts as below it), the one recent
+    // file that is elsewhere, and the rest. No name has its extension; a file that is not a note has it as a label. The folder is below
+    const first = await items();
+    assert.equal(first[0].title, "検討メモ");
+    assert.deepEqual(
+      first.map((i) => [i.note, i.title, i.label].join("|")).slice(1, 7).sort(),
+      ["|README|", "|demo|MP4", "|操作|GIF", "|構成図|", "|構成図|PNG", "|関連ノート|"].sort(),
+    );
+    assert.deepEqual([first[7].note, first[7].title], ["議事録/", "2026-12-08 定例"]);
+    assert.deepEqual(first.slice(8).map((i) => i.note + i.title).sort(), ["img/wide", "設計/関連する調査", "資料/論文", "議事録/2026-12-01 定例"].sort());
+    assert.equal(first[0].height < first[7].height, true, "a file at the top of the vault has no second line");
     assert.equal((await suggestList(page)).misplaced, 0);
-    assert.equal(await chosen(), "2026-12-08 定例");
+    assert.equal(await chosen(), "検討メモ");
     /** Where the list is, from the input field and the map. */
     const placed = () => page.evaluate(() => {
       const r = (el) => el.getBoundingClientRect();
       const [list, field, root] = [".mind-sweeper-suggest", ".mind-sweeper-title.mind-sweeper-field", ".mind-sweeper-root"].map((q) => r(document.querySelector(q)));
       return { below: list.top - field.bottom, above: field.top - list.bottom, inside: list.left >= root.left && list.right <= root.right && list.bottom <= root.bottom, left: list.left - field.left };
     });
-    // Eight do not fit below this node, so they are right above the '[[', kept inside the map
+    // Right below or right above the '[[', kept inside the map
     const all = await placed();
-    assert.ok(all.above >= 0 && all.above < 12, "位置: " + all.above);
+    assert.ok([all.above, all.below].some((gap) => gap >= 0 && gap < 12), "位置: " + JSON.stringify(all));
     assert.ok(all.inside && all.left > 20);
     // Typed text narrows them down. Up and down choose, wrapping at the ends
     await page.keyboard.type("関連");
@@ -1217,7 +1219,7 @@ module.exports = async ({
     assert.equal(await editing(), 1);
     // Esc closes only the suggestions. Another Esc ends editing
     await page.keyboard.type("[[");
-    assert.equal((await titles()).length, 8);
+    assert.equal((await titles()).length, 12);
     await page.keyboard.press("Escape");
     assert.deepEqual(await titles(), []);
     assert.equal(await editing(), 1);
@@ -1235,7 +1237,7 @@ module.exports = async ({
     // When editing ends with suggestions showing, they disappear too
     await key("F2");
     await page.keyboard.type("[[");
-    assert.equal((await titles()).length, 8);
+    assert.equal((await titles()).length, 12);
     await page.mouse.click(300, 12);
     await settle();
     assert.equal(await page.locator(".mind-sweeper-suggest").count(), 0);
@@ -1357,11 +1359,110 @@ module.exports = async ({
       assert.equal(list.titles.filter((title) => title === LONG).length, 4);
       assert.deepEqual(list.labels.filter(Boolean).sort(), ["PDF", "PNG"]);
       assert.equal(list.misplaced, 0);
-      assert.ok(list.notes.includes("資料/2026/構成") && list.notes.includes("保管/2025/構成"), list.notes.join());
+      assert.ok(list.notes.includes("資料/2026/構成/") && list.notes.includes("保管/2025/構成/"), list.notes.join());
       assert.ok(list.wrapped && !list.cut && list.inside, JSON.stringify(list));
-      assert.ok(list.shown.every(Boolean), "all fit: " + JSON.stringify(list));
       assert.ok(list.below >= 0 || list.above >= 0, JSON.stringify(list));
       await t.page.screenshot({ path: path.join(shots, "suggest-long-names.png") });
+    });
+  });
+
+  /** The files of a vault for the order, with `Maps/Plan.md` open. */
+  const nearVault = (page) =>
+    page.evaluate(() => {
+      const { app, view } = window.h;
+      const file = (path) => {
+        const name = path.replace(/^.*\//, "");
+        const folder = path.replace(/\/?[^/]*$/, "");
+        return { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, ""), parent: { isRoot: () => !folder, path: folder || "/" } };
+      };
+      const paths = ["Old/a.md", "Old/deep/b.md", "Reports/r2.md", "Reports/r10.md", "Maps2/c.md", "Recent/last.md", "Recent/before.png", "Maps/assets/demo.mp4", "Maps/Plan.md", "Maps/figure.png", "Reports/closed/d.md", ...Array.from({ length: 30 }, (_, i) => `Rest/z${i + 1}.md`)];
+      const files = paths.map(file);
+      app.vault.getFiles = () => files;
+      app.workspace.getLastOpenFiles = () => ["Recent/last.md", "Maps/figure.png", "Recent/before.png"];
+      view.file.path = "Maps/Plan.md";
+      view.setViewData("- item\n", true);
+    });
+  const startList = async (t) => {
+    await t.wait();
+    await t.page.mouse.click(...(await middle(t, "item")));
+    await t.page.keyboard.press("F2");
+    await t.page.keyboard.type("[[");
+    await t.wait(100);
+    return suggestList(t.page);
+  };
+  const named = (list) => list.titles.map((title, i) => list.notes[i] + title);
+
+  await step("With nothing after '[[' the suggestions go from the open note outward: its folder, below it, recent, the rest", async () => {
+    await withTouch(1200, 900, "", async (t) => {
+      await nearVault(t.page);
+      const list = await startList(t);
+      const near = ["Maps/Plan", "Maps/figure", "Maps/assets/demo", "Recent/last", "Recent/before"];
+      const rest = ["Old/a", "Old/deep/b", "Maps2/c", "Reports/closed/d", "Reports/r2", "Reports/r10", ...Array.from({ length: 30 }, (_, i) => `Rest/z${i + 1}`)];
+      assert.deepEqual(named(list), [...near, ...rest]);
+      assert.deepEqual(list.labels.slice(0, 5), ["", "PNG", "MP4", "", "PNG"]);
+      // Five rows are in sight, over the map's own width, and the look is that of Obsidian's editor
+      assert.equal(list.shown.filter(Boolean).length, 5);
+      assert.ok(list.box.w === 500 && list.most > 0 && !list.cut && list.misplaced === 0, JSON.stringify(list.box));
+      const look = await t.page.evaluate(() => {
+        const of = (q) => document.querySelector(".mind-sweeper-suggest-item:nth-child(2) " + q);
+        const css = (q) => (({ color, fontSize }) => [color, fontSize])(getComputedStyle(of(q)));
+        const [name, folder] = [of(".mind-sweeper-suggest-text > span"), of(".mind-sweeper-suggest-note")].map((el) => el.getBoundingClientRect());
+        return { below: folder.top >= name.bottom - 2, left: folder.left - name.left, note: css(".mind-sweeper-suggest-note"), text: css(".mind-sweeper-suggest-text") };
+      });
+      assert.deepEqual(look, { below: true, left: 0, note: ["rgb(92, 92, 92)", "12px"], text: ["rgb(34, 34, 34)", "15px"] });
+      // For an equal match the nearer comes first too
+      await t.page.keyboard.type("png");
+      await t.wait(100);
+      assert.deepEqual(named(await suggestList(t.page)), ["Maps/figure", "Recent/before"]);
+    });
+  });
+
+  await step("Moving the mouse over the '[[' suggestions chooses the row under it; a list that scrolls or changes under a mouse that stands still does not", async () => {
+    await withTouch(1200, 900, "", async (t) => {
+      await nearVault(t.page);
+      const { box } = await startList(t);
+      const at = (row) => [box.x + 200, box.y + 7 + 50 * row + 25];
+      // Marks the elements, to see that the rows are not built again
+      await t.page.evaluate(() => [...document.querySelector(".mind-sweeper-suggest").children].forEach((row, i) => (row.mark = i)));
+      const kept = () => t.page.evaluate(() => [...document.querySelector(".mind-sweeper-suggest").children].every((row, i) => row.mark === i));
+      const chosen = async () => (await suggestList(t.page)).chosen;
+      await t.page.mouse.move(...at(1));
+      await t.page.mouse.move(...at(2), { steps: 3 });
+      assert.equal(await chosen(), 2);
+      // The keys go on from there, and the still mouse does not take the choice back
+      await t.page.keyboard.press("ArrowDown");
+      await t.wait(200);
+      assert.equal(await chosen(), 3);
+      await t.page.mouse.wheel(0, 120);
+      await t.wait(300);
+      const wheeled = await suggestList(t.page);
+      assert.ok(wheeled.scroll > 100 && wheeled.chosen === 3, JSON.stringify([wheeled.scroll, wheeled.chosen]));
+      // A small real move chooses the row that is there now, and the list stays where it is
+      await t.page.mouse.move(at(2)[0] + 3, at(2)[1]);
+      const moved = await suggestList(t.page);
+      assert.deepEqual([moved.chosen, moved.scroll], [Math.floor((at(2)[1] - box.y - 7 + wheeled.scroll) / 50), wheeled.scroll]);
+      // ↑ from the first goes to the last, in sight, and ↓ back to the first
+      for (let i = moved.chosen; i > 0; i--) await t.page.keyboard.press("ArrowUp");
+      assert.deepEqual([await chosen(), (await suggestList(t.page)).scroll], [0, 0]);
+      await t.page.keyboard.press("ArrowUp");
+      await t.wait(200);
+      const last = await suggestList(t.page);
+      assert.deepEqual([last.chosen, last.shown.at(-1)], [last.titles.length - 1, true]);
+      await t.page.keyboard.press("ArrowDown");
+      await t.wait(200);
+      const round = await suggestList(t.page);
+      assert.deepEqual([round.chosen, round.scroll], [0, 0]);
+      assert.equal(await kept(), true);
+      // Typing builds new rows under the still mouse, and the first is chosen
+      await t.page.keyboard.type("z");
+      await t.wait(300);
+      assert.equal(await chosen(), 0);
+      // Enter takes what the mouse chose
+      await t.page.mouse.move(...at(1), { steps: 3 });
+      assert.equal(await chosen(), 1);
+      await t.page.keyboard.press("Enter");
+      assert.equal(await suggestList(t.page), null);
+      assert.equal(await t.page.evaluate(() => document.querySelector(".mind-sweeper-field").textContent), "- item[[z2]]");
     });
   });
 
@@ -1406,7 +1507,7 @@ module.exports = async ({
       await t.page.mouse.wheel(0, 500);
       await t.wait(200);
       const end = await suggestList(t.page);
-      assert.ok(Math.abs(end.scroll - end.most) < 1 && end.shown[7], JSON.stringify(end));
+      assert.ok(Math.abs(end.scroll - end.most) <= 1 && end.shown[7], JSON.stringify(end));
       assert.equal(end.view, first.view);
       // Over the map the wheel moves the map, and the list goes along with the text
       await t.page.mouse.move(...(await t.background()));

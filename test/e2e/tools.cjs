@@ -405,10 +405,10 @@ module.exports = async ({ page, browser, errors, url }) => {
   /** A small note with one item in the middle of the pane, in a vault whose files have long names that differ only in the extension, the folder or the number. */
   const longNames = (page, item) =>
     page.evaluate(([LONG, item]) => {
-      const file = (path, i) => {
+      const file = (path) => {
         const name = path.replace(/^.*\//, "");
         const folder = path.includes("/") ? path.replace(/\/[^/]*$/, "") : "/";
-        return { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, ""), stat: { mtime: 1000 - i }, parent: { isRoot: () => folder === "/", path: folder } };
+        return { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, ""), parent: { isRoot: () => folder === "/", path: folder } };
       };
       const files = [LONG + ".png", LONG + ".pdf", `資料/2026/構成/${LONG}.md`, `保管/2025/構成/${LONG}.md`, ...[1, 2, 3, 4].map((n) => LONG + ` ${n}.md`)].map(file);
       window.h.app.vault.getFiles = () => files;
@@ -441,7 +441,7 @@ module.exports = async ({ page, browser, errors, url }) => {
           const row = el.getBoundingClientRect();
           const lines = [...el.querySelectorAll(".mind-sweeper-suggest-text > span")].flatMap((span) => [...span.getClientRects()]);
           const free = label.left - Math.max(...lines.map((line) => line.right));
-          return Math.abs(row.right - 8 - label.right) > 1 || label.bottom > lines[0].bottom + 1 || label.top < lines[0].top - 1 || free < 12;
+          return Math.abs(row.right - 12 - label.right) > 1 || label.bottom > lines[0].bottom + 1 || label.top < lines[0].top - 1 || free < 12;
         }).length,
         /** Whether any text is wider than the list. */
         cut: list.scrollWidth > list.clientWidth || rows.some((el) => el.scrollWidth > el.clientWidth),

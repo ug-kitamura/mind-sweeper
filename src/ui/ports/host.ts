@@ -57,12 +57,14 @@ export interface EditMenu {
 
 /** A link target suggested for "[[". */
 export interface LinkSuggestion {
-  /** The name shown in the list. */
+  /** The name shown in the list (without the extension). */
   title: string;
-  /** The dimmed note shown next to the name (a folder, for example). Empty if none. */
+  /** The dimmed note shown below the name (the folder, with a "/" at its end). Empty if none. */
   note: string;
-  /** The text that replaces from "[[" when chosen ([[name]] and so on). */
-  insert: string;
+  /** The small label at the top right of the row (the extension of a file that is not a note). Empty if none. */
+  label: string;
+  /** Makes the text that replaces from "[[" when chosen: a link ([[name]]), or an embed (![[name]]) for an image or a video. */
+  insert: () => string;
 }
 
 // ------------------------------------------------------------------ Ports to the outside (by purpose)
@@ -102,7 +104,7 @@ export interface MenuPort {
 }
 
 export interface LinkPort {
-  /** Link targets matching query, the text typed after "[[". Returned best match first. */
+  /** Link targets matching query, the text typed after "[[": notes and every other file, best first. As many as are to be listed. */
   suggestLinks(query: string): LinkSuggestion[];
 }
 

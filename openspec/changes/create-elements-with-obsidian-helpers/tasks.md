@@ -1,8 +1,8 @@
 ## 1. Before starting
 
-- [x] 1.1 The branch has `main` with #109, #111 and the YouTube thumbnails (#118). #110 (PR 115) touches one of the files (`link-suggest.ts`) and is merged in when it is in `main`
+- [x] 1.1 The branch has `main` with the other changes of 0.3.1: #109, #110, #111 and the YouTube thumbnails (#118)
 - [x] 1.2 Count the places again (`createElement`, `createElementNS`, `createDocumentFragment` under `src/`) and correct the table of design decision 2 for any new detached element
-- [x] 1.3 The commit to compare with (`BASE` below): 2e28ff4 (66 places in 18 files); after the merge of #110, `main` with it
+- [x] 1.3 The commit to compare with (`BASE` below): 2a2d17f (`main` with all of them)
 
 ## 2. The switch
 

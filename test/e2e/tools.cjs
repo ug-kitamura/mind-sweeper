@@ -399,6 +399,58 @@ module.exports = async ({ page, browser, errors, url }) => {
     assert.fail("could not bring " + title + " into the screen");
   };
 
+  // ---- The "[[" suggestions
+  /** The start of the long names of `longNames`. */
+  const LONG = "2026年度 上期 社内システム更改プロジェクト 全体構成とデータの流れをまとめた資料 第2版 レビュー反映済み";
+  /** A small note with one item in the middle of the pane, in a vault whose files have long names that differ only in the extension, the folder or the number. */
+  const longNames = (page, item) =>
+    page.evaluate(([LONG, item]) => {
+      const file = (path, i) => {
+        const name = path.replace(/^.*\//, "");
+        const folder = path.includes("/") ? path.replace(/\/[^/]*$/, "") : "/";
+        return { path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.replace(/^.*\./, ""), stat: { mtime: 1000 - i }, parent: { isRoot: () => folder === "/", path: folder } };
+      };
+      const files = [LONG + ".png", LONG + ".pdf", `資料/2026/構成/${LONG}.md`, `保管/2025/構成/${LONG}.md`, ...[1, 2, 3, 4].map((n) => LONG + ` ${n}.md`)].map(file);
+      window.h.app.vault.getFiles = () => files;
+      window.h.view.setViewData(`- ${item}\n`, true);
+    }, [LONG, item]);
+  /** Where the open list is, from the text between the "[[" and the caret and from the map; what its rows show; and where the map is. null when closed. */
+  const suggestList = (page) =>
+    page.evaluate(() => {
+      const list = document.querySelector(".mind-sweeper-suggest");
+      if (!list) return null;
+      const field = document.querySelector(".mind-sweeper-title.mind-sweeper-field");
+      const caret = getSelection();
+      const typed = document.createRange();
+      typed.setStart(field.firstChild, field.textContent.lastIndexOf("[["));
+      typed.setEnd(caret.focusNode, caret.focusOffset);
+      const [l, f, r] = [list, typed, document.querySelector(".mind-sweeper-root")].map((el) => el.getBoundingClientRect());
+      const rows = [...list.children];
+      const seen = (el) => {
+        const b = el.getBoundingClientRect();
+        return b.top >= l.top && b.bottom <= l.bottom && b.left >= l.left && b.right <= l.right;
+      };
+      return {
+        titles: rows.map((el) => el.children[0].textContent),
+        notes: rows.map((el) => el.children[1]?.textContent ?? ""),
+        /** Whether any text is wider than the list. */
+        cut: list.scrollWidth > list.clientWidth || rows.some((el) => el.scrollWidth > el.clientWidth),
+        wrapped: rows.some((el) => el.children[0].getClientRects().length > 1),
+        shown: rows.map(seen),
+        chosen: rows.findIndex((el) => el.classList.contains("is-selected")),
+        below: l.top - f.bottom,
+        above: f.top - l.bottom,
+        lines: typed.getClientRects().length,
+        inside: l.left >= r.left && l.right <= r.right && l.top >= r.top && l.bottom <= r.bottom,
+        box: { x: l.x, y: l.y, w: l.width, h: l.height, bottom: l.bottom },
+        scroll: list.scrollTop,
+        most: list.scrollHeight - list.clientHeight,
+        /** Nothing around the list was scrolled. */
+        still: [document.scrollingElement, document.querySelector(".mind-sweeper-root")].every((el) => !el.scrollTop && !el.scrollLeft),
+        view: document.querySelector(".mind-sweeper-world").style.transform,
+      };
+    });
+
   // ---- Large maps, where only what is near the pane is drawn (more than 400 nodes shown)
   /**
    * The largest number of elements whose style the browser worked out in one pass while fn ran (from a trace of the browser). It is a count
@@ -622,6 +674,9 @@ module.exports = async ({ page, browser, errors, url }) => {
     tapEdit,
     openField,
     bringIn,
+    LONG,
+    longNames,
+    suggestList,
     bigNote,
     drawnOn,
     restyled,

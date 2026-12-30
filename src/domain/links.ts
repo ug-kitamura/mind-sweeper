@@ -1,4 +1,4 @@
-/** Turns bare addresses (http, https, mailto) in a node's text into links, for display only. */
+/** Links in a node's text: bare addresses (http, https, mailto) shown as links, and the text of a link to a file. */
 
 /** Left as they are: inline code, <…>, [[…]], [text](target). */
 const SKIP = /(`+)[^`]*?\1|<[^<>\n]*>|!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)/g;
@@ -62,4 +62,9 @@ export function mapProseLines(text: string, fn: (line: string) => string): strin
       return fence ? line : fn(line);
     })
     .join("\n");
+}
+
+/** Gives a Markdown link without a text (`[](path)`), which could not be seen in a node, the name as its text. Any other link stays as it is. */
+export function namedLink(link: string, name: string): string {
+  return link.startsWith("[](") ? "[" + name.replace(/[\\[\]]/g, "\\$&") + link.slice(1) : link;
 }

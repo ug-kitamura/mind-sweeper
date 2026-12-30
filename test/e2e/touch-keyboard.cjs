@@ -1,7 +1,8 @@
 // Phone: the multi-line field, the on-screen keyboard, and Obsidian's navigation bar.
+const path = require("node:path");
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote, drawnOn, restyled }) => {
+module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote, drawnOn, restyled, slide, LONG, longNames, suggestList, shots }) => {
   await step("Phone: on a quote Enter in the multi-line field adds a line and Edit commits", async () => {
     await withTouch(390, 844, "phone", async (t) => {
       const original = await t.state();
@@ -61,6 +62,62 @@ module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote,
       await t.wait(400);
       const after = await t.state();
       assert.deepEqual([after.tx, after.ty], [before.tx, before.ty]);
+    });
+  });
+
+  await step("Phone: with the on-screen keyboard up the '[[' suggestions stay between it and the line being typed; a finger scrolls them without choosing, a tap chooses", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      await longNames(t.page, "項目");
+      await t.wait();
+      await t.tapNode("項目");
+      await tapEdit(t, "edit");
+      const keyboard = async (height) => {
+        await t.page.evaluate((height) => {
+          Object.defineProperty(window.visualViewport, "height", { get: () => height, configurable: true });
+          window.visualViewport.dispatchEvent(new Event("resize"));
+        }, height);
+        await t.wait(400);
+      };
+      await keyboard(420);
+      await t.page.keyboard.type("[[2026年度");
+      await t.wait(100);
+      const clear = (list, height, name) =>
+        assert.ok((list.below >= 0 || list.above >= 0) && list.inside && list.still && list.box.bottom <= height && list.box.h > 60, name + ": " + JSON.stringify(list));
+      const first = await suggestList(t.page);
+      clear(first, 420, "opened");
+      assert.ok(first.most > 0 && !first.cut && !first.shown[7], JSON.stringify(first));
+      await t.page.screenshot({ path: path.join(shots, "suggest-phone-keyboard.png") });
+      // A finger scrolls the list. Nothing is chosen, the map stays and typing can go on
+      const { x, y, w, h } = first.box;
+      const [from, to] = [[x + w / 2, y + h - 15], [x + w / 2, y + 15]];
+      await t.fingers("touchStart", [from]);
+      await slide(t, [from], [to]);
+      await t.fingers("touchEnd", []);
+      await t.wait(500);
+      const scrolled = await suggestList(t.page);
+      assert.ok(scrolled && scrolled.scroll > 20, "scrolled: " + JSON.stringify(scrolled));
+      assert.equal(scrolled.view, first.view);
+      assert.equal(await openField(t), "- 項目[[2026年度");
+      // The keyboard grows (a row of conversion candidates): the list keeps clear of it and stays scrolled
+      await keyboard(340);
+      const smaller = await suggestList(t.page);
+      clear(smaller, 340, "a higher keyboard");
+      assert.ok(smaller.scroll > 0, "still scrolled");
+      // ↓ (a keyboard attached) reaches the last row
+      for (let i = 0; i < 7; i++) await t.page.keyboard.press("ArrowDown");
+      const last = await suggestList(t.page);
+      assert.deepEqual([last.chosen, last.shown[7]], [7, true]);
+      // A tap chooses the row under the finger
+      const at = await t.page.evaluate(() => {
+        const r = document.querySelector(".mind-sweeper-suggest-item:last-child").getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+      });
+      await t.tap(...at);
+      assert.equal(await suggestList(t.page), null);
+      const inserted = await openField(t);
+      const title = last.titles[7];
+      assert.equal(inserted, "- 項目" + (title.endsWith(".png") ? "!" : "") + `[[${title}]]`);
+      assert.ok(title.startsWith(LONG));
     });
   });
 

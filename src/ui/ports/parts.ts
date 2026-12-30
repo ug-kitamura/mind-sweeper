@@ -43,6 +43,8 @@ export interface ViewportPort {
   readonly tx: number;
   readonly ty: number;
   readonly scale: number;
+  /** The height of the pane that can be seen. Less than the pane's own height while an on-screen keyboard covers its lower part. */
+  visibleHeight(): number;
   /** Applies the current zoom and position to the screen. */
   applyTransform(): void;
   /** Sets the position to (tx, ty) and applies it to the screen. */
@@ -220,6 +222,8 @@ export interface SuggestPort {
   readonly isOpen: boolean;
   /** If there is an unclosed "[[" before the caret, shows suggestions matching the text after it. Otherwise closes. */
   update(field: HTMLElement): void;
+  /** Puts the list where it does not cover the text being typed. Called whenever the view may have moved. Nothing while it is closed. */
+  place(): void;
   move(delta: number): void;
   /** Inserts the chosen suggestion. */
   acceptCurrent(field: HTMLElement): void;

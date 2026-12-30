@@ -23,6 +23,7 @@ import {
   toggleSelection,
 } from "../src/domain/selection";
 import { findMatches, nextMatch } from "../src/domain/search";
+import { matchingTargets, recentTargets, targetName } from "../src/domain/link-targets";
 import { hidesWhenPresenting, markComments } from "../src/domain/comments";
 import { LARGE_NOTE_NODES, applyFolds, foldForFirstOpening, foldKey, foldedPaths } from "../src/domain/folds";
 import {
@@ -435,6 +436,61 @@ test("Where an imported file is copied: only images and videos follow the settin
   // Other files stay beside the note whatever the setting
   assert.equal(importFolder("Maps", false, "assets"), "Maps");
   assert.equal(importFolder("Maps", false, "obsidian"), "Maps");
+});
+
+/** A file of a vault. mtime: the larger, the later it was changed. */
+function vaultFile(path: string, mtime = 0) {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return { path, name, basename: name.slice(0, dot), extension: name.slice(dot + 1), stat: { mtime } };
+}
+const paths = (files: { path: string }[]) => files.map((f) => f.path);
+/** n1.md, n2.md, …: n1 changed last. */
+const some = (count: number, prefix: string, ext: string) =>
+  Array.from({ length: count }, (_, i) => vaultFile(`${prefix}${i + 1}.${ext}`, 100 - i));
+
+test("Link targets with nothing typed: five notes, then three other files", () => {
+  const [notes, images] = [some(9, "n", "md"), some(9, "p", "png")];
+  assert.deepEqual(paths(recentTargets([...images, ...notes], [], "")), ["n1.md", "n2.md", "n3.md", "n4.md", "n5.md", "p1.png", "p2.png", "p3.png"]);
+  // Places one group cannot fill go to the other
+  assert.deepEqual(paths(recentTargets([...images.slice(0, 1), ...notes], [], "")), ["n1.md", "n2.md", "n3.md", "n4.md", "n5.md", "n6.md", "n7.md", "p1.png"]);
+  assert.deepEqual(paths(recentTargets([...images, ...notes.slice(0, 2)], [], "")), ["n1.md", "n2.md", "p1.png", "p2.png", "p3.png", "p4.png", "p5.png", "p6.png"]);
+  assert.equal(recentTargets(notes, [], "").length, 8);
+  assert.equal(recentTargets(images, [], "").length, 8);
+  assert.deepEqual(paths(recentTargets([images[0], notes[0]], [], "")), ["n1.md", "p1.png"]);
+  assert.deepEqual(recentTargets([], [], ""), []);
+});
+
+test("Link targets with nothing typed: recently opened first, without the open note", () => {
+  const files = [...some(9, "n", "md"), ...some(9, "p", "png")];
+  const recent = ["p9.png", "n8.md", "gone.md", "n1.md", "n7.md"];
+  assert.deepEqual(paths(recentTargets(files, recent, "n1.md")), ["n8.md", "n7.md", "n2.md", "n3.md", "n4.md", "p9.png", "p1.png", "p2.png"]);
+  // The given list is left as it is
+  assert.equal(files[0].path, "n1.md");
+});
+
+test("Link targets for a typed text: one ranking, and what is compared", () => {
+  /** An earlier match scores higher. */
+  const find = (files: ReturnType<typeof vaultFile>[], query: string) =>
+    paths(matchingTargets(files, query, (text) => (text.includes(query) ? { score: -text.indexOf(query) } : null)));
+  // The better match first, whatever the kind of file
+  assert.deepEqual(find([vaultFile("my photo.md"), vaultFile("photo.png"), vaultFile("other.md")], "photo"), ["photo.png", "my photo.md"]);
+  // For the same score notes first, then the shorter name
+  assert.deepEqual(
+    find([vaultFile("photo.png"), vaultFile("photos of June.md"), vaultFile("photo 10.png"), vaultFile("photo.md")], "photo"),
+    ["photo.md", "photos of June.md", "photo.png", "photo 10.png"],
+  );
+  // The extension counts, but not that of a note
+  assert.deepEqual(find([vaultFile("a.png"), vaultFile("b.pdf"), vaultFile("c.md")], "png"), ["a.png"]);
+  assert.deepEqual(find([vaultFile("a.png"), vaultFile("c.md")], "md"), []);
+  // With a "/" the whole path is compared, otherwise the name alone
+  const inFolders = [vaultFile("img/a.png"), vaultFile("img/b.md"), vaultFile("doc/a.png")];
+  assert.deepEqual(find(inFolders, "img/"), ["img/b.md", "img/a.png"]);
+  assert.deepEqual(find(inFolders, "img"), []);
+  // At most eight
+  assert.equal(find([...some(9, "n", "md"), ...some(9, "n", "png")], "n").length, 8);
+  assert.equal(targetName(vaultFile("img/a.png")), "a.png");
+  assert.equal(targetName(vaultFile("img/b.md")), "b");
 });
 
 console.log(`domain: ${passed} tests passed`);

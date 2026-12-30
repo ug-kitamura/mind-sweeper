@@ -18,7 +18,7 @@ import {
   toggleMarkRange,
 } from "../src/domain/markdown";
 import { findMedia, mediaKind, mediaName, stripMedia } from "../src/domain/media";
-import { autolink, mapProseLines } from "../src/domain/links";
+import { autolink, mapProseLines, namedLink } from "../src/domain/links";
 import { buildPdf, pixelRatioFor } from "../src/ui/widgets/export-image";
 import { EXPORT_TARGETS, exportFolder, exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
@@ -641,6 +641,14 @@ test("Reads image and video embeds", () => {
   assert.equal(stripMedia(text, findMedia(text).slice(1)), "写真 ![横長](img/wide.jpg) と");
   // Inside a table "|" is written as "\\|". The "\\" is not part of the path
   assert.deepEqual(read("| 表 | ![[構成図.png\\|80]] |"), ["image:構成図.png"]);
+});
+
+test("A Markdown link to a file is never without a text", () => {
+  assert.equal(namedLink("[](docs/paper.pdf)", "paper.pdf"), "[paper.pdf](docs/paper.pdf)");
+  assert.equal(namedLink("[](<docs/my paper.pdf>)", "my paper.pdf"), "[my paper.pdf](<docs/my paper.pdf>)");
+  // What would end or change the text of the link is escaped; "$" is nothing special
+  assert.equal(namedLink("[](a.pdf)", "a [1]\\ $& $1.pdf"), "[a \\[1\\]\\\\ $& $1.pdf](a.pdf)");
+  for (const link of ["[[paper.pdf]]", "[Paper](paper.pdf)", "[[paper.pdf|]]"]) assert.equal(namedLink(link, "paper.pdf"), link);
 });
 
 test("Bare addresses become autolinks for display only", () => {

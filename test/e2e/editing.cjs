@@ -6,6 +6,7 @@ const path = require("node:path");
 module.exports = async ({
   step, shots, page, open, text, saves, notices, messages, shownMessages, settle, box, need, click, select, selected, key, type,
   editing, retype, foldSize, fieldText, pan, fitInfo, assertFitted, resetView, diff, drag, SAMPLE, menus, pick, action,
+  thumbs, withTouch, LONG, longNames, suggestList,
 }) => {
   // =====================================================================
   await open();
@@ -1141,7 +1142,7 @@ module.exports = async ({
     assert.equal(await text(), SAMPLE);
   });
 
-  await step("Typing '[[' shows note suggestions, and choosing one inserts a link", async () => {
+  await step("Typing '[[' shows suggestions of notes and files, and choosing one inserts a link", async () => {
     const items = () =>
       page.evaluate(() =>
         [...document.querySelectorAll(".mind-sweeper-suggest-item")].map((el) => ({
@@ -1157,21 +1158,29 @@ module.exports = async ({
     await page.keyboard.type(" [");
     assert.deepEqual(await titles(), []);
     await page.keyboard.type("[");
-    // With nothing typed, most recently opened first. The open note is not listed. The folder is shown dimmed
-    assert.deepEqual(await titles(), ["2026-12-08 定例", "関連ノート", "2026-12-01 定例", "関連する調査", "README"]);
-    assert.deepEqual((await items()).map((i) => i.note), ["議事録", "", "議事録", "設計", ""]);
+    // With nothing typed, five notes and then three other files, in each group the most recently opened first. The open note is
+    // not listed. A note has no extension, any other file has. The folder is shown dimmed
+    const first = ["2026-12-08 定例", "関連ノート", "2026-12-01 定例", "関連する調査", "README", "demo.mp4", "構成図.png", "wide.jpg"];
+    assert.deepEqual(await titles(), first);
+    assert.deepEqual((await items()).map((i) => i.note), ["議事録", "", "議事録", "設計", "", "", "", "img"]);
     assert.equal(await chosen(), "2026-12-08 定例");
-    // The suggestions appear right below the '[[', kept inside the map
-    const place = await page.evaluate(() => {
+    /** Where the list is, from the input field and the map. */
+    const placed = () => page.evaluate(() => {
       const r = (el) => el.getBoundingClientRect();
       const [list, field, root] = [".mind-sweeper-suggest", ".mind-sweeper-title.mind-sweeper-field", ".mind-sweeper-root"].map((q) => r(document.querySelector(q)));
-      return { below: list.top - field.bottom, inside: list.left >= root.left && list.right <= root.right && list.bottom <= root.bottom, left: list.left - field.left };
+      return { below: list.top - field.bottom, above: field.top - list.bottom, inside: list.left >= root.left && list.right <= root.right && list.bottom <= root.bottom, left: list.left - field.left };
     });
-    assert.ok(place.below >= 0 && place.below < 12, "位置: " + place.below);
-    assert.ok(place.inside && place.left > 20);
+    // Eight do not fit below this node, so they are right above the '[[', kept inside the map
+    const all = await placed();
+    assert.ok(all.above >= 0 && all.above < 12, "位置: " + all.above);
+    assert.ok(all.inside && all.left > 20);
     // Typed text narrows them down. Up and down choose, wrapping at the ends
     await page.keyboard.type("関連");
     assert.deepEqual(await titles(), ["関連ノート", "関連する調査"]);
+    // These fit below, so they appear right below the '[[', kept inside the map
+    const place = await placed();
+    assert.ok(place.below >= 0 && place.below < 12, "位置: " + place.below);
+    assert.ok(place.inside && place.left > 20);
     assert.equal(await chosen(), "関連ノート");
     await page.keyboard.press("ArrowDown");
     assert.equal(await chosen(), "関連する調査");
@@ -1201,11 +1210,11 @@ module.exports = async ({
     assert.equal(await editing(), 1);
     // Esc closes only the suggestions. Another Esc ends editing
     await page.keyboard.type("[[");
-    assert.equal((await titles()).length, 5);
+    assert.equal((await titles()).length, 8);
     await page.keyboard.press("Escape");
     assert.deepEqual(await titles(), []);
     assert.equal(await editing(), 1);
-    // Nothing is shown when no note matches, or when a heading (#) or alias (|) is typed
+    // Nothing is shown when no file matches, or when a heading (#) or alias (|) is typed
     await page.keyboard.type("どこにも無い");
     assert.deepEqual(await titles(), []);
     await key("Escape");
@@ -1219,7 +1228,7 @@ module.exports = async ({
     // When editing ends with suggestions showing, they disappear too
     await key("F2");
     await page.keyboard.type("[[");
-    assert.equal((await titles()).length, 5);
+    assert.equal((await titles()).length, 8);
     await page.mouse.click(300, 12);
     await settle();
     assert.equal(await page.locator(".mind-sweeper-suggest").count(), 0);
@@ -1231,6 +1240,178 @@ module.exports = async ({
     assert.equal(await page.locator(".mind-sweeper-suggest").count(), 0);
     await key("Escape");
     assert.equal(await text(), SAMPLE);
+  });
+
+  await step("Choosing an image or a video after '[[' writes an embed, any other file a link", async () => {
+    const titles = () => page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-suggest-item")].map((el) => el.children[0].textContent));
+    /** Types it at the end of the node, checks what is listed, and chooses the file of that name. */
+    const choose = async (typed, listed, name) => {
+      await select("F2: 編集");
+      await key("F2");
+      await page.keyboard.type(typed);
+      assert.deepEqual(await titles(), listed);
+      for (let i = listed.indexOf(name); i > 0; i--) await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      assert.equal(await editing(), 1);
+      return fieldText();
+    };
+    // A note and an image with the same name are told apart by the extension. The image becomes a thumbnail
+    assert.equal(await choose("[[構成", ["構成図", "構成図.png"], "構成図.png"), "- F2: 編集![[構成図.png]]");
+    await key("Enter");
+    assert.deepEqual(diff(SAMPLE, await text()), [["- F2: 編集", "- F2: 編集![[構成図.png]]"]]);
+    await page.waitForFunction(() => document.querySelectorAll(".mind-sweeper-thumb").length === 1);
+    assert.deepEqual((await thumbs("F2: 編集")).map((t) => t.kind), ["image"]);
+    await undoAll();
+    assert.equal(await text(), SAMPLE);
+    assert.equal(await page.locator(".mind-sweeper-thumb").count(), 0);
+    // The extension narrows the list. A "!" already typed is not doubled, and the text before it stays
+    assert.equal(await choose("見る! ![[png", ["構成図.png"], "構成図.png"), "- F2: 編集見る! ![[構成図.png]]");
+    await key("Escape");
+    assert.equal(await choose("![[mp4", ["demo.mp4"], "demo.mp4"), "- F2: 編集![[demo.mp4]]");
+    await key("Escape");
+    // A PDF is a link
+    assert.equal(await choose("[[論", ["論文.pdf"], "論文.pdf"), "- F2: 編集[[論文.pdf]]");
+    await key("Escape");
+    // A "!" typed before a link stays, for a note and for a PDF
+    assert.equal(await choose("![[read", ["README"], "README"), "- F2: 編集![[README]]");
+    await key("Escape");
+    assert.equal(await choose("![[論", ["論文.pdf"], "論文.pdf"), "- F2: 編集![[論文.pdf]]");
+    // The input's own undo brings back what was typed, "!" included
+    await key("Escape");
+    assert.equal(await choose("![[png", ["構成図.png"], "構成図.png"), "- F2: 編集![[構成図.png]]");
+    await key("Control+z");
+    assert.equal(await fieldText(), "- F2: 編集![[png");
+    await key("Escape");
+    if (await editing()) await key("Escape");
+    assert.equal(await editing(), 0);
+    assert.equal(await text(), SAMPLE);
+  });
+
+  await step("A PDF gets a link with a visible text when Obsidian writes Markdown links, and an image chosen inside '![[]]' leaves one '!' and one ']]'", async () => {
+    // Obsidian set to Markdown links: here a file that is not a note gets no text
+    await page.evaluate(() => {
+      const manager = window.h.app.fileManager;
+      window.wikilink = manager.generateMarkdownLink;
+      manager.generateMarkdownLink = (file) => (file.extension === "md" ? `[${file.basename}](${file.path})` : `![](${file.path})`);
+    });
+    const choose = async (typed) => {
+      await select("F2: 編集");
+      await key("F2");
+      await page.keyboard.type(typed);
+      await page.keyboard.press("Enter");
+      return fieldText();
+    };
+    assert.equal(await choose("[[論"), "- F2: 編集[論文.pdf](資料/論文.pdf)");
+    await key("Escape");
+    assert.equal(await choose("[[read"), "- F2: 編集[README](README.md)");
+    await key("Escape");
+    // An image is shown as a thumbnail, with or without a text
+    assert.equal(await choose("![[png"), "- F2: 編集![](構成図.png)");
+    await key("Escape");
+    await page.evaluate(() => void (window.h.app.fileManager.generateMarkdownLink = window.wikilink));
+
+    await select("F2: 編集");
+    await key("F2");
+    await page.keyboard.type("![[]]");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.type("png");
+    await page.keyboard.press("Enter");
+    assert.equal(await fieldText(), "- F2: 編集![[構成図.png]]");
+    await key("Escape");
+    assert.equal(await editing(), 0);
+    assert.equal(await text(), SAMPLE);
+  });
+
+  /** A point on the left part of a node of a page of `withTouch`. */
+  const middle = async (t, title) => {
+    const b = await t.box(title);
+    return [b.x + Math.min(20, b.w / 2), b.y + b.h / 2];
+  };
+  await step("Long names in the '[[' suggestions wrap, with the extension and the folder to be seen", async () => {
+    await withTouch(1200, 1100, "", async (t) => {
+      await longNames(t.page, "項目");
+      await t.wait();
+      await t.page.mouse.click(...(await middle(t, "項目")));
+      await t.page.keyboard.press("F2");
+      await t.page.keyboard.type("[[2026年度");
+      await t.wait(100);
+      const list = await suggestList(t.page);
+      assert.equal(list.titles.length, 8);
+      for (const title of [LONG + ".png", LONG + ".pdf"]) assert.ok(list.titles.includes(title), title);
+      assert.ok(list.notes.includes("資料/2026/構成") && list.notes.includes("保管/2025/構成"), list.notes.join());
+      assert.ok(list.wrapped && !list.cut && list.inside, JSON.stringify(list));
+      assert.ok(list.shown.every(Boolean), "all fit: " + JSON.stringify(list));
+      assert.ok(list.below >= 0 || list.above >= 0, JSON.stringify(list));
+      await t.page.screenshot({ path: path.join(shots, "suggest-long-names.png") });
+    });
+  });
+
+  await step("Where the '[[' suggestions do not fit they scroll beside the line being typed, with the wheel and with ↑ ↓, and the map stays", async () => {
+    await withTouch(900, 340, "", async (t) => {
+      await longNames(t.page, "項目");
+      await t.wait();
+      await t.page.mouse.click(...(await middle(t, "項目")));
+      await t.page.keyboard.press("F2");
+      await t.page.keyboard.type("[[2026年度");
+      await t.wait(100);
+      const clear = (list, name) => assert.ok((list.below >= 0 || list.above >= 0) && list.inside && list.still, name + ": " + JSON.stringify(list));
+      const first = await suggestList(t.page);
+      clear(first, "opened");
+      assert.ok(first.most > 0 && first.box.h > 60, "it scrolls: " + JSON.stringify(first));
+      assert.deepEqual([first.scroll, first.chosen, first.shown[0], first.shown[7]], [0, 0, true, false]);
+      await t.page.screenshot({ path: path.join(shots, "suggest-small-pane.png") });
+      // ↓ to the last row shows each row on the way. One more goes back to the first
+      for (let i = 1; i <= 7; i++) {
+        await t.page.keyboard.press("ArrowDown");
+        const list = await suggestList(t.page);
+        assert.deepEqual([list.chosen, list.shown[i]], [i, true], "row " + i + ": " + JSON.stringify(list));
+        clear(list, "row " + i);
+      }
+      await t.page.keyboard.press("ArrowUp");
+      const up = await suggestList(t.page);
+      assert.deepEqual([up.chosen, up.shown[6]], [6, true]);
+      await t.page.keyboard.press("ArrowDown");
+      await t.page.keyboard.press("ArrowDown");
+      const round = await suggestList(t.page);
+      assert.deepEqual([round.chosen, round.scroll], [0, 0]);
+      // The wheel scrolls the list, also past its end, and the map stays
+      const { x, y, w, h } = round.box;
+      await t.page.mouse.move(x + w / 2, y + h / 2);
+      await t.page.mouse.wheel(0, 60);
+      await t.wait(200);
+      const wheeled = await suggestList(t.page);
+      assert.ok(wheeled.scroll > 0, "scrolled: " + wheeled.scroll);
+      assert.equal(wheeled.view, first.view);
+      await t.page.mouse.wheel(0, 5000);
+      await t.wait(200);
+      await t.page.mouse.wheel(0, 500);
+      await t.wait(200);
+      const end = await suggestList(t.page);
+      assert.ok(Math.abs(end.scroll - end.most) < 1 && end.shown[7], JSON.stringify(end));
+      assert.equal(end.view, first.view);
+      // Over the map the wheel moves the map, and the list goes along with the text
+      await t.page.mouse.move(...(await t.background()));
+      await t.page.mouse.wheel(0, 40);
+      await t.wait(200);
+      const moved = await suggestList(t.page);
+      assert.notEqual(moved.view, first.view);
+      clear(moved, "the map moved");
+      await t.page.mouse.wheel(0, -40);
+      // Typing on starts at the top again. A name typed over several lines stays clear as a whole
+      await t.page.keyboard.type(LONG.slice("2026年度".length));
+      await t.wait(100);
+      const typed = await suggestList(t.page);
+      assert.deepEqual([typed.scroll, typed.chosen], [0, 0]);
+      assert.ok(typed.lines > 1, "lines: " + typed.lines);
+      // (typing past the right edge makes the browser scroll the map's element to the caret, so `still` is not asked for)
+      clear({ ...typed, still: true }, "several lines");
+      // The row clicked is the one chosen
+      const row = typed.shown.indexOf(true, 1);
+      await t.page.locator(".mind-sweeper-suggest-item").nth(row).click();
+      assert.equal(await suggestList(t.page), null);
+      assert.equal((await t.state()).editing, true);
+    });
   });
 
   await step("Even after touching the sidebar, toggling the view targets the note used last", async () => {

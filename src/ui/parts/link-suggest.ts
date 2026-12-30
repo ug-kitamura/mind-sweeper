@@ -1,16 +1,18 @@
 // Suggestions for "[[". Typing "[[" in the input field shows link target suggestions.
 import type { LinkPort, LinkSuggestion } from "../ports/host";
-import type { SuggestPort } from "../ports/parts";
+import type { SuggestPort, ViewportPort } from "../ports/parts";
 import type { Stage } from "../stage";
+import { shield } from "../widgets/dom";
 import { caretOffset, execInsert, rangeAt } from "../widgets/text-field";
 
-type Needs = { links: LinkPort };
+type Needs = { links: LinkPort; viewport: Pick<ViewportPort, "visibleHeight"> };
 
-/** The number of "[[" suggestions shown at once. */
-const SUGGEST_LIMIT = 8;
+/** The space (px) between the list and the text being typed, and between the list and the edges of the map. */
+const GAP = 4;
 
 interface Suggest {
   el: HTMLElement;
+  field: HTMLElement;
   items: LinkSuggestion[];
   index: number;
   /** The position of "[[" and of the caret (in characters from the start of the field's text). */
@@ -43,13 +45,15 @@ export class LinkSuggest implements SuggestPort {
     const query = start < 0 ? "" : text.slice(start + 2, caret);
     // No suggestions for heading (#), block (^) or alias (|) parts
     if (start < 0 || /[[\]|#^]/.test(query)) return this.close();
-    const items = this.to.links.suggestLinks(query).slice(0, SUGGEST_LIMIT);
+    const items = this.to.links.suggestLinks(query);
     if (!items.length) return this.close();
 
     let suggest = this.suggest;
     if (!suggest) {
       const el = this.stage.root.ownerDocument.createElement("div");
       el.className = "mind-sweeper-suggest";
+      // The wheel over the list scrolls the list and not the map, and a finger held on it asks for no menu
+      shield(el, false);
       // Pressing does not take focus away from the input field
       el.addEventListener("mousedown", (e) => {
         e.preventDefault();
@@ -57,23 +61,44 @@ export class LinkSuggest implements SuggestPort {
         if (item) this.accept(field, Number(item.dataset.index));
       });
       this.stage.root.appendChild(el);
-      suggest = this.suggest = { el, items, index: 0, start, end: caret };
+      suggest = this.suggest = { el, field, items, index: 0, start, end: caret };
     }
     suggest.items = items;
     suggest.index = 0;
     suggest.start = start;
     suggest.end = caret;
     this.draw();
+    this.place();
+    suggest.el.scrollTop = 0;
+  }
 
-    // Placed right below the "[[". Above if it does not fit below; shifted left if it does not fit on the right
-    const { el } = suggest;
-    const at = rangeAt(field, start, start + 2).getBoundingClientRect();
+  /**
+   * Below the text from the "[[" to the caret (it can run over several lines) if the whole list fits there, else above it if it fits
+   * there, else on the side with more room, as high as that room. Shifted left if it does not fit on the right.
+   */
+  place(): void {
+    const suggest = this.suggest;
+    if (!suggest) return;
+    const { el, field, start, end } = suggest;
+    const scrolled = el.scrollTop;
+    // The whole height is measured, without the limit set last time
+    el.style.removeProperty("max-height");
+    const { offsetWidth: width, offsetHeight: height } = el;
     const frame = this.stage.root.getBoundingClientRect();
-    const left = Math.max(4, Math.min(at.left - frame.left, frame.width - el.offsetWidth - 4));
-    const below = at.bottom - frame.top + 4;
-    const top = below + el.offsetHeight > frame.height - 4 ? Math.max(4, at.top - frame.top - el.offsetHeight - 4) : below;
-    el.style.left = left + "px";
-    el.style.top = top + "px";
+    const left = rangeAt(field, start, start + 2).getBoundingClientRect().left - frame.left;
+    const typed = rangeAt(field, start, end).getBoundingClientRect();
+    const above = typed.top - frame.top - GAP;
+    const below = typed.bottom - frame.top + GAP;
+    const roomAbove = above - GAP;
+    const roomBelow = this.to.viewport.visibleHeight() - GAP - below;
+    const under = height <= roomBelow || (height > roomAbove && roomBelow >= roomAbove);
+    const shown = Math.min(height, Math.max(0, Math.floor(under ? roomBelow : roomAbove)));
+    if (shown < height) el.style.maxHeight = shown + "px";
+    // The browser scrolls the root itself when the caret would leave the pane, and the list is placed from the scrolled origin
+    const { scrollLeft, scrollTop } = this.stage.root;
+    el.style.left = scrollLeft + Math.max(GAP, Math.min(left, frame.width - width - GAP)) + "px";
+    el.style.top = scrollTop + (under ? below : above - shown) + "px";
+    el.scrollTop = scrolled;
   }
 
   private draw(): void {
@@ -103,7 +128,17 @@ export class LinkSuggest implements SuggestPort {
     if (!suggest) return;
     const count = suggest.items.length;
     suggest.index = (suggest.index + delta + count) % count;
+    const { el } = suggest;
+    const scrolled = el.scrollTop;
     this.draw();
+    // The rows are new, so the list is put back to where it was scrolled, and then only as far as the chosen row needs.
+    // `scrollIntoView` is not used: it can scroll the map's own elements too
+    el.scrollTop = scrolled;
+    const row = el.children[suggest.index] as HTMLElement;
+    const top = row.offsetTop - GAP;
+    const bottom = row.offsetTop + row.offsetHeight + GAP;
+    if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+    if (top < el.scrollTop) el.scrollTop = top;
   }
 
   /** A suggestion was chosen. Replaces from "[[" to the caret (and a "]]" right after it, if any) with the link. */
@@ -113,7 +148,9 @@ export class LinkSuggest implements SuggestPort {
     if (!suggest || !item) return;
     const text = field.textContent ?? "";
     const end = text.startsWith("]]", suggest.end) ? suggest.end + 2 : suggest.end;
-    const range = rangeAt(field, suggest.start, end);
+    // An embed brings its own "!", so one typed before the "[[" is replaced too. Before a link it stays
+    const start = item.insert.startsWith("!") && text[suggest.start - 1] === "!" ? suggest.start - 1 : suggest.start;
+    const range = rangeAt(field, start, end);
     this.close();
     const selection = this.stage.win.getSelection();
     selection?.removeAllRanges();

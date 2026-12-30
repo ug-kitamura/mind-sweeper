@@ -699,8 +699,14 @@ textarea.mind-sweeper-block-field:focus {
   top: 0;
   z-index: 10;
   box-sizing: border-box;
+  /* Not narrowed by where it stands: it is moved left only after its width is known */
+  width: max-content;
   min-width: 12em;
   max-width: min(28em, calc(100% - 8px));
+  /* The height is limited in link-suggest.ts, to the room beside the line being typed */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 4px;
   border: 1px solid var(--background-modifier-border);
   border-radius: 6px;
@@ -712,11 +718,10 @@ textarea.mind-sweeper-block-field:focus {
 }
 
 .mind-sweeper-suggest-item {
-  overflow: hidden;
   padding: 3px 8px;
   border-radius: 4px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .mind-sweeper-suggest-item.is-selected {

@@ -61,18 +61,13 @@ export class MediaViewer {
     if (!items.length) return;
     this.items = items;
     this.index = Math.max(0, Math.min(index, items.length - 1));
-    const doc = this.doc;
-    const el = doc.createElement("div");
-    el.className = "mind-sweeper-viewer";
+    const el = this.doc.body.createDiv("mind-sweeper-viewer");
     el.tabIndex = -1;
-    const stage = doc.createElement("div");
-    stage.className = "mind-sweeper-viewer-stage";
-    const caption = doc.createElement("div");
-    caption.className = "mind-sweeper-viewer-caption";
-    const button = (key: string, svg: string, label: StringKey, run: () => void): HTMLButtonElement => {
-      const b = doc.createElement("button");
+    const stage = el.createDiv("mind-sweeper-viewer-stage");
+    const caption = el.createDiv("mind-sweeper-viewer-caption");
+    const button = (key: string, svg: string, label: StringKey, run: () => void): void => {
+      const b = el.createEl("button", "mind-sweeper-viewer-button mind-sweeper-viewer-" + key);
       b.type = "button";
-      b.className = "mind-sweeper-viewer-button mind-sweeper-viewer-" + key;
       b.dataset.key = key;
       b.setAttribute("aria-label", this.host.t(label));
       setSvg(b, lineIcon(svg));
@@ -81,14 +76,11 @@ export class MediaViewer {
         run();
         el.focus({ preventScroll: true });
       });
-      return b;
     };
-    el.append(stage, caption, button("close", TOOL_SVG.x, "viewerClose", () => this.close()));
+    button("close", TOOL_SVG.x, "viewerClose", () => this.close());
     if (items.length > 1) {
-      el.append(
-        button("prev", TOOL_SVG.left, "viewerPrev", () => this.step(-1)),
-        button("next", TOOL_SVG.right, "viewerNext", () => this.step(1)),
-      );
+      button("prev", TOOL_SVG.left, "viewerPrev", () => this.step(-1));
+      button("next", TOOL_SVG.right, "viewerNext", () => this.step(1));
     }
     // Closes on a click outside the image or video (on the dark backdrop)
     el.addEventListener("click", (e) => {
@@ -111,7 +103,6 @@ export class MediaViewer {
       { passive: false },
     );
     el.addEventListener("contextmenu", (e) => e.stopPropagation());
-    doc.body.appendChild(el);
     this.el = el;
     this.stage = stage;
     this.caption = caption;
@@ -211,8 +202,15 @@ export class MediaViewer {
     video.load();
   }
 
-  private makeImage(item: ViewerItem): HTMLImageElement {
-    const img = this.doc.createElement("img");
+  /** Marks an element as the image, the video or the box of a video's picture that is shown. */
+  private markMedia<E extends HTMLElement>(el: E, item: ViewerItem): E {
+    el.className = "mind-sweeper-viewer-media";
+    el.dataset.kind = item.kind;
+    return el;
+  }
+
+  private makeImage(stage: HTMLElement, item: ViewerItem): HTMLImageElement {
+    const img = this.markMedia(stage.createEl("img"), item);
     img.src = item.url;
     img.alt = item.name;
     img.draggable = false;
@@ -237,10 +235,12 @@ export class MediaViewer {
    * and outside addresses are not requested before they are shown.
    */
   private readAhead(index: number): void {
-    if (!this.el || index !== this.index || this.items.length < 2) return;
+    if (!this.stage || index !== this.index || this.items.length < 2) return;
     for (const item of this.around(index)) {
       if (item.kind === "video" || OUTSIDE.test(item.url) || this.ready.has(item.url)) continue;
-      const img = this.makeImage(item);
+      // Made in the stage, so that it belongs to the window of the viewer, and taken out before anything is painted
+      const img = this.makeImage(this.stage, item);
+      img.remove();
       this.ready.set(item.url, img);
       img.decode().catch(() => {
         // Not readable. It is made again, the usual way, when it is switched to
@@ -250,15 +250,12 @@ export class MediaViewer {
   }
 
   /**
-   * Lays a ▶ over a video. Opening alone does not play: the ▶, a click on the video and Space call start, and the ▶ goes when it says
+   * Lays a ▶ over a video in its frame. Opening alone does not play: the ▶, a click on the video and Space call start, and the ▶ goes when it says
    * that the video plays. After that a click is left to the video's own controls, and Space calls again.
    */
-  private withPlay(video: HTMLElement, start: (clicks: number) => boolean, again: () => void): HTMLElement {
-    const frame = this.doc.createElement("div");
-    frame.className = "mind-sweeper-viewer-frame";
-    const play = this.doc.createElement("button");
+  private addPlay(frame: HTMLElement, video: HTMLElement, start: (clicks: number) => boolean, again: () => void): void {
+    const play = frame.createEl("button", "mind-sweeper-viewer-play");
     play.type = "button";
-    play.className = "mind-sweeper-viewer-play";
     play.dataset.key = "play";
     play.setAttribute("aria-label", this.host.t("viewerPlay"));
     setSvg(play, lineIcon(TOOL_SVG.play));
@@ -276,9 +273,7 @@ export class MediaViewer {
     });
     video.addEventListener("click", (e) => begin(e.detail));
     this.toggleVideo = () => (started ? again() : begin());
-    frame.append(video, play);
     this.watchPlaySize(frame, video);
-    return frame;
   }
 
   /**
@@ -291,8 +286,8 @@ export class MediaViewer {
       if (clicks < 2) browse();
       return false;
     }
-    const player = youtubePlayer(this.doc, video, item.name);
-    box.replaceChildren(player);
+    box.textContent = "";
+    const player = youtubePlayer(box, video, item.name);
     this.stopWatching = watchPlayer(player, () => {
       this.refused.add(video.id);
       this.show();
@@ -304,18 +299,18 @@ export class MediaViewer {
 
   private show(): void {
     const item = this.items[this.index];
-    if (!this.el || !this.stage || !this.caption || !item) return;
+    const { el, stage, caption } = this;
+    if (!el || !stage || !caption || !item) return;
     this.stopVideo();
     // The place of the buttons on a narrow screen depends on it (styles.css)
-    this.el.dataset.kind = item.kind;
-    this.stage.textContent = "";
-    let media: HTMLElement;
-    let shown: HTMLElement;
+    el.dataset.kind = item.kind;
+    stage.textContent = "";
     /** The picture shown, also that of a video at YouTube. */
     let picture: HTMLImageElement | null = null;
     const youtube = item.kind === "youtube" ? youtubeVideo(item.url) : null;
     if (item.kind === "video") {
-      const video = this.doc.createElement("video");
+      const frame = stage.createDiv("mind-sweeper-viewer-frame");
+      const video = this.markMedia(frame.createEl("video"), item);
       video.playsInline = true;
       video.preload = "metadata";
       video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
@@ -325,31 +320,25 @@ export class MediaViewer {
         run();
         return true;
       };
-      media = video;
-      shown = this.withPlay(video, start, () => (video.paused ? run() : video.pause()));
+      this.addPlay(frame, video, start, () => (video.paused ? run() : video.pause()));
     } else if (youtube) {
       // The box keeps its size when the player takes the place of the picture
-      const box = this.doc.createElement("div");
-      picture = this.doc.createElement("img");
+      const frame = stage.createDiv("mind-sweeper-viewer-frame");
+      const box = this.markMedia(frame.createDiv(), item);
+      picture = box.createEl("img");
       picture.alt = "";
       picture.draggable = false;
       loadPicture(picture, youtube, ["maxresdefault", "mqdefault"]);
-      box.appendChild(picture);
-      media = box;
-      shown = this.withPlay(box, (clicks) => this.playYouTube(item, youtube, box, clicks), () => undefined);
+      this.addPlay(frame, box, (clicks) => this.playYouTube(item, youtube, box, clicks), () => undefined);
     } else {
-      const img = this.ready.get(item.url) ?? this.makeImage(item);
+      const img = this.ready.get(item.url) ?? this.makeImage(stage, item);
       this.ready.set(item.url, img);
+      stage.appendChild(img);
       // A kept element may still have the size set with Ctrl + wheel
       img.style.removeProperty("width");
       img.style.removeProperty("height");
-      media = img;
-      shown = img;
       picture = img;
     }
-    media.className = "mind-sweeper-viewer-media";
-    media.dataset.kind = item.kind;
-    this.stage.appendChild(shown);
     this.keepNeighbors();
     // The neighbors are read once the picture shown has loaded, so that they do not compete with it
     const index = this.index;
@@ -358,13 +347,8 @@ export class MediaViewer {
       picture.addEventListener("load", ahead, { once: true });
       picture.addEventListener("error", ahead, { once: true });
     } else ahead();
-    this.caption.textContent = "";
-    const name = this.doc.createElement("span");
-    name.className = "mind-sweeper-viewer-name";
-    name.textContent = item.name;
-    const count = this.doc.createElement("span");
-    count.className = "mind-sweeper-viewer-count";
-    count.textContent = `${this.index + 1} / ${this.items.length}`;
-    this.caption.append(name, count);
+    caption.textContent = "";
+    caption.createSpan({ cls: "mind-sweeper-viewer-name", text: item.name });
+    caption.createSpan({ cls: "mind-sweeper-viewer-count", text: `${this.index + 1} / ${this.items.length}` });
   }
 }

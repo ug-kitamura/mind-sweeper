@@ -20,19 +20,14 @@ export class SearchBar {
   private shown = false;
 
   constructor(parent: HTMLElement, host: SearchHost) {
-    const doc = parent.ownerDocument;
-    this.el = doc.createElement("div");
-    this.el.className = "mind-sweeper-ui mind-sweeper-search";
+    this.el = parent.createDiv("mind-sweeper-ui mind-sweeper-search");
     this.el.hidden = true;
     shield(this.el, false);
 
-    const glass = doc.createElement("span");
-    glass.className = "mind-sweeper-search-glass";
-    setSvg(glass, lineIcon(TOOL_SVG.search));
+    setSvg(this.el.createSpan("mind-sweeper-search-glass"), lineIcon(TOOL_SVG.search));
 
-    this.input = doc.createElement("input");
+    this.input = this.el.createEl("input", "mind-sweeper-search-input");
     this.input.type = "text";
-    this.input.className = "mind-sweeper-search-input";
     this.input.placeholder = host.t("search");
     this.input.spellcheck = false;
     this.input.addEventListener("input", () => host.onQuery(this.input.value));
@@ -42,13 +37,11 @@ export class SearchBar {
       host.onKey(e);
     });
 
-    this.countEl = doc.createElement("span");
-    this.countEl.className = "mind-sweeper-search-count";
+    this.countEl = this.el.createSpan("mind-sweeper-search-count");
 
-    const button = (key: string, svg: string, label: StringKey, run: () => void): HTMLButtonElement => {
-      const b = doc.createElement("button");
+    const button = (key: string, svg: string, label: StringKey, run: () => void): void => {
+      const b = this.el.createEl("button", "mind-sweeper-search-button");
       b.type = "button";
-      b.className = "mind-sweeper-search-button";
       b.tabIndex = -1;
       b.dataset.key = key;
       b.setAttribute("aria-label", host.t(label));
@@ -59,17 +52,10 @@ export class SearchBar {
         e.stopPropagation();
         run();
       });
-      return b;
     };
-    this.el.append(
-      glass,
-      this.input,
-      this.countEl,
-      button("prev", TOOL_SVG.up, "searchPrev", () => host.onStep(-1)),
-      button("next", TOOL_SVG.down, "searchNext", () => host.onStep(1)),
-      button("close", TOOL_SVG.x, "searchClose", () => host.onClose()),
-    );
-    parent.appendChild(this.el);
+    button("prev", TOOL_SVG.up, "searchPrev", () => host.onStep(-1));
+    button("next", TOOL_SVG.down, "searchNext", () => host.onStep(1));
+    button("close", TOOL_SVG.x, "searchClose", () => host.onClose());
   }
 
   get isOpen(): boolean {

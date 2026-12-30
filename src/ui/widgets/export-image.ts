@@ -35,9 +35,9 @@ function readable(el: HTMLElement): boolean {
   }
 }
 
-/** A canvas with the frame a video shows now. Empty, in the size of an empty video, when there is none. */
-function frameOf(video: HTMLVideoElement): HTMLCanvasElement {
-  const canvas = video.ownerDocument.createElement("canvas");
+/** A canvas at the end of parent with the frame a video shows now. Empty, in the size of an empty video, when there is none. */
+function frameOf(video: HTMLVideoElement, parent: Node): HTMLCanvasElement {
+  const canvas = parent.createEl("canvas");
   canvas.className = video.className;
   canvas.style.cssText = video.style.cssText;
   if (!video.videoWidth || !video.videoHeight) return canvas;
@@ -85,7 +85,8 @@ function keepMedia(from: HTMLElement, copy: HTMLElement): void {
     return;
   }
   if (from.localName === "video") {
-    const frame = frameOf(from as HTMLVideoElement);
+    // The copies are the elements inside a copy, so each has a parent
+    const frame = frameOf(from as HTMLVideoElement, to.parentNode!);
     // Without its address the copied video does not begin to load
     to.removeAttribute("src");
     to.replaceWith(frame);

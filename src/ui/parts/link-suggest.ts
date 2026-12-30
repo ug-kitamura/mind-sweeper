@@ -48,15 +48,13 @@ export class LinkSuggest implements SuggestPort {
 
     let suggest = this.suggest;
     if (!suggest) {
-      const el = this.stage.root.ownerDocument.createElement("div");
-      el.className = "mind-sweeper-suggest";
+      const el = this.stage.root.createDiv("mind-sweeper-suggest");
       // Pressing does not take focus away from the input field
       el.addEventListener("mousedown", (e) => {
         e.preventDefault();
         const item = (e.target as HTMLElement).closest<HTMLElement>(".mind-sweeper-suggest-item");
         if (item) this.accept(field, Number(item.dataset.index));
       });
-      this.stage.root.appendChild(el);
       suggest = this.suggest = { el, items, index: 0, start, end: caret };
     }
     suggest.items = items;
@@ -79,22 +77,12 @@ export class LinkSuggest implements SuggestPort {
   private draw(): void {
     const suggest = this.suggest;
     if (!suggest) return;
-    const doc = this.stage.root.ownerDocument;
     suggest.el.textContent = "";
     suggest.items.forEach((item, i) => {
-      const row = doc.createElement("div");
-      row.className = "mind-sweeper-suggest-item" + (i === suggest.index ? " is-selected" : "");
+      const row = suggest.el.createDiv("mind-sweeper-suggest-item" + (i === suggest.index ? " is-selected" : ""));
       row.dataset.index = String(i);
-      const title = doc.createElement("span");
-      title.textContent = item.title;
-      row.appendChild(title);
-      if (item.note) {
-        const note = doc.createElement("span");
-        note.className = "mind-sweeper-suggest-note";
-        note.textContent = item.note;
-        row.appendChild(note);
-      }
-      suggest.el.appendChild(row);
+      row.createSpan({ text: item.title });
+      if (item.note) row.createSpan({ cls: "mind-sweeper-suggest-note", text: item.note });
     });
   }
 

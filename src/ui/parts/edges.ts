@@ -2,7 +2,7 @@
 import type { DrawnPort, EdgesPort } from "../ports/parts";
 import { Box, branchBox, touches } from "../rules/camera";
 import { Stage, isBoxed } from "../stage";
-import { SVG_NS, r } from "../widgets/dom";
+import { r } from "../widgets/dom";
 
 type Needs = {
   drawn: Pick<DrawnPort, "on">;
@@ -109,10 +109,8 @@ export class Edges implements EdgesPort {
       const box = branchBox(parentView, view);
       let edge = this.edges.get(id);
       if (!edge) {
-        const path = stage.root.ownerDocument.createElementNS(SVG_NS, "path");
+        const path = stage.svg.createSvg("path", "mind-sweeper-edge" + (later ? " is-outside" : ""));
         path.dataset.id = String(id);
-        path.setAttribute("class", "mind-sweeper-edge" + (later ? " is-outside" : ""));
-        stage.svg.appendChild(path);
         edge = { path, shape, box, stale: true, outside: later };
         this.edges.set(id, edge);
       } else {

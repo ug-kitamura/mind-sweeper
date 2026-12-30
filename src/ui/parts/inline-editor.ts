@@ -197,16 +197,14 @@ export class InlineEditor implements InputPort {
 
   /** Edits code, a quote or a table as Markdown in a multi-line input field. */
   private startBlockEdit(node: ReadonlyNode, view: NodeView, initial?: string): void {
-    const area = this.stage.root.ownerDocument.createElement("textarea");
-    area.className = "mind-sweeper-field mind-sweeper-block-field";
+    const area = view.el.createEl("textarea", "mind-sweeper-field mind-sweeper-block-field");
+    view.el.insertBefore(area, view.foldEl);
     area.value = initial ?? node.text;
     area.spellcheck = false;
     area.rows = 1;
-    view.el.insertBefore(area, view.foldEl);
     view.el.classList.add("is-editing", "is-editing-block");
     // The width follows the longest line, measured with an invisible copy in the same font (upper and lower limits are in CSS)
-    const mirror = this.stage.root.ownerDocument.createElement("div");
-    mirror.className = "mind-sweeper-block-mirror";
+    const mirror = view.el.createDiv("mind-sweeper-block-mirror");
     view.el.insertBefore(mirror, area);
     const resize = () => {
       mirror.textContent = area.value || " ";

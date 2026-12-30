@@ -9,6 +9,7 @@ import type { DrawnPort, EdgesPort, InputPort, LayoutPort, NodesPort, ThumbsPort
 import { MANY_NODES } from "../rules/camera";
 import type { Translate } from "../rules/i18n";
 import type { NodeView, Stage } from "../stage";
+import { replaceMarks } from "../widgets/dom";
 import { lineIcon, setSvg } from "../widgets/icon-svg";
 
 type Needs = {
@@ -181,27 +182,17 @@ export class NodeRenderer implements NodesPort {
   sync(node: ReadonlyNode, depth: number): void {
     let view = this.stage.views.get(node.id);
     if (!view) {
-      const doc = this.stage.root.ownerDocument;
-      const el = doc.createElement("div");
+      const el = this.stage.world.createDiv();
       el.dataset.id = String(node.id);
-      const labelEl = doc.createElement("div");
-      labelEl.className = "mind-sweeper-label";
-      const checkEl = doc.createElement("div");
-      checkEl.className = "mind-sweeper-check";
-      const iconEl = doc.createElement("div");
-      iconEl.className = "mind-sweeper-icon";
-      const titleEl = doc.createElement("div");
+      const labelEl = el.createDiv("mind-sweeper-label");
+      const checkEl = el.createDiv("mind-sweeper-check");
+      const iconEl = el.createDiv("mind-sweeper-icon");
+      const titleEl = el.createDiv();
       titleEl.dataset.placeholder = this.to.t("untitled");
-      const mediaEl = doc.createElement("div");
-      mediaEl.className = "mind-sweeper-media";
-      const foldEl = doc.createElement("div");
-      foldEl.className = "mind-sweeper-fold";
+      const mediaEl = el.createDiv("mind-sweeper-media");
+      const foldEl = el.createDiv("mind-sweeper-fold");
       // The expand mark shown at the bottom center of tall code, quotes and tables
-      const moreEl = doc.createElement("div");
-      moreEl.className = "mind-sweeper-more";
-      setSvg(moreEl, MORE_SVG);
-      el.append(labelEl, checkEl, iconEl, titleEl, mediaEl, foldEl, moreEl);
-      this.stage.world.appendChild(el);
+      setSvg(el.createDiv("mind-sweeper-more"), MORE_SVG);
       this.nodeObserver.observe(el);
       view = {
         el, labelEl, checkEl, iconEl, titleEl, mediaEl, foldEl, text: null, kind: null, label: null, check: null, icon: null,
@@ -304,7 +295,8 @@ export class NodeRenderer implements NodesPort {
       const comments: string[] = [];
       const finish = () => {
         if (block && media.items.length) this.to.thumbs.placeIn(titleEl, media.items);
-        if (comments.length) this.placeComments(titleEl, comments);
+        // The comment as written
+        if (comments.length) replaceMarks(titleEl, COMMENT_MARK, (n) => (at) => at.createSpan({ cls: "mind-sweeper-comment", text: comments[n] ?? "" }));
       };
       if (rule) {
         // A rule shows no text and appears as one line (CSS). The marker written is visible when editing
@@ -326,30 +318,6 @@ export class NodeRenderer implements NodesPort {
           finish();
         }
       }
-    }
-  }
-
-  /** Swaps the comment placeholders in the rendered text for dimmed text (the comment as written). */
-  private placeComments(el: HTMLElement, comments: readonly string[]): void {
-    const doc = this.stage.root.ownerDocument;
-    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const texts: Text[] = [];
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if ((n.nodeValue ?? "").includes("\uE002")) texts.push(n as Text);
-    }
-    for (const text of texts) {
-      const value = text.nodeValue ?? "";
-      const parts = doc.createDocumentFragment();
-      let at = 0;
-      for (const m of value.matchAll(COMMENT_MARK)) {
-        const span = doc.createElement("span");
-        span.className = "mind-sweeper-comment";
-        span.textContent = comments[Number(m[1])] ?? "";
-        parts.append(value.slice(at, m.index), span);
-        at = m.index + m[0].length;
-      }
-      parts.append(value.slice(at));
-      text.replaceWith(parts);
     }
   }
 

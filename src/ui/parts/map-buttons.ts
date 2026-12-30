@@ -27,15 +27,12 @@ export class MapButtons implements MapButtonsPort {
   }
 
   private addBox(box: ButtonBox): void {
-    const doc = this.stage.root.ownerDocument;
-    const el = doc.createElement("div");
-    el.className = "mind-sweeper-ui " + box.className;
+    const el = this.stage.root.createDiv("mind-sweeper-ui " + box.className);
     // Pressing must not pan the map, change the selection or take the focus (an open input field stays open until the button decides)
     shield(el, true);
     for (const command of box.commands) {
-      const b = doc.createElement("button");
+      const b = el.createEl("button", box.buttonClass);
       b.type = "button";
-      b.className = box.buttonClass;
       b.tabIndex = -1;
       b.dataset.key = command;
       b.setAttribute("aria-label", this.to.t(this.to.commands.state(command).label));
@@ -44,10 +41,8 @@ export class MapButtons implements MapButtonsPort {
         e.stopPropagation();
         this.press(command);
       });
-      el.appendChild(b);
       this.buttons.set(command, b);
     }
-    this.stage.root.appendChild(el);
     this.boxes.push(el);
   }
 

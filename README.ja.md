@@ -44,7 +44,13 @@ Obsidian のノートを、そのままマインドマップとして見て、�
 
 ## デモ
 
+<div hidden style="display:none">
+
 https://github.com/user-attachments/assets/3c3502a2-66bd-4e4d-928d-99804bb20efb
+
+</div>
+
+<video src="https://raw.githubusercontent.com/ug-kitamura/mind-sweeper/HEAD/assets/demo.ja.mp4" controls preload="metadata" poster="https://raw.githubusercontent.com/ug-kitamura/mind-sweeper/HEAD/assets/screenshot.ja.png" width="100%"></video>
 
 ## 入れ方
 
@@ -143,6 +149,7 @@ Obsidian のアウトライン（右のサイドバー）も、マップで使�
 
 - 編集中に `[[` と打つと、ノートの名前の候補が出ます。`↑` `↓` で選んで `Enter` で入ります。
 - マップの上のリンクをクリックすると、そのノートが開きます。`https://…` で始まる文字も、クリックで開けます。
+- `![[名前]]` で埋め込んだノートやファイルは、画像と動画のほかは、リンクで出ます。中身は、マップには出ません。
 - Obsidian のファイルの一覧から、ノートやファイルをノードの上に落とすと、そのファイルへのリンク（`[[名前]]`）のノードを、子に足します。画像と動画は、サムネイルで出ます。ファイルはコピーしません。
 
 ### 画像と動画

@@ -12,6 +12,8 @@ A plugin that lets you view, write and rearrange an Obsidian note as a mind map,
 - What you add or move on the map is written straight back to your ordinary note (Markdown). No special file is created.
 - You can write down your thoughts and reorder them with the keyboard alone.
 
+https://github.com/user-attachments/assets/ce3d4bef-7f49-4013-bf5f-8b140c05fa09
+
 ![The map screen. The note name is on the left, and headings and list items branch out to the right](assets/screenshot.png)
 
 The picture above shows the following note (`Book club prep.md`) opened as a map.

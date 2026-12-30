@@ -20,8 +20,8 @@ The rule of the project is that the re-read Markdown is the truth and the writer
 
 **Goals**
 
-- For every tree and every command: reading back what was written gives the same front matter as before (none stays none) and loses no node.
-- Undo after any command gives back the note exactly.
+- For every tree and every command: reading back what was written gives the same front matter as before (none stays none), and no node is lost into it.
+- Undo after a command that makes a rule the first node gives back the note exactly.
 - The file changes as little as possible, and an untouched note is not rewritten.
 
 **Non-Goals**
@@ -29,6 +29,8 @@ The rule of the project is that the re-read Markdown is the truth and the writer
 - Repairing a note that was already damaged by this bug (its nodes are inside front matter in the file; nothing can tell that apart from real properties).
 - Changing how front matter is recognized when a file is read (the first line `---`, up to the next line `---`).
 - Editing front matter from the map.
+- Other ways in which nodes can join when read back, which are older and have nothing to do with front matter: text lines that form a table once they are next to each other, and a code block without a closing fence that is moved above other nodes.
+- The end of the file and the line ending after the whole note was emptied and undone (`a` without a line break at its end comes back as `a` with one): they are held outside the undo record, but nothing of the body is lost or doubled.
 
 ## Decisions
 
@@ -62,7 +64,7 @@ Consequence, accepted: when the whole of a note is copied in Obsidian's editor, 
 
 ### 4. Undo record unchanged
 
-`Snapshot` stays as it is. With decisions 1 and 2, `doc.frontMatter` cannot change in `settle`, so the tree is all there is to restore. A unit test pins this (the three operations, then undo, then redo, compared with the text).
+`Snapshot` stays as it is. With decisions 1 and 2, `doc.frontMatter` cannot change in `settle`, so for the front matter the tree is all there is to restore. A unit test pins this (the three operations, then undo, then redo, compared with the text).
 
 ## Risks / Trade-offs
 

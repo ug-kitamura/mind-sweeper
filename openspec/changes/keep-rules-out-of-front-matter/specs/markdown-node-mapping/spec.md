@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Writing never creates or changes front matter
-Writing the tree back to the file MUST NOT create front matter in a note that has none, and MUST NOT change the front matter of a note that has it. Reading back what was written MUST give the same front matter and every node of the tree. The rule that decides what is front matter MUST be the same one for reading and for writing.
+Writing the tree back to the file MUST NOT create front matter in a note that has none, and MUST NOT change the front matter of a note that has it. Reading back what was written MUST give the same front matter, and no node of the tree may be read as part of it. The rule that decides what is front matter MUST be the same one for reading and for writing.
 
 #### Scenario: Undo gives the note back
 - **WHEN** in a note without front matter that holds the text "a", a rule, the text "b" and a rule, "a" is deleted and then "Undo" is run

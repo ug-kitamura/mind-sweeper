@@ -44,7 +44,13 @@ Obsidian のノートを、そのままマインドマップとして見て、�
 
 ## デモ
 
+<div hidden style="display:none">
+
 https://github.com/user-attachments/assets/3c3502a2-66bd-4e4d-928d-99804bb20efb
+
+</div>
+
+<video src="https://raw.githubusercontent.com/ug-kitamura/mind-sweeper/HEAD/assets/demo.ja.mp4" controls preload="metadata" poster="https://raw.githubusercontent.com/ug-kitamura/mind-sweeper/HEAD/assets/screenshot.ja.png" width="100%"></video>
 
 ## 入れ方
 

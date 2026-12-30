@@ -785,7 +785,7 @@ The link shown for an embed MUST read as the ordinary link to the same target wi
 - **THEN** the links read "the plan" and "Plan memo"
 
 ### Requirement: Showing an embed as a link is for display only
-Showing an embed as a link MUST NOT change the file, and the input while editing MUST show the text as written. Embeds inside inline code, code blocks and comments, and those whose `!` is escaped (`\![[Note]]`), MUST stay as they are. An embed of an outside address (`![](https://…)`) and an image or video embed whose file is not found MUST be shown as before.
+Showing an embed as a link MUST NOT change the file, and the input while editing MUST show the text as written. Embeds inside inline code, code blocks and comments, and those whose `!` is escaped (`\![[Note]]`), MUST stay as they are. An embed of an outside address (`![](https://…)`) that `media` does not show as a thumbnail, and an image or video embed whose file is not found MUST be shown as before.
 
 #### Scenario: The file and the input
 - **WHEN** a note with the node `- See ![[Plan memo]]` is opened as a map and `F2` is pressed on that node

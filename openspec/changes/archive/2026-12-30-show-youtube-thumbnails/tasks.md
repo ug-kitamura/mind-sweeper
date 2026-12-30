@@ -33,4 +33,4 @@
 ## 5. Finish
 
 - [x] 5.1 Review (at most three rounds)
-- [ ] 5.2 Archive
+- [x] 5.2 Archive

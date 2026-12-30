@@ -4,7 +4,7 @@ import type { StringKey } from "./i18n";
 /** One row of the table: the keys shown on the left (a list separated by " / "; null means a non-key word taken from text) and the description on the right. */
 type HelpRow = readonly [keys: string | null, text: StringKey, label?: StringKey];
 
-interface HelpSection {
+export interface HelpSection {
   title: StringKey;
   rows: readonly HelpRow[];
 }
@@ -101,4 +101,20 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
 /** The sections of the tables the help shows on a device (`help` of the device table), one table after another. */
 export function helpSections(kinds: DeviceProfile["help"]): readonly HelpSection[] {
   return kinds.flatMap((kind) => (kind === "gestures" ? GESTURE_SECTIONS : HELP_SECTIONS));
+}
+
+/**
+ * The sections in the two columns of the help, left then right, in order. A section weighs its rows plus one (its heading); the
+ * split is the one whose taller side is shortest, and on a tie the left side gets more.
+ */
+export function helpColumns(sections: readonly HelpSection[]): [left: readonly HelpSection[], right: readonly HelpSection[]] {
+  const weights = sections.map((section) => section.rows.length + 1);
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let [best, tallest, left] = [sections.length, total, 0];
+  for (let k = 1; k < sections.length; k++) {
+    left += weights[k - 1];
+    const taller = Math.max(left, total - left);
+    if (taller <= tallest) [best, tallest] = [k, taller];
+  }
+  return [sections.slice(0, best), sections.slice(best)];
 }

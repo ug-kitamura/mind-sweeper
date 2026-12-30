@@ -22,7 +22,7 @@
 
 ## 4. Real app
 
-- [ ] 4.1 A trial build in the real Obsidian on a PC: `docs/verification.md` number 46 (the spinner turns during the freeze, in both themes)
+- [ ] 4.1 A trial build in the real Obsidian on a PC: `docs/verification.md` number 48 (the spinner turns during the freeze, in both themes)
 - [x] 4.2 `docs/design-notes.md` (Look) and `docs/verification.md`
 
 ## 5. Finish

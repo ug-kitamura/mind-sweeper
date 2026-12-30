@@ -916,7 +916,7 @@ button:is(
 }
 
 /* On a phone the search bar spans the width, over the button that opens the panel. While the bar shows, the panel sits below it */
-.mind-sweeper-phone .mind-sweeper-root:has(.mind-sweeper-search:not([hidden])) .mind-sweeper-palette {
+.mind-sweeper-phone .mind-sweeper-root.is-searching .mind-sweeper-palette {
   top: 56px;
   max-height: calc(100% - 66px);
 }
@@ -1014,15 +1014,31 @@ button:is(
    three read as one block: its box starts on the right border of theirs (10px + a border + two 44px buttons), the corners where the two boxes meet are square, and its shadow is cut off on that side. Tinted while an input field is open. Hidden while
    presenting ---- */
 
+/* Its shadow must not fall on undo and redo: the line between the boxes stays as thin as the one between those two. So the box
+   itself is only a frame that cuts off what leaves it, 12px larger than the button above, to the right and below and flush with
+   it on the left, and the button draws the border, the background and the shadow. (Not `clip-path`, which the community review
+   reports.) This relies on the box holding one button; with two it needs an element around them. The frame takes no touches */
 .mind-sweeper-edit-buttons {
   left: 99px;
-  bottom: calc(12px + var(--mind-sweeper-bottom-inset, 0px));
+  bottom: var(--mind-sweeper-bottom-inset, 0px);
   display: flex;
   overflow: hidden;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  /* Its shadow must not fall on undo and redo: the line between the boxes stays as thin as the one between those two */
-  clip-path: inset(-12px -12px -12px 0);
+  padding: 12px 12px 12px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.mind-sweeper-root .mind-sweeper-edit-button {
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 0 8px 8px 0;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.12));
+  pointer-events: auto;
 }
 
 .mind-sweeper-root:not(.is-presenting) > .mind-sweeper-history {
@@ -1033,12 +1049,15 @@ button:is(
 .mind-sweeper-root .mind-sweeper-edit-button:active,
 .mind-sweeper-root .mind-sweeper-edit-button.is-on {
   color: var(--interactive-accent);
-  background: var(--background-modifier-hover);
+  /* The translucent color of a pressed button, over the background of the box */
+  background:
+    linear-gradient(var(--background-modifier-hover), var(--background-modifier-hover)),
+    var(--background-primary);
 }
 
 .mind-sweeper-root .mind-sweeper-edit-button.is-off {
   color: var(--text-faint);
-  background: none;
+  background: var(--background-primary);
   cursor: default;
 }
 
@@ -1516,21 +1535,30 @@ button:is(
   height: 18px;
 }
 
-/* 2 columns when there is room, 1 when narrow. A section does not break across columns */
+/* 2 columns when there is room, 1 when narrow: the second column box goes under the first. Which sections are in which box is
+   decided in rules/help.ts (not multi-column layout, which the community review reports) */
 .mind-sweeper-help-body {
-  padding: 2px 18px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 28px;
+  /* The 6px above the first heading are here, not a margin of the headings: margins do not join across the column boxes, and
+     the gap between two sections must be the same inside a box and where the second box goes under the first */
+  padding: 8px 18px 14px;
   overflow-y: auto;
-  columns: 2 280px;
-  column-gap: 28px;
+}
+
+.mind-sweeper-help-column {
+  flex: 1 1 280px;
+  min-width: 0;
 }
 
 .mind-sweeper-help-section {
   margin-bottom: 8px;
-  break-inside: avoid;
 }
 
 .mind-sweeper-help-heading {
-  margin: 6px 0 2px;
+  margin: 0 0 2px;
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;

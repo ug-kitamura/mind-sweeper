@@ -42,6 +42,10 @@ The picture above shows the following note (`Book club prep.md`) opened as a map
 - Choose the next book ==on the spot==
 ```
 
+## Demo
+
+https://github.com/user-attachments/assets/ce3d4bef-7f49-4013-bf5f-8b140c05fa09
+
 ## Installation
 
 Mind Sweeper is in Obsidian's list of community plugins.
@@ -147,8 +151,6 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 - Drop an image or video file from your computer onto a node to copy it into the same folder as the note (or the folder chosen in the setting "Location for imported images and videos") and add it as a child of that node. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
 - Files that are not images or videos (such as PDFs) can be dropped or pasted in the same way: the file is copied into the same folder as the note, and a node with a link to it (`[[paper.pdf]]`) is added.
 - A file that is already in the vault is not copied. The node points to that file as it is.
-
-<img src="assets/media.gif" alt="A video is dragged from the file list onto a node, a node with a thumbnail appears, a click enlarges it, Ctrl+wheel changes its size, and a click plays it" width="800">
 
 ### Code, quotes and tables
 

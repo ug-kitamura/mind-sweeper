@@ -35,7 +35,7 @@
 
 ## 5. Real app
 
-- [ ] 5.1 A trial build in the real Obsidian on a PC: the same measurement as 1.4, and the list of `docs/verification.md` number 45
+- [ ] 5.1 A trial build in the real Obsidian on a PC: the same measurement as 1.4, and the list of `docs/verification.md` number 47
 - [x] 5.2 `docs/design-notes.md` (Look) and `docs/verification.md`
 - [ ] 5.3 A second trial build on a PC: the background follows the mouse from the press
 

@@ -73,7 +73,7 @@ module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote,
           const host = document.querySelector(".mind-sweeper-root");
           if (!host.querySelector(":scope > .mind-sweeper-toasts")) host.appendChild(Object.assign(document.createElement("div"), { className: "mind-sweeper-toasts" }));
           const of = (sel) => Math.round(root.bottom - host.querySelector(":scope > " + sel).getBoundingClientRect().bottom);
-          return { history: of(".mind-sweeper-history"), edit: of(".mind-sweeper-edit-buttons"), toasts: of(".mind-sweeper-toasts"), root: Math.round(root.bottom) };
+          return { history: of(".mind-sweeper-history"), edit: of(".mind-sweeper-edit-buttons > button"), toasts: of(".mind-sweeper-toasts"), root: Math.round(root.bottom) };
         });
       const plain = await bottoms();
       assert.deepEqual([plain.history, plain.edit, plain.toasts], [12, 12, 44], "no bar");

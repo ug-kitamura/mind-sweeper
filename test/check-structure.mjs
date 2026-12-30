@@ -43,6 +43,12 @@ const PLATFORM_READER = "src/obsidian/device.ts";
 /** Earlier prefixes of CSS classes and variables. It is `mind-sweeper-` now. They must not remain in source or styles. */
 const OLD_PREFIX = /(^|[^a-z])hmm-/;
 const STYLES = "styles.css";
+/** CSS the community review reports as warnings (spec `distribution`). `grid-template-columns` is not multi-column layout. */
+const FLAGGED_CSS = [
+  [/(^|[\s;{])(columns|column-[a-z-]+|break-inside)\s*:/, "multi-column layout (columns, column-*, break-inside) is not used; flex and grid take `gap`"],
+  [/(^|[\s;{])clip-path\s*:/, "clip-path is not used"],
+  [/:has\(/, "the :has() selector is not used; put a class on the element instead"],
+];
 
 const problems = [];
 const report = (file, line, rule, message) => problems.push({ file, line, rule, message });
@@ -149,6 +155,14 @@ function reportOldPrefix(file, text) {
   });
 }
 
+/** Reports lines of the style sheet that use what the community review warns about. Comments are not read. */
+function reportFlaggedCss(file, text) {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+  code.split("\n").forEach((line, i) => {
+    for (const [pattern, message] of FLAGGED_CSS) if (pattern.test(line)) report(file, i + 1, "css", message);
+  });
+}
+
 const files = listSources(join(root, SRC));
 /** The direction of value imports (to find cycles). */
 const valueEdges = new Map(files.map((f) => [f, []]));
@@ -222,7 +236,10 @@ for (const file of files) {
   }
 }
 
-if (existsSync(join(root, STYLES))) reportOldPrefix(STYLES, readFileSync(join(root, STYLES), "utf8"));
+if (existsSync(join(root, STYLES))) {
+  reportOldPrefix(STYLES, readFileSync(join(root, STYLES), "utf8"));
+  reportFlaggedCss(STYLES, readFileSync(join(root, STYLES), "utf8"));
+}
 
 // Cycles of value imports (type-only imports are not counted)
 const state = new Map();

@@ -9,7 +9,7 @@ import type { Editor, Failure } from "../../editor/editor";
 import type { ActionName } from "../../editor/input-rules";
 import type { HostCommandPort, PresentationPort } from "../ports/host";
 import type {
-  ClipboardPort, CommandsPort, FinderPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, RangePort, ViewportPort,
+  BusyPort, ClipboardPort, CommandsPort, FinderPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, RangePort, ViewportPort,
 } from "../ports/parts";
 import { CommandName, CommandState, ShownCommand, commandState, isHostCommand } from "../rules/commands";
 import type { Translate } from "../rules/i18n";
@@ -17,7 +17,8 @@ import type { Stage } from "../stage";
 
 type Needs = {
   map: MapPort;
-  layout: Pick<LayoutPort, "show" | "centerOn" | "schedule" | "requestFit">;
+  busy: Pick<BusyPort, "blocks">;
+  layout: Pick<LayoutPort, "needsFit" | "show" | "centerOn" | "schedule" | "requestFit">;
   viewport: Pick<ViewportPort, "panBy" | "fit" | "fitOnLayout">;
   nodes: Pick<NodesPort, "isLong" | "isOpen" | "expand" | "toggleExpanded">;
   input: Pick<InputPort, "editing" | "start">;
@@ -109,7 +110,7 @@ export class Commands implements CommandsPort {
       case "closeSearch": finder.close(); break;
       case "expandAll": this.expandAll(); break;
       case "collapseAll": this.collapseAll(); break;
-      case "fit": this.to.viewport.fit(); break;
+      case "fit": this.fit(); break;
       case "exitPresent":
         if (finder.isOpen) finder.close();
         else this.to.presentation.exit();
@@ -258,6 +259,17 @@ export class Commands implements CommandsPort {
   foldHeadings(changes: ReadonlyMap<number, boolean>): void {
     const first = this.editor.setHeadingFolds(changes);
     if (first !== null) this.to.layout.show(first);
+  }
+
+  /**
+   * "Fit to view". From the header it can come while the spinner shows. The nodes to fit are not placed yet then, so the next layout fits
+   * the whole map with them (fitting the old ones now would also end the fit that "Expand all" has asked for).
+   */
+  private fit(): void {
+    if (!this.to.busy.blocks(null)) return this.to.viewport.fit();
+    if (!this.to.layout.needsFit) this.to.layout.requestFit(0);
+    this.to.viewport.fitOnLayout(true);
+    this.to.layout.schedule();
   }
 
   /** Unfolds everything and fits the whole map, the same way as "Fit to view". */

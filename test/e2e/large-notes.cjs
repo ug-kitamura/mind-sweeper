@@ -949,6 +949,58 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     }
   });
 
+  await step("Spinner: fit to view in the header while it shows fits the map that appears, before the nodes are made and after", async () => {
+    const press = '[...document.querySelectorAll("button")].find((b) => b.textContent.includes("全体を表示")).click()';
+    const fitted = async () => {
+      await page.evaluate(() => window.h.view.canvas.fit());
+      await settle();
+      return (await d.places()).view;
+    };
+    const unfold = async (act, made, whole) => {
+      const seen = await page.evaluate(
+        async ([act, made, press]) => {
+          window.busy.stay(made);
+          const seen = await window.busy.watch(async () => {
+            new Function(act)();
+            // The view as it was: nothing is fitted to the old map
+            const before = window.busy.state().view;
+            while (made && !window.busy.state().placed) await new Promise((resolve) => setTimeout(resolve, 20));
+            const showing = window.busy.state();
+            new Function(press)();
+            window.pressed = { spinner: showing.spinner, still: made || window.busy.state().view === before };
+            window.busy.stay(false);
+          });
+          return { pressed: window.pressed, view: seen.at(-1).view };
+        },
+        [act, made, press],
+      );
+      assert.deepEqual(seen, { pressed: { spinner: true, still: true }, view: whole }, act + " " + made);
+    };
+    const whole = await fitted();
+    for (const made of [false, true]) {
+      await page.evaluate(() => window.h.view.canvas.collapseAll());
+      await longSettle();
+      await unfold("window.h.view.canvas.expandAll()", made, whole);
+    }
+    // A change that is not fitted by itself: one large branch
+    const note = await text();
+    await start(branch(2100), false);
+    const branched = await fitted();
+    await start(branch(2100));
+    await select("枝");
+    await unfold('window.busy.press(" ")', false, branched);
+    // A note with a remembered view, which waits for the first layout
+    await page.evaluate((note) => {
+      window.h.plugin.data.views["検討メモ.md"] = { scale: 1, x: 0, y: 0, selected: [] };
+      window.note = note;
+    }, branch(2100));
+    assert.deepEqual(await storedFolds(), []);
+    await unfold("window.busy.load(window.note)", false, branched);
+    await start(note, false);
+    await page.evaluate(() => window.h.view.canvas.fit());
+    await settle();
+  });
+
   await step("Spinner: the time in which the nodes are made does not count as time waited for their rendering", async () => {
     const note = await text();
     await start(branch(2100).replace(/項目 1\d\n/g, "**太字の長い項目**\n"));

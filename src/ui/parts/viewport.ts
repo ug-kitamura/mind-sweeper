@@ -165,6 +165,8 @@ export class Viewport implements ViewportPort {
    * Nothing is fitted here: the positions are still the ones from before the change, and fitting to them would show a wrong zoom for a frame.
    */
   fitOnLayout(whole: boolean): void {
+    // Asked for before the first layout of a note: it is what the user wants now, not the view from last time
+    this.pendingView = null;
     if (whole) this.refitUntil = this.stage.now() + SETTLE_MS;
     else this.stop("fitOnceAsked");
   }

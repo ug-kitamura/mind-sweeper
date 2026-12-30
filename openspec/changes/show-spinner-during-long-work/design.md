@@ -40,6 +40,7 @@ Two more times would run out during the hold (found during implementation):
 - What is typed in the search field goes on. A character lost there would leave a wrong word in the field. The jump it causes is a change like the ones from outside the map, below.
 - Events that the browser queued while the script was busy arrive after the sync; the spinner is still up until the layout settles, so they are ignored too. This is deliberate: a key pressed blind during a freeze should not act on a map the user has not seen yet.
 - Commands from outside the map (Obsidian's command palette, the header buttons, the outline) are not blocked by this: they change the tree, and `refresh` does nothing until the waiting sync runs, which then shows the latest tree.
+- "Fit to view" is the one of them that does not change the tree. While the spinner shows it is not carried out on the old map: the next layout fits the whole map, with the new nodes, as after "Expand all" (`Commands.fit`; corrected after the review). Carried out at once it fitted the nodes from before, and it ended the fit of the whole map that "Expand all" had asked for, so the map appeared at 50% instead of whole. Ignoring the button was not chosen: outside the map nothing shows that it would do nothing, and what it asks for is clear. For the same reason a remembered view that still waits for the first layout gives way to a fit asked for meanwhile (`Viewport.fitOnLayout`).
 
 ### The look
 

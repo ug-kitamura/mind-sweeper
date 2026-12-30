@@ -28,11 +28,15 @@ When a change of the tree is about to create the elements of more than 2,000 nod
 - **THEN** no error occurs and no spinner is left behind
 
 ### Requirement: Input while the spinner shows
-While the spinner over the map shows, keys, the pointer and the wheel MUST do nothing on the map, neither then nor afterwards. What is typed in the search field MUST be kept.
+While the spinner over the map shows, keys, the pointer and the wheel MUST do nothing on the map, neither then nor afterwards. What is typed in the search field MUST be kept. "Fit to view" from outside the map (the header, the command palette) MUST fit the whole map as it is when the nodes are there.
 
 #### Scenario: Input while it shows
 - **WHEN** a key is pressed or the map is clicked while the spinner shows
 - **THEN** nothing is selected, edited, folded or moved by it
+
+#### Scenario: Fit to view while it shows
+- **WHEN** "Expand all" is used on a large note, or a very large branch is unfolded, and "Fit to view" in the header is pressed while the spinner shows
+- **THEN** the map that appears is fitted whole, as when "Fit to view" is pressed after it has appeared
 
 #### Scenario: Typing in the search field while it shows
 - **WHEN** the search bar is open and its field has the focus while the spinner shows

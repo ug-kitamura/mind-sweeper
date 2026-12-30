@@ -27,5 +27,6 @@
 
 ## 5. Finish
 
-- [ ] 5.1 Review
+- [ ] 5.1 Review (the findings of the first one are fixed: below)
+- [x] 5.1.1 "Fit to view" while the spinner shows fits the map that appears (`commands.ts`, `viewport.ts`)
 - [ ] 5.2 Translate nothing (already English); archive this change

@@ -61,6 +61,11 @@ function withoutSizes(inside: string): string {
   return count === parts.length ? inside : parts.slice(0, count).join("|").replace(/\\$/, "");
 }
 
+/** The text of an embed ![text](target), without its size. A "|" is put in front so that a text that is only a size goes too. */
+export function embedText(alt: string): string {
+  return withoutSizes("|" + alt).slice(1).trim();
+}
+
 /** What the link reads when an embed ![](target) has no text: the name of the file without .md, or the heading of the note itself. */
 function nameOf(link: string, target: string): string {
   const name = link ? mediaName(link).replace(/\.md$/i, "") : decoded(/#([^ \t\r\n>)]*)/.exec(target)?.[1] ?? "");
@@ -83,8 +88,7 @@ export function embedsToLinks(text: string): string {
     } else {
       const target = text.slice(start + alt.length + 3, end);
       if (OUTSIDE.test(target)) continue;
-      // With a "|" in front, a text that is only a size is dropped too
-      shown = "[" + (withoutSizes("|" + alt).slice(1).trim() || nameOf(link, target)) + "]" + target;
+      shown = "[" + (embedText(alt) || nameOf(link, target)) + "]" + target;
     }
     let before = text.slice(at, start);
     // A "!" written right before the embed would make the link an embed again

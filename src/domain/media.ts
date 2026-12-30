@@ -1,7 +1,7 @@
 /** Image and video embeds in a node's text. */
 
-/** image is a still picture, motion is a gif (a moving picture), video is a video. */
-export type MediaKind = "image" | "motion" | "video";
+/** image is a still picture, motion is a gif (a moving picture), video is a video file, youtube is a video at YouTube. */
+export type MediaKind = "image" | "motion" | "video" | "youtube";
 
 /** An embed of any file, in the form ![[target|text]] or ![text](target). */
 export interface EmbedRef {
@@ -26,8 +26,41 @@ const KINDS: Record<string, MediaKind> = {
   mp4: "video", webm: "video", mov: "video", m4v: "video", ogv: "video",
 };
 
-/** Decides the kind from the link's extension. null if it is neither an image nor a video. */
+/** A video at YouTube: its id, and where it starts (seconds; 0 when the address does not say). */
+export interface YouTubeVideo {
+  id: string;
+  start: number;
+}
+
+const YOUTUBE_HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"];
+/** The scheme, the host, the path, the query and what follows "#". (`URL` belongs to the screen, which this layer does not use.) */
+const ADDRESS = /^https?:\/\/([^/?#]+)([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/i;
+/** The id goes into other addresses, so nothing but these characters may be in it. */
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+/** Words that stand where an id would, with the length of one: the players of a playlist and of a channel. */
+const NOT_IDS = ["videoseries", "live_stream"];
+
+/** Reads the address of a YouTube video. null for any other address, also a channel or a playlist at YouTube. */
+export function youtubeVideo(link: string): YouTubeVideo | null {
+  const address = ADDRESS.exec(link);
+  if (!address) return null;
+  const host = address[1].toLowerCase();
+  const path = address[2].replace(/\/$/, "");
+  const values = [...(address[3] ?? "").split("&"), ...(address[4] ?? "").split("&")];
+  const value = (...names: string[]) => values.find((v) => names.some((name) => v.startsWith(name + "=")))?.replace(/^[^=]*=/, "");
+  let id: string | undefined;
+  if (host === "youtu.be") id = path.slice(1);
+  else if (YOUTUBE_HOSTS.includes(host)) id = path === "/watch" ? value("v") : /^\/(?:shorts|live|embed)\/([^/]*)$/.exec(path)?.[1];
+  if (!id || !YOUTUBE_ID.test(id) || NOT_IDS.includes(id)) return null;
+  // 90, 90s, 1m30s, 1h2m3s
+  const time = /^(?:(\d{1,3})h)?(?:(\d{1,4})m)?(?:(\d{1,6})s?)?$/.exec(value("t", "start") ?? "");
+  const [hours, minutes, seconds] = [1, 2, 3].map((i) => Number(time?.[i] ?? 0));
+  return { id, start: hours * 3600 + minutes * 60 + seconds };
+}
+
+/** Decides the kind from the address (a YouTube video) or the link's extension. null if it is neither an image nor a video. */
 export function mediaKind(link: string): MediaKind | null {
+  if (youtubeVideo(link)) return "youtube";
   const path = /^https?:\/\//i.test(link) ? link.replace(/[?#].*$/, "") : link;
   const ext = /\.([A-Za-z0-9]+)$/.exec(path)?.[1].toLowerCase();
   return (ext && KINDS[ext]) || null;

@@ -97,7 +97,8 @@ const run = async () => {
     logLevel: "warning",
   });
 
-  const browser = await chromium.launch();
+  // No host is looked up, and no proxy asked, so a test can reach nothing outside. What a test answers itself (page.route) is not affected
+  const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--no-proxy-server"] });
   if (process.env.E2E_SNAPSHOT) snapshot = snapshots(browser, path.resolve(process.env.E2E_SNAPSHOT));
   if (process.env.E2E_SRC) {
     const newContext = browser.newContext.bind(browser);

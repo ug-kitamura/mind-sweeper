@@ -21,7 +21,7 @@ type Needs = {
   nodes: Pick<NodesPort, "isLong">;
   commands: Pick<
     CommandsPort,
-    "run" | "settleInput" | "select" | "restoreSelection" | "pickRange" | "togglePick" | "selection" | "edit" | "moveNodes"
+    "run" | "settleInput" | "select" | "restoreSelection" | "pickRange" | "togglePick" | "selection" | "edit" | "moveNodes" | "toggleFold"
   >;
   menus: Pick<MenuPort, "showNodeMenu" | "showMapMenu">;
   t: Translate;
@@ -47,6 +47,8 @@ interface NodePress {
   readonly wasSelected: boolean;
   /** Whether it was one of several selected nodes when pressed. */
   readonly group: boolean;
+  /** What was selected when it was pressed, in the order selected. The undo of a fold made with the dot brings it back. */
+  readonly selectedBefore: readonly number[];
   readonly hold: Hold;
   /** The nodes on their way to another place. null until the press has moved. */
   carry: Carry | null;
@@ -174,6 +176,7 @@ export class Pointer {
     const pointer = this.touches.kindOf(e);
     const group = editor.picked.includes(node.id);
     const wasSelected = !group && node.id === editor.selectedId;
+    const selectedBefore = editor.picked.length ? [...editor.picked] : [editor.selectedId];
     const answer = onNodePress({
       pointer,
       place: thumb
@@ -195,7 +198,7 @@ export class Pointer {
     if (answer.selects) this.to.commands.select(node);
     const press: NodePress = {
       kind: "node", pointerId: e.pointerId, pointer, id: node.id, x: e.clientX, y: e.clientY, place: answer.place, onLink: answer.onLink,
-      mediaIndex: Number(thumb?.dataset.index ?? 0), wasSelected, group, hold: new Hold(this.stage, node.id), carry: null,
+      mediaIndex: Number(thumb?.dataset.index ?? 0), wasSelected, group, selectedBefore, hold: new Hold(this.stage, node.id), carry: null,
     };
     this.press = press;
     if (answer.hold !== "nothing") press.hold.wait(() => this.held(press));
@@ -306,6 +309,8 @@ export class Pointer {
       case "openNodeMenu":
         this.swallowClick();
         return this.openNodeMenu(node, { x: e.clientX, y: e.clientY });
+      case "toggleFold":
+        return this.to.commands.toggleFold(node, press.selectedBefore);
       default:
         this.to.commands.run(step, node);
     }

@@ -5,8 +5,8 @@
  * The only ways to change the tree, selection and folds are the commands of this class and of `Editor` (`editor.ts`), which extends it. A command flows in this order:
  * settle the open input field → refuse in view-only mode → take a record → operate on the tree → reconcile with Markdown →
  * push to the undo records → notify (once).
- * Selecting and folding skip the middle: they work in view-only mode and take no record. Only "Expand all" and "Collapse all"
- * (`Editor.setAllCollapsed`) take one, marked as a step of folds alone: undoing it says that the folds changed, not the content.
+ * Selecting and folding skip the middle and work in view-only mode. Selecting takes no record. Folding (`Editor`) takes a light one
+ * without a tree (`FoldStep`) when a fold changed: undoing it says that the folds changed, not the content.
  */
 import { hidesWhenPresenting } from "../domain/comments";
 import { applyFolds, foldForFirstOpening, foldedPaths } from "../domain/folds";
@@ -20,7 +20,6 @@ import {
   adoptNumbers,
   cloneTree,
   indexNodes,
-  isAncestorOrSelf,
   IndentUnit,
   isBlock,
   MapDoc,
@@ -32,7 +31,7 @@ import {
   sameTree,
   walk,
 } from "../domain/tree";
-import { History, KeptHistory, MapView, Snapshot } from "./history";
+import { foldedIds, foldOnly, FoldStep, History, isFoldStep, KeptHistory, MapView, Snapshot, UndoRecord } from "./history";
 import { ActionName, INPUT_RULES } from "./input-rules";
 
 /** The name of the reason a command was refused. The screen side turns it into a message. */
@@ -48,7 +47,9 @@ export interface EditorChange {
   folds: boolean;
   /** Went back to a recorded state (undo, redo, a refused command, a cancelled draft). */
   restored: boolean;
-  /** Where the view was in the state gone back to: only after undoing or redoing "Expand all" or "Collapse all", and only if it was known. */
+  /** The step undone or redone fits the view itself ("Expand all", "Collapse all"), so the view goes back too. */
+  fitted: boolean;
+  /** Where the view was in the state gone back to. Only when fitted, and only if it was known. */
   view: MapView | null;
   /** The selection was replaced: the node selected before. null if it was not replaced. */
   selectionBefore: readonly number[] | null;
@@ -232,11 +233,11 @@ export abstract class EditorState {
     else if (!opts.reset) reconcile(this.doc.root, next.root);
     const foldedBySize = opts.reset && !opts.folded && foldForFirstOpening(next.root);
     this.history.clear();
-    if (opts.reset && opts.history && opts.history.text === text) {
+    if (opts.reset && opts.history && opts.history.text === text && sameTree(opts.history.root, next.root)) {
       this.history.adopt(opts.history);
-      // The same text gives the same tree. Give it the node numbers from before leaving, so that the first undo
+      // Give the tree the node numbers from before leaving: a step of folds alone knows its nodes only by them, and the first undo
       // moves the nodes already on screen instead of building all of them again
-      if (sameTree(opts.history.root, next.root)) adoptNumbers(opts.history.root, next.root);
+      adoptNumbers(opts.history.root, next.root);
     }
     this.doc = next;
     this.nodes = indexNodes(next.root);
@@ -318,46 +319,6 @@ export abstract class EditorState {
     this.select(range ?? [ref.id]);
   }
 
-  // ------------------------------------------------------------------ Folding
-
-  /** Toggles the fold of a node with children. If the selection is inside, it moves to that node. */
-  toggleFold(ref: NodeRef): boolean {
-    this.settleInput("toggleFold");
-    const node = this.nodes.get(ref.id);
-    if (!node) return false;
-    node.collapsed = !node.collapsed;
-    if (node.collapsed && isAncestorOrSelf(node, this.current)) this.selId = node.id;
-    this.emit({ tree: true, folds: true });
-    return true;
-  }
-
-  /**
-   * Unfolds the folded ancestors and selects just that node. Returns whether any ancestor was unfolded.
-   * remember is whether the unfolding is remembered (yes when jumping from search, no when starting to edit; as it behaves today).
-   */
-  revealAndSelect(ref: NodeRef, remember: boolean): boolean {
-    const node = this.nodes.get(ref.id);
-    if (!node) return false;
-    let opened = false;
-    for (let p = node.parent; p; p = p.parent) {
-      if (p.collapsed) opened = true;
-      p.collapsed = false;
-    }
-    const before = [this.selId, ...this.pickedIds];
-    this.selId = node.id;
-    this.pickedIds = [];
-    this.emit({ tree: true, folds: remember && opened, selectionBefore: before });
-    return opened;
-  }
-
-  /** Preparation before editing: commits the input of another node, unfolds ancestors and selects the node. false when editing cannot start. */
-  prepareEdit(ref: NodeRef): boolean {
-    this.settleInput("edit");
-    if (this.viewOnly || !this.nodes.has(ref.id)) return false;
-    this.revealAndSelect(ref, false);
-    return true;
-  }
-
   // ------------------------------------------------------------------ Undo
 
   /**
@@ -386,28 +347,42 @@ export abstract class EditorState {
     // A new node still without a title was thrown away by settling, and nothing was recorded: that was the undo.
     // (With a title it was committed, and the record taken below removes it.)
     if (drafting && !this.draft && this.history.recorded === recorded) return;
-    this.goBackTo(this.history.undo(() => this.snapshot(view)));
+    this.goBackTo(this.history.undo((taken) => this.stateLike(taken, view)));
   }
 
   redo(view: MapView | null = null): void {
     if (this.viewOnly) return;
     this.settleInput("redo");
-    this.goBackTo(this.history.redo(() => this.snapshot(view)));
+    this.goBackTo(this.history.redo((taken) => this.stateLike(taken, view)));
   }
 
-  private goBackTo(snap: Snapshot | null): void {
-    if (!snap) return;
-    this.restore(snap);
-    // A step of folds alone left the note as it is: the folds are remembered, and no save is asked
-    if (snap.foldsOnly) this.emit({ tree: true, restored: true, folds: true, view: snap.view });
-    else this.emit({ tree: true, restored: true, content: true });
+  /** The current state in the form of the record that is taken: without a tree for a step of folds alone. */
+  private stateLike(taken: UndoRecord, view: MapView | null): UndoRecord {
+    return isFoldStep(taken) ? this.foldStep(taken.fitted, view) : this.snapshot();
+  }
+
+  private goBackTo(record: UndoRecord | null): void {
+    if (!record) return;
+    if (!isFoldStep(record)) {
+      this.restore(record);
+      this.emit({ tree: true, restored: true, content: true });
+      return;
+    }
+    foldOnly(this.doc.root, record.folded);
+    this.restoreSelection(record);
+    // The note is as it was: the folds are remembered, and no save is asked
+    this.emit({ tree: true, restored: true, folds: true, fitted: record.fitted, view: record.view });
+  }
+
+  /** The record of a step of folds alone, taken before it. view is used only when the step fits the view itself (fitted). */
+  protected foldStep(fitted = false, view: MapView | null = null): FoldStep {
+    return { folded: foldedIds(this.doc.root), selectedId: this.selId, picked: [...this.pickedIds], fitted, view: fitted ? view : null };
   }
 
   // ------------------------------------------------------------------ The flow of a command
 
-  protected snapshot(view: MapView | null = null): Snapshot {
-    const { root, indent } = this.doc;
-    return { root: cloneTree(root), indent, selectedId: this.selId, picked: [...this.pickedIds], foldsOnly: false, view };
+  protected snapshot(): Snapshot {
+    return { root: cloneTree(this.doc.root), indent: this.doc.indent, selectedId: this.selId, picked: [...this.pickedIds] };
   }
 
   protected restore(snap: Snapshot): void {
@@ -417,10 +392,13 @@ export abstract class EditorState {
     this.doc.indent = snap.indent;
     relink(this.doc.root);
     this.nodes = indexNodes(this.doc.root);
-    this.selId = this.nodes.has(snap.selectedId) ? snap.selectedId : this.doc.root.id;
-    this.pickedIds = [...snap.picked];
-    // A record of "Expand all" or "Collapse all" taken in view-only mode has the comments hidden
+    this.restoreSelection(snap);
     this.markHidden();
+  }
+
+  private restoreSelection(record: UndoRecord): void {
+    this.selId = this.nodes.has(record.selectedId) ? record.selectedId : this.doc.root.id;
+    this.pickedIds = [...record.picked];
   }
 
   /**
@@ -489,6 +467,7 @@ export abstract class EditorState {
       content: change.content ?? false,
       folds: change.folds ?? false,
       restored: change.restored ?? false,
+      fitted: change.fitted ?? false,
       view: change.view ?? null,
       selectionBefore: change.selectionBefore ?? null,
       converted: change.converted ?? [],

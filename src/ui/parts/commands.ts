@@ -240,7 +240,7 @@ export class Commands implements CommandsPort {
    * Toggles open and closed. A node with children folds; tall code, quotes and tables switch between showing everything and cutting at the maximum height.
    * Whether code, a quote or a table is expanded is remembered only while open (stored neither in the file nor in the plugin data).
    */
-  toggleFold(node: ReadonlyNode = this.editor.selected): void {
+  toggleFold(node: ReadonlyNode = this.editor.selected, selectedBefore?: readonly number[]): void {
     if (!node.children.length) {
       if (!this.to.nodes.isLong(node)) return;
       this.editor.settleInput("showWholeBlock");
@@ -249,7 +249,7 @@ export class Commands implements CommandsPort {
       this.to.layout.show(node.id);
       return;
     }
-    this.editor.toggleFold(node);
+    this.editor.toggleFold(node, selectedBefore);
     this.to.layout.show(node.id);
   }
 

@@ -151,7 +151,7 @@ export class MindMap implements MapPort {
       // so the buttons on the map are up to date after this
       this.refresh();
     }
-    if (change.restored && change.folds) {
+    if (change.fitted) {
       // "Expand all" or "Collapse all" was undone or redone: the view of that moment comes back together with the folds, once the nodes
       // that come back are drawn. When it is not known, the map is fitted as on a first opening, and one that an undo just before
       // handed back and that is still waiting is dropped: it belongs to the state just left

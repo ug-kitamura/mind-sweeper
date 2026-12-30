@@ -52,13 +52,12 @@ export class PaneChrome {
     const keep = header.filter((command) => KEPT_WHILE_PRESENTING.has(command)).map((command) => buttons.get(command)!);
     if (headerZoom) {
       // Show the current zoom to the left of the buttons (not clickable; it does not overlap the map)
-      const first = buttons.get(header[0])!;
-      const zoom = (this.zoomEl = first.ownerDocument.createElement("span"));
-      zoom.className = "mind-sweeper-zoom";
-      zoom.setAttribute("aria-label", t("zoom"));
-      first.parentElement?.prepend(zoom);
-      this.showScale(this.scale);
-      keep.push(zoom);
+      const actions = buttons.get(header[0])!.parentElement;
+      if (actions) {
+        this.zoomEl = actions.createSpan({ cls: "mind-sweeper-zoom", attr: { "aria-label": t("zoom") }, prepend: true });
+        this.showScale(this.scale);
+        keep.push(this.zoomEl);
+      }
     }
     // While presenting, only these stay in the header
     screen.setButtons(keep, buttons.get("present")!);

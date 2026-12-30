@@ -52,8 +52,7 @@ export class LinkSuggest implements SuggestPort {
 
     let suggest = this.suggest;
     if (!suggest) {
-      const el = this.stage.root.ownerDocument.createElement("div");
-      el.className = "mind-sweeper-suggest";
+      const el = this.stage.root.createDiv("mind-sweeper-suggest");
       // The wheel over the list scrolls the list and not the map, and a finger held on it asks for no menu
       shield(el, false);
       // Pressing does not take focus away from the input field
@@ -63,7 +62,6 @@ export class LinkSuggest implements SuggestPort {
         if (item && e.button === 0) this.accept(field, Number(item.dataset.index));
       });
       el.addEventListener("pointermove", (e) => this.hover(e));
-      this.stage.root.appendChild(el);
       suggest = this.suggest = { el, field, items, index: 0, start, end: caret, mouse: null };
     }
     suggest.items = items;
@@ -108,31 +106,14 @@ export class LinkSuggest implements SuggestPort {
   private draw(): void {
     const suggest = this.suggest;
     if (!suggest) return;
-    const doc = this.stage.root.ownerDocument;
     suggest.el.textContent = "";
     suggest.items.forEach((item, i) => {
-      const row = doc.createElement("div");
-      row.className = "mind-sweeper-suggest-item" + (i === suggest.index ? " is-selected" : "");
+      const row = suggest.el.createDiv("mind-sweeper-suggest-item" + (i === suggest.index ? " is-selected" : ""));
       row.dataset.index = String(i);
-      const text = doc.createElement("span");
-      text.className = "mind-sweeper-suggest-text";
-      row.appendChild(text);
-      const title = doc.createElement("span");
-      title.textContent = item.title;
-      text.appendChild(title);
-      if (item.note) {
-        const note = doc.createElement("span");
-        note.className = "mind-sweeper-suggest-note";
-        note.textContent = item.note;
-        text.appendChild(note);
-      }
-      if (item.label) {
-        const label = doc.createElement("span");
-        label.className = "mind-sweeper-suggest-label";
-        label.textContent = item.label;
-        row.appendChild(label);
-      }
-      suggest.el.appendChild(row);
+      const text = row.createSpan("mind-sweeper-suggest-text");
+      text.createSpan({ text: item.title });
+      if (item.note) text.createSpan({ cls: "mind-sweeper-suggest-note", text: item.note });
+      if (item.label) row.createSpan({ cls: "mind-sweeper-suggest-label", text: item.label });
     });
   }
 

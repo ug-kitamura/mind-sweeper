@@ -34,16 +34,13 @@ export class Palette {
     private host: PaletteHost,
     open: boolean,
   ) {
-    const doc = parent.ownerDocument;
     this.open = open;
-    this.el = doc.createElement("div");
-    this.el.className = "mind-sweeper-ui mind-sweeper-palette";
+    this.el = parent.createDiv("mind-sweeper-ui mind-sweeper-palette");
     shield(this.el, true);
 
-    const button = (key: string, svg: string, label: string, run: () => void): HTMLButtonElement => {
-      const b = doc.createElement("button");
+    const button = (box: HTMLElement, key: string, svg: string, label: string, run: () => void): HTMLButtonElement => {
+      const b = box.createEl("button", "mind-sweeper-palette-button");
       b.type = "button";
-      b.className = "mind-sweeper-palette-button";
       b.tabIndex = -1;
       b.dataset.key = key;
       b.setAttribute("aria-label", label);
@@ -55,30 +52,20 @@ export class Palette {
       return b;
     };
 
-    this.toggleEl = button("toggle", "", "", () => this.setOpen(!this.open, true));
+    this.toggleEl = button(this.el, "toggle", "", "", () => this.setOpen(!this.open, true));
     this.toggleEl.classList.add("mind-sweeper-palette-toggle");
-    this.el.appendChild(this.toggleEl);
 
-    const body = doc.createElement("div");
-    body.className = "mind-sweeper-palette-body";
-    const tools = doc.createElement("div");
-    tools.className = "mind-sweeper-palette-grid mind-sweeper-palette-tools";
+    const body = this.el.createDiv("mind-sweeper-palette-body");
+    const tools = body.createDiv("mind-sweeper-palette-grid mind-sweeper-palette-tools");
     for (const tool of TOOLS) {
-      const b = button(tool, TOOL_SVG[tool], host.t(tool), () => host.onTool(tool));
-      this.buttons.set(tool, b);
-      tools.appendChild(b);
+      this.buttons.set(tool, button(tools, tool, TOOL_SVG[tool], host.t(tool), () => host.onTool(tool)));
     }
-    const icons = doc.createElement("div");
-    icons.className = "mind-sweeper-palette-grid mind-sweeper-palette-icons";
+    const icons = body.createDiv("mind-sweeper-palette-grid mind-sweeper-palette-icons");
     for (const icon of NODE_ICONS) {
-      const b = button(icon.id, icon.svg, host.t(("icon_" + icon.id) as StringKey), () => host.onIcon(icon.id));
+      const b = button(icons, icon.id, icon.svg, host.t(("icon_" + icon.id) as StringKey), () => host.onIcon(icon.id));
       b.dataset.icon = icon.id;
       this.buttons.set(icon.id, b);
-      icons.appendChild(b);
     }
-    body.append(tools, icons);
-    this.el.appendChild(body);
-    parent.appendChild(this.el);
     this.setOpen(open, false);
   }
 

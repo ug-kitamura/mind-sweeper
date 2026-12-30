@@ -1,7 +1,5 @@
 // Small screen helpers shared by the parts.
 
-export const SVG_NS = "http://www.w3.org/2000/svg";
-
 /** The attribute that tells Obsidian's mobile app not to start its own swipes (sidebars, back and forward) from inside the element. */
 export const IGNORE_SWIPE = "data-ignore-swipe";
 
@@ -21,6 +19,34 @@ export function carriedFiles(data: DataTransfer | null): File[] {
     if (file) files.push(file);
   }
   return files;
+}
+
+/**
+ * Puts elements where marks stand in the texts of el. `mark` is a global pattern with a number as its first group; `fill` gives, for that
+ * number, what makes the element at the end of a node, or null when the mark is to stay as it is.
+ */
+export function replaceMarks(el: HTMLElement, mark: RegExp, fill: (n: number) => ((parent: HTMLElement) => void) | null): void {
+  const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if ((n.nodeValue ?? "").search(mark) >= 0) texts.push(n as Text);
+  }
+  for (const text of texts) {
+    const value = text.nodeValue ?? "";
+    // Stands where the text was while it is filled, and gives way to what is in it
+    const holder = (text.parentElement ?? el).createSpan();
+    text.replaceWith(holder);
+    let at = 0;
+    for (const m of value.matchAll(mark)) {
+      const make = fill(Number(m[1]));
+      if (!make) continue;
+      holder.append(value.slice(at, m.index));
+      make(holder);
+      at = m.index + m[0].length;
+    }
+    holder.append(value.slice(at));
+    holder.replaceWith(...Array.from(holder.childNodes));
+  }
 }
 
 /**

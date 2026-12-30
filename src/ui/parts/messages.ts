@@ -28,16 +28,11 @@ export class Messages implements MessagesPort {
       same.set(message, ms);
       return same;
     }
-    const doc = this.stage.root.ownerDocument;
     if (!this.toasts) {
-      this.toasts = doc.createElement("div");
-      this.toasts.className = "mind-sweeper-toasts";
-      this.toasts.setAttribute("aria-live", "polite");
+      this.toasts = this.stage.root.createDiv({ cls: "mind-sweeper-toasts", attr: { "aria-live": "polite" } });
       shield(this.toasts, true);
-      this.stage.root.appendChild(this.toasts);
     }
-    const el = doc.createElement("div");
-    el.className = "mind-sweeper-toast";
+    const el = this.toasts.createDiv({ cls: "mind-sweeper-toast", text: message });
     let timer = 0;
     let leaving = false;
     /** The text under which it is remembered as a timed box. */
@@ -85,14 +80,12 @@ export class Messages implements MessagesPort {
     });
     set(message, ms);
     if (this.stage.options.animate) {
-      // Place it transparent, then make it opaque on the next frame (fade-in)
+      // Transparent at first, then opaque on the next frame (fade-in)
       el.classList.add("is-fading");
-      this.toasts.appendChild(el);
       this.stage.win.requestAnimationFrame(() => this.stage.win.requestAnimationFrame(() => el.classList.add("is-shown")));
     } else {
       // When the "Animation" setting is off, show it at once without fading
       el.classList.add("is-shown");
-      this.toasts.appendChild(el);
     }
     return handle;
   }

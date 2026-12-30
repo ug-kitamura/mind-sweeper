@@ -5,7 +5,6 @@ import type { NodeKind, ReadonlyNode } from "../domain/tree";
 import type { EditorReader } from "../editor/access";
 import type { MapOptions } from "./ports/host";
 import type { DeviceProfile } from "./rules/device";
-import { SVG_NS } from "./widgets/dom";
 
 /** The elements of one node on screen, and a record of what is drawn in them. */
 export interface NodeView {
@@ -84,18 +83,11 @@ export class Stage {
     /** What is particular to the device it runs on. Parts read the entry they need; none asks for the kind of device. */
     readonly profile: DeviceProfile,
   ) {
-    const doc = container.ownerDocument;
-    this.root = doc.createElement("div");
-    this.root.className = "mind-sweeper-root is-loading";
+    this.root = container.createDiv("mind-sweeper-root is-loading");
     this.root.classList.add(...profile.rootClasses);
     this.root.tabIndex = 0;
-    this.world = doc.createElement("div");
-    this.world.className = "mind-sweeper-world";
-    this.svg = doc.createElementNS(SVG_NS, "svg");
-    this.svg.classList.add("mind-sweeper-edges");
-    this.world.appendChild(this.svg);
-    this.root.appendChild(this.world);
-    container.appendChild(this.root);
+    this.world = this.root.createDiv("mind-sweeper-world");
+    this.svg = this.world.createSvg("svg", "mind-sweeper-edges");
   }
 
   get win(): Window & typeof window {

@@ -5,7 +5,7 @@ const path = require("node:path");
 
 module.exports = async ({
   step, shots, page, errors, __dirname, open, text, saves, notices, messages, shownMessages, settle, box, need, click, select,
-  selected, key, type, editing, fieldText, pan, fitInfo, pick, field, centered, scale, MEDIA_SAMPLE, thumbs, viewer,
+  selected, key, type, editing, fieldText, pan, fitInfo, pick, field, centered, scale, MEDIA_SAMPLE, thumbs, viewer, withTouch,
 }) => {
   // ---------------------------------------------------------------- Images and videos
   await open();
@@ -485,6 +485,465 @@ module.exports = async ({
     await key("Escape");
     assert.equal(await text(), BLOCKS);
     assert.equal(await saves(), saved);
+  });
+
+  await step("Embeds of notes and other files: shown as links in every kind of node, and their content is never drawn. The file does not change", async () => {
+    const EMBEDS =
+      "# 章 ![[計画メモ]]\n\n- まず ![[計画メモ]] を見る\n- ![[構成図.png]] と ![[計画メモ|計画]] と ![[図面.excalidraw|800]]\n- ![](notes/Plan%20memo.md)\n" +
+      "- `![[計画メモ]]` と書く\n- 後で <!-- ![[計画メモ]] -->\n- 印 ![](https://example.com/badge)\n- 括弧 ![](photo%20(1).png)\n- 必読!![[計画メモ]]\n\n" +
+      "1. 番号 ![[#章]]\n\n文 ![[資料.pdf]]\n\n| 表 |\n| --- |\n| ![[計画メモ\\|計画]] |\n\n> 引用 ![[計画メモ#費用]]\n> ```\n> ![[計画メモ]]\n> ```\n\n```md\n![[計画メモ]]\n```\n";
+    // The outside picture is answered here
+    const outside = "https://example.com/**";
+    await page.route(outside, (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: fs.readFileSync(path.join(__dirname, "fixtures", "diagram.png")) }),
+    );
+    const saved = await saves();
+    await page.evaluate((t) => window.h.view.setViewData(t, true), EMBEDS);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+    await page.waitForFunction(() => document.querySelectorAll(".mind-sweeper-thumb").length === 2);
+    await page.getByRole("button", { name: "全体を表示" }).click();
+    await settle();
+    const nodes = await page.evaluate(() =>
+      [...document.querySelectorAll(".mind-sweeper-node")].slice(1).map((n) => [
+        n.dataset.kind,
+        n.children[3].textContent.trim().replace(/\s+/g, " "),
+        [...n.querySelectorAll("a.internal-link")].map((a) => a.dataset.href + ":" + a.textContent).join(),
+      ]),
+    );
+    assert.deepEqual(nodes, [
+      ["heading", "章 計画メモ", "計画メモ:計画メモ"],
+      ["bullet", "まず 計画メモ を見る", "計画メモ:計画メモ"],
+      ["bullet", "と 計画 と 図面.excalidraw", "計画メモ:計画,図面.excalidraw:図面.excalidraw"],
+      ["bullet", "Plan memo", "notes/Plan memo.md:Plan memo"],
+      ["bullet", "![[計画メモ]] と書く", ""],
+      ["bullet", "後で <!-- ![[計画メモ]] -->", ""],
+      ["bullet", "印", ""],
+      ["bullet", "括弧", ""],
+      ["bullet", "必読!計画メモ", "計画メモ:計画メモ"],
+      ["ordered", "番号 #章", "#章:#章"],
+      ["text", "文 資料.pdf", "資料.pdf:資料.pdf"],
+      ["table", "表計画", "計画メモ:計画"],
+      ["quote", "引用 計画メモ#費用![[計画メモ]]", "計画メモ#費用:計画メモ#費用"],
+      ["code", "![[計画メモ]]", ""],
+    ]);
+    assert.equal(await page.locator(".mind-sweeper-node .internal-embed").count(), 0);
+    // An image keeps its thumbnail beside the link, and an outside address still reaches the renderer as an image
+    assert.equal((await thumbs("と 計画 と 図面.excalidraw")).length, 1);
+    assert.equal((await thumbs("括弧")).length, 1);
+    assert.equal(await page.locator('.mind-sweeper-title img[src="https://example.com/badge"]').count(), 1);
+    await page.screenshot({ path: path.join(shots, "29-embeds-as-links.png") });
+    // A click opens the target
+    await select("まず 計画メモ を見る");
+    const opened = await page.evaluate(() => window.h.log.opened.length);
+    await page.locator(".mind-sweeper-node.is-selected a.internal-link").click();
+    await settle();
+    assert.deepEqual(await page.evaluate((n) => window.h.log.opened.slice(n), opened), ["計画メモ"]);
+    assert.equal(await editing(), 0);
+    // The input shows the text as written
+    await key("F2");
+    assert.equal(await fieldText(), "- まず ![[計画メモ]] を見る");
+    await key("Escape");
+    assert.equal(await text(), EMBEDS);
+    assert.equal(await saves(), saved);
+    await page.unroute(outside);
+  });
+
+  await step("Embeds of notes in quotes: after code of every shape, an embed outside it is a link and thumbnails and addresses show. Inside it they are text", async () => {
+    const QUOTES =
+      "> ```x``` は次\n> ![[計画メモ]] ![[構成図.png]]\n\n---\n\n> ````\n> ```\n> ![[計画メモ]]\n> ````\n> ![[計画メモ#[案] 費用]] https://example.com/a\n\n---\n\n> > ```\n> > ![[計画メモ]]\n>\n> 外 ![[計画メモ]]\n";
+    await page.evaluate((t) => window.h.view.setViewData(t, true), QUOTES);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && document.querySelectorAll(".mind-sweeper-thumb").length === 1);
+    await settle();
+    const quotes = await page.evaluate(() =>
+      [...document.querySelectorAll('.mind-sweeper-node[data-kind="quote"]')].map((n) => [
+        [...n.querySelectorAll("a")].map((a) => a.textContent).join(),
+        [...n.querySelectorAll("pre")].map((p) => p.textContent).join(),
+        n.querySelectorAll(".mind-sweeper-thumb").length,
+        n.querySelectorAll(".internal-embed").length,
+      ]),
+    );
+    assert.deepEqual(quotes, [
+      ["計画メモ", "", 1, 0],
+      ["計画メモ#[案] 費用,https://example.com/a", "```\n![[計画メモ]]", 0, 0],
+      ["計画メモ", "![[計画メモ]]", 0, 0],
+    ]);
+    assert.equal(await text(), QUOTES);
+  });
+
+  // ---------------------------------------------------------------- YouTube. The tests answer in its place; nothing reaches the real one
+  const youtube = { asked: [], picture: () => ({ file: "wide.jpg" }), says: [] };
+  const YOUTUBE = /^https:\/\/([^/]*\.)?(youtube|youtube-nocookie|ytimg|youtu|example)\.(com|be)\//;
+  const answerYouTube = (route) => {
+    const url = route.request().url();
+    youtube.asked.push(url);
+    if (!url.startsWith("https://i.ytimg.com/")) {
+      // The player: it begins to listen a moment after it has loaded, keeps what it is sent, and answers with the lines of youtube.says
+      const says = JSON.stringify(youtube.says.find(([id]) => url.includes(id))?.[1] ?? []);
+      // Two players with a will of their own: one takes a subscription only once it has said that it is ready, one says so whenever it is asked to listen
+      const ready = JSON.stringify(JSON.stringify({ event: "onReady" }));
+      const tell = (line) => `parent.postMessage(${line}, "*")`;
+      const late = `ready = false; onmessage = (e) => { const m = JSON.parse(e.data); if (ready && m.func) ${tell(JSON.stringify(JSON.stringify({ event: "onError", info: 150 })))}; else if (!ready && m.event === "listening") setTimeout(() => { ready = true; ${tell(ready)}; }, 50); };`;
+      const eager = `heard = []; onmessage = (e) => { heard.push(JSON.parse(e.data)); if (heard.at(-1).event === "listening") ${tell(ready)}; };`;
+      const script = url.includes("subscribela") ? late : url.includes("eagervideo1") ? eager : `heard = []; setTimeout(() => (onmessage = (e) => { heard.push(JSON.parse(e.data)); if (heard.length === 2) for (const [ms, line] of ${says}) setTimeout(() => parent.postMessage(line, "*"), ms); }), 400);`;
+      return route.fulfill({ contentType: "text/html", body: `<body style="margin:0;height:100vh;display:grid;place-items:center;background:#111;color:#fff;font:24px sans-serif">player<script>${script}</script></body>` });
+    }
+    const answer = youtube.picture(url);
+    // The page may show the picture but not read it, as when its server does not allow it (Playwright's own answers always do)
+    if (!answer || route.request().resourceType() === "fetch") return route.abort();
+    return route.fulfill({ status: answer.status ?? 200, contentType: "image/png", body: answer.body ?? fs.readFileSync(path.join(__dirname, "fixtures", answer.file)) });
+  };
+  /** The requests since the last call. */
+  const asked = () => youtube.asked.splice(0);
+  const loadYouTube = async (note, count) => {
+    await page.evaluate((t) => window.h.view.setViewData(t, true), note);
+    await page.waitForFunction((n) => !document.querySelector(".mind-sweeper-root.is-loading") && document.querySelectorAll(".mind-sweeper-thumb").length === n, count);
+    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: "全体を表示" }).click();
+    await settle();
+  };
+  /** What the viewer shows of a YouTube video. */
+  const screen = () =>
+    page.evaluate(() => {
+      const el = document.querySelector(".mind-sweeper-viewer");
+      const media = el?.querySelector('.mind-sweeper-viewer-media[data-kind="youtube"]');
+      if (!media) return null;
+      const r = media.getBoundingClientRect();
+      return {
+        picture: media.querySelector("img")?.src ?? null, player: media.querySelector("iframe")?.src ?? null, play: !!el.querySelector(".mind-sweeper-viewer-play"),
+        w: Math.round(r.width), h: Math.round(r.height), name: el.querySelector(".mind-sweeper-viewer-name").textContent,
+        // Nothing that a video of the vault does not have
+        extra: [...el.querySelectorAll("a, button:not(.mind-sweeper-viewer-button, .mind-sweeper-viewer-play)")].length + el.querySelector(".mind-sweeper-viewer-caption").children.length - 2,
+        focused: document.activeElement === el,
+      };
+    });
+  /** A picture of one pixel. */
+  const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const PICTURES = "https://i.ytimg.com/vi/";
+  const PLAYER = "https://www.youtube-nocookie.com/embed/";
+  /** What every address of the player has. The test page has no origin to name (it is a file). */
+  const PLAYS = "?autoplay=1&playsinline=1&enablejsapi=1";
+  const TALK = "https://www.youtube.com/watch?v=abcdefghijk";
+  const openThumb = async (title, index = 0) => {
+    const t = (await thumbs(title))[index];
+    await page.mouse.click(t.x, t.y);
+    await settle();
+    await page.waitForTimeout(200);
+  };
+
+  await step("YouTube: an embed is a thumbnail with a ▶, also in a table and a quote, and there is no player in the node. A pasted address and a link ask for nothing", async () => {
+    await page.route(YOUTUBE, answerYouTube);
+    const NOTE =
+      `- 話 ![](${TALK})\n- 二つ ![講演|300](https://youtu.be/ABCDEFGHIJK?t=1m30s) ![[構成図.png]]\n\n| 表 |\n| --- |\n| ![](https://www.youtube.com/shorts/tabletablet) |\n\n> 引用 ![](https://youtu.be/quotequoteq)\n`;
+    const saved = await saves();
+    await loadYouTube(NOTE, 5);
+    assert.deepEqual(asked().sort(), ["ABCDEFGHIJK", "abcdefghijk", "quotequoteq", "tabletablet"].map((id) => PICTURES + id + "/mqdefault.jpg"));
+    const zoom = await scale();
+    const size = (t) => [t.kind, t.play, Math.round(t.w / zoom), Math.round(t.h / zoom)];
+    assert.deepEqual((await thumbs("話")).map(size), [["youtube", true, 128, 72]]);
+    assert.deepEqual((await thumbs("二つ")).map(size), [["youtube", true, 128, 72], ["image", false, 96, 72]]);
+    assert.deepEqual(
+      await page.evaluate(() => [...document.querySelectorAll('.mind-sweeper-block .mind-sweeper-thumb[data-kind="youtube"]')].map((t) => [t.parentElement.tagName, t.offsetWidth, t.offsetHeight, !!t.querySelector(".mind-sweeper-thumb-play")])),
+      [["TD", 128, 72, true], ["P", 128, 72, true]],
+    );
+    assert.equal(await page.locator("iframe").count(), 0);
+    assert.equal(await text(), NOTE);
+    assert.equal(await saves(), saved);
+    // Without the "!" they stay links, and nothing is asked of any site
+    await loadYouTube(`- ${TALK}\n- [話](${TALK})\n- https://example.com/photo.jpg\n- [絵](https://example.com/photo.jpg)\n\n> ${TALK}\n`, 0);
+    assert.deepEqual(asked(), []);
+    assert.ok((await page.locator(`.mind-sweeper-node a[href="${TALK}"]`).count()) >= 2);
+  });
+
+  await step("YouTube: the viewer shows the large picture first. ▶, a click on the picture and Space load the player, from the start time. Switching and closing remove it", async () => {
+    await loadYouTube(`- 話 ![](${TALK})\n- 講演 ![長い題|300](https://youtu.be/ABCDEFGHIJK?t=1m30s)\n- 図 ![[構成図.png]]\n`, 3);
+    asked();
+    await openThumb("話");
+    const first = await screen();
+    assert.deepEqual(first, {
+      picture: PICTURES + "abcdefghijk/maxresdefault.jpg", player: null, play: true, w: 1256, h: 707, name: "YouTube",
+      extra: 0, focused: true,
+    });
+    // Neither the player nor the neighbor is asked for
+    assert.deepEqual(asked(), [PICTURES + "abcdefghijk/maxresdefault.jpg"]);
+    await page.screenshot({ path: path.join(shots, "30-youtube-picture.png") });
+    // Smaller with Ctrl + wheel, in the same shape. The player keeps the size
+    await page.mouse.move(700, 410);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 300);
+    await page.keyboard.up("Control");
+    const small = await screen();
+    assert.ok(small.w < first.w - 100 && Math.abs(small.w / small.h - 16 / 9) < 0.01, JSON.stringify(small));
+    await page.locator(".mind-sweeper-viewer-play").click();
+    await page.frameLocator(".mind-sweeper-viewer iframe").getByText("player").waitFor();
+    const playing = await screen();
+    assert.deepEqual([playing.picture, playing.player, playing.play, playing.w, playing.h], [null, PLAYER + "abcdefghijk" + PLAYS, false, small.w, small.h]);
+    assert.deepEqual([playing.extra, playing.focused], [0, true]);
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const f = document.querySelector(".mind-sweeper-viewer iframe");
+        return [f.referrerPolicy, f.allowFullscreen, /autoplay/.test(f.allow) && /fullscreen/.test(f.allow), f.title];
+      }),
+      ["strict-origin-when-cross-origin", true, true, "YouTube"],
+    );
+    await page.screenshot({ path: path.join(shots, "31-youtube-player.png") });
+    // Space does not load it again
+    asked();
+    await key("Space");
+    assert.deepEqual(asked(), []);
+    // The next one: its picture first, without the player and at the full size. Space plays from the start time
+    await key("ArrowRight");
+    const second = await screen();
+    assert.deepEqual([second.player, second.play, second.name, second.w, second.picture], [null, true, "長い題", first.w, PICTURES + "ABCDEFGHIJK/maxresdefault.jpg"]);
+    await key("Space");
+    assert.equal((await screen()).player, PLAYER + "ABCDEFGHIJK" + PLAYS + "&start=90");
+    // After a click in the player the keys are YouTube's; a button of the viewer brings them back
+    await page.frameLocator(".mind-sweeper-viewer iframe").getByText("player").click();
+    assert.equal((await screen()).focused, false);
+    await page.locator(".mind-sweeper-viewer-next").click();
+    await settle();
+    assert.deepEqual([(await viewer()).tag, (await viewer()).focused, await page.locator("iframe").count()], ["IMG", true, 0]);
+    await key("ArrowRight");
+    await page.mouse.click(600, 300);
+    assert.equal((await screen()).player, PLAYER + "abcdefghijk" + PLAYS);
+    await key("Escape");
+    assert.equal(await viewer(), null);
+    assert.equal(await page.locator("iframe").count(), 0);
+    asked();
+  });
+
+  await step("YouTube: when the player says that it cannot play, the browser opens by itself, once, and ▶ is back; the next ▶ opens it without the player. Anything else opens nothing", async () => {
+    const error = (code) => JSON.stringify({ event: "onError", info: code });
+    youtube.says = [
+      ["refusedvid1", [[0, error(150)], [50, error(150)]]],
+      ["refusedlate", [[700, error(153)]]],
+      ["chattyvideo", [[0, JSON.stringify({ event: "onReady" })], [20, "onError"], [40, "null"], [60, '{"event":'], [80, JSON.stringify({ event: "infoDelivery", info: { event: "onError" } })]]],
+    ];
+    const ADDRESS = "https://youtu.be/refusedvid1?t=1m30s";
+    await loadYouTube(`- 断る ![](${ADDRESS})\n- 遅い ![](https://youtu.be/refusedlate)\n- 話す ![](https://youtu.be/chattyvideo)\n- 黙る ![](https://youtu.be/silentvideo)\n- 急ぐ ![](https://youtu.be/eagervideo1)\n- 後で ![](https://youtu.be/subscribela)\n- 図 ![[構成図.png]]\n`, 7);
+    await page.evaluate(() => {
+      window.realOpen = window.open;
+      window.opened = [];
+      window.open = (...args) => (window.opened.push(args), null);
+    });
+    const opened = () => page.evaluate(() => window.opened.splice(0));
+    const play = () => page.locator(".mind-sweeper-viewer-play").click();
+    await openThumb("断る");
+    asked();
+    await play();
+    assert.equal((await screen()).player, PLAYER + "refusedvid1" + PLAYS + "&start=90");
+    await page.waitForFunction(() => window.opened.length);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await opened(), [[ADDRESS, "_blank", "noopener"]]);
+    const back = await screen();
+    assert.deepEqual([back.picture, back.player, back.play, back.extra, back.focused], [PICTURES + "refusedvid1/maxresdefault.jpg", null, true, 0, true]);
+    // Pressed again (also after the viewer was closed), it opens at once, and the player is not loaded. ▶ stays
+    asked();
+    await play();
+    await key("Space");
+    await key("Escape");
+    await openThumb("断る");
+    await play();
+    assert.deepEqual(await opened(), Array(3).fill([ADDRESS, "_blank", "noopener"]));
+    assert.deepEqual([(await screen()).player, (await screen()).play], [null, true]);
+    assert.deepEqual(asked().filter((u) => u.startsWith(PLAYER)), []);
+    // The real thing: a page of its own at that address
+    await page.evaluate(() => (window.open = window.realOpen));
+    await page.context().route(YOUTUBE, answerYouTube);
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), play()]);
+    await tab.waitForLoadState();
+    assert.equal(tab.url(), ADDRESS);
+    await tab.close();
+    await page.context().unroute(YOUTUBE);
+    await page.evaluate(() => (window.open = (...args) => (window.opened.push(args), null)));
+    await key("Escape");
+    // Switched away or closed before the answer: nothing opens, and the video is not taken for refused
+    for (const leave of ["ArrowRight", "Escape"]) {
+      await openThumb("遅い");
+      await play();
+      await page.waitForTimeout(700);
+      assert.ok((await screen()).player);
+      await key(leave);
+      await page.waitForTimeout(900);
+      assert.deepEqual(await opened(), [], leave);
+      await key("Escape");
+    }
+    // Other messages, and no message at all
+    await openThumb("話す");
+    await play();
+    await page.waitForTimeout(1200);
+    assert.deepEqual([await opened(), (await screen()).player], [[], PLAYER + "chattyvideo" + PLAYS]);
+    // The player was asked to tell its errors, until its first message came
+    const heard = () => page.frames().find((f) => f.url().startsWith(PLAYER)).evaluate(() => window.heard);
+    const first = await heard();
+    assert.deepEqual(first.slice(0, 2).map((m) => [m.event, m.func, m.args]), [["listening", undefined, undefined], ["command", "addEventListener", ["onError"]]]);
+    await page.waitForTimeout(700);
+    assert.equal((await heard()).length, first.length);
+    await key("ArrowRight");
+    await play();
+    await page.waitForTimeout(1500);
+    assert.ok((await heard()).length > 4, "asked again while there is no answer");
+    // Asked once more when it says that it is ready, but not each time (it would never end)
+    await key("ArrowRight");
+    await play();
+    await page.waitForTimeout(1000);
+    const eager = (await heard()).length;
+    assert.ok(eager >= 4 && eager <= 8, "eager: " + eager);
+    await page.waitForTimeout(500);
+    assert.equal((await heard()).length, eager);
+    // One that took no subscription before it was ready still tells its error
+    await key("ArrowRight");
+    await play();
+    await page.waitForFunction(() => window.opened.length, null, { timeout: 5000 });
+    assert.deepEqual(await opened(), [["https://youtu.be/subscribela", "_blank", "noopener"]]);
+    // Holding Space, and a double-click, open the browser once
+    await page.keyboard.down("Space");
+    for (let i = 0; i < 4; i++) await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    assert.equal((await opened()).length, 1);
+    await page.locator(".mind-sweeper-viewer-play").dblclick();
+    assert.equal((await opened()).length, 1);
+    await page.mouse.dblclick(600, 300);
+    assert.equal((await opened()).length, 1);
+    await key("Escape");
+    // The same words from another window, or from the player's window at another origin
+    await openThumb("黙る");
+    await play();
+    await page.evaluate((data) => {
+      const player = document.querySelector(".mind-sweeper-viewer iframe").contentWindow;
+      const send = (source, origin) => window.dispatchEvent(new MessageEvent("message", { data, source, origin }));
+      send(window, "https://www.youtube-nocookie.com");
+      send(null, "https://www.youtube-nocookie.com");
+      send(player, "https://example.com");
+      send(player, "https://www.youtube.com.example.com");
+      send(player, "null");
+    }, error(150));
+    assert.deepEqual([await opened(), (await screen()).player], [[], PLAYER + "silentvideo" + PLAYS]);
+    await page.evaluate((data) => {
+      const source = document.querySelector(".mind-sweeper-viewer iframe").contentWindow;
+      window.dispatchEvent(new MessageEvent("message", { data, source, origin: "https://www.youtube.com" }));
+    }, error(100));
+    assert.deepEqual(await opened(), [["https://youtu.be/silentvideo", "_blank", "noopener"]]);
+    await key("Escape");
+    await page.evaluate(() => (window.open = window.realOpen));
+    youtube.says = [];
+    asked();
+  });
+
+  await step("YouTube: without a picture the thumbnail keeps its size and its ▶, and the viewer plays. A missing large picture falls back to the small one. An export is made all the same", async () => {
+    const before = errors.length;
+    // Every case has a video of its own: the browser keeps a picture that it has loaded
+    youtube.picture = () => null;
+    await loadYouTube(`- 話 ![](https://youtu.be/offlinevid1)\n- 図 ![[構成図.png]]\n`, 2);
+    const zoom = await scale();
+    const [bare] = await thumbs("話");
+    assert.deepEqual([bare.kind, bare.tag, bare.play, Math.round(bare.w / zoom), Math.round(bare.h / zoom)], ["youtube", "SPAN", true, 128, 72]);
+    await openThumb("話");
+    const empty = await screen();
+    assert.deepEqual([empty.picture, empty.play, empty.w, empty.h], [null, true, 1256, 707]);
+    await page.locator(".mind-sweeper-viewer-play").click();
+    assert.equal((await screen()).player, PLAYER + "offlinevid1" + PLAYS);
+    await key("Escape");
+    // YouTube answers a missing large picture with a small gray one (120px wide), with or without an error status
+    for (const status of [404, 200]) {
+      youtube.picture = (url) => (url.includes("maxres") ? { body: DOT, status } : { file: "wide.jpg" });
+      await loadYouTube(`- 話 ![](https://youtu.be/missing0${status})\n`, 1);
+      await openThumb("話");
+      assert.equal((await screen()).picture, PICTURES + `missing0${status}/mqdefault.jpg`);
+      await key("Escape");
+    }
+    // The gray one in place of the thumbnail: the empty frame is shown instead
+    for (const status of [404, 200]) {
+      youtube.picture = () => ({ body: DOT, status });
+      await loadYouTube(`- 話 ![](https://youtu.be/nothing0${status})\n`, 1);
+      const [none] = await thumbs("話");
+      assert.deepEqual([none.tag, none.play, Math.round(none.w / (await scale()))], ["SPAN", true, 128]);
+    }
+    // The page may not read the picture (no permission from its server): the export leaves out that one, and keeps the others and the ▶
+    youtube.picture = () => ({ file: "wide.jpg" });
+    await loadYouTube("- 話 ![](https://youtu.be/exportvideo)\n- 図 ![[構成図.png]]\n", 2);
+    // The picture of the vault is drawn from its copy, which can be read here
+    assert.equal((await thumbs("図"))[0].tag, "CANVAS");
+    await page.evaluate(() => (window.h.log.toasts.length = 0));
+    const root = await need("検討メモ");
+    await page.mouse.click(root.x + 20, root.y + root.h / 2, { button: "right" });
+    await pick("全体をエクスポート（PNG）");
+    await page.waitForFunction(() => window.h.log.toasts.some((t) => t.startsWith("エクスポートしました")), null, { timeout: 15000 });
+    const green = await page.evaluate(async () => {
+      const files = window.h.log.files;
+      const bitmap = await createImageBitmap(new Blob([files[Object.keys(files).at(-1)]]));
+      const canvas = Object.assign(document.createElement("canvas"), { width: bitmap.width, height: bitmap.height });
+      const context = canvas.getContext("2d");
+      context.drawImage(bitmap, 0, 0);
+      const d = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 32) < 12 && Math.abs(d[i + 1] - 138) < 12 && Math.abs(d[i + 2] - 112) < 12) count++;
+      return count;
+    });
+    assert.ok(green > 500, "the triangle of the other picture: " + green);
+    // Only what the browser says about the pictures that did not come
+    assert.deepEqual(errors.splice(before).filter((e) => !/Failed to load resource|blocked by CORS policy/.test(e)), []);
+  });
+
+  await step("YouTube: on a phone held upright the video takes nearly the whole width, with previous and next below it. Images, and a phone on its side, are as before", async () => {
+    youtube.picture = () => ({ file: "wide.jpg" });
+    /** The boxes of the viewer's parts after opening the index-th node, and whether any two of them, or one and the edge of the screen, overlap. */
+    const parts = (tp, index) =>
+      tp.evaluate(async (i) => {
+        const { stage, parts } = window.h.view.canvas;
+        parts.thumbs.openViewer(stage.editor.root.children[i]);
+        await new Promise((done) => setTimeout(done, 300));
+        const box = (name) => document.querySelector(".mind-sweeper-viewer-" + name).getBoundingClientRect();
+        const all = Object.fromEntries(["media", "prev", "next", "close", "caption", "play"].filter((n) => document.querySelector(".mind-sweeper-viewer-" + n)).map((n) => [n, box(n)]));
+        const list = Object.entries(all);
+        const clash = [];
+        for (const [a, r] of list) {
+          if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) clash.push(a);
+          for (const [b, q] of list) if (a < b && a !== "play" && b !== "play" && r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom) clash.push(a + "+" + b);
+        }
+        return { w: all.media.width, h: all.media.height, bottom: all.media.bottom, prev: all.prev.top, middle: all.prev.top + all.prev.height / 2 - innerHeight / 2, clash };
+      }, index);
+    const NOTE = "- 話 ![とても長い題の講演の動画で画面からはみ出すほどの名前](https://youtu.be/phonevideo1)\n- 図 ![[構成図.png]]\n";
+    for (const [width, height] of [[390, 844], [320, 568], [844, 390]]) {
+      await withTouch(width, height, "phone", async (t) => {
+        await t.page.route(YOUTUBE, answerYouTube);
+        await t.page.evaluate((n) => window.h.view.setViewData(n, true), NOTE);
+        await t.page.waitForFunction(() => document.querySelectorAll(".mind-sweeper-thumb").length === 2);
+        const upright = height > width;
+        const video = await parts(t.page, 0);
+        const what = JSON.stringify([width, video]);
+        assert.ok(Math.abs(video.w / video.h - 16 / 9) < 0.01, what);
+        assert.deepEqual(video.clash, [], what);
+        if (upright) assert.ok(Math.abs(video.w - (width - 16)) < 0.1 && video.prev >= video.bottom, what);
+        else assert.ok(Math.abs(video.middle) < 1 && Math.abs(video.h - (height - 112)) < 0.1, what);
+        if (width === 390) await t.page.screenshot({ path: path.join(shots, "32-youtube-phone.png") });
+        // Ctrl + wheel: not larger than that
+        const grown = await t.page.evaluate(() => {
+          document.querySelector(".mind-sweeper-viewer").dispatchEvent(new WheelEvent("wheel", { deltaY: -500, ctrlKey: true, cancelable: true }));
+          const r = document.querySelector(".mind-sweeper-viewer-media").getBoundingClientRect();
+          return [r.width, r.height];
+        });
+        assert.ok(Math.abs(grown[0] - video.w) < 0.1 && Math.abs(grown[1] - video.h) < 0.1, JSON.stringify([grown, video]));
+        // An image has the buttons beside it, in the middle
+        assert.ok(Math.abs((await parts(t.page, 1)).middle) < 1);
+      });
+    }
+    asked();
+  });
+
+  await step("YouTube: in a presentation the thumbnail opens the viewer and the video plays; Esc closes the viewer only", async () => {
+    await loadYouTube(`- 話 ![](${TALK})\n`, 1);
+    await page.getByRole("button", { name: "プレゼンモードを開始" }).click();
+    await settle();
+    await openThumb("話");
+    await key("Space");
+    assert.equal((await screen()).player, PLAYER + "abcdefghijk" + PLAYS);
+    await key("Escape");
+    assert.deepEqual([await viewer(), await page.locator("iframe").count()], [null, 0]);
+    assert.equal(await page.evaluate(() => window.h.view.canvas.stage.editor.readOnly), true);
+    await key("Escape");
+    await settle();
+    assert.equal(await page.evaluate(() => window.h.view.canvas.stage.editor.readOnly), false);
+    await page.unroute(YOUTUBE);
   });
 
   await step("Outside files: a dropped file is copied to the note's folder and added at the end of the children of the node it was dropped on. Images and videos are embeds, others links", async () => {

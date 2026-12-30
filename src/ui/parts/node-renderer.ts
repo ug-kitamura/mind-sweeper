@@ -1,6 +1,6 @@
 // Node elements: creates, updates and removes elements to match the tree, and marks the selection.
 import { splitIcon } from "../../domain/icons";
-import { autolink, mapProseLines } from "../../domain/links";
+import { autolink, embedsToLinks, mapProseLines } from "../../domain/links";
 import { COMMENT_MARK, markComments } from "../../domain/comments";
 import { visibleKids } from "../../domain/navigation";
 import { ReadonlyNode, isBlock, isMultiline, levelOf } from "../../domain/tree";
@@ -47,8 +47,6 @@ const differs = (view: NodeView, w: number, h: number): boolean => Math.abs(w - 
 export class NodeRenderer implements NodesPort {
   /** The tall code, quotes and tables shown in full. Remembered only while open. */
   private expanded = new Set<number>();
-  /** While the export picture is being made. Removes the look of the selection. */
-  private exporting = false;
   pending = 0;
   private nodeObserver: ResizeObserver;
   /** A drawn node of a large map had another size than measured, for no known reason, since every node was last to be measured. */
@@ -123,10 +121,6 @@ export class NodeRenderer implements NodesPort {
   measureAll(): void {
     this.strayed = false;
     for (const view of this.stage.views.values()) view.unmeasured = true;
-  }
-
-  setExporting(on: boolean): void {
-    this.exporting = on;
   }
 
   expand(id: number): void {
@@ -225,7 +219,7 @@ export class NodeRenderer implements NodesPort {
       `mind-sweeper-node mind-sweeper-kind-${node.kind}` +
       (depth === 0 ? " mind-sweeper-root-node" : "") +
       (node.checked ? " is-checked" : "") +
-      (this.exporting ? "" : node.id === this.stage.editor.selectedId ? " is-selected" : this.stage.editor.picked.includes(node.id) ? " is-picked" : "") +
+      (node.id === this.stage.editor.selectedId ? " is-selected" : this.stage.editor.picked.includes(node.id) ? " is-picked" : "") +
       (node.children.some((c) => !c.hidden) ? " has-children" : "") +
       (node.collapsed ? " is-collapsed" : "") +
       (block && this.expanded.has(node.id) ? " is-expanded" : "") +
@@ -318,15 +312,15 @@ export class NodeRenderer implements NodesPort {
       } else if (comment) {
         titleEl.textContent = media.rest;
       } else if (block) {
-        // In tables and quotes, bare addresses become links and embed placeholders are swapped for thumbnails. Code is left as it is
+        // In tables and quotes, bare addresses and embeds of other files become links, and embed placeholders are swapped for thumbnails. Code is left as it is
         const shown =
-          node.kind === "code" ? node.text : mapProseLines(media.rest, (line) => autolink(markComments(line, comments)));
+          node.kind === "code" ? node.text : mapProseLines(media.rest, (line) => autolink(embedsToLinks(markComments(line, comments))));
         view.dispose = this.render(shown, view, media.items.length || comments.length ? finish : undefined);
       } else {
         const shown = markComments(media.rest, comments);
         if (MARKDOWN_CHARS.test(shown)) {
-          // Rendering it as a heading makes only inline formatting apply. Bare addresses become links for display only
-          view.dispose = this.render("# " + autolink(shown), view, comments.length ? finish : undefined);
+          // Rendering it as a heading makes only inline formatting apply. Bare addresses and embeds of other files become links for display only
+          view.dispose = this.render("# " + autolink(embedsToLinks(shown)), view, comments.length ? finish : undefined);
         } else {
           titleEl.textContent = shown;
           finish();

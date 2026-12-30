@@ -133,15 +133,23 @@ The README MUST state on which devices the plugin works, from which version it w
 - **THEN** the same change updates this section and the help on mobile
 
 ### Requirement: The README has a demo video
-`README.md` and `README.ja.md` MUST have a section "Demo" with one video that goes through the main features of the plugin. The video MUST be without sound, MUST hold only sample content made for the purpose, and MUST show the pointer and the clicks. Each README MUST use the video with captions in its language. The video MUST be uploaded through GitHub's editor and written as its address on a line of its own.
+`README.md` and `README.ja.md` MUST have a section "Demo" with one video that goes through the main features, without sound, with sample content only and with the pointer and the clicks visible, captioned in the language of that README. The section MUST hold the video in two forms: the address of a file uploaded through GitHub's editor, and a `<video>` element that points at a copy kept in `assets/`.
 
 #### Scenario: Someone wants to see the plugin before installing it
 - **WHEN** someone opens the README on GitHub and reaches "Demo"
 - **THEN** a player shows a video that goes through the main features, with captions in the language of that README
 
 #### Scenario: A video file kept in the repository
-- **WHEN** someone considers committing the video to `assets/` and pointing the README at it
-- **THEN** they upload it through GitHub's editor instead, because GitHub does not play a video file kept in the repository
+- **WHEN** someone considers keeping only the copy in `assets/` and dropping the uploaded file's address
+- **THEN** they keep both, because GitHub does not play a video file kept in the repository
+
+#### Scenario: The README is drawn outside GitHub
+- **WHEN** someone reads the README on Obsidian's community plugin page
+- **THEN** "Demo" shows a player for the same video, not a plain link
+
+#### Scenario: The video is retaken
+- **WHEN** a change replaces the demo video
+- **THEN** it replaces both the uploaded file's address and the copy in `assets/`, in both READMEs
 
 ### Requirement: The README shows blocks with a picture
 "Code, quotes and tables" in `README.md` and `README.ja.md` MUST show one picture of a single map that holds a tall table cut partway with the mark at the bottom, a quote shown whole and a code block shown whole. The picture MUST be a file in `assets/`, MAY differ per language, and MUST hold only sample content made for the purpose. A change that alters how these nodes look MUST retake it.
@@ -156,3 +164,10 @@ The picture of the screen of a phone in the section for phones and tablets of `R
 #### Scenario: Someone wonders how a map looks on a phone
 - **WHEN** someone looks at the picture in the section
 - **THEN** they see the whole map on the screen of a phone, with nothing cut off, and the buttons for undo, redo and edit
+
+### Requirement: The README says what is loaded from YouTube
+The section on files and network use of the README MUST state that for an embed of a YouTube video the picture of the video is loaded from YouTube when the map shows it, and that YouTube's player is loaded only when the video is played in the enlarged view.
+
+#### Scenario: A note embeds a YouTube video
+- **WHEN** someone reads "Files and network use" to learn what a YouTube embed loads
+- **THEN** it tells the picture from the player, and when each is loaded

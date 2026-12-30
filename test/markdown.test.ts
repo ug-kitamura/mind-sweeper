@@ -17,8 +17,8 @@ import {
   toggleMark,
   toggleMarkRange,
 } from "../src/domain/markdown";
-import { findMedia, mediaKind, mediaName, stripMedia } from "../src/domain/media";
-import { autolink, mapProseLines } from "../src/domain/links";
+import { findEmbeds, findMedia, mediaKind, mediaName, stripMedia, youtubeVideo } from "../src/domain/media";
+import { autolink, embedText, embedsToLinks, mapProseLines } from "../src/domain/links";
 import { buildPdf, pixelRatioFor } from "../src/ui/widgets/export-image";
 import { EXPORT_TARGETS, exportFolder, exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
@@ -641,6 +641,160 @@ test("Reads image and video embeds", () => {
   assert.equal(stripMedia(text, findMedia(text).slice(1)), "写真 ![横長](img/wide.jpg) と");
   // Inside a table "|" is written as "\\|". The "\\" is not part of the path
   assert.deepEqual(read("| 表 | ![[構成図.png\\|80]] |"), ["image:構成図.png"]);
+  // A path may hold a pair of parentheses, a title may be in any quotes, and a text may hold a pair of brackets
+  assert.deepEqual(read("![](photo%20(1).png) ![](a(b)c(d).gif) (![x](b.png))"), ["image:photo%20(1).png", "motion:a(b)c(d).gif", "image:b.png"]);
+  assert.deepEqual(read("![a](a.png 'x') ![a](b.png (x)) ![図 [1]](c.png)"), ["image:a.png", "image:b.png", "image:c.png"]);
+  // What follows "#" is not part of the path in either form
+  assert.deepEqual(read("![](c.mp4#t=3) ![](メモ.md#図.png)"), ["video:c.mp4"]);
+  // An escaped "!" does not embed; an escaped backslash before it changes nothing
+  assert.deepEqual(read("\\![[a.png]] \\![](b.png) \\\\![[c.png]]"), ["image:c.png"]);
+});
+
+test("YouTube videos: every form of the address gives the id and the start time", () => {
+  const id = "a-B_defgh1k";
+  const read = (address: string) => {
+    const video = youtubeVideo(address);
+    return video && `${video.id} ${video.start}`;
+  };
+  for (const address of [
+    `https://www.youtube.com/watch?v=${id}`, `http://youtube.com/watch?v=${id}`, `https://m.youtube.com/watch?app=desktop&v=${id}&list=PL1`,
+    `https://music.youtube.com/watch?v=${id}`, `HTTPS://WWW.YouTube.com/watch?v=${id}`, `https://www.youtube.com/watch/?v=${id}#x`,
+    `https://youtu.be/${id}`, `https://youtu.be/${id}?si=abc`, `https://www.youtube.com/shorts/${id}`, `https://www.youtube.com/live/${id}?feature=share`,
+    `https://www.youtube.com/embed/${id}/`, `https://www.youtube-nocookie.com/embed/${id}`, `https://youtube-nocookie.com/embed/${id}`,
+  ]) assert.equal(read(address), id + " 0", address);
+  for (const [time, seconds] of [
+    ["?t=90", 90], ["?t=90s", 90], ["?t=1m30s", 90], ["?t=1h2m3s", 3723], ["?t=2m", 120], ["?start=45", 45], ["?si=x&t=7", 7], ["#t=90", 90], ["?t=0", 0],
+    ["?t=", 0], ["?t=abc", 0], ["?t=-5", 0], ["?t=1e9", 0], ["?t=" + "9".repeat(400), 0], ["?t=5&autoplay=1%22", 5],
+  ] as const) assert.equal(read(`https://youtu.be/${id}${time}`), `${id} ${seconds}`, time);
+  for (const other of [
+    // The id has 11 characters of its own alphabet
+    "https://youtu.be/short", `https://youtu.be/${id}x`, "https://youtu.be/abc%22defghi", "https://www.youtube.com/watch?v=", "https://www.youtube.com/watch",
+    // Playlists, channels, and the two words of 11 letters that stand where an id would
+    "https://www.youtube.com/playlist?list=PL1234567890", "https://www.youtube.com/@channel", "https://www.youtube.com/channel/UCabcdefghi", "https://www.youtube.com/",
+    "https://www.youtube.com/embed/videoseries?list=PL1", "https://www.youtube.com/embed/live_stream?channel=UC1", `https://www.youtube.com/user/${id}`, `https://youtu.be/a/${id}`,
+    // Hosts that only look like it
+    `https://youtube.com.example.org/watch?v=${id}`, `https://example.org/youtube.com/watch?v=${id}`, `https://notyoutube.com/watch?v=${id}`, `https://youtu.be.example.org/${id}`,
+    `https://youtube.com@example.org/watch?v=${id}`, `https://@youtube.com/watch?v=${id}`, `https://youtube.com\\.example.org/watch?v=${id}`,
+    `https://example.org/?u=https://youtu.be/${id}`, `https://example.org#https://youtu.be/${id}`, `ftp://youtu.be/${id}`, `youtu.be/${id}`, `javascript:https://youtu.be/${id}`,
+  ]) assert.equal(youtubeVideo(other), null, other);
+});
+
+test("YouTube videos: an embed is read as media, a link and a pasted address are not", () => {
+  const address = "https://www.youtube.com/watch?v=abcdefghijk&t=5";
+  assert.deepEqual(findMedia(`話 ![](${address}) と ![講演](<${address}> "題")`).map((r) => [r.kind, r.link, r.alt]), [["youtube", address, ""], ["youtube", address, "講演"]]);
+  assert.deepEqual(findMedia(`${address} [話](${address}) \`![](${address})\` \\![](${address}) ![](https://www.youtube.com/@channel)`), []);
+  assert.equal(stripMedia(`話 ![](${address}) です`, findMedia(`話 ![](${address}) です`)), "話 です");
+  assert.equal(embedsToLinks(`![](${address})`), `![](${address})`);
+  // The text of an embed, without its size
+  assert.deepEqual(["", "講演", "講演|300", "300", "講演\\|300", "a|b"].map(embedText), ["", "講演", "講演", "", "講演", "a|b"]);
+});
+
+test("Embeds: brackets, white space and inline code are read as Obsidian reads them", () => {
+  const read = (text: string) => findEmbeds(text).map((r) => text.slice(r.start, r.end));
+  // A single bracket may stand in the target and the text. The embed ends at the first "]]", and "[[" starts another one
+  for (const one of ["![[メモ#[案] 計画]]", "![[メモ|[下書き] 計画]]", "![[メモ|a]b]]", "![[a[1].png|80]]"]) assert.deepEqual(read(`前 ${one} 後]]`), [one]);
+  assert.deepEqual(read("![[a] と ![[b]]"), ["![[b]]"]);
+  assert.deepEqual(read("![[a|x と ![[b.png]]"), ["![[b.png]]"]);
+  // Full-width, no-break and narrow no-break spaces are part of a path; spaces, tabs and line breaks are not
+  for (const space of ["\u3000", "\u00a0", "\u202f"]) assert.deepEqual(findMedia(`![](図${space}1.png)`).map((r) => r.link), [`図${space}1.png`]);
+  assert.deepEqual(read("![](\ta.md\t'x' ) ![](a b.md)"), ["![](\ta.md\t'x' )"]);
+  // The space before "#" is not part of the path
+  assert.deepEqual(findMedia("![[構成図.png #x]]").map((r) => r.link), ["構成図.png"]);
+  // Inline code ends at a run of backticks of the same length. An escaped backtick, or one without a partner, starts none
+  for (const code of ["`![[a]]`", "``![](b.png)``", "`` ` ![[a]] ` ``", "```![[a]]```", "`` ![[a]] ` `` `b`", "\\`` ![[a]] `", "`a\\` ` ![[a]] `"]) assert.deepEqual(read(code), [], code);
+  for (const stray of ["`` ![[a]] `", "` ![[a]] ``", "\\` ![[a]] `", "`b` ![[a]] `c`", "``` ![[a]] ``", "`c\\` ![[a]] `"]) assert.deepEqual(read(stray), ["![[a]]"], stray);
+});
+
+test("Code fences in tables and quotes end where Markdown ends them", () => {
+  /** The lines that are taken for prose, by number. */
+  const prose = (...lines: string[]) =>
+    mapProseLines(lines.join("\n"), () => "prose")
+      .split("\n")
+      .flatMap((line, i) => (line === "prose" ? [i] : []))
+      .join();
+  assert.equal(prose("> a", "> ```js", "> b", "> ```", "> c"), "0,4");
+  // A line that starts with inline code opens nothing
+  assert.equal(prose("> ```x``` は次", "> a"), "0,1");
+  // Closed only by the same character, at least as long, with nothing after it
+  assert.equal(prose("> ````", "> ```", "> a", "> ````", "> b"), "4");
+  assert.equal(prose("> ```", "> ```js", "> a", "> ~~~", "> `````", "> b"), "5");
+  assert.equal(prose("> ~~~ `a`", "> b", "> ~~~", "> c"), "3");
+  // The quote it stands in ends: so does the fence. A deeper quote inside it is code
+  assert.equal(prose("> > ```", "> > a", "> b", "> c"), "2,3");
+  assert.equal(prose("> ```", "> > ```", "> a", "> ```", "> b"), "4");
+  assert.equal(prose("> > ```", "> ```", "> a", "> ```", "> b"), "4");
+  // Four spaces make it no fence
+  assert.equal(prose("> a", ">     ```", "> b"), "0,1,2");
+  assert.equal(prose("> ```", ">     ```", "> a", ">    ```", "> b"), "4");
+  // In a list item it starts at the item's text and ends with the item
+  assert.equal(prose("> - ```", ">   a", "> ", ">   ```", "> b"), "4");
+  assert.equal(prose("> - ```", ">   a", "> b", "> c"), "2,3");
+  assert.equal(prose("> 10. a", ">     ```", ">     b", ">     ```", "> c"), "0,4");
+  assert.equal(prose("> - a", ">   ```", ">   b", "> c"), "0,3");
+  // After a deeper item ends, the outer one goes on
+  assert.equal(prose("> - a", ">     - b", ">     ```sh", ">     c", ">     ```", ">   d", "> e"), "0,1,5,6");
+  assert.equal(prose("> 1. a", ">    - b", ">      - c", ">      ```", ">      d", ">    e"), "0,1,2,5");
+  assert.equal(mapProseLines("> ````\n> ```\n> https://example.com/a\n> ````\n> https://example.com/b", autolink), "> ````\n> ```\n> https://example.com/a\n> ````\n> <https://example.com/b>");
+});
+
+test("Embeds: long hostile text takes linear time", () => {
+  const fill = (part: string) => part.repeat(Math.ceil(50000 / part.length));
+  const texts = [
+    "![[a", "![a](", "![", "![[a]", "[", "(", "![a](<", "![a](b \"", "![a](b(", "!", "\\", "`", "` ", "`a`![[b]]", "`` ` ", "![[a|1", "![[メモ]]", "![a]",
+  ].map((part) => "![" + fill(part));
+  texts.push("![[a" + "|1".repeat(25000) + "x]]", "![[a" + "|1".repeat(25000) + "]]", "![a" + "|1".repeat(25000) + "x](b)", "![a](b" + " ".repeat(50000), "![[a|" + " ".repeat(50000) + "x]]", "![[a|" + "1".repeat(50000) + "x]]");
+  // Runs of backticks of all lengths
+  texts.push("![[a]]" + Array.from({ length: 300 }, (_, i) => "`".repeat(i + 1)).join(" "));
+  for (const text of texts) {
+    const start = performance.now();
+    embedsToLinks(text);
+    mapProseLines("> " + text, (line) => line);
+    const took = performance.now() - start;
+    assert.ok(took < 500, `${text.slice(0, 20)}: ${Math.round(took)}ms`);
+  }
+});
+
+test("Embeds other than images and videos become links for display only", () => {
+  const cases: [string, string][] = [
+    ["前 ![[メモ]] 後", "前 [[メモ]] 後"],
+    ["![[メモ#見出し]] ![[メモ#^a1]] ![[#見出し]] ![[#^a1]]", "[[メモ#見出し]] [[メモ#^a1]] [[#見出し]] [[#^a1]]"],
+    ["![[資料.pdf#page=3]] ![[話.mp3]] ![[板.canvas]] ![[表.base]] ![[録画.mkv]]", "[[資料.pdf#page=3]] [[話.mp3]] [[板.canvas]] [[表.base]] [[録画.mkv]]"],
+    // A text stays, a size goes
+    ["![[メモ|計画]]", "[[メモ|計画]]"],
+    ["![[図.excalidraw|800]] ![[図.excalidraw|600x400]] ![[メモ|計画|800]]", "[[図.excalidraw]] [[図.excalidraw]] [[メモ|計画]]"],
+    ["| ![[メモ\\|計画]] | ![[メモ\\|800]] | ![[メモ\\|計画\\|80]] |", "| [[メモ\\|計画]] | [[メモ]] | [[メモ\\|計画]] |"],
+    ["![[2026]] ![[メモ|2026 年]]", "[[2026]] [[メモ|2026 年]]"],
+    // The Markdown form
+    ["![計画](notes/a.md) ![計画|300](a.md) ![計画\\|300](a.md)", "[計画](notes/a.md) [計画](a.md) [計画](a.md)"],
+    ["![](notes/Plan%20memo.md) ![300](a.pdf) ![](a.md#見出し)", "[Plan memo](notes/Plan%20memo.md) [a.pdf](a.pdf) [a](a.md#見出し)"],
+    ["![](#見出し%201) ![](#A/B) ![](#^a1)", "[見出し 1](#見出し%201) [A/B](#A/B) [\\^a1](#^a1)"],
+    ["![](a_b%5B1%5D.md) ![](100%.md)", "[a\\_b\\[1\\]](a_b%5B1%5D.md) [100\\%](100%.md)"],
+    ['![](<my notes/a b.md> "題") ![x](a.md \'題\') ![](報告%20(1).pdf)', '[a b](<my notes/a b.md> "題") [x](a.md \'題\') [報告 (1).pdf](報告%20(1).pdf)'],
+    ["![図 [1]](a.md)", "[図 [1]](a.md)"],
+    ["![[メモ#[案] 計画]] ![[メモ|[下書き] 計画|80]]", "[[メモ#[案] 計画]] [[メモ|[下書き] 計画]]"],
+    ["![[メモ|80|x]] ![[メモ\\|80\\|x3]]", "[[メモ|80|x]] [[メモ\\|80\\|x3]]"],
+    // Beside an image, and right after a "!", which must not make an embed again
+    ["![[メモ]]![[a.png]]![[資料.pdf]]", "[[メモ]]![[a.png]][[資料.pdf]]"],
+    ["必読!![[メモ]] \\!![[メモ]] !![x](a.md)", "必読\\![[メモ]] \\![[メモ]] \\![x](a.md)"],
+    ["\\\\![[メモ]]", "\\\\[[メモ]]"],
+  ];
+  for (const [text, shown] of cases) {
+    assert.equal(embedsToLinks(text), shown);
+    // Nothing is left to rewrite
+    assert.equal(embedsToLinks(shown), shown);
+  }
+  for (const same of [
+    "![[a.png]] ![[a.PNG|200]] ![](photo%20(1).png) ![](b.mp4#t=3)",
+    "![](https://example.com/badge) ![x](https://example.com/a.png) ![](data:image/png;base64,AA==) ![](mailto:a@example.com)",
+    "`![[メモ]]` ``![](a.md)`` と書く",
+    "\\![[メモ]] \\![x](a.md)",
+    "![[]] ![]()",
+    "[[メモ]] [計画](a.md) 必読! [[メモ]]",
+    "ただの文!",
+    "",
+  ]) {
+    assert.equal(embedsToLinks(same), same);
+  }
 });
 
 test("Bare addresses become autolinks for display only", () => {
@@ -671,6 +825,8 @@ test("Bare addresses become autolinks for display only", () => {
     assert.equal(autolink(same), same);
   }
   assert.equal(autolink("[公式](https://example.com/a) と https://example.com/b"), "[公式](https://example.com/a) と <https://example.com/b>");
+  // Brackets in a link do not end it
+  assert.equal(autolink("[[a#[b] https://example.com/a]]"), "[[a#[b] https://example.com/a]]");
   // Tables and quotes are handled line by line. Nothing inside a code fence changes
   assert.equal(
     mapProseLines("> https://example.com/a\n> ```\n> https://example.com/b\n> ```\n> mailto:a@example.com", autolink),
@@ -1601,6 +1757,12 @@ test("Export names: the note's name for the whole map, 'note name - node text' f
   // Multiple lines (code, quotes, tables) use the first line. If no text remains, just the note's name
   assert.equal(exportName("検討メモ", "> 引用\n> 2 行目"), "検討メモ - 引用");
   assert.equal(exportName("検討メモ", "![[構成図.png]]"), "検討メモ");
+  // Any other embed reads as the link the map shows for it
+  assert.equal(exportName("検討メモ", "まず ![[計画メモ]] を見る ![[構成図.png]]"), "検討メモ - まず 計画メモ を見る");
+  assert.equal(exportName("検討メモ", "![[図.excalidraw|800]] と ![[計画メモ|計画]]"), "検討メモ - 図.excalidraw と 計画");
+  assert.equal(exportName("検討メモ", "![[計画メモ|[案] 計画]] と [[計画メモ#[案] 費用]]"), "検討メモ - _案_ 計画 と 計画メモ__案_ 費用");
+  assert.equal(exportName("検討メモ", "講演 ![題](https://youtu.be/abcdefghijk) の話"), "検討メモ - 講演 の話");
+  assert.equal(exportName("検討メモ", "![計画](a.md) と ![](notes/plan_memo%20(1).md)"), "検討メモ - 計画 と plan_memo (1)");
 });
 
 test("Export resolution: normally 2x; a large map is fitted within the limits", () => {

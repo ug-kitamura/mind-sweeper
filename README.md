@@ -44,7 +44,13 @@ The picture above shows the following note (`Book club prep.md`) opened as a map
 
 ## Demo
 
+<div hidden style="display:none">
+
 https://github.com/user-attachments/assets/ce3d4bef-7f49-4013-bf5f-8b140c05fa09
+
+</div>
+
+<video src="https://raw.githubusercontent.com/ug-kitamura/mind-sweeper/HEAD/assets/demo.mp4" controls preload="metadata" poster="https://raw.githubusercontent.com/ug-kitamura/mind-sweeper/HEAD/assets/screenshot.png" width="100%"></video>
 
 ## Installation
 
@@ -143,11 +149,13 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 
 - Type `[[` while editing to get suggestions of note names. Choose with `↑` `↓` and insert with `Enter`.
 - Click a link on the map to open that note. Text that starts with `https://…` can be opened with a click too.
+- A note or a file embedded with `![[name]]` that is not an image or a video is shown as a link. Its content is not shown on the map.
 - Drop a note or a file from Obsidian's file list onto a node to add a child node with a link to that file (`[[name]]`). Images and videos are shown as thumbnails. The file is not copied.
 
 ### Images and videos
 
 - An image or video written in a node (`![[figure.png]]`) is shown as a small thumbnail. Click it to see it large; `←` `→` switch to the previous and next image, and `Ctrl+wheel` changes the size.
+- A YouTube video written with a `!` in front (`![](https://www.youtube.com/watch?v=…)`) is shown as a thumbnail too. Click it, then ▶, to play it. If YouTube does not allow a video to be played there, it opens in your browser instead.
 - Drop an image or video file from your computer onto a node to copy it into the same folder as the note (or the folder chosen in the setting "Location for imported images and videos") and add it as a child of that node. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
 - Files that are not images or videos (such as PDFs) can be dropped or pasted in the same way: the file is copied into the same folder as the note, and a node with a link to it (`[[paper.pdf]]`) is added.
 - A file that is already in the vault is not copied. The node points to that file as it is.
@@ -280,7 +288,7 @@ The detailed rules (such as the cases in which a kind is changed automatically) 
 
 ## Files and network use
 
-- This plugin does not send the content of your notes or any usage data anywhere. The only network access happens when a note embeds an image or video at an outside address, like `![](https://…)`. In that case the image or video is loaded from that address to show it on the map.
+- This plugin does not send the content of your notes or any usage data anywhere. The only network access happens when a note embeds an image or video at an outside address, like `![](https://…)`. In that case the image or video is loaded from that address to show it on the map (and once more when you export the map). For a YouTube video embedded this way, only the picture of the video is loaded from YouTube when the map shows it, and again in a larger size when you click it. YouTube's player is loaded only when you press ▶ in the enlarged view.
 - Files outside the vault are read only when you drop or paste an outside file (an image, a video or any other file) onto the map. The file is copied into the same folder as the note, or, for an image or a video, into the folder chosen in the setting "Location for imported images and videos".
 - Files are written outside the vault only when you set "Export location" to "Ask every time" and choose a place outside the vault.
 - Copy, cut and paste read and write the clipboard.

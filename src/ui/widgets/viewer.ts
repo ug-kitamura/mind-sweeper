@@ -1,6 +1,7 @@
-import type { MediaKind } from "../../domain/media";
+import { MediaKind, YouTubeVideo, youtubeVideo } from "../../domain/media";
 import type { StringKey } from "../rules/i18n";
 import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
+import { loadPicture, watchPlayer, youtubePlayer } from "./youtube";
 
 export interface ViewerItem {
   url: string;
@@ -33,9 +34,13 @@ export class MediaViewer {
   private caption: HTMLElement | null = null;
   private items: ViewerItem[] = [];
   private index = 0;
-  /** Toggles play and pause of the video shown. null if it is not a video. */
+  /** Toggles play and pause of the video shown (one at YouTube is only started). null if it is not a video. */
   private toggleVideo: (() => void) | null = null;
   private playObserver: ResizeObserver | null = null;
+  /** The videos (by id) that YouTube's player could not play. Kept while the map is open. */
+  private refused = new Set<string>();
+  /** Ends the watching of YouTube's player. */
+  private stopWatching: (() => void) | null = null;
   /**
    * Pictures kept ready, by display URL: the previous and the next of the one shown, read and decoded ahead,
    * and the picture that is or was shown. Switching puts the kept element on the screen instead of loading the file again.
@@ -133,8 +138,10 @@ export class MediaViewer {
     if (e.key === "Escape") this.close();
     else if (e.key === "ArrowLeft") this.step(-1);
     else if (e.key === "ArrowRight") this.step(1);
-    else if (e.key === " " && this.toggleVideo) this.toggleVideo();
-    else return false;
+    else if (e.key === " " && this.toggleVideo) {
+      // Held down, it counts once
+      if (!e.repeat) this.toggleVideo();
+    } else return false;
     e.preventDefault();
     return true;
   }
@@ -174,7 +181,7 @@ export class MediaViewer {
    * Scales the ▶ at the center of a video with the video's visible size. The circle's diameter is 16% of the shorter side, at least 24px.
    * It is decided from the video's size, however the size changed (Ctrl + wheel, window size, loading).
    */
-  private watchPlaySize(frame: HTMLElement, video: HTMLVideoElement): void {
+  private watchPlaySize(frame: HTMLElement, video: HTMLElement): void {
     const sync = () => {
       const rect = video.getBoundingClientRect();
       const side = Math.min(rect.width, rect.height);
@@ -194,6 +201,9 @@ export class MediaViewer {
     this.toggleVideo = null;
     this.playObserver?.disconnect();
     this.playObserver = null;
+    this.stopWatching?.();
+    this.stopWatching = null;
+    this.stage?.querySelector("iframe")?.remove();
     const video = this.stage?.querySelector("video");
     if (!video) return;
     video.pause();
@@ -239,53 +249,94 @@ export class MediaViewer {
     }
   }
 
+  /**
+   * Lays a ▶ over a video. Opening alone does not play: the ▶, a click on the video and Space call start, and the ▶ goes when it says
+   * that the video plays. After that a click is left to the video's own controls, and Space calls again.
+   */
+  private withPlay(video: HTMLElement, start: (clicks: number) => boolean, again: () => void): HTMLElement {
+    const frame = this.doc.createElement("div");
+    frame.className = "mind-sweeper-viewer-frame";
+    const play = this.doc.createElement("button");
+    play.type = "button";
+    play.className = "mind-sweeper-viewer-play";
+    play.dataset.key = "play";
+    play.setAttribute("aria-label", this.host.t("viewerPlay"));
+    setSvg(play, lineIcon(TOOL_SVG.play));
+    let started = false;
+    // clicks: 2 for the second click of a double-click
+    const begin = (clicks = 1) => {
+      if (started || !start(clicks)) return;
+      started = true;
+      play.remove();
+    };
+    play.addEventListener("click", (e) => {
+      e.stopPropagation();
+      begin(e.detail);
+      this.el?.focus({ preventScroll: true });
+    });
+    video.addEventListener("click", (e) => begin(e.detail));
+    this.toggleVideo = () => (started ? again() : begin());
+    frame.append(video, play);
+    this.watchPlaySize(frame, video);
+    return frame;
+  }
+
+  /**
+   * Puts YouTube's player into the box of the picture. When it cannot play, the browser opens by itself and the picture is back; from then
+   * on ▶ opens the browser at once (a window that opens without a press may be blocked). false when there is no player.
+   */
+  private playYouTube(item: ViewerItem, video: YouTubeVideo, box: HTMLElement, clicks: number): boolean {
+    const browse = () => this.doc.defaultView?.open(item.url, "_blank", "noopener");
+    if (this.refused.has(video.id)) {
+      if (clicks < 2) browse();
+      return false;
+    }
+    const player = youtubePlayer(this.doc, video, item.name);
+    box.replaceChildren(player);
+    this.stopWatching = watchPlayer(player, () => {
+      this.refused.add(video.id);
+      this.show();
+      this.el?.focus({ preventScroll: true });
+      browse();
+    });
+    return true;
+  }
+
   private show(): void {
     const item = this.items[this.index];
-    if (!this.stage || !this.caption || !item) return;
+    if (!this.el || !this.stage || !this.caption || !item) return;
     this.stopVideo();
+    // The place of the buttons on a narrow screen depends on it (styles.css)
+    this.el.dataset.kind = item.kind;
     this.stage.textContent = "";
-    let media: HTMLImageElement | HTMLVideoElement;
+    let media: HTMLElement;
     let shown: HTMLElement;
-    /** The picture shown, when it is not a video. */
+    /** The picture shown, also that of a video at YouTube. */
     let picture: HTMLImageElement | null = null;
+    const youtube = item.kind === "youtube" ? youtubeVideo(item.url) : null;
     if (item.kind === "video") {
-      // Opening alone does not play. A ▶ is shown over the first frame, and pressing it plays
-      const frame = this.doc.createElement("div");
-      frame.className = "mind-sweeper-viewer-frame";
       const video = this.doc.createElement("video");
       video.playsInline = true;
       video.preload = "metadata";
       video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
-      const play = this.doc.createElement("button");
-      play.type = "button";
-      play.className = "mind-sweeper-viewer-play";
-      play.dataset.key = "play";
-      play.setAttribute("aria-label", this.host.t("viewerPlay"));
-      setSvg(play, lineIcon(TOOL_SVG.play));
-      let started = false;
+      const run = () => void video.play().catch(() => undefined);
       const start = () => {
-        if (started) return;
-        started = true;
-        play.remove();
         video.controls = true;
-        void video.play().catch(() => undefined);
+        run();
+        return true;
       };
-      play.addEventListener("click", (e) => {
-        e.stopPropagation();
-        start();
-        this.el?.focus({ preventScroll: true });
-      });
-      // Clicks after playback has started are left to the native controls
-      video.addEventListener("click", () => start());
-      this.toggleVideo = () => {
-        if (!started) start();
-        else if (video.paused) void video.play().catch(() => undefined);
-        else video.pause();
-      };
-      frame.append(video, play);
-      this.watchPlaySize(frame, video);
       media = video;
-      shown = frame;
+      shown = this.withPlay(video, start, () => (video.paused ? run() : video.pause()));
+    } else if (youtube) {
+      // The box keeps its size when the player takes the place of the picture
+      const box = this.doc.createElement("div");
+      picture = this.doc.createElement("img");
+      picture.alt = "";
+      picture.draggable = false;
+      loadPicture(picture, youtube, ["maxresdefault", "mqdefault"]);
+      box.appendChild(picture);
+      media = box;
+      shown = this.withPlay(box, (clicks) => this.playYouTube(item, youtube, box, clicks), () => undefined);
     } else {
       const img = this.ready.get(item.url) ?? this.makeImage(item);
       this.ready.set(item.url, img);

@@ -36,22 +36,26 @@ const LISTEN = [
 const LISTEN_EVERY = 250;
 const LISTEN_TRIES = 60;
 
-/** YouTube's player, which starts to play by itself. */
-export function youtubePlayer(doc: Document, video: YouTubeVideo, name: string): HTMLIFrameElement {
-  const frame = doc.createElement("iframe");
-  frame.title = name;
-  frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-  frame.allowFullscreen = true;
-  // The player refuses a page that does not say where it is from ("Error 153")
-  frame.referrerPolicy = "strict-origin-when-cross-origin";
+/** Puts YouTube's player, which starts to play by itself, into a box. */
+export function youtubePlayer(box: HTMLElement, video: YouTubeVideo, name: string): HTMLIFrameElement {
   // playsinline: without it an iPhone leaves the viewer for its own full screen. enablejsapi and origin: it may tell this page its errors.
   // The origin is the window's (a pop-out window has the main window's, but no address of its own). A file has none
-  const origin = doc.defaultView?.origin ?? "null";
-  frame.src =
+  const origin = box.ownerDocument.defaultView?.origin ?? "null";
+  const src =
     `${PLAYER_ORIGIN}/embed/${video.id}?autoplay=1&playsinline=1&enablejsapi=1` +
     (origin === "null" ? "" : `&origin=${encodeURIComponent(origin)}`) +
     (video.start ? `&start=${video.start}` : "");
-  return frame;
+  // All at once: on the page without its address, it would load an empty page first
+  return box.createEl("iframe", {
+    attr: {
+      title: name,
+      allow: "autoplay; encrypted-media; fullscreen; picture-in-picture",
+      allowfullscreen: "",
+      // The player refuses a page that does not say where it is from ("Error 153")
+      referrerpolicy: "strict-origin-when-cross-origin",
+      src,
+    },
+  });
 }
 
 /** The name of the event that a message of the player tells. The text is another site's: nothing else is taken from it. */

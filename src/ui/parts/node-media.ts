@@ -7,6 +7,7 @@ import type { ResourcePort } from "../ports/host";
 import type { CommandsPort, InputPort, MediaItem, ThumbsPort } from "../ports/parts";
 import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
+import { replaceMarks } from "../widgets/dom";
 import { TOOL_SVG, lineIcon, setSvg } from "../widgets/icon-svg";
 import { MediaViewer, ViewerItem } from "../widgets/viewer";
 import { loadPicture } from "../widgets/youtube";
@@ -34,6 +35,23 @@ const FRAME_RETRY_MS = [0, 50, 200, 1000];
 function itemOf(ref: MediaRef, url: string): MediaItem {
   const name = ref.kind === "youtube" ? embedText(ref.alt ?? "") || "YouTube" : mediaName(ref.link);
   return { link: ref.link, url, kind: ref.kind, name };
+}
+
+/** Paints a picture on a new canvas, in that size. One that stays empty is removed, and the answer is false. */
+function paint(canvas: HTMLCanvasElement, picture: HTMLImageElement | ImageBitmap, width: number, height: number): boolean {
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  try {
+    if (context && width && height) {
+      context.drawImage(picture, 0, 0);
+      return true;
+    }
+  } catch {
+    // Removed below
+  }
+  canvas.remove();
+  return false;
 }
 
 export class NodeMedia implements ThumbsPort {
@@ -113,44 +131,25 @@ export class NodeMedia implements ThumbsPort {
   /** Draws a thumbnail. Videos (also those at YouTube) and gifs do not play; a ▶ is laid over them. */
   draw(el: HTMLElement, items: MediaItem[]): void {
     el.textContent = "";
-    items.forEach((item, i) => el.appendChild(this.makeThumb(item, i)));
+    items.forEach((item, i) => this.makeThumb(el, item, i));
   }
 
   /** Swaps the placeholders inside tables and quotes for thumbnails. */
   placeIn(el: HTMLElement, items: MediaItem[]): void {
-    const doc = this.stage.root.ownerDocument;
-    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const texts: Text[] = [];
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if ((n.nodeValue ?? "").includes("\uE000")) texts.push(n as Text);
-    }
-    for (const text of texts) {
-      const value = text.nodeValue ?? "";
-      const parts = doc.createDocumentFragment();
-      let at = 0;
-      for (const m of value.matchAll(THUMB_MARK)) {
-        const item = items[Number(m[1])];
-        if (!item) continue;
-        parts.append(value.slice(at, m.index), this.makeThumb(item, Number(m[1])));
-        at = m.index + m[0].length;
-      }
-      parts.append(value.slice(at));
-      text.replaceWith(parts);
-    }
+    replaceMarks(el, THUMB_MARK, (n) => {
+      const item = items[n];
+      return item ? (at) => this.makeThumb(at, item, n) : null;
+    });
   }
 
-  private makeThumb(item: MediaItem, i: number): HTMLElement {
-    const doc = this.stage.root.ownerDocument;
-    const thumb = doc.createElement("div");
-    thumb.className = "mind-sweeper-thumb";
+  private makeThumb(parent: HTMLElement, item: MediaItem, i: number): void {
+    const thumb = parent.createDiv({ cls: "mind-sweeper-thumb", attr: { "aria-label": item.name } });
     thumb.dataset.kind = item.kind;
     thumb.dataset.index = String(i);
-    thumb.setAttribute("aria-label", item.name);
-    const copy = this.paintCopy(item.url);
-    if (copy) {
-      thumb.appendChild(copy);
+    if (this.paintCopy(thumb, item.url)) {
+      // Nothing to load
     } else if (item.kind === "video") {
-      const video = doc.createElement("video");
+      const video = thumb.createEl("video");
       video.muted = true;
       video.preload = "metadata";
       video.playsInline = true;
@@ -165,9 +164,8 @@ export class NodeMedia implements ThumbsPort {
         },
         { once: true },
       );
-      thumb.appendChild(video);
     } else {
-      const img = doc.createElement("img");
+      const img = thumb.createEl("img");
       img.alt = item.name;
       img.draggable = false;
       // The copy is made from the file itself: one made from this element could not be read back, and the export would leave it out
@@ -175,52 +173,27 @@ export class NodeMedia implements ThumbsPort {
       if (item.kind === "motion") {
         // Once a gif loads, its first frame is copied to a canvas to make a still thumbnail
         img.addEventListener("load", () => {
-          const canvas = doc.createElement("canvas");
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
-          const context = canvas.getContext("2d");
-          if (!context || !canvas.width || !canvas.height) return;
-          try {
-            context.drawImage(img, 0, 0);
-          } catch {
-            return;
-          }
-          img.replaceWith(canvas);
+          // The canvas took its place already
+          if (img.parentElement !== thumb) return;
+          if (paint(thumb.createEl("canvas", { prepend: true }), img, img.naturalWidth, img.naturalHeight)) img.remove();
         });
       }
       const video = item.kind === "youtube" ? youtubeVideo(item.link) : null;
       // Without its picture (offline, a video that was removed) the frame stays, which has a size of its own (styles.css)
       if (video) loadPicture(img, video, ["mqdefault"]);
       else img.src = item.url;
-      thumb.appendChild(img);
     }
-    if (item.kind !== "image") {
-      const play = doc.createElement("span");
-      play.className = "mind-sweeper-thumb-play";
-      setSvg(play, lineIcon(TOOL_SVG.play));
-      thumb.appendChild(play);
-    }
-    return thumb;
+    if (item.kind !== "image") setSvg(thumb.createSpan("mind-sweeper-thumb-play"), lineIcon(TOOL_SVG.play));
   }
 
-  /** A canvas painted from the reduced copy of that thumbnail. null if there is no copy (the thumbnail is then loaded the usual way). */
-  private paintCopy(url: string): HTMLCanvasElement | null {
+  /** Puts a canvas painted from the reduced copy of that picture into a thumbnail. false if there is no copy (it is then loaded the usual way). */
+  private paintCopy(thumb: HTMLElement, url: string): boolean {
     const copy = this.copies.get(url);
-    if (!copy) return null;
-    const canvas = this.stage.root.ownerDocument.createElement("canvas");
-    canvas.width = copy.width;
-    canvas.height = copy.height;
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    try {
-      context.drawImage(copy, 0, 0);
-    } catch {
-      return null;
-    }
+    if (!copy || !paint(thumb.createEl("canvas"), copy, copy.width, copy.height)) return false;
     // Used just now
     this.copies.delete(url);
     this.copies.set(url, copy);
-    return canvas;
+    return true;
   }
 
   /** The file of an image embed, as something a copy can be made from. null for outside addresses and files not found. */

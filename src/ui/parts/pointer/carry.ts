@@ -40,13 +40,11 @@ export class Carry {
       // Of several nodes that are carried, some can be far outside the pane
       to.drawn.draw(id);
     }
-    const label = stage.root.ownerDocument.createElement("div");
-    label.className = "mind-sweeper-ghost";
+    const text = (node.text.split("\n")[0] || to.t("untitled")) + (ids.length > 1 ? "  +" + (ids.length - 1) : "");
+    const label = stage.root.createDiv({ cls: "mind-sweeper-ghost", text });
     label.classList.toggle("is-touch", this.how.dropBy === "label");
     // A label that chooses the place is drawn at the zoom of the map, as the nodes are
     if (this.how.dropBy === "label") label.style.setProperty("--mind-sweeper-label-scale", String(to.viewport.scale));
-    label.textContent = (node.text.split("\n")[0] || to.t("untitled")) + (ids.length > 1 ? "  +" + (ids.length - 1) : "");
-    stage.root.appendChild(label);
     this.label = label;
   }
 

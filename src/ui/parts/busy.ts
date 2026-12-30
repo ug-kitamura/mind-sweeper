@@ -102,17 +102,10 @@ export class Busy implements BusyPort {
 
   private show(): void {
     if (this.el) return;
-    const doc = this.stage.root.ownerDocument;
-    this.el = doc.createElement("div");
-    this.el.className = "mind-sweeper-busy";
-    this.el.setAttribute("role", "status");
-    this.el.setAttribute("aria-label", this.to.t("busy"));
-    const ring = doc.createElement("div");
-    ring.className = "mind-sweeper-busy-ring";
-    this.el.appendChild(ring);
+    this.el = this.stage.root.createDiv({ cls: "mind-sweeper-busy", attr: { role: "status", "aria-label": this.to.t("busy") } });
+    this.el.createDiv("mind-sweeper-busy-ring");
     // The press that lands on it does not take the focus from the map either
     shield(this.el, true);
-    this.stage.root.appendChild(this.el);
   }
 
   private stopWaiting(): void {

@@ -22,6 +22,7 @@ const AREAS = [
   "media",
   "view",
   "export",
+  "other-window",
   "english",
   "touch-view",
   "touch-header",

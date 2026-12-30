@@ -26,13 +26,11 @@ export function drawTextMarks(holder: HTMLElement, clip: HTMLElement, ranges: re
       const right = Math.min(rect.right, box.right);
       const bottom = Math.min(rect.bottom, box.bottom);
       if (right - left < 0.5 || bottom - top < 0.5) continue;
-      const mark = holder.ownerDocument.createElement("div");
-      mark.className = MARK_CLASS;
+      const mark = holder.createDiv(MARK_CLASS);
       mark.style.left = `${(left - base.left) / zoom - holder.clientLeft}px`;
       mark.style.top = `${(top - base.top) / zoom - holder.clientTop}px`;
       mark.style.width = `${(right - left) / zoom}px`;
       mark.style.height = `${(bottom - top) / zoom}px`;
-      holder.appendChild(mark);
       holder.classList.add(HOLDER_CLASS);
     }
   }

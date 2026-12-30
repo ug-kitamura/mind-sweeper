@@ -40,6 +40,12 @@ const EDITOR_WRITERS = {
 const DEVICE_KINDS = ["desktop", "tablet", "phone"];
 const DEVICE_TABLE = "src/ui/rules/device.ts";
 const PLATFORM_READER = "src/obsidian/device.ts";
+/** What makes an element without Obsidian's helpers. It is not used: the element is made with a helper, from the node it goes into. */
+const BARE_DOM = ["createElement", "createElementNS", "createDocumentFragment"];
+/** The helpers Obsidian adds to the nodes. A function of our own by such a name would look like one, to the reader and to the community review. */
+const DOM_HELPERS = ["createEl", "createDiv", "createSpan", "createSvg", "createFragment"];
+/** The names a window goes by in the source. Its helpers are the global ones, which know no parent. */
+const WINDOWS = ["window", "globalThis", "activeWindow", "defaultView", "win"];
 /** Earlier prefixes of CSS classes and variables. It is `mind-sweeper-` now. They must not remain in source or styles. */
 const OLD_PREFIX = /(^|[^a-z])hmm-/;
 const STYLES = "styles.css";
@@ -140,6 +146,39 @@ function reportDevice(file, source) {
   visit(source);
 }
 
+/** Whether a call is of a global helper: `createDiv()` on its own, or on a window. */
+function callsGlobalHelper(node) {
+  if (!ts.isCallExpression(node)) return false;
+  const callee = ts.skipOuterExpressions(node.expression);
+  if (ts.isIdentifier(callee)) return DOM_HELPERS.includes(callee.text);
+  if (!ts.isPropertyAccessExpression(callee) || !DOM_HELPERS.includes(callee.name.text)) return false;
+  const of = ts.skipOuterExpressions(callee.expression);
+  return WINDOWS.includes((ts.isPropertyAccessExpression(of) ? of.name : of).text);
+}
+
+/**
+ * Reports the browser's own ways to make an element (also taken out of the document by name), a call of a global helper, and anything
+ * declared or set by the name of a helper.
+ */
+function reportDom(file, source) {
+  const visit = (node) => {
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && BARE_DOM.includes(node.text)) {
+      report(file, lineIn(source, node), "dom", `${node.text} is not used. Call Obsidian's helper on the node the element goes into (parent.createDiv(…), createEl, createSpan, createSvg)`);
+    }
+    if (callsGlobalHelper(node)) {
+      report(file, lineIn(source, node), "dom", "a global helper is not used: in which window it makes the element is not known. Call it on the node the element goes into");
+    }
+    const reads = ts.isPropertyAccessExpression(node);
+    const sets = ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left);
+    const name = sets ? node.left.name : reads ? null : node.name;
+    if (name && DOM_HELPERS.includes(name.text)) {
+      report(file, lineIn(source, node), "dom", `${name.text} is the name of a helper of Obsidian. Nothing of our own is called that`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+}
+
 /** The file a relative import points to. null for anything outside src or not found. */
 function resolveImport(from, spec) {
   const base = posix.join(posix.dirname(from), spec);
@@ -181,6 +220,7 @@ for (const file of files) {
 
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.ES2020, true);
   reportDevice(file, source);
+  reportDom(file, source);
   for (const { spec, line, typeOnly, names } of importsOf(source)) {
     if (!spec.startsWith(".")) {
       const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];

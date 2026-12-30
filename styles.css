@@ -35,6 +35,15 @@
   cursor: grabbing;
 }
 
+/* The copy of a branch that an export makes its picture from (parts/exporter.ts). It lies over the map and is not seen. The picture is made
+   of what is inside it: `visibility` would be inherited there, and with `display: none` nothing in it would have a size */
+.mind-sweeper-root.mind-sweeper-export-copy {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .mind-sweeper-world {
   position: absolute;
   left: 0;

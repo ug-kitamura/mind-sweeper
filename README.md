@@ -44,7 +44,13 @@ The picture above shows the following note (`Book club prep.md`) opened as a map
 
 ## Demo
 
+<div hidden style="display:none">
+
 https://github.com/user-attachments/assets/ce3d4bef-7f49-4013-bf5f-8b140c05fa09
+
+</div>
+
+<video src="https://raw.githubusercontent.com/ug-kitamura/mind-sweeper/HEAD/assets/demo.mp4" controls preload="metadata" poster="https://raw.githubusercontent.com/ug-kitamura/mind-sweeper/HEAD/assets/screenshot.png" width="100%"></video>
 
 ## Installation
 

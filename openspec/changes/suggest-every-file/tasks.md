@@ -11,5 +11,5 @@
 - [x] 9 Long names wrap; the list stays off the line being typed and scrolls when there is little room, with interaction tests (desktop, phone, wheel, `↓`)
 - [x] 10 `linkTo` never gives an empty link text, with a test of the Markdown link form; test of an image chosen inside `![[]]`
 - [x] 11 Documents for 9 and 10: `docs/design-notes.md`, `docs/verification.md`, `docs/backlog.md` (names with `#` and the like)
-- [ ] 12 Checks pass again; second review
-- [ ] 13 Sync the specs and archive this change
+- [x] 12 Checks pass again; second review
+- [x] 13 Sync the specs and archive this change

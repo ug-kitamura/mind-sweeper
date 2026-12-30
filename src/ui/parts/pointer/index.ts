@@ -70,7 +70,7 @@ export class Pointer {
 
   down(e: PointerEvent): void {
     const target = e.target as HTMLElement;
-    const field = target.closest(".mind-sweeper-field, .mind-sweeper-suggest");
+    const field = target.closest(".mind-sweeper-field");
     const node = field ? null : this.stage.nodeFrom(target);
     const place = field ? "field" : node ? "node" : "background";
     const does = onPress({ button: e.button, place, presenting: this.stage.editor.readOnly });

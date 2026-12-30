@@ -75,7 +75,7 @@ Whether a node is drawn MUST NOT change the places and sizes of nodes, the bound
 - **THEN** the layout is run again with their new sizes
 
 ### Requirement: An action on the map restyles only what it is about
-Pressing, dragging and letting go the background or a node, moving the pointer over nodes, selecting, editing, the focus entering or leaving the map, and opening a menu or the search MUST NOT make the browser work out the style of every node again. On a map of about 8,000 shown nodes at 100%, each of these MUST restyle fewer than 1,000 elements in any one pass. What is seen MUST stay as described elsewhere.
+Pressing, dragging and letting go the background or a node, moving the pointer over nodes, selecting, editing, the focus entering or leaving the map, and opening a menu or the search MUST NOT make the browser work out the style of every node again. On a map of about 8,000 shown nodes, at 100% in a pane of 1400x820, each MUST restyle fewer than 1,000 elements in any one pass; dragging grows with the nodes drawn, not with the nodes shown. What is seen MUST stay as described elsewhere.
 
 #### Scenario: The background is grabbed at once
 - **WHEN** the background of a note of several thousand nodes, unfolded with "Expand all" and shown at 100%, is pressed with the mouse, moved and let go, with the focus in the map before or not

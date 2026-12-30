@@ -6,21 +6,6 @@
   overflow: hidden;
 }
 
-/* How much of the pane's bottom Obsidian's bar covers on a phone (written on the pane by the view). Not inherited except by the root and by
-   what uses it: the bar goes and comes with the keyboard, and an inherited value would have the style of every node worked out again */
-@property --mind-sweeper-bottom-inset {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-.mind-sweeper-root,
-.mind-sweeper-history,
-.mind-sweeper-edit-buttons,
-.mind-sweeper-toasts {
-  --mind-sweeper-bottom-inset: inherit;
-}
-
 .mind-sweeper-root {
   /* The width of one line. em is relative to the node's font size (one full-width character is 1em). Overridden from the settings */
   --mind-sweeper-node-max-width: 50em;
@@ -58,6 +43,9 @@
   /* The hand that grabs is on the root (above) and is inherited. It ends here: nothing in the world uses it, and otherwise the browser
      works out the style of every node again, each time the background is grabbed or let go */
   cursor: grab;
+  /* The same for how much of the pane's bottom Obsidian's bar covers on a phone: it changes on the pane as the keyboard comes and goes.
+     It must be `initial`: with a value of its own here (`0px`) every node was still worked out again */
+  --mind-sweeper-bottom-inset: initial;
 }
 
 .mind-sweeper-root.is-loading .mind-sweeper-world {

@@ -137,7 +137,7 @@ module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote,
       assert.ok(shown > 8000, "nodes: " + shown);
       const few = async (name, fn, wait) => {
         const count = await restyled(page, fn, wait);
-        assert.ok(count > 0 && count < 1000, `${name}: ${count} elements in one style pass, of a map of ${shown} nodes`);
+        assert.ok(count < 1000, `${name}: ${count} elements in one style pass, of a map of ${shown} nodes`);
       };
       const bottom = () => page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-history")).bottom);
       const lifted = await bottom();

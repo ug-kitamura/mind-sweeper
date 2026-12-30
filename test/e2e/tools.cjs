@@ -403,6 +403,8 @@ module.exports = async ({ page, browser, errors, url }) => {
   /**
    * The largest number of elements whose style the browser worked out in one pass while fn ran (from a trace of the browser). It is a count
    * of the elements it visited, not a time, so it is the same on every run and every machine.
+   * It fails when there was no pass at all, so that an action the trace has missed does not count as a cheap one. For an action that may
+   * restyle nothing, `alsoOne` in fn makes a pass over one element.
    */
   const restyled = async (p, fn, wait = 300) => {
     await browser.startTracing(p, { categories: ["devtools.timeline"] });
@@ -414,8 +416,15 @@ module.exports = async ({ page, browser, errors, url }) => {
       trace = await browser.stopTracing();
     }
     const passes = JSON.parse(trace.toString()).traceEvents.filter((e) => e.name === "UpdateLayoutTree" && e.ph === "X");
-    return Math.max(0, ...passes.map((e) => e.args.elementCount));
+    const count = Math.max(0, ...passes.map((e) => e.args.elementCount));
+    assert.ok(count > 0, "the trace has a style pass: " + passes.length);
+    return count;
   };
+  const alsoOne = (p) =>
+    p.evaluate(() => {
+      const { style } = document.body;
+      style.outlineOffset = style.outlineOffset === "1px" ? "2px" : "1px";
+    });
   /** A note of about `count` nodes: chapters with sections, items and sub-items (as `?big=` of the harness). `change` can replace a line by its text. */
   const bigNote = (count, change = {}) => {
     const lines = [];
@@ -616,5 +625,6 @@ module.exports = async ({ page, browser, errors, url }) => {
     bigNote,
     drawnOn,
     restyled,
+    alsoOne,
   };
 };

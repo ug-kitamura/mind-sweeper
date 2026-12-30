@@ -27,7 +27,7 @@
 
 ## 5. Finish
 
-- [ ] 5.1 Review (the findings of the first one are fixed: below)
+- [x] 5.1 Three independent reviews (their findings are fixed: below)
 - [x] 5.1.1 "Fit to view" while the spinner shows fits the map that appears (`commands.ts`, `viewport.ts`)
 - [x] 5.1.2 The field of a node that is not placed yet takes the focus (`styles.css`)
 - [x] 5.1.3 Keys outside the map go on (`keyboard.ts`, `mind-map.ts`)

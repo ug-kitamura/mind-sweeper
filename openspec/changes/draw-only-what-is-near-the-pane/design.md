@@ -47,7 +47,7 @@ Compared with main by `compare-builds.cjs`, step by step over the interaction te
 ## Goals
 
 - On the harness above, a step of panning or zooming at 100% takes less than a third of the main-thread time it takes on main (measured, not asserted in a test with a fixed number of milliseconds; a test asserts the structure: how many nodes are drawn).
-- In the real Obsidian on a PC, on a generated note of the same size, panning and zooming an unfolded map feel as they do on a folded one. Measured before and after with the same script (frame intervals while wheel events are sent), and recorded in `docs/design-notes.md`.
+- In the real Obsidian on a PC, on a generated note of the same size, panning and zooming an unfolded map feel as they do on a folded one. Judged by the author's trial (2026-12-30: smooth, and grabbing too after the fix below); the measurement with a script in the real app that was planned here was not made.
 - Ordinary maps (400 nodes or fewer shown) behave exactly as before: `test/compare-builds.cjs` against main reports no difference.
 - No visible change other than speed. Phones and tablets get the same code; the author checks them by hand before the release.
 
@@ -140,15 +140,15 @@ Every action was then looked at with a trace of the browser (`UpdateLayoutTree`,
 | pressing a node, an arrow key, a click, `Shift` and click | 14 or fewer | the same |
 | moving over nodes, a menu | 0 | 0 |
 | phone, 384 nodes drawn at 20%: one or two fingers on the background | 16,671 | 52 |
-| the same: Obsidian's navigation bar goes or comes | 20,478 | 9 |
+| the same: Obsidian's navigation bar goes or comes | 20,478 | 30 |
 
 There were three causes, all in `styles.css`:
 
 - **The hand.** The world (the element that holds all nodes) has `cursor: grab` of its own. It has no size and nothing in it uses the value (nodes have their own cursor, branches take no pointer), but the change on the root stops there. The hand itself is still the root's, which has the pointer while it is pressed. The pictures of the pointer were compared with the build before in a browser with a window (over the background, pressed, panning, over the panel, dragging a node, over another node, dropped): all the same. An element of its own that takes the pointer capture was considered. It needs no class on the root, but changes where events arrive and what is under the pointer while a node is dragged, for a gain of three elements.
 - **The paler color of the selection without the focus.** The rule named `.mind-sweeper-node` as well as `.is-selected`, and the browser went by that class too. It now names only `.is-selected` and `.is-picked`, each written twice to keep its weight.
-- **The inset of the phone's navigation bar.** `--mind-sweeper-bottom-inset` on the pane was inherited by every element. It is now registered (`@property`) as not inherited, and the root and the three boxes that use it say `inherit`. Where `@property` is not known (iOS before 16.4) it is inherited as before, and only slower.
+- **The inset of the phone's navigation bar.** `--mind-sweeper-bottom-inset` on the pane was inherited by every element. The world now sets it to `initial`, and the change stops there as the hand does (30 elements instead of 20,478: the root and what is in it beside the world, such as the panel and the buttons). `0px` instead of `initial` was measured too and changes nothing. The boxes that use the value are children of the root and inherit it from the pane as before. Registering the property as not inherited (`@property`) gave 9 elements, but it is newer than the CSS features the community review already warns about, so it is not used and `npm run check:structure` refuses it.
 
-The fold marks and the "more" buttons are hidden during a drag by `is-dragging` on the root, as before. It is not only hover: the mark of a folded node and the button of a long one always show, and they reach out of the node, where they would take the drop. This restyles two elements for each node that is drawn (158 at 100%, 759 with 376 nodes drawn at 20%), not for each node of the map.
+The fold marks and the "more" buttons are hidden during a drag by `is-dragging` on the root, as before. It is not only hover: the mark of a folded node and the button of a long one always show, and they reach out of the node, where they would take the drop. This restyles two elements for each node that is drawn (158 at 100%, 759 with 376 nodes drawn at 20%, about 1,100 at the start and 1,400 at the drop with 548 drawn at 20% in a window of 2560x1360), not for each node of the map.
 
 Known and accepted, because they happen once and the user waits for them anyway: `is-loading` and `is-waiting` on the root (loading a note, "Expand all"), `is-presenting` (entering and leaving the presentation), the settings written on the root (the width of a node, the height of code), and a change of the theme. The test counts elements, not time, and only with the plugin's own style sheet: a rule of Obsidian or of a theme that restyles everything on a press or a change of focus would not be seen by it.
 

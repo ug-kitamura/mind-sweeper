@@ -3,7 +3,7 @@
 Mind Sweeper's build (`main.js`) includes the following third-party work.
 This file is also embedded at the top of `main.js`, so keep it in sync with what is bundled.
 
-## html-to-image 2.3.3
+## html-to-image 2.3.38
 
 https://github.com/bubkoo/html-to-image
 

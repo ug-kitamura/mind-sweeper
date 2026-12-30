@@ -4,7 +4,7 @@ import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
 import type { MapView } from "../../editor/history";
 import type { DisplayPort, StorePort, ViewState } from "../ports/host";
-import type { LayoutPort, ViewportPort } from "../ports/parts";
+import type { DrawnPort, LayoutPort, ViewportPort } from "../ports/parts";
 import {
   CENTER_KEEP_MS, FIT_PAD, MAX_SCALE, MIN_SCALE, MIN_VISIBLE_HEIGHT, PanAnimation, REVEAL_MARGIN, SETTLE_MS, STOPS, StopEvent,
   VIEW_NOTIFY_MS, View, centerPosition, fitTransform, panFrame, revealShift, visibleHeight, zoomAround,
@@ -15,6 +15,7 @@ import { r } from "../widgets/dom";
 
 type Needs = {
   layout: Pick<LayoutPort, "needsFit" | "animate">;
+  drawn: Pick<DrawnPort, "update">;
   store: Pick<StorePort, "onViewChange">;
   display: Pick<DisplayPort, "onScaleChange">;
 };
@@ -39,6 +40,8 @@ export class Viewport implements ViewportPort {
   private size: { width: number; height: number } | null = null;
   /** Right after entering or leaving the presentation, or after "Expand all". Until this time, the whole map is fitted again on every layout. 0 means no refit. */
   private refitUntil = 0;
+  /** The fit requested for the next layout is of the whole map, like "Fit to view" (`fitOnLayout`). A change of the tree before that layout does not take it back. */
+  private fitWhole = false;
   /** The zoom the outside has been told. */
   private shownScale = 0;
 
@@ -92,12 +95,15 @@ export class Viewport implements ViewportPort {
     this.viewKey = null;
     this.pendingView = view;
     this.handedBack = null;
+    this.fitWhole = false;
     this.stop("noteLoaded");
   }
 
   /** Undoing or redoing "Expand all" or "Collapse all": the view of that moment is put back on the next fitting layout. null: it is not known. */
   returnTo(view: MapView | null): void {
     this.handedBack = view;
+    // The fit that "Expand all" asked for and that is still waiting belongs to the state just left
+    this.fitWhole = false;
     if (view) this.stop("viewHandedBack");
   }
 
@@ -179,10 +185,16 @@ export class Viewport implements ViewportPort {
    * Nothing is fitted here: the positions are still the ones from before the change, and fitting to them would show a wrong zoom for a frame.
    */
   fitOnLayout(whole: boolean): void {
-    // A view that was still waiting to be put back (an undo just before) is out of date now
+    // What was still waiting is out of date now: a view handed back by an undo just before, and the remembered view of a note that is not
+    // laid out yet. This is what the user wants
     this.pendingView = this.handedBack = null;
+    this.fitWhole = whole;
     if (whole) this.refitUntil = this.stage.now() + SETTLE_MS;
     else this.stop("fitOnceAsked");
+  }
+
+  extendRefit(ms: number): void {
+    if (this.refitUntil) this.refitUntil += ms;
   }
 
   /** The tree changed (a fold, an edit). Stop refitting, so the view does not jump under the user's hands. */
@@ -192,15 +204,19 @@ export class Viewport implements ViewportPort {
 
   restoreOrFit(width: number, height: number): void {
     const view = this.handedBack ?? this.pendingView;
+    const whole = this.fitWhole;
     this.pendingView = this.handedBack = null;
+    this.fitWhole = false;
     if (view) {
       // Restore the previous zoom and position: put the point that was at the center of the screen at the center of the current screen
       this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));
       this.stop("viewRestored");
       this.tx = width / 2 - view.x * this.scale;
       this.ty = height / 2 - view.y * this.scale;
-    } else if (this.stage.now() < this.refitUntil) {
-      // "Expand all" asked for the whole map, the same way as "Fit to view"
+    } else if (whole) {
+      // "Expand all" asked for the whole map, the same way as "Fit to view". Making and measuring thousands of nodes can take longer than the
+      // time of the refitting: the whole map is fitted all the same, and that time starts here (unless the refitting has been stopped)
+      if (this.refitUntil && this.stage.now() >= this.refitUntil) this.refitUntil = this.stage.now() + SETTLE_MS;
       this.fitView(MIN_SCALE, MAX_SCALE);
     } else {
       // A note opened for the first time is not enlarged beyond 100% (so a small map is not blown up every time it opens),
@@ -301,6 +317,8 @@ export class Viewport implements ViewportPort {
       this.shownScale = this.scale;
       this.to.display.onScaleChange(this.scale);
     }
+    // In the same task, so nothing that comes near the pane is seen to arrive late
+    this.to.drawn.update();
     this.noteView();
   }
 
@@ -322,18 +340,23 @@ export class Viewport implements ViewportPort {
     this.scale = view.scale;
   }
 
+  /** The pane's size. During a layout it is the one the layout has read; reading it again after the nodes were placed would lay out the page. */
+  private paneSize(): { width: number; height: number } {
+    return this.size ?? { width: this.stage.root.clientWidth, height: this.stage.root.clientHeight };
+  }
+
   /** The height of the pane that can be seen. Less than the pane's own height while an on-screen keyboard covers its lower part. */
   private visibleHeight(): number {
-    const height = this.stage.root.clientHeight;
     const seen = this.stage.win.visualViewport;
-    if (!seen || !this.stage.profile.screenKeyboard) return height;
+    if (!seen || !this.stage.profile.screenKeyboard) return this.paneSize().height;
+    const height = this.stage.root.clientHeight;
     return visibleHeight(height, this.stage.root.getBoundingClientRect().top, seen, MIN_VISIBLE_HEIGHT);
   }
 
   reveal(id: number, animate: boolean): void {
     const p = this.stage.pos.get(id);
     if (!p) return;
-    const { dx, dy } = revealShift(p, this, this.stage.root.clientWidth, this.visibleHeight(), REVEAL_MARGIN);
+    const { dx, dy } = revealShift(p, this, this.paneSize().width, this.visibleHeight(), REVEAL_MARGIN);
     if (!dx && !dy) return;
     if (animate) {
       this.panAnimation = { start: this.stage.now(), fromX: this.tx, fromY: this.ty, toX: this.tx + dx, toY: this.ty + dy };
@@ -359,7 +382,8 @@ export class Viewport implements ViewportPort {
   private center(id: number, animate: boolean): void {
     const p = this.stage.pos.get(id);
     if (!p) return;
-    const { tx: toX, ty: toY } = centerPosition(p, this.scale, this.stage.root.clientWidth, this.stage.root.clientHeight);
+    const { width, height } = this.paneSize();
+    const { tx: toX, ty: toY } = centerPosition(p, this.scale, width, height);
     if (animate) {
       this.panAnimation = { start: this.stage.now(), fromX: this.tx, fromY: this.ty, toX, toY };
       this.to.layout.animate();

@@ -6,6 +6,7 @@ import type { MediaKind } from "../../domain/media";
 import type { ReadonlyNode, Zone } from "../../domain/tree";
 import type { MapView } from "../../editor/history";
 import type { ActionName } from "../../editor/input-rules";
+import type { Box } from "../rules/camera";
 import type { CommandName, CommandState, ShownCommand } from "../rules/commands";
 import type { MapMessage, ViewState } from "./host";
 
@@ -83,6 +84,8 @@ export interface ViewportPort {
   reveal(id: number, animate: boolean): void;
   /** Centers the node id and keeps it there for a while. When id is null, re-centers the node being kept. */
   settleCenter(id: number | null, animate: boolean): void;
+  /** The layout was held for so long (ms): the refitting goes on for as much longer. */
+  extendRefit(ms: number): void;
   /** Makes the view right after opening the baseline for notifications (merely opening does not notify the outside). */
   markBaseline(): void;
   /** Advances the pan animation and what is carried on after a swipe or pinch one frame. true if either continues. */
@@ -107,13 +110,53 @@ export interface LayoutPort {
   animate(): void;
   /** Places a node at its position. If animate is false, at once. */
   place(animate: boolean): void;
-  /** Waits for pending rendering and for the next placement to finish. */
+  /** Waits for pending rendering and for the next placement to finish. While the layout is held it waits for the release too. */
   idle(): Promise<void>;
+  /**
+   * While true, nothing is laid out: the tree has nodes whose elements are not made yet. What is asked for meanwhile is kept for the
+   * layout that the release schedules. The time held does not count as time waited for rendering, nor as time of refitting.
+   */
+  hold(on: boolean): void;
+}
+
+/** The spinner while many nodes are prepared. While it shows, keys, the pointer and the wheel do nothing on the map. */
+export interface BusyPort {
+  /** Work is waiting for the spinner to be painted. */
+  readonly waiting: boolean;
+  /** Whether what arrives at this element (null: nowhere in particular) does nothing now. What is typed in the search field goes on. */
+  blocks(target: EventTarget | null): boolean;
+  /** Shows the spinner, does the work once it has been painted, and takes it away when the layout has settled. The layout is held until the work is done. */
+  run(work: () => void): void;
+  /** Does the waiting work now and takes the spinner away, before something needs the new elements (to open an input field, for example). */
+  flush(): void;
+  /** Takes the spinner away, and drops the work that is still waiting. */
+  end(): void;
+}
+
+/** What is drawn: on a large map only what is near the pane. */
+export interface DrawnPort {
+  /**
+   * Whether only what is near the pane is drawn now. While it is, the layout and the lines only note the new places; what is drawn gets
+   * them from the next `update`.
+   */
+  readonly on: boolean;
+  /**
+   * Decides again what is drawn, after the view or the places changed, and writes the places of what is. pane: its size, when it has
+   * just been read from the screen (it is remembered).
+   */
+  update(pane?: { width: number; height: number }): void;
+  /** Draws this node now, before something needs its element on the screen (to focus it, for example). */
+  draw(id: number): void;
+  /** While true, everything is drawn (an export). After false, the next `update` decides again. */
+  showAll(on: boolean): void;
 }
 
 /** Lines. */
 export interface EdgesPort {
+  /** Matches the lines to the tree and to the places of the nodes. */
   draw(): void;
+  /** Draws only the lines that reach into this part of the map. null: all of them. */
+  drawIn(area: Box | null): void;
   remove(id: number): void;
   /** The head of the branch being exported. Its line is the underline only, without the curve from the parent. */
   setExportTop(id: number | null): void;
@@ -129,6 +172,10 @@ export interface NodesPort {
   isLong(node: ReadonlyNode): boolean;
   /** Whether it is open: for a node with children, not folded; for tall code, quotes and tables, shown in full. */
   isOpen(node: ReadonlyNode): boolean;
+  /** Whether a drawn node has another size on the page than the one measured last, or had one since `measureAll`. */
+  sizesDiffer(scale: number): boolean;
+  /** Has the next layout measure every node, also the ones that are not drawn. */
+  measureAll(): void;
   /** Shows tall code, a quote or a table in full. */
   expand(id: number): void;
   /** Toggles tall code, a quote or a table between shown in full and cut at the maximum height. */
@@ -235,6 +282,8 @@ export interface FinderPort {
   readonly jumped: number | null;
   /** Paints the text of that node in the color of the keyword, or removes the color with null. */
   markJump(id: number | null): void;
+  /** These nodes are drawn again. Where the colors are rectangles measured on the screen, theirs are painted now. */
+  drawnAgain(ids: readonly number[]): void;
 }
 
 /** Panel. */

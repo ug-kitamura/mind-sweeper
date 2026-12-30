@@ -40,6 +40,12 @@
   left: 0;
   top: 0;
   transform-origin: 0 0;
+  /* The hand that grabs is on the root (above) and is inherited. It ends here: nothing in the world uses it, and otherwise the browser
+     works out the style of every node again, each time the background is grabbed or let go */
+  cursor: grab;
+  /* The same for how much of the pane's bottom Obsidian's bar covers on a phone: it changes on the pane as the keyboard comes and goes.
+     It must be `initial`: with a value of its own here (`0px`) every node was still worked out again */
+  --mind-sweeper-bottom-inset: initial;
 }
 
 .mind-sweeper-root.is-loading .mind-sweeper-world {
@@ -49,6 +55,13 @@
 /* While the layout waits for rendering before it fits ("Expand all"), nodes it has not placed yet are not shown */
 .mind-sweeper-root.is-waiting .mind-sweeper-node.is-unplaced {
   visibility: hidden;
+}
+
+/* The one being edited is not seen there either, but it must be able to take the focus, which a hidden element cannot */
+.mind-sweeper-root.is-loading .mind-sweeper-node.is-editing,
+.mind-sweeper-root.is-waiting .mind-sweeper-node.is-unplaced.is-editing {
+  visibility: visible;
+  opacity: 0;
 }
 
 /* ---- Branches. Not color-coded; drawn in one theme color ---- */
@@ -67,6 +80,13 @@
   fill: none;
   stroke: var(--mind-sweeper-line);
   stroke-width: 1px;
+}
+
+/* On a map that shows many nodes, what is far outside the pane is not drawn: the browser would work through all of it on every step of
+   the view (rules/camera.ts, parts/drawn-area.ts) */
+.mind-sweeper-node.is-outside,
+.mind-sweeper-edge.is-outside {
+  display: none;
 }
 
 /* Rules and the branches leading to them: a dotted line in the same color and thickness as branches */
@@ -145,8 +165,10 @@
   background: var(--mind-sweeper-selected);
 }
 
-.mind-sweeper-root:not(:focus-within) .mind-sweeper-node.is-selected,
-.mind-sweeper-root:not(:focus-within) .mind-sweeper-node.is-picked {
+/* Without `.mind-sweeper-node`: when the focus comes or goes, the browser would work out the style of every element with that class again,
+   not only of the selected ones. The class is written twice to give the rule the weight it needs against the ones around it */
+.mind-sweeper-root:not(:focus-within) .is-selected.is-selected,
+.mind-sweeper-root:not(:focus-within) .is-picked.is-picked {
   background: var(--background-modifier-hover);
 }
 
@@ -1074,6 +1096,62 @@ button:is(
   opacity: 0;
   transition-duration: 0.4s;
   pointer-events: none;
+}
+
+/* ---- The spinner: over the map while many nodes are prepared (parts/busy.ts), and before the text of a message that stays until its
+   work ends (is-busy). It turns whatever the "Animation" setting says: one that stands still says that the app hangs. The animation is
+   of transform alone, on a layer of its own (will-change), so the browser goes on turning it while the script is busy ---- */
+
+.mind-sweeper-busy-ring::before,
+.mind-sweeper-toast.is-busy::before {
+  content: "";
+  box-sizing: border-box;
+  border: solid var(--text-faint);
+  border-top-color: var(--interactive-accent);
+  border-radius: 50%;
+  animation: mind-sweeper-spin 0.8s linear infinite;
+  will-change: transform;
+}
+
+@keyframes mind-sweeper-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Above everything on the map, so nothing under it can be pressed */
+.mind-sweeper-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: progress;
+}
+
+/* The patch behind the ring, so that it can be seen on top of a map */
+.mind-sweeper-busy-ring {
+  padding: 10px;
+  border-radius: 50%;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.2));
+}
+
+.mind-sweeper-busy-ring::before {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+
+.mind-sweeper-toast.is-busy::before {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 8px;
+  vertical-align: -0.125em;
+  border-width: 2px;
 }
 
 /* ---- The search bar. Shown at the top center only when in use ---- */

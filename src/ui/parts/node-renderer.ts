@@ -5,14 +5,16 @@ import { COMMENT_MARK, markComments } from "../../domain/comments";
 import { visibleKids } from "../../domain/navigation";
 import { ReadonlyNode, isBlock, isMultiline, levelOf } from "../../domain/tree";
 import type { MarkdownPort } from "../ports/host";
-import type { EdgesPort, InputPort, LayoutPort, NodesPort, ThumbsPort } from "../ports/parts";
+import type { DrawnPort, EdgesPort, InputPort, LayoutPort, NodesPort, ThumbsPort } from "../ports/parts";
+import { MANY_NODES } from "../rules/camera";
 import type { Translate } from "../rules/i18n";
-import type { Stage } from "../stage";
+import type { NodeView, Stage } from "../stage";
 import { lineIcon, setSvg } from "../widgets/icon-svg";
 
 type Needs = {
   layout: Pick<LayoutPort, "schedule">;
   edges: Pick<EdgesPort, "remove">;
+  drawn: Pick<DrawnPort, "draw">;
   thumbs: Pick<ThumbsPort, "mediaOf" | "draw" | "placeIn">;
   input: Pick<InputPort, "editing">;
   markdown: MarkdownPort;
@@ -36,6 +38,12 @@ const MORE_SVG =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
+/** How far the observed size of a node may be from the measured one (px): a little more than a 64th, the step in which the browser cuts sizes. */
+const SIZE_TOLERANCE = 0.02;
+
+/** Whether a size read from the page is another one than the one measured last. */
+const differs = (view: NodeView, w: number, h: number): boolean => Math.abs(w - view.w) > SIZE_TOLERANCE || Math.abs(h - view.h) > SIZE_TOLERANCE;
+
 export class NodeRenderer implements NodesPort {
   /** The tall code, quotes and tables shown in full. Remembered only while open. */
   private expanded = new Set<number>();
@@ -43,17 +51,59 @@ export class NodeRenderer implements NodesPort {
   private exporting = false;
   pending = 0;
   private nodeObserver: ResizeObserver;
+  /** A drawn node of a large map had another size than measured, for no known reason, since every node was last to be measured. */
+  private strayed = false;
+  /** The settings that the sizes of the nodes were measured with. */
+  private sizedBy = "";
+  /** Whether the nodes were last synced for a presentation, which hides the comments inside a line. */
+  private presenting = false;
 
   constructor(
     private stage: Stage,
     private to: Needs,
   ) {
-    this.nodeObserver = new stage.win.ResizeObserver(() => this.to.layout.schedule());
+    this.nodeObserver = new stage.win.ResizeObserver((entries) => {
+      // Every entry is looked at, also after one that asks for a layout
+      if (entries.filter((entry) => this.resized(entry)).length) this.to.layout.schedule();
+    });
     this.applyOptions();
   }
 
   destroy(): void {
     this.nodeObserver.disconnect();
+  }
+
+  /**
+   * Whether an observed change of size asks for a layout. On a large map a node also reports when it is hidden (as empty) and drawn again;
+   * then only a size other than the measured one does: what changed the size without being reported (a font that loads late) may have done so while it was not drawn.
+   */
+  private resized(entry: ResizeObserverEntry): boolean {
+    if (this.stage.views.size <= MANY_NODES) return true;
+    const id = Number((entry.target as HTMLElement).dataset.id);
+    const view = this.stage.views.get(id);
+    const size = entry.borderBoxSize[0];
+    if (!view || view.outside || !size) return false;
+    const { inlineSize: w, blockSize: h } = size;
+    if (!w && !h) return false;
+    if (!differs(view, w, h)) return false;
+    // Typing, a rendering or a picture that loads explains it for this node alone. Anything else can have changed others too, also the ones that are not drawn
+    if (!view.rendering && !view.unmeasured && !view.hasMedia && this.to.input.editing?.id !== id) this.strayed = true;
+    return true;
+  }
+
+  /**
+   * After a style change: whether a drawn node has another size on the page than the one measured last. All are read and nothing is
+   * written, so the page is laid out at most once. True too when such a difference was found before the change was reported, because
+   * the nodes that are drawn have been measured since.
+   */
+  sizesDiffer(scale: number): boolean {
+    if (this.strayed) return true;
+    for (const view of this.stage.views.values()) {
+      if (view.outside || view.unmeasured) continue;
+      const rect = view.el.getBoundingClientRect();
+      if (differs(view, rect.width / scale, rect.height / scale)) return true;
+    }
+    return false;
   }
 
   /** Copies the settings (node width, maximum height of code, quotes and tables) to CSS variables. */
@@ -64,6 +114,15 @@ export class NodeRenderer implements NodesPort {
       "--mind-sweeper-body-max-height",
       this.stage.options.bodyMaxHeight > 0 ? this.stage.options.bodyMaxHeight + "px" : "none",
     );
+    const sizedBy = `${this.stage.options.nodeMaxChars}|${this.stage.options.bodyMaxHeight}`;
+    if (sizedBy !== this.sizedBy) this.measureAll();
+    this.sizedBy = sizedBy;
+  }
+
+  /** Every node may have another size now: the next layout measures them all, also the ones that are not drawn. */
+  measureAll(): void {
+    this.strayed = false;
+    for (const view of this.stage.views.values()) view.unmeasured = true;
   }
 
   setExporting(on: boolean): void {
@@ -99,6 +158,13 @@ export class NodeRenderer implements NodesPort {
     };
     visit(this.stage.editor.root, 0);
     for (const id of [...this.stage.views.keys()]) if (!visible.has(id)) this.remove(id);
+    if (this.presenting === this.stage.editor.readOnly) return;
+    // The comments inside a line come or go (styles.css), and with them the size of the node
+    this.presenting = this.stage.editor.readOnly;
+    for (const el of Array.from(this.stage.world.querySelectorAll(".mind-sweeper-comment"))) {
+      const view = this.stage.views.get(this.stage.nodeFrom(el)?.id ?? -1);
+      if (view) view.unmeasured = true;
+    }
   }
 
   /** Syncs the node marks after the selection was replaced. before is the node selected before. */
@@ -114,6 +180,8 @@ export class NodeRenderer implements NodesPort {
       el?.classList.toggle("is-selected", id === primary);
       el?.classList.toggle("is-picked", id !== primary);
     }
+    // An input field or a menu may be opened on it before the next layout
+    this.to.drawn.draw(primary);
   }
 
   sync(node: ReadonlyNode, depth: number): void {
@@ -144,7 +212,8 @@ export class NodeRenderer implements NodesPort {
       view = {
         el, labelEl, checkEl, iconEl, titleEl, mediaEl, foldEl, text: null, kind: null, label: null, check: null, icon: null,
         dispose: null,
-        x: 0, y: 0, w: 0, h: 0, placed: false,
+        x: 0, y: 0, w: 0, h: 0, placed: false, writtenX: NaN, writtenY: NaN,
+        outside: false, unmeasured: true, rendering: 0, hasMedia: false,
       };
       this.stage.views.set(node.id, view);
     }
@@ -152,7 +221,7 @@ export class NodeRenderer implements NodesPort {
     const editing = this.to.input.editing?.id === node.id ? this.to.input.editing.kind : null;
     const block = isMultiline(node);
     const rule = node.kind === "rule";
-    el.className =
+    const className =
       `mind-sweeper-node mind-sweeper-kind-${node.kind}` +
       (depth === 0 ? " mind-sweeper-root-node" : "") +
       (node.checked ? " is-checked" : "") +
@@ -167,11 +236,21 @@ export class NodeRenderer implements NodesPort {
       (editing === "block" ? " is-editing-block" : "") +
       (el.classList.contains("is-dragging") ? " is-dragging" : "") +
       (el.classList.contains("mind-sweeper-drop-child") ? " mind-sweeper-drop-child" : "") +
-      (el.classList.contains("mind-sweeper-drop-before") ? " mind-sweeper-drop-before" : "");
+      (el.classList.contains("mind-sweeper-drop-before") ? " mind-sweeper-drop-before" : "") +
+      (view.outside ? " is-outside" : "");
+    if (el.className !== className) {
+      el.className = className;
+      // Which classes change the size of a node is up to CSS (also a theme's), so it is measured again after any of them
+      view.unmeasured = true;
+    }
     el.dataset.kind = node.parent ? node.kind : "root";
     // The number of # of the heading. It does not change the look, but lets the outside (themes, CSS snippets) tell them apart
-    if (node.parent && node.kind === "heading") el.dataset.level = String(levelOf(node));
-    else delete el.dataset.level;
+    const level = node.parent && node.kind === "heading" ? String(levelOf(node)) : undefined;
+    if (el.dataset.level !== level) {
+      if (level === undefined) delete el.dataset.level;
+      else el.dataset.level = level;
+      view.unmeasured = true;
+    }
 
     // Only bullets and numbered items get a kind label. Numbered items show the actual number. The bullet dot is an SVG circle.
     // A task item shows only the checkbox. Headings get no label and are boxed
@@ -184,6 +263,7 @@ export class NodeRenderer implements NodesPort {
           : "";
     if (view.label !== label) {
       view.label = label;
+      view.unmeasured = true;
       view.labelEl.dataset.label = label;
       if (label === "bullet") setSvg(view.labelEl, DOT_SVG);
       else view.labelEl.textContent = node.kind === "ordered" ? label : "";
@@ -192,6 +272,7 @@ export class NodeRenderer implements NodesPort {
     const check = node.parent ? node.checked : null;
     if (view.check !== check) {
       view.check = check;
+      view.unmeasured = true;
       view.checkEl.classList.toggle("is-on", check === true);
       if (check === null) view.checkEl.textContent = "";
       else if (!view.checkEl.firstChild) setSvg(view.checkEl, CHECK_SVG);
@@ -202,6 +283,7 @@ export class NodeRenderer implements NodesPort {
     const icon = split.icon?.id ?? null;
     if (view.icon !== icon) {
       view.icon = icon;
+      view.unmeasured = true;
       view.iconEl.dataset.icon = icon ?? "";
       setSvg(view.iconEl, split.icon ? lineIcon(split.icon.svg) : "");
     }
@@ -211,9 +293,11 @@ export class NodeRenderer implements NodesPort {
       view.dispose = null;
       view.text = node.text;
       view.kind = node.kind;
+      view.unmeasured = true;
       view.titleEl.textContent = "";
       // Image and video embeds are removed from the text and shown after it as thumbnails
       const media = this.to.thumbs.mediaOf(node);
+      view.hasMedia = media.items.length > 0;
       this.to.thumbs.draw(view.mediaEl, block ? [] : media.items);
       // A comment would disappear if rendered, so it is shown dimmed as plain text
       const comment = node.kind === "comment";
@@ -237,12 +321,12 @@ export class NodeRenderer implements NodesPort {
         // In tables and quotes, bare addresses become links and embed placeholders are swapped for thumbnails. Code is left as it is
         const shown =
           node.kind === "code" ? node.text : mapProseLines(media.rest, (line) => autolink(markComments(line, comments)));
-        view.dispose = this.render(shown, titleEl, media.items.length || comments.length ? finish : undefined);
+        view.dispose = this.render(shown, view, media.items.length || comments.length ? finish : undefined);
       } else {
         const shown = markComments(media.rest, comments);
         if (MARKDOWN_CHARS.test(shown)) {
           // Rendering it as a heading makes only inline formatting apply. Bare addresses become links for display only
-          view.dispose = this.render("# " + autolink(shown), titleEl, comments.length ? finish : undefined);
+          view.dispose = this.render("# " + autolink(shown), view, comments.length ? finish : undefined);
         } else {
           titleEl.textContent = shown;
           finish();
@@ -275,13 +359,15 @@ export class NodeRenderer implements NodesPort {
     }
   }
 
-  /** Renders Markdown into el. after is the finishing step once rendering is done (not called after a re-render or teardown). */
-  private render(markdown: string, el: HTMLElement, after?: () => void): () => void {
+  /** Renders Markdown into the title of a node. after is the finishing step once rendering is done (not called after a re-render or teardown). */
+  private render(markdown: string, view: NodeView, after?: () => void): () => void {
     this.pending++;
-    const { done, dispose } = this.to.markdown.renderMarkdown(markdown, el);
+    view.rendering++;
+    const { done, dispose } = this.to.markdown.renderMarkdown(markdown, view.titleEl);
     let live = true;
     const settle = () => {
       this.pending--;
+      view.rendering--;
       if (live) after?.();
       this.to.layout.schedule();
     };

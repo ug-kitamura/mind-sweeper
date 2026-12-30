@@ -33,6 +33,17 @@ export interface NodeView {
   w: number;
   h: number;
   placed: boolean;
+  /** Where the element was last put. It is behind x and y while the node is not drawn (`writePlace`). NaN before the first time. */
+  writtenX: number;
+  writtenY: number;
+  /** Not drawn, because it is far outside the pane of a large map (parts/drawn-area.ts). Its w and h are then the ones measured last. */
+  outside: boolean;
+  /** Its content is new or changed: it is drawn until the layout has measured it. */
+  unmeasured: boolean;
+  /** How many Markdown renderings into it are in progress. */
+  rendering: number;
+  /** It shows thumbnails. */
+  hasMedia: boolean;
 }
 
 /** The duration of position and view animations. */
@@ -43,6 +54,14 @@ export const ANIMATION_MS = 180;
  */
 export function isBoxed(node: ReadonlyNode): boolean {
   return !node.parent || node.kind === "heading" || node.kind === "rule";
+}
+
+/** Puts the element of a node at its place, unless it is there already. */
+export function writePlace(view: NodeView): void {
+  if (view.x === view.writtenX && view.y === view.writtenY) return;
+  view.writtenX = view.x;
+  view.writtenY = view.y;
+  view.el.style.transform = `translate(${view.x}px, ${view.y}px)`;
 }
 
 export class Stage {

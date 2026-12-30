@@ -5,6 +5,7 @@ const path = require("node:path");
 module.exports = async ({
   step, shots, page, open, text, saves, notices, settle, need, select, selected, key, editing, foldSize, pan, SAMPLE, pick, scale,
   action,
+  errors,
 }) => {
   // ---- Export
   await open();
@@ -429,5 +430,163 @@ module.exports = async ({
     await exported("検討メモ.png");
     // The message disappears like the other results
     await page.waitForFunction((m) => ![...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].some((t) => t.textContent === m), refusal, { timeout: 8000 });
+  });
+
+  await step("Export: the progress message has a spinner to the left of its text, also when the animation setting is off, and the result has none", async () => {
+    await open();
+    await page.evaluate(() => {
+      const { canvas } = window.h.view;
+      canvas.setOptions({ ...canvas.stage.options, animate: false });
+      // Every state of the message, from the start of the export to its result
+      const seen = (window.seen = []);
+      const look = () => {
+        const el = document.querySelector(".mind-sweeper-toast");
+        if (!el) return;
+        const ring = getComputedStyle(el, "::before");
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const [turn] = el.getAnimations({ subtree: true }).filter((a) => a.animationName === "mind-sweeper-spin");
+        const state = {
+          text: el.textContent, ring: ring.content !== "none", turns: turn?.playState ?? null,
+          // The place left free for the ring, between the padding of the box and the text
+          room: Math.round(text.left - box.left - parseFloat(getComputedStyle(el).paddingLeft)), size: ring.width === "auto" ? 0 : parseFloat(ring.width),
+        };
+        if (JSON.stringify(seen.at(-1)) !== JSON.stringify(state)) seen.push(state);
+      };
+      new MutationObserver(look).observe(document.querySelector(".mind-sweeper-root"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      let top = canvas.selected;
+      while (top.parent) top = top.parent;
+      void window.h.view.exportNode(top.children.find((n) => n.text === "操作"), "png");
+    });
+    await exported("検討メモ - 操作.png");
+    await settle();
+    const [progress, result, ...more] = await page.evaluate(() => window.seen);
+    assert.deepEqual(more, []);
+    assert.deepEqual([progress.text, progress.ring, progress.turns, progress.size], ["エクスポートしています…", true, "running", 15]);
+    assert.equal(progress.room, progress.size + 8, JSON.stringify(progress));
+    assert.deepEqual(result, { text: "エクスポートしました: 検討メモ - 操作.png", ring: false, turns: null, room: 0, size: 0 });
+    // An ordinary message never has one
+    await page.evaluate(() => window.h.view.canvas.showMessage("知らせ"));
+    assert.equal(await page.evaluate(() => getComputedStyle([...document.querySelectorAll(".mind-sweeper-toast")].at(-1), "::before").content), "none");
+    // It is not in the picture: the messages are outside what is drawn
+    assert.equal(await page.locator(".mind-sweeper-world .mind-sweeper-toast, .mind-sweeper-world .mind-sweeper-busy").count(), 0);
+  });
+
+  await step("Export: two exports one right after the other have a message each, and each turns into its own result", async () => {
+    await open();
+    const ends = await page.evaluate(async () => {
+      const { view, log } = window.h;
+      const root = view.canvas.editor.root;
+      const texts = () => [...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].map((el) => el.textContent);
+      const [a, b] = ["操作", "仕様"].map((title) => view.exportNode(root.children.find((n) => n.text === title), "png"));
+      const seen = [texts()];
+      await a;
+      seen.push(texts());
+      await b;
+      seen.push(texts());
+      return { seen, created: log.created.slice(-2) };
+    });
+    const [first, second] = ["検討メモ - 操作.png", "検討メモ - 仕様.png"];
+    const [busy, done] = ["エクスポートしています…", "エクスポートしました: "];
+    assert.deepEqual(ends, { seen: [[busy, busy], [done + first, busy], [done + first, done + second]], created: [first, second] });
+  });
+
+  await step("Export: one that waits draws the map as it is when its turn comes, and commits the input field that is open then", async () => {
+    await open();
+    // The mark of a node that has just been folded grows for half a second, and a picture would catch it half way
+    await page.addStyleTag({ content: ".mind-sweeper-fold::before { transition: none !important }" });
+    const seen = await page.evaluate(async () => {
+      const { canvas } = window.h.view;
+      const of = (title) => canvas.editor.root.children.find((n) => n.text === title);
+      const data = (image) => image.canvas.toDataURL();
+      const before = data(await canvas.exportImage(of("操作")));
+      // An input field is opened as soon as the export has been asked for, and typed in while the whole map is drawn
+      const first = canvas.exportImage();
+      const waiting = canvas.exportImage(of("操作"));
+      canvas.run("edit", of("操作").children[0]);
+      const open = !!document.querySelector(".mind-sweeper-field");
+      document.execCommand("selectAll");
+      document.execCommand("insertText", false, "- 書きかけの長い長い長い長い長い長い長い文字");
+      await first;
+      const picture = data(await waiting);
+      const field = !!document.querySelector(".mind-sweeper-field");
+      const text = window.h.text();
+      const after = data(await canvas.exportImage(of("操作")));
+      // One that is opened while the export, whose turn it is, waits for the map to settle
+      canvas.parts.layout.schedule();
+      const settling = canvas.exportImage(of("操作"));
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      canvas.run("edit", of("操作").children[0]);
+      const late = !!document.querySelector(".mind-sweeper-field");
+      const sameLate = data(await settling) === after && !document.querySelector(".mind-sweeper-field");
+      // A fold changed while it waits
+      const second = canvas.exportImage();
+      const folded = canvas.exportImage(of("操作"));
+      canvas.run("toggleFold", of("操作"));
+      await second;
+      const small = data(await folded);
+      const alone = data(await canvas.exportImage(of("操作")));
+      canvas.run("toggleFold", of("操作"));
+      return { open, field, typed: text.includes("書きかけの長い"), changed: picture !== before, same: picture === after, late, sameLate, folds: small !== picture, sameFolded: small === alone };
+    });
+    assert.deepEqual(seen, { open: true, field: false, typed: true, changed: true, same: true, late: true, sameLate: true, folds: true, sameFolded: true });
+  });
+
+  await step("Export: the ones that wait when another note is loaded, or the view is closed, are given up without an error", async () => {
+    for (const what of ["load", "close"]) {
+      await open();
+      const known = errors.length;
+      await page.evaluate((what) => {
+        const { view } = window.h;
+        const [a, b, c] = view.canvas.editor.root.children;
+        for (const node of [a, b, c]) view.canvas.run("exportPng", node);
+        if (what === "load") view.setViewData("# 別のノート\n\n- 項目\n", true);
+        else void view.onClose();
+      }, what);
+      await page.waitForTimeout(1500);
+      assert.deepEqual(errors.slice(known), [], what);
+      const { shown, created } = await page.evaluate(() => ({
+        shown: [...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].map((el) => el.textContent),
+        created: window.h.log.created.length,
+      }));
+      assert.equal(created, 0, what);
+      assert.deepEqual(shown, what === "load" ? ["エクスポートできませんでした。"] : []);
+      if (what === "load") {
+        // An input field open on the new note is not touched, and the new note is exported as usual
+        await page.evaluate(() => window.h.view.canvas.run("exportPng", window.h.view.canvas.editor.root.children[0]));
+        await exported("検討メモ - 別のノート.png");
+      }
+    }
+    await open();
+  });
+
+  await step("Messages: the progress of copying an imported file has the same spinner, and the result has none", async () => {
+    await page.evaluate(() => {
+      document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove());
+      const { vault } = window.h.app;
+      const create = vault.createBinary;
+      vault.createBinary = async (...args) => {
+        await new Promise((resolve) => (window.copyOn = resolve));
+        vault.createBinary = create;
+        return create(...args);
+      };
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(4)], "大きい.pdf"));
+      const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "操作").children[3];
+      const r = target.getBoundingClientRect();
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+    });
+    const message = () =>
+      page.evaluate(() => {
+        const el = document.querySelector(".mind-sweeper-toast");
+        return el && [el.textContent, getComputedStyle(el, "::before").animationName];
+      });
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-toast"));
+    assert.deepEqual(await message(), ["コピーしています…", "mind-sweeper-spin"]);
+    await page.evaluate(() => window.copyOn());
+    await page.waitForFunction(() => document.querySelector(".mind-sweeper-toast")?.textContent.startsWith("コピーしました"));
+    assert.deepEqual(await message(), ["コピーしました: 大きい.pdf", "none"]);
   });
 };

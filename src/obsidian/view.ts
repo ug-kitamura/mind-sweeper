@@ -111,6 +111,8 @@ export class MindMapView extends TextFileView {
         this.outline.schedule();
       }),
     );
+    // Another theme or CSS snippet can change the size of every node
+    this.registerEvent(this.app.workspace.on("css-change", () => this.canvas?.styleChanged()));
     // An outline opened later is matched too
     this.registerEvent(this.app.workspace.on("layout-change", () => this.outlineFolds.schedule()));
     // The outline rebuilds its list when the file's cache changes, and forgets its mark

@@ -49,8 +49,9 @@ export class Touches {
     return tracker;
   }
 
-  /** The press ended while a finger is still down (a menu opened): it does nothing more until it is lifted. */
+  /** The press or the pinch ended while a finger is still down (a menu opened, the spinner appeared): it does nothing more until it is lifted. */
   rest(): void {
+    this.pinching = this.pinchTrack = null;
     this.idle = this.at.size > 0;
   }
 

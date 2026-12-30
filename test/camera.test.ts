@@ -3,8 +3,8 @@
 // what that code did ("今の止め方と計算（確かめた表）" in the design of the change restructure-5-camera).
 import { strict as assert } from "node:assert";
 import {
-  Box, FIT_PAD, MAX_SCALE, MIN_SCALE, MIN_VISIBLE_HEIGHT, Motion, REVEAL_MARGIN, STOPS, StopEvent, View, centerPosition, fitTransform, panFrame,
-  revealShift, visibleHeight, zoomAround,
+  Box, DRAW_MARGIN, FIT_PAD, MANY_NODES, MAX_SCALE, MIN_SCALE, MIN_VISIBLE_HEIGHT, Motion, REVEAL_MARGIN, STOPS, StopEvent, View, branchBox,
+  centerPosition, drawnArea, fitTransform, panFrame, revealShift, touches, visibleHeight, zoomAround,
 } from "../src/ui/rules/camera";
 
 let passed = 0;
@@ -179,6 +179,57 @@ test("Stops: every situation stops exactly the motions it did when each was stop
     centerKeepEnded: ["centerKeep"],
   };
   assert.deepEqual(STOPS, expected);
+});
+
+// ------------------------------------------------------------------ What is drawn on a large map
+
+test("Drawn area: more than 400 nodes are many, and 200px around the pane are drawn", () => {
+  assert.deepEqual([MANY_NODES, DRAW_MARGIN], [400, 200]);
+});
+
+test("Drawn area: the pane and the margin around it, in the coordinates of the map", () => {
+  assert.deepEqual(drawnArea(view(0, 0, 1), 1000, 700, 200), box(-200, -200, 1400, 1100));
+  assert.deepEqual(drawnArea(view(300, -4000, 1), 1000, 700, 200), box(-500, 3800, 1400, 1100));
+  // The margin is counted on the screen: zoomed out it is wider on the map, zoomed in narrower
+  assert.deepEqual(drawnArea(view(100, 50, 0.2), 1000, 700, 200), box(-1500, -1250, 7000, 5500));
+  assert.deepEqual(drawnArea(view(100, 50, 2.5), 1000, 700, 200), box(-120, -100, 560, 440));
+});
+
+test("Drawn area: every box that can be seen in the pane touches it, at any zoom and position", () => {
+  for (const v of [view(0, 0, 1), view(-812.5, 9130.25, 0.2), view(40, -733, 1.3), view(-5000, -20000, 2.5)]) {
+    const area = drawnArea(v, 1000, 700, DRAW_MARGIN);
+    // A node of 100 by 20 on the screen whose left top corner is at (x, y) of the pane
+    const at = (x: number, y: number) => box((x - v.tx) / v.scale, (y - v.ty) / v.scale, 100 / v.scale, 20 / v.scale);
+    for (const [x, y] of [[0, 0], [-99, 350], [999, 350], [500, -19], [500, 699], [-280, 350], [1180, 350], [500, -200], [500, 880]]) {
+      assert.ok(touches(at(x, y), area), JSON.stringify([v, x, y]));
+    }
+    for (const [x, y] of [[-320, 350], [1220, 350], [500, -240], [500, 920]]) assert.ok(!touches(at(x, y), area), JSON.stringify([v, x, y]));
+  }
+});
+
+test("Touches: a shared edge counts, a gap on either side does not, and a box around the area does", () => {
+  const area = box(-200, -200, 1400, 1100);
+  assert.ok(touches(box(-300, 0, 100, 20), area) && touches(box(1200, 0, 100, 20), area));
+  assert.ok(touches(box(0, -220, 100, 20), area) && touches(box(0, 900, 100, 20), area));
+  assert.ok(!touches(box(-300.5, 0, 100, 20), area) && !touches(box(1200.5, 0, 100, 20), area));
+  assert.ok(!touches(box(0, -220.5, 100, 20), area) && !touches(box(0, 900.5, 100, 20), area));
+  assert.ok(touches(box(-5000, -5000, 10000, 10000), area));
+});
+
+test("Branch: from the right edge of the parent to the right edge of the child, over the height of both", () => {
+  assert.deepEqual(branchBox(box(0, 100, 150, 30), box(186, 400, 200, 24)), box(150, 100, 236, 324));
+  assert.deepEqual(branchBox(box(0, 100, 150, 30), box(186, -50, 200, 24)), box(150, -50, 236, 180));
+  // The child is lower than the parent is high
+  assert.deepEqual(branchBox(box(0, 100, 150, 90), box(186, 130, 200, 24)), box(150, 100, 236, 90));
+});
+
+test("Branch: one that crosses the area touches it although both its nodes are outside", () => {
+  const area = drawnArea(view(0, 0, 1), 1000, 700, DRAW_MARGIN);
+  const [parent, child] = [box(300, -2000, 150, 30), box(486, 2500, 200, 24)];
+  assert.ok(!touches(parent, area) && !touches(child, area));
+  assert.ok(touches(branchBox(parent, child), area));
+  // Not when it passes beside the pane
+  assert.ok(!touches(branchBox(box(1300, -2000, 150, 30), box(1486, 2500, 200, 24)), area));
 });
 
 console.log(`camera: ${passed} tests passed`);

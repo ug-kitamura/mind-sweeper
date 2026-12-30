@@ -399,6 +399,175 @@ module.exports = async ({ page, browser, errors, url }) => {
     assert.fail("could not bring " + title + " into the screen");
   };
 
+  // ---- Large maps, where only what is near the pane is drawn (more than 400 nodes shown)
+  /**
+   * The largest number of elements whose style the browser worked out in one pass while fn ran (from a trace of the browser). It is a count
+   * of the elements it visited, not a time, so it is the same on every run and every machine.
+   * It fails when there was no pass at all, so that an action the trace has missed does not count as a cheap one. For an action that may
+   * restyle nothing, `alsoOne` in fn makes a pass over one element.
+   */
+  const restyled = async (p, fn, wait = 300) => {
+    await browser.startTracing(p, { categories: ["devtools.timeline"] });
+    let trace;
+    try {
+      await fn();
+      await p.waitForTimeout(wait);
+    } finally {
+      trace = await browser.stopTracing();
+    }
+    const passes = JSON.parse(trace.toString()).traceEvents.filter((e) => e.name === "UpdateLayoutTree" && e.ph === "X");
+    const count = Math.max(0, ...passes.map((e) => e.args.elementCount));
+    assert.ok(count > 0, "the trace has a style pass: " + passes.length);
+    return count;
+  };
+  const alsoOne = (p) =>
+    p.evaluate(() => {
+      const { style } = document.body;
+      style.outlineOffset = style.outlineOffset === "1px" ? "2px" : "1px";
+    });
+  /** A note of about `count` nodes: chapters with sections, items and sub-items (as `?big=` of the harness). `change` can replace a line by its text. */
+  const bigNote = (count, change = {}) => {
+    const lines = [];
+    for (let i = 0, nodes = 1; nodes < count; i++, nodes += 53) {
+      lines.push("# 章 " + i, "");
+      for (let j = 0; j < 4; j++) {
+        lines.push("## 節 " + i + "-" + j, "");
+        for (let k = 0; k < 6; k++) lines.push(`- 文 ${i}-${j}-${k} の内容を少し長めに書いておく。`, `  - 補足 ${i}-${j}-${k}`);
+        lines.push("");
+      }
+    }
+    return lines.map((line) => change[line] ?? line).join("\n") + "\n";
+  };
+  /** What is drawn on the page `p`, held against the places the layout has decided (`stage.pos`), so that a node put at a wrong place is found too. */
+  const drawnOn = async (p) => {
+    await p.evaluate(() => {
+      const { stage, parts } = window.h.view.canvas;
+      const paths = () => new Map([...document.querySelectorAll(".mind-sweeper-edge")].map((el) => [Number(el.dataset.id), el]));
+      const isDrawn = (el) => getComputedStyle(el).display !== "none";
+      const titleOf = (id) => stage.editor.node(id).text.split("\n")[0] || "(root)";
+      const byTitle = (title) => [...stage.views.keys()].find((id) => stage.editor.node(id).text.split("\n")[0] === title);
+      window.drawn = {
+        /** The nodes and branches that reach into the pane and are not drawn, or are drawn elsewhere. Empty when nothing is missing. */
+        holes() {
+          const pane = stage.root.getBoundingClientRect();
+          const m = new DOMMatrix(getComputedStyle(stage.world).transform);
+          const seen = (x, y, w, h) => {
+            const [left, top] = [m.e + x * m.a, m.f + y * m.a];
+            return left < pane.width && left + w * m.a > 0 && top < pane.height && top + h * m.a > 0;
+          };
+          const found = [];
+          const lines = paths();
+          for (const [id, at] of stage.pos) {
+            const view = stage.views.get(id);
+            if (!view) continue;
+            if (seen(at.x, at.y, at.w, at.h)) {
+              const r = view.el.getBoundingClientRect();
+              if (!isDrawn(view.el)) found.push("node " + titleOf(id));
+              else if (Math.abs(r.left - pane.left - m.e - at.x * m.a) > 1 || Math.abs(r.top - pane.top - m.f - at.y * m.a) > 1) found.push("place of " + titleOf(id));
+            }
+            const from = stage.pos.get(stage.editor.node(id)?.parent?.id);
+            if (!from) continue;
+            const [left, top] = [from.x + from.w, Math.min(from.y, at.y)];
+            if (seen(left, top, at.x + at.w - left, Math.max(from.y + from.h, at.y + at.h) - top)) {
+              const line = lines.get(id);
+              if (!line || !isDrawn(line)) found.push("branch to " + titleOf(id));
+              // The line ends where the node is
+              else if (!line.getAttribute("d").includes(" " + Math.round(at.x * 100) / 100 + ",")) found.push("line to " + titleOf(id));
+            }
+          }
+          return found;
+        },
+        count() {
+          const [nodes, lines] = [[...document.querySelectorAll(".mind-sweeper-node")], [...document.querySelectorAll(".mind-sweeper-edge")]];
+          return { shown: nodes.length, drawn: nodes.filter(isDrawn).length, lines: lines.length, drawnLines: lines.filter(isDrawn).length };
+        },
+        /** Whether the node with this title is drawn. */
+        has: (title) => isDrawn(stage.views.get(byTitle(title)).el),
+        hasLine: (title) => isDrawn(paths().get(byTitle(title))),
+        /** Where the layout has put every node, by its title, and the view. */
+        places: () => ({
+          view: stage.world.style.transform,
+          nodes: [...stage.pos].map(([id, at]) => [titleOf(id), at.x, at.y, at.w, at.h].join("|")),
+          // How the ones that are drawn are written on the page
+          written: Object.fromEntries([...stage.views].filter(([, view]) => isDrawn(view.el)).map(([id, view]) => [id, view.el.style.transform])),
+          lines: Object.fromEntries([...paths()].filter(([, el]) => isDrawn(el)).map(([id, el]) => [id, el.getAttribute("d") + el.getAttribute("class")])),
+        }),
+        /** Moves the view so that this point of the map is in the middle of the pane. The place of a node: `at`. */
+        lookAt: (x, y) => parts.viewport.moveTo(stage.root.clientWidth / 2 - x * parts.viewport.scale, stage.root.clientHeight / 2 - y * parts.viewport.scale),
+        at: (title) => stage.pos.get(byTitle(title)),
+        node: (title) => stage.editor.node(byTitle(title)),
+        /** While true, everything is drawn (as for an export), and everything is measured and placed again. */
+        all(on) {
+          parts.drawn.showAll(on);
+          parts.layout.schedule();
+        },
+      };
+    });
+    const ask = (name, ...args) => p.evaluate(([name, args]) => window.drawn[name](...args), [name, args]);
+    const wait = () => p.waitForTimeout(260);
+    const api = {
+      holes: () => ask("holes"),
+      count: () => ask("count"),
+      has: (title) => ask("has", title),
+      hasLine: (title) => ask("hasLine", title),
+      places: () => ask("places"),
+      /** Puts the node (or the point of the map) in the middle of the pane without selecting anything. */
+      lookAt: (at) => p.evaluate((at) => {
+        const box = typeof at === "string" ? window.drawn.at(at) : null;
+        if (box) window.drawn.lookAt(box.x + box.w / 2, box.y + box.h / 2);
+        else window.drawn.lookAt(at.x, at.y);
+      }, at),
+      /** Unfolds everything and zooms to 100% (`scale`) around the middle of the pane. */
+      unfold: async (scale = 1) => {
+        await p.evaluate(() => window.h.view.canvas.expandAll());
+        // The time in which "Expand all" fits again
+        await p.waitForTimeout(1700);
+        await p.evaluate((scale) => {
+          const { viewport } = window.h.view.canvas.parts;
+          const r = window.h.view.canvas.root.getBoundingClientRect();
+          viewport.pinch(r.x + r.width / 2, r.y + r.height / 2, scale / viewport.scale, 0, 0);
+        }, scale);
+        await wait();
+      },
+      /** Looks for holes on every frame while fn runs. */
+      watch: async (fn) => {
+        await p.evaluate(() => {
+          const seen = (window.watched = { frames: 0, holes: [], going: true });
+          const look = () => {
+            seen.frames++;
+            for (const hole of window.drawn.holes()) if (seen.holes.length < 20) seen.holes.push(hole);
+            if (seen.going) requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        });
+        await fn();
+        return p.evaluate(() => {
+          window.watched.going = false;
+          return window.watched;
+        });
+      },
+      /** Compares the places, and what is written on the page for the nodes that are drawn, with a layout that draws and measures everything. */
+      assertSameAsAllDrawn: async (label) => {
+        const some = await ask("places");
+        const { shown, drawn } = await ask("count");
+        assert.ok(drawn < shown, label + ": some nodes are not drawn " + JSON.stringify([shown, drawn]));
+        await ask("all", true);
+        await wait();
+        const all = await ask("places");
+        const counted = await ask("count");
+        assert.deepEqual([counted.drawn, counted.drawnLines], [shown, counted.lines], label + ": everything is drawn");
+        await ask("all", false);
+        await wait();
+        assert.deepEqual(some.nodes, all.nodes, label + ": places");
+        assert.equal(some.view, all.view, label + ": view");
+        for (const id of Object.keys(some.written)) assert.equal(some.written[id], all.written[id], label + ": element");
+        for (const id of Object.keys(some.lines)) assert.equal(some.lines[id], all.lines[id], label + ": line");
+        assert.deepEqual(await ask("count"), { shown, drawn, lines: counted.lines, drawnLines: Object.keys(some.lines).length }, label + ": drawn as before");
+      },
+    };
+    return api;
+  };
+
   return {
     open,
     text,
@@ -453,5 +622,9 @@ module.exports = async ({ page, browser, errors, url }) => {
     tapEdit,
     openField,
     bringIn,
+    bigNote,
+    drawnOn,
+    restyled,
+    alsoOne,
   };
 };

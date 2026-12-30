@@ -177,3 +177,35 @@ export function panFrame(pan: PanAnimation, now: number, duration: number): { tx
   const k = 1 - Math.pow(1 - t, 3);
   return { tx: pan.fromX + (pan.toX - pan.fromX) * k, ty: pan.fromY + (pan.toY - pan.fromY) * k, last: !(t < 1) };
 }
+
+// ------------------------------------------------------------------ What is drawn on a large map
+
+/** More nodes shown than this are many: their positions are not animated, and only what is near the pane is drawn. */
+export const MANY_NODES = 400;
+/**
+ * How far outside the pane things are still drawn (px on the screen). Nothing would arrive late without it: it covers what is drawn outside
+ * the box of a node (the fold mark, the ring of the selection), and keeps nodes at the edge from being hidden and drawn on small movements.
+ */
+export const DRAW_MARGIN = 200;
+
+/** The part of the map that is drawn: the pane with margin around it, in the coordinates of the map. */
+export function drawnArea(view: View, width: number, height: number, margin: number): Box {
+  return {
+    x: (-margin - view.tx) / view.scale,
+    y: (-margin - view.ty) / view.scale,
+    w: (width + margin * 2) / view.scale,
+    h: (height + margin * 2) / view.scale,
+  };
+}
+
+/** Whether a box reaches into the area. A shared edge counts. */
+export function touches(box: Box, area: Box): boolean {
+  return box.x <= area.x + area.w && box.x + box.w >= area.x && box.y <= area.y + area.h && box.y + box.h >= area.y;
+}
+
+/** The box around the branch to a child: its curve starts at the right edge of the parent, and its underline ends at the right edge of the child. */
+export function branchBox(parent: Box, child: Box): Box {
+  const x = parent.x + parent.w;
+  const y = Math.min(parent.y, child.y);
+  return { x, y, w: child.x + child.w - x, h: Math.max(parent.y + parent.h, child.y + child.h) - y };
+}

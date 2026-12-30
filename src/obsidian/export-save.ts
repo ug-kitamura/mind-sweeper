@@ -30,7 +30,11 @@ export async function exportNode(ctx: ExportContext, node: ReadonlyNode, format:
       message.set(t("exportTooMany"));
       return;
     }
-    if (!image) throw new Error("nothing to export");
+    if (!image) {
+      // The map it was asked for is gone: another note was loaded, or the view was closed (then there is no place for a message)
+      if (!map.isDestroyed) message.set(t("exportFailed"));
+      return;
+    }
     const bytes = format === "png" ? await pngBytes(image) : await pdfBytes(image);
     const name = exportName(source.basename, node.parent ? node.text : null) + "." + format;
     const saved = await save(ctx, name, format, bytes);

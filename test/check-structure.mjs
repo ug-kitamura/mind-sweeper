@@ -43,11 +43,12 @@ const PLATFORM_READER = "src/obsidian/device.ts";
 /** Earlier prefixes of CSS classes and variables. It is `mind-sweeper-` now. They must not remain in source or styles. */
 const OLD_PREFIX = /(^|[^a-z])hmm-/;
 const STYLES = "styles.css";
-/** CSS the community review reports as warnings (spec `distribution`). `grid-template-columns` is not multi-column layout. */
+/** CSS the community review reports as warnings, or would for being newer still (spec `distribution`). `grid-template-columns` is not multi-column layout. */
 const FLAGGED_CSS = [
   [/(^|[\s;{])(columns|column-[a-z-]+|break-inside)\s*:/, "multi-column layout (columns, column-*, break-inside) is not used; flex and grid take `gap`"],
   [/(^|[\s;{])clip-path\s*:/, "clip-path is not used"],
   [/:has\(/, "the :has() selector is not used; put a class on the element instead"],
+  [/@property\b/, "@property is not used (newer than the features above); to keep a custom property from a part of the page, set it to `initial` there"],
 ];
 
 const problems = [];

@@ -7,7 +7,7 @@ import type { InputSession } from "../../editor/access";
 import type { PendingInput } from "../../editor/editor";
 import type { NotePort } from "../ports/host";
 import type {
-  CommandsPort, Editing, InputPort, KeysPort, LayoutPort, MapButtonsPort, MapPort, MessagesPort, RangePort, SuggestPort, ViewportPort,
+  BusyPort, CommandsPort, Editing, InputPort, KeysPort, LayoutPort, MapButtonsPort, MapPort, MessagesPort, RangePort, SuggestPort, ViewportPort,
 } from "../ports/parts";
 import type { Translate } from "../rules/i18n";
 import type { NodeView, Stage } from "../stage";
@@ -16,6 +16,7 @@ import { execInsert, indentLines, insertText, isImeKey, keepRangeOnRightPress } 
 
 type Needs = {
   map: MapPort;
+  busy: Pick<BusyPort, "flush">;
   layout: Pick<LayoutPort, "show" | "schedule">;
   viewport: Pick<ViewportPort, "scale">;
   range: Pick<RangePort, "holding" | "release">;
@@ -64,6 +65,8 @@ export class InlineEditor implements InputPort {
     if (this.editing?.id === target.id && this.editing.kind === kind) return;
     // Commit the input of another node, reveal the node if it is inside a fold, and select it
     if (!this.session.prepareEdit(target)) return;
+    // The field is opened in the node's element: thousands of nodes that came with it are not waited for
+    this.to.busy.flush();
     const node = this.stage.editor.node(target.id);
     const view = this.stage.views.get(target.id);
     if (!node || !view) return;

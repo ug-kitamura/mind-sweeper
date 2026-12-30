@@ -1,7 +1,7 @@
 // Phone and tablet: holding a node, its menu, carrying it, and the pen.
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, page, open, settle, need, resetView, withTouch, slide, menuOf, choose, tapHistory, bringIn }) => {
+module.exports = async ({ step, page, open, settle, need, resetView, withTouch, slide, menuOf, choose, tapHistory, bringIn, bigNote, drawnOn }) => {
   // One step also drags with the mouse on the shared page (the size of the label on desktop)
   await open();
   /** What Obsidian's mobile app does after a finger has been held still for 0.8 seconds: a contextmenu with no button, at the finger. true when it was refused. */
@@ -423,6 +423,37 @@ module.exports = async ({ step, page, open, settle, need, resetView, withTouch, 
       await t.page.mouse.click(b.x + 20, b.y + b.h / 2);
       await t.wait();
       assert.equal((await t.state()).editing, true);
+    });
+  });
+
+  await step("Phone: on a large unfolded map the label of a carried node finds the node under it, also one that was not drawn when the node was picked up", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      await t.page.evaluate((v) => window.h.view.setViewData(v, true), bigNote(1200));
+      await t.page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+      const d = await drawnOn(t.page);
+      await d.unfold();
+      const [moved, onto] = ["補足 8-1-0", "文 9-1-0 の内容を少し長めに書いておく。"];
+      await d.lookAt(moved);
+      assert.deepEqual([await d.has(moved), await d.has(onto)], [true, false]);
+      const from = await center(t, moved, 0.2);
+      await t.fingers("touchStart", [from]);
+      await t.wait(600);
+      assert.equal(await lifted(t), 1);
+      await slide(t, [from], [[from[0] + 30, from[1] + 30]]);
+      assert.ok(await carried(t), "carried");
+      // The view moves on under the finger, as it does at an edge of the map, only faster
+      await d.lookAt(onto);
+      await t.wait();
+      assert.deepEqual([await d.has(moved), await d.has(onto)], [true, true], "the carried node stays drawn");
+      const at = await fingerFor(t, onto, 0.7);
+      await slide(t, [[from[0] + 30, from[1] + 30]], [at]);
+      assert.deepEqual(await marks(t), [[onto, "child", true]]);
+      await t.fingers("touchEnd", []);
+      await t.wait(500);
+      const lines = (await t.state()).text.split("\n");
+      const now = lines.indexOf("  - " + moved);
+      assert.deepEqual(lines.slice(now - 2, now), ["- " + onto, "  - 補足 9-1-0"]);
+      assert.deepEqual(await d.holes(), []);
     });
   });
 };

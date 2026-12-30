@@ -1,7 +1,7 @@
 // Phone: what a finger must not do (edit, move a node, start a system drag), and momentum.
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, withTouch }) => {
+module.exports = async ({ step, withTouch, slide }) => {
   await step("Phone: a finger does not edit or move a node. A second tap on a node without children and a long press only select, and a drag from a node pans the view", async () => {
     await withTouch(390, 844, "phone", async (t) => {
       const text = (await t.state()).text;
@@ -266,6 +266,48 @@ module.exports = async ({ step, withTouch }) => {
       await flick(t, pair(200), pair(100), 100);
       after = await settled();
       assert.ok(after.scale / before.scale < 0.5 / 1.1 && after.scale / before.scale > 0.5 / 1.17, `fast pinch in: ${after.scale / before.scale}`);
+    });
+  });
+
+  await step("Phone: fingers that are on the map when the spinner appears do nothing until they are lifted", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      await t.page.evaluate(() => window.h.view.setViewData("# 枝\n\n" + Array.from({ length: 2100 }, (_, i) => `- 項目 ${i}\n`).join(""), true));
+      const { width, height } = await t.state();
+      const [cx, cy] = [width / 2, height * 0.75];
+      const calm = () => t.page.waitForFunction(() => !document.querySelector(".mind-sweeper-busy, .is-waiting, .is-loading"));
+      for (const count of [1, 2]) {
+        await calm();
+        await t.page.evaluate(() => window.h.view.canvas.collapseAll());
+        await t.wait();
+        const at = (span, y) => [[cx - span / 2, y], [cx + span / 2, y]].slice(0, count);
+        await t.fingers("touchStart", at(100, cy));
+        await slide(t, at(100, cy), at(120, cy - 20));
+        // The spinner stays until the fingers are lifted
+        await t.page.evaluate(() => {
+          const { layout } = window.h.view.canvas.parts;
+          layout.idle = () => new Promise((resolve) => (window.leave = resolve));
+          window.h.view.canvas.expandAll();
+        });
+        await t.page.waitForFunction(() => window.leave && !document.querySelector(".is-unplaced, .is-waiting"));
+        await t.wait();
+        const before = await t.state();
+        await slide(t, at(120, cy - 20), at(240, cy - 200));
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        assert.deepEqual(await t.state(), before, count + " fingers");
+        await t.page.evaluate(() => {
+          delete window.h.view.canvas.parts.layout.idle;
+          window.leave();
+          delete window.leave;
+        });
+        await calm();
+        // The next touch works again
+        await t.fingers("touchStart", at(100, cy));
+        await slide(t, at(100, cy), at(120, cy - 100));
+        await t.fingers("touchEnd", []);
+        await t.wait();
+        assert.notEqual((await t.state()).ty, before.ty, count + " fingers");
+      }
     });
   });
 };

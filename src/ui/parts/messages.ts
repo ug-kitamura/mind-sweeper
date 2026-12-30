@@ -18,7 +18,7 @@ export class Messages implements MessagesPort {
 
   /**
    * Shows a short message at the bottom right of the map (progress, a result, a failure). It fades in and fades out.
-   * If ms is greater than 0, it starts to disappear after that time. If 0, it stays until hide is called. A click dismisses it too.
+   * If ms is greater than 0, it starts to disappear after that time. If 0, it stays until its work ends (`hide`, or `set` with a time), with a spinner before the text. A click dismisses it too.
    * The returned object's set replaces the text in place (to turn progress into a result).
    * If a timed box with the same text is showing, it is not stacked; that box's remaining time restarts.
    */
@@ -69,6 +69,7 @@ export class Messages implements MessagesPort {
         return hide();
       }
       if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle("is-busy", time <= 0);
       forget();
       this.stage.win.clearTimeout(timer);
       if (time > 0) {

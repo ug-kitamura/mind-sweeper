@@ -784,6 +784,91 @@ module.exports = async ({
     assert.deepEqual(errors.slice(known), []);
   });
 
+  await step("Export: an export that waits goes on when the tab was moved to another window meanwhile, also when that window is closed again", async () => {
+    for (const back of [false, true]) {
+      await openLong();
+      const seen = await page.evaluate(async (back) => {
+        const { during } = window;
+        const { view } = window.h;
+        const { containerEl } = view;
+        const { parentElement } = containerEl;
+        const alone = await during.start().ended;
+        // A frame stands in for the other window: it has a document, observers and timers of its own
+        const frame = document.createElement("iframe");
+        frame.style.cssText = `position:fixed;inset:0;width:${innerWidth}px;height:${innerHeight}px;border:0`;
+        document.body.appendChild(frame);
+        const other = frame.contentDocument;
+        for (const el of document.querySelectorAll("style, link[rel=stylesheet]")) {
+          const copy = other.importNode(el, true);
+          if (el.href) copy.href = el.href;
+          const loaded = el.href && new Promise((resolve) => (copy.onload = resolve));
+          other.head.appendChild(copy);
+          await loaded;
+        }
+        other.documentElement.className = document.documentElement.className;
+        other.body.className = document.body.className;
+        const picture = during.start();
+        await during.begun();
+        containerEl.style.display = "none";
+        await during.still();
+        other.body.appendChild(containerEl);
+        await during.still();
+        const waits = !picture.made();
+        if (back) {
+          parentElement.appendChild(containerEl);
+          frame.remove();
+        }
+        containerEl.style.display = "";
+        const ended = await Promise.race([picture.ended, during.pause(15000)]);
+        return { waits, same: ended?.bytes === alone.bytes };
+      }, back);
+      assert.deepEqual(seen, { waits: true, same: true }, "moved back: " + back);
+    }
+    await open();
+  });
+
+  await step("Export: what is drawn in a shadow root is in the picture, with its style sheets, its canvases and a shadow root inside it", async () => {
+    await open();
+    const found = await page.evaluate(async () => {
+      const { canvas } = window.h.view;
+      // A custom element that fills its own shadow root when it is made, also when it is copied
+      customElements.define("test-box", class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).innerHTML = "<div style='width:40px;height:20px;background:rgb(1,2,3)'></div>";
+        }
+      });
+      const box = (color) => `<div style="width:40px;height:20px;background:${color}"></div>`;
+      // As another plugin can draw into a code block
+      const node = canvas.editor.root.children.find((n) => n.text === "操作");
+      const title = canvas.stage.views.get(node.id).titleEl;
+      const host = title.appendChild(document.createElement("div"));
+      const shadow = host.attachShadow({ mode: "open" });
+      shadow.innerHTML = box("rgb(200,0,100)") + "<p></p><canvas width='40' height='20' style='display:block'></canvas><section></section>";
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync("p { margin: 0; width: 40px; height: 20px; background: rgb(0,100,200) }");
+      shadow.adoptedStyleSheets = [sheet];
+      const context = shadow.querySelector("canvas").getContext("2d");
+      context.fillStyle = "rgb(0,200,100)";
+      context.fillRect(0, 0, 40, 20);
+      shadow.querySelector("section").attachShadow({ mode: "open" }).innerHTML = box("rgb(100,0,200)");
+      const custom = title.appendChild(document.createElement("test-box"));
+      custom.shadowRoot.innerHTML = box("rgb(200,100,0)");
+      canvas.parts.layout.schedule();
+      const image = await canvas.exportImage(node);
+      const { data } = image.canvas.getContext("2d").getImageData(0, 0, image.canvas.width, image.canvas.height);
+      const count = (color) => {
+        let pixels = 0;
+        for (let i = 0; i < data.length; i += 4) if (color.every((c, k) => Math.abs(data[i + k] - c) < 3)) pixels++;
+        return pixels;
+      };
+      // Each box is 40 by 20 at twice the resolution. The last one is what the custom element draws by itself
+      return [[200, 0, 100], [0, 100, 200], [0, 200, 100], [100, 0, 200], [200, 100, 0], [1, 2, 3]].map((color) => count(color) / (80 * 40));
+    });
+    assert.deepEqual(found.map((share) => Math.round(share * 10) / 10), [1, 1, 1, 1, 1, 0]);
+    await open();
+  });
+
   await step("Export: thumbnails of images, gifs and videos are in the picture, as they are first loaded and as reduced copies", async () => {
     await open();
     // The drawing tool cannot read the fixtures of a page opened as a file, so they are put in the vault as imported files

@@ -18,6 +18,9 @@ type Needs = {
   input: Pick<InputPort, "editing">;
 };
 
+/** How often a waiting export looks whether the pane is shown (ms). */
+const SHOWN_CHECK_MS = 100;
+
 /** What a node or the root looks like only for a while. It does not belong to the picture. */
 const PASSING = [
   "is-selected", "is-picked", "is-dragging", "is-lifted", "mind-sweeper-drop-child", "mind-sweeper-drop-before", "is-outside",
@@ -36,8 +39,6 @@ interface BranchCopy {
 export class Exporter {
   /** Ends when the export asked for last has ended, whatever became of it. */
   private last: Promise<unknown> = Promise.resolve();
-  /** Ends the wait for the pane to be shown. null when no export waits for that. */
-  private stopWaiting: (() => void) | null = null;
 
   constructor(
     private stage: Stage,
@@ -59,11 +60,6 @@ export class Exporter {
     const picture = this.last.then(() => this.draw(node));
     this.last = picture.catch(() => {});
     return picture;
-  }
-
-  /** The view is closed: an export that waits for the pane to be shown ends. One that reads its copy finds out by itself (`shown`). */
-  destroy(): void {
-    this.stopWaiting?.();
   }
 
   private async draw(node: ReadonlyNode): Promise<ExportOutcome> {
@@ -174,21 +170,12 @@ export class Exporter {
     return this.stage.root.clientWidth > 0 && this.stage.root.clientHeight > 0;
   }
 
-  /** Waits until the pane is shown. false when the view is closed. */
+  /**
+   * Waits until the pane is shown. false when the view is closed. The tab can be moved to another window meanwhile, so nothing here
+   * belongs to the window it is in: the timers and observers of a pop-out window end with it.
+   */
   private async untilShown(): Promise<boolean> {
-    if (!this.shown && !this.stage.destroyed) {
-      await new Promise<void>((resolve) => {
-        const observer = new this.stage.win.ResizeObserver(() => {
-          if (this.shown) this.stopWaiting?.();
-        });
-        this.stopWaiting = () => {
-          this.stopWaiting = null;
-          observer.disconnect();
-          resolve();
-        };
-        observer.observe(this.stage.root);
-      });
-    }
+    while (!this.shown && !this.stage.destroyed) await new Promise((resolve) => window.setTimeout(resolve, SHOWN_CHECK_MS));
     return !this.stage.destroyed;
   }
 

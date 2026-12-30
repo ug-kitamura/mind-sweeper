@@ -21,8 +21,14 @@
 - [x] 4.2 The steps of `large-notes.cjs` that look at the page during an export
 - [x] 4.3 The new steps fail on main's `src/` (`E2E_SRC`)
 - [x] 4.4 Pictures compared with main byte for byte again, with the final code
-- [ ] 4.5 Lint, build, structure check, unit tests and the whole interaction suite pass
+- [x] 4.5 Lint, build, structure check, unit tests and the whole interaction suite pass
 
 ## 5. Documents
 
 - [x] 5.1 `docs/design-notes.md` (Export, Source layout if a file is added), `docs/verification.md`, `docs/backlog.md`
+
+## 6. After the first review
+
+- [x] 6.1 `stillCopy` copies open shadow roots (what another plugin renders into a code block): their content, also nested, and their `adoptedStyleSheets`. On main they are in the picture
+- [x] 6.2 The wait for the pane to be shown looks at it again and again with a timer instead of a `ResizeObserver`, which belongs to one window and never reports when the tab is moved to another window meanwhile; `Exporter.destroy` goes, because the wait sees a closed view itself
+- [x] 6.3 A test for each, and the areas `export` and `large-notes` pass

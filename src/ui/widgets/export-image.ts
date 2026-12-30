@@ -50,32 +50,49 @@ function frameOf(video: HTMLVideoElement): HTMLCanvasElement {
 /**
  * A copy of an element with its content that keeps showing what the element shows now. A copied canvas is empty, and a copied video or
  * image loads anew: canvases are painted, a video becomes a canvas with its present frame, and videos and images keep the size they
- * have now. The element must be shown on the page.
+ * have now. Open shadow roots, which the browser leaves out of a copy, are made again. The element must be shown on the page.
  */
 export function stillCopy(el: HTMLElement): HTMLElement {
   const copy = el.cloneNode(true) as HTMLElement;
-  const media = "canvas, video, img";
-  const copies = Array.from(copy.querySelectorAll<HTMLElement>(media));
-  Array.from(el.querySelectorAll<HTMLElement>(media)).forEach((from, i) => {
-    let to = copies[i];
-    // Recognized by element name (instanceof does not match for elements in a popout window)
-    if (from.localName === "canvas") {
-      const canvas = from as HTMLCanvasElement;
-      // Painting from a canvas without a width or a height throws
-      if (canvas.width && canvas.height) (to as HTMLCanvasElement).getContext("2d")?.drawImage(canvas, 0, 0);
-      return;
-    }
-    if (from.localName === "video") {
-      const frame = frameOf(from as HTMLVideoElement);
-      // Without its address the copied video does not begin to load
-      to.removeAttribute("src");
-      to.replaceWith(frame);
-      to = frame;
-    } else if (!(from as HTMLImageElement).naturalWidth) return;
-    const { width, height, objectFit } = (el.ownerDocument.defaultView ?? window).getComputedStyle(from);
-    Object.assign(to.style, { width, height, objectFit });
-  });
+  finishCopy(el, copy);
   return copy;
+}
+
+/** Puts into a fresh copy of the content of `from` what the browser did not copy (see `stillCopy`). */
+function finishCopy(from: ParentNode, copy: ParentNode): void {
+  const copies = Array.from(copy.querySelectorAll<HTMLElement>("*"));
+  Array.from(from.querySelectorAll<HTMLElement>("*")).forEach((el, i) => {
+    if (el.shadowRoot) copyShadow(el.shadowRoot, copies[i]);
+    else if (["canvas", "video", "img"].includes(el.localName)) keepMedia(el, copies[i]);
+  });
+}
+
+function copyShadow(shadow: ShadowRoot, host: HTMLElement): void {
+  // The copy of a custom element can have made its own already. What it put there gives way
+  const copy = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+  copy.replaceChildren(...Array.from(shadow.childNodes, (child) => child.cloneNode(true)));
+  copy.adoptedStyleSheets = [...shadow.adoptedStyleSheets];
+  finishCopy(shadow, copy);
+}
+
+function keepMedia(from: HTMLElement, copy: HTMLElement): void {
+  let to = copy;
+  // Recognized by element name (instanceof does not match for elements in a popout window)
+  if (from.localName === "canvas") {
+    const canvas = from as HTMLCanvasElement;
+    // Painting from a canvas without a width or a height throws
+    if (canvas.width && canvas.height) (to as HTMLCanvasElement).getContext("2d")?.drawImage(canvas, 0, 0);
+    return;
+  }
+  if (from.localName === "video") {
+    const frame = frameOf(from as HTMLVideoElement);
+    // Without its address the copied video does not begin to load
+    to.removeAttribute("src");
+    to.replaceWith(frame);
+    to = frame;
+  } else if (!(from as HTMLImageElement).naturalWidth) return;
+  const { width, height, objectFit } = (from.ownerDocument.defaultView ?? window).getComputedStyle(from);
+  Object.assign(to.style, { width, height, objectFit });
 }
 
 /** Thrown into the drawing tool to end a reading whose element is not shown any more. */

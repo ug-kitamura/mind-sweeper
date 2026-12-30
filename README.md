@@ -149,6 +149,7 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 
 - Type `[[` while editing to get suggestions of note names. Choose with `↑` `↓` and insert with `Enter`.
 - Click a link on the map to open that note. Text that starts with `https://…` can be opened with a click too.
+- A note or a file embedded with `![[name]]` that is not an image or a video is shown as a link. Its content is not shown on the map.
 - Drop a note or a file from Obsidian's file list onto a node to add a child node with a link to that file (`[[name]]`). Images and videos are shown as thumbnails. The file is not copied.
 
 ### Images and videos

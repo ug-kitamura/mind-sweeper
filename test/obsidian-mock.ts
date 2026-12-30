@@ -188,15 +188,40 @@ export class Notice {
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** What stands for the content of a file that the renderer draws where it is embedded. No test may find it in a node. */
+const EMBEDDED = "埋め込み先の中身";
+
+/** A path of a Markdown link or image: in <…>, or without spaces and with parentheses in pairs. After escapeHtml. */
+const MD_LINK = /(!?)\[((?:[^[\]]|\[[^[\]]*\])*)\]\((?:&lt;(.+?)&gt;|((?:[^() \t]|\([^() \t]*\))+))(?:[ \t]+"[^"]*")?\)/g;
+
+/**
+ * An embed draws the content of its target, as in Obsidian. Links to an outside address in the form [text](https://…) stay text.
+ * Inline code and escaped characters are put aside first (numbers between private-use characters) and put back at the end.
+ */
 function inline(s: string): string {
-  return escapeHtml(s)
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
+  const aside: string[] = [];
+  const keep = (html: string) => "\uF000" + (aside.push(html) - 1) + "\uF001";
+  const kept = s
+    .replace(/\\([!-/:-@[-`{-~])|(?<!`)(`+)(?!`)(.+?)(?<!`)\2(?!`)/g, (_m, ch?: string, _ticks?: string, code?: string) => keep(ch ? escapeHtml(ch) : `<code>${escapeHtml(code!)}</code>`));
+  return escapeHtml(kept)
     .replace(/&lt;((?:https?:\/\/|mailto:)(?:(?!&gt;)\S)+)&gt;/g, '<a class="external-link" href="$1" target="_blank" rel="noopener">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/==(.+?)==/g, "<mark>$1</mark>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
-    .replace(/\[\[([^\]]+)\]\]/g, '<a class="internal-link" data-href="$1">$1</a>');
+    .replace(/(!?)\[\[((?:(?!\[\[|\]\]|\|).)+)(?:\|((?:(?!\[\[|\]\]).)*))?\]\]/g, (_m, embed: string, target: string, text?: string) =>
+      embed ? `<span class="internal-embed" src="${target}">${EMBEDDED}</span>` : `<a class="internal-link" data-href="${target}">${text ?? target}</a>`,
+    )
+    .replace(MD_LINK, (whole: string, embed: string, text: string, spaced?: string, plain?: string) => {
+      const path = spaced ?? plain!;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return embed ? `<img src="${path}" alt="${text}">` : whole;
+      if (embed) return `<span class="internal-embed" src="${path}">${EMBEDDED}</span>`;
+      return `<a class="internal-link" data-href="${decodeURIComponent(path)}">${text}</a>`;
+    })
+    .replace(/\uF000(\d+)\uF001/g, (_m, n: string) => aside[Number(n)]);
 }
+
+/** The line that opens a code block. A backtick after the run makes it inline code. */
+const MOCK_FENCE = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;
 
 /** A simplified renderer that handles only headings, lists, code blocks and paragraphs. */
 function miniMarkdown(md: string): string {
@@ -211,10 +236,11 @@ function miniMarkdown(md: string): string {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^```/.test(line)) {
+    const fence = MOCK_FENCE.exec(line)?.[1];
+    if (fence) {
       closeLists();
       const code: string[] = [];
-      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
+      for (i++; i < lines.length && !(lines[i].trim().startsWith(fence) && /^ {0,3}(`+|~+)\s*$/.test(lines[i])); i++) code.push(lines[i]);
       out.push("<pre><code>" + escapeHtml(code.join("\n")) + "</code></pre>");
       continue;
     }
@@ -223,7 +249,9 @@ function miniMarkdown(md: string): string {
       const rows: string[] = [];
       for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(lines[i]);
       i--;
-      const cells = (row: string) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      // "\|" is not the end of a cell; inside the cell it reads "|"
+      const cells = (row: string) =>
+        row.trim().replace(/\\\|/g, "\uF002").replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/\uF002/g, "|"));
       const body = rows.filter((_, n) => n !== 1);
       out.push(
         "<table>" +
@@ -239,7 +267,8 @@ function miniMarkdown(md: string): string {
       const quote: string[] = [];
       for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*>\s?/, ""));
       i--;
-      out.push("<blockquote>" + quote.map((q) => "<p>" + inline(q) + "</p>").join("") + "</blockquote>");
+      const inside = quote.some((q) => MOCK_FENCE.test(q) || /^\s*>/.test(q)) ? miniMarkdown(quote.join("\n")) : quote.map((q) => "<p>" + inline(q) + "</p>").join("");
+      out.push("<blockquote>" + inside + "</blockquote>");
       continue;
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);

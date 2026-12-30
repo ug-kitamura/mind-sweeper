@@ -1,5 +1,6 @@
 /** Rules for file names. */
 import { splitIcon } from "./icons";
+import { embedsToLinks } from "./links";
 import { findMedia, stripMedia } from "./media";
 
 /** Characters that cannot be used in a file name. Characters that cannot be written in an Obsidian link are avoided too. */
@@ -71,19 +72,21 @@ const NAME_LIMIT = 40;
 
 /**
  * The name of an exported file (without extension). The whole map uses the note's name; a branch uses "note name - node text".
- * Icons, embeds and formatting markers are removed from the node's text.
+ * Icons, embeds of images and videos, and formatting markers are removed from the node's text. Links, and other embeds, leave their text.
  */
 export function exportName(note: string, nodeText: string | null): string {
   const base = safeName(note).trim() || "mindmap";
   if (nodeText === null) return base;
   const rest = splitIcon(nodeText.split("\n")[0]).rest;
-  const plain = stripMedia(rest, findMedia(rest))
+  const plain = embedsToLinks(stripMedia(rest, findMedia(rest)))
     // The leading markers of quotes, tables and code
     .replace(/^[>|`~\s]+/, "")
-    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[\[(.*?)\]\]/g, (_match, inside: string) => inside.slice(inside.indexOf("|") + 1))
+    .replace(/\[((?:\\.|[^\\\]])*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/(\*\*|__|==|~~|`)/g, "")
-    .replace(/\*([^*\s][^*]*)\*/g, "$1");
+    .replace(/\*([^*\s][^*]*)\*/g, "$1")
+    // Escaped characters
+    .replace(/\\([!-/:-@[-`{-~])/g, "$1");
   const text = safeName(plain).replace(/\s+/g, " ").trim();
   const short = Array.from(text).slice(0, NAME_LIMIT).join("").trim();
   return short ? `${base} - ${short}` : base;

@@ -1,6 +1,6 @@
 // Node elements: creates, updates and removes elements to match the tree, and marks the selection.
 import { splitIcon } from "../../domain/icons";
-import { autolink, mapProseLines } from "../../domain/links";
+import { autolink, embedsToLinks, mapProseLines } from "../../domain/links";
 import { COMMENT_MARK, markComments } from "../../domain/comments";
 import { visibleKids } from "../../domain/navigation";
 import { ReadonlyNode, isBlock, isMultiline, levelOf } from "../../domain/tree";
@@ -318,15 +318,15 @@ export class NodeRenderer implements NodesPort {
       } else if (comment) {
         titleEl.textContent = media.rest;
       } else if (block) {
-        // In tables and quotes, bare addresses become links and embed placeholders are swapped for thumbnails. Code is left as it is
+        // In tables and quotes, bare addresses and embeds of other files become links, and embed placeholders are swapped for thumbnails. Code is left as it is
         const shown =
-          node.kind === "code" ? node.text : mapProseLines(media.rest, (line) => autolink(markComments(line, comments)));
+          node.kind === "code" ? node.text : mapProseLines(media.rest, (line) => autolink(embedsToLinks(markComments(line, comments))));
         view.dispose = this.render(shown, view, media.items.length || comments.length ? finish : undefined);
       } else {
         const shown = markComments(media.rest, comments);
         if (MARKDOWN_CHARS.test(shown)) {
-          // Rendering it as a heading makes only inline formatting apply. Bare addresses become links for display only
-          view.dispose = this.render("# " + autolink(shown), view, comments.length ? finish : undefined);
+          // Rendering it as a heading makes only inline formatting apply. Bare addresses and embeds of other files become links for display only
+          view.dispose = this.render("# " + autolink(embedsToLinks(shown)), view, comments.length ? finish : undefined);
         } else {
           titleEl.textContent = shown;
           finish();

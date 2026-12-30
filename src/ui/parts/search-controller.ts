@@ -18,6 +18,9 @@ const SEARCH_HIGHLIGHT = "mind-sweeper-search";
 /** The name of the highlight of the node jumped to on Obsidian's request. The same color (styles.css). */
 const JUMP_HIGHLIGHT = "mind-sweeper-jump";
 
+/** On the root of the map while the search bar is shown, for `styles.css` (on a phone the panel sits below the bar). */
+const SEARCHING = "is-searching";
+
 type HighlightWindow = {
   CSS?: { highlights?: Map<string, unknown> };
   Highlight?: new (...ranges: Range[]) => unknown;
@@ -49,6 +52,7 @@ export class SearchController implements FinderPort {
     this.paintJump();
     this.paintHits();
     this.search.destroy();
+    this.stage.root.classList.remove(SEARCHING);
   }
 
   get isOpen(): boolean {
@@ -121,6 +125,7 @@ export class SearchController implements FinderPort {
   open(): void {
     this.to.commands.settleInput("openSearch");
     this.search.open();
+    this.stage.root.classList.add(SEARCHING);
     if (this.search.query) this.run(0);
     else this.updateCount();
   }
@@ -129,6 +134,7 @@ export class SearchController implements FinderPort {
   close(): void {
     if (!this.search.isOpen) return;
     this.search.close();
+    this.stage.root.classList.remove(SEARCHING);
     this.hits = [];
     this.paintHits();
     this.to.input.focus();

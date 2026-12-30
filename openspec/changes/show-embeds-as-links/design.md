@@ -30,12 +30,20 @@ The text for the renderer is already rewritten for display at the same place: co
 
 The kind is decided by the extension alone, as before. So a file that Obsidian could play but that `media` does not list (`mkv`, audio) is a link.
 
-The shared pattern changes the reading of images in two small ways, both towards what Obsidian does:
+The shared pattern changes the reading of images in a few small ways, all towards what Obsidian does:
 
 - A path in the Markdown form may hold a pair of parentheses (`photo%20(1).png`, the name a browser gives a second download). The old pattern stopped at the first `)`.
 - An embed whose `!` is escaped (`\![[Note]]`, an odd number of backslashes before it) is not an embed. Taking out its `!` would leave `\[[Note]]`, which is no longer a link.
+- In the Markdown form too, what follows `#` is not part of the path (`![](clip.mp4#t=3)`). Until now it hid the extension, so this video, drawn by Obsidian today, would have turned into a link; and `![](Note.md#a.png)` counted as an image that is not found, so the note would have been drawn.
+- In the Markdown form the text may hold a pair of brackets (`![Plan [1]](Note.md)`), and the title may be in `'…'` or `(…)`. Obsidian reads these as embeds, so they must not be missed.
 
 `![[#Heading]]` and `![[#^block]]` (the note itself) are read too; the old pattern asked for a file name. `![[]]` is not an embed.
+
+Three details of the reading, found in the first review:
+
+- A single `]` may stand in the target and in the text of `![[…]]` (`![[Note#[WIP] plan]]`, `![[Note|[draft] plan]]`): the embed ends at the first `]]`. `[[` may not stand in it, so that `![[a] and ![[b]]` is read as the embed of "b".
+- In the Markdown form only the white space of Markdown (space, tab, line break) ends the path. JavaScript's `\s` also holds the full-width space of Japanese file names and the narrow no-break space that macOS writes in the names of screenshots.
+- Inline code is a run of backticks up to the next run of the same length, and an escaped backtick opens none. Otherwise two stray backticks hide an embed between them.
 
 ### 3. What the link reads
 
@@ -43,13 +51,15 @@ The shared pattern changes the reading of images in two small ways, both towards
 - A size is not a text: `![[Drawing.excalidraw|800]]`, `|600x400`, and a size after a text (`|Plan|800`) are widths for the embed. As a link the node would read "800". The size is dropped, also with the escaped `\|` of a table.
 - `![text](Note.md)` becomes `[text](Note.md)`, again without a size (`![Plan|300](…)`, `![300](…)`). When no text is left, `[](Note.md)` would be an invisible link, so the name of the file is written: the last part of the path, decoded, without `.md`, with the characters that Markdown would read escaped. For `![](#Heading)`, the heading.
 
+- When a `!` stands right before the embed (`Wow!![[Note]]`), taking out one `!` would leave `![[Note]]`, an embed again. The first `!` is then escaped (`Wow\![[Note]]`), which reads "Wow!" and the link.
+
 Everything else in the embed (the path, `<…>`, a title) is copied as it is.
 
 ### 4. Where it is applied
 
-In `node-renderer.ts`, in the two places that call `autolink`, after `markComments` (so an embed inside a comment is shown as written) and before `autolink` (which skips links). In tables and quotes that is inside `mapProseLines`, so code fences in a quote are left alone. Code and comment nodes do not pass there.
+In `node-renderer.ts`, in the two places that call `autolink`, after `markComments` (so an embed inside a comment is shown as written) and before `autolink` (which skips links). In tables and quotes that is inside `mapProseLines`, so code fences in a quote are left alone. Code and comment nodes do not pass there. `mapProseLines` has to agree with Markdown on where a fence ends, because an embed on a line that is wrongly taken for code is drawn. So it follows the rules of CommonMark: a fence of backticks has no backtick after its opening run (`` ```x``` `` at the start of a line is inline code), it closes only with the same character, at least as long, with nothing after it, and it ends when the quote it stands in ends; four or more spaces before the run make it no fence. A fence in a list item inside the quote (`` > - ``` ``) is counted from the text of the item and ends with it; when a deeper item ends, the item around it counts again. The readers of the parser (`isFenceOpen`, `FENCE_CLOSE`, `parseItem`) are used for this. Thumbnails and bare addresses, which use the same function, gain the same.
 
-`exportName` removes link syntax to make a file name; it goes through `embedsToLinks` first, after the media is removed.
+`exportName` removes link syntax to make a file name; it goes through `embedsToLinks` first, after the media is removed. For the links this makes, it also reads a path with a pair of parentheses to its end and takes out the backslash of escaped characters; ordinary links gain the same.
 
 Search reads the text of the node as written (`![[Note]]` is found by "Note", and by "![["), as it does for links. An export draws what the map shows, so the link.
 
@@ -57,4 +67,4 @@ Search reads the text of the node as written (`![[Note]]` is found by "Note", an
 
 - Someone may have liked to see the note inside the node → decided by the author. The note opens with a click, and Obsidian's own views still expand it.
 - The test page has no real renderer → `test/obsidian-mock.ts` gets one that expands `![[…]]` and `![](…)` into a box, so that a test fails when an embed reaches it. How the real Obsidian draws the results is added to `docs/verification.md`.
-- An embed in a form that is not read (a reference, `![text][ref]`, or raw HTML) still goes to the renderer. A node is rendered alone, without the definitions of the note, so a reference has no target there.
+- An embed in a form that is not read (a reference, `![text][ref]`, raw HTML, or, in the Markdown form, two levels of brackets in the text or of parentheses in the path, or an escaped quote in the title) still goes to the renderer. A node is rendered alone, without the definitions of the note, so a reference has no target there.

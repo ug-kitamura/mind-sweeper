@@ -15,6 +15,10 @@ An embed whose target is not an image, a gif or a video as defined in `media` (a
 - **WHEN** the nodes `![[Plan memo#Cost]]`, `![[Plan memo#^a1]]` and `![[#Cost]]` (a heading of the same note) are shown
 - **THEN** each is a link that reads as `[[Plan memo#Cost]]`, `[[Plan memo#^a1]]` and `[[#Cost]]` do
 
+#### Scenario: Brackets in the heading or the text
+- **WHEN** the nodes `![[Plan memo#[WIP] Cost]]` and `![[Plan memo|[draft] plan]]` are shown
+- **THEN** each is a link, and nothing of the content of that note appears
+
 #### Scenario: Other files
 - **WHEN** the nodes `![[paper.pdf]]` and `![[talk.mp3]]` are shown
 - **THEN** each is a link, with no viewer and no player
@@ -23,9 +27,17 @@ An embed whose target is not an image, a gif or a video as defined in `media` (a
 - **WHEN** a cell of a table holds `![[Plan memo\|plan]]` and a quote holds `![[Plan memo]]`
 - **THEN** the cell shows the link "plan" and the quote shows the link "Plan memo"
 
+#### Scenario: After inline code at the start of a line in a quote
+- **WHEN** a quote has a line that starts with the inline code `` ```x``` `` and the next line holds `![[Plan memo]]`
+- **THEN** the second line shows the link "Plan memo"
+
 #### Scenario: Beside an image
 - **WHEN** the node `- ![[Plan memo]] ![[diagram.png]]` is shown and `diagram.png` is in the vault
 - **THEN** the text is the link "Plan memo" and the thumbnail of the image follows it
+
+#### Scenario: Right after an exclamation mark
+- **WHEN** the node `Read this!![[Plan memo]]` is shown
+- **THEN** it reads "Read this!Plan memo", "Plan memo" is a link, and nothing of the content of that note appears
 
 ### Requirement: The text of a link shown for an embed
 The link shown for an embed MUST read as the ordinary link to the same target with the same text does. A size written for the embed (`|800`, `|600x400`) MUST NOT be shown as the text of the link. When an embed in the form `![text](path)` has no text, or only a size, the link MUST read as the file name without `.md`.

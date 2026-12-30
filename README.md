@@ -79,7 +79,7 @@ Try these six things first.
 5. **Rearrange**: Drag a node and drop it on the right half of another node to make it a child, or on the left half to place it just above. Its children move with it.
 6. **Fold**: `Space` folds the children of the selected node. Press it again to unfold.
 
-If you make a mistake, `Ctrl+Z` undoes it. "Undo" is also in the menu that opens when you right-click the background of the map, and in the three-dot menu at the top right. On macOS, use `Cmd` instead of `Ctrl`.
+If you make a mistake, `Ctrl+Z` undoes it. "Undo" is also in the menu that opens when you right-click the background of the map, and in the three-dot menu at the top right. Folding and unfolding can be undone too, one step at a time, including "Expand all" and "Collapse all" at the top right of the map. On macOS, use `Cmd` instead of `Ctrl`.
 
 ## What you can do
 

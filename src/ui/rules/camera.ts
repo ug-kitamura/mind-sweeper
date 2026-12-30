@@ -28,6 +28,8 @@ export const REVEAL_MARGIN = 24;
 export const MIN_VISIBLE_HEIGHT = 80;
 /** How long the map is kept fitted after entering or leaving the presentation (switching to fullscreen changes the pane's size a little later) and after "Expand all" (unfolded nodes render a little later) (ms). */
 export const SETTLE_MS = 1500;
+/** The longest to wait for nodes that come back by "Expand all", or by undoing or redoing it or "Collapse all", to be rendered before they are placed and the view is set (ms). */
+export const UNFOLD_RENDER_WAIT_MS = 300;
 /** How long a centered node is kept centered (thumbnails loading at the destination change sizes) (ms). */
 export const CENTER_KEEP_MS = 1500;
 /** How long after the view state changes before the outside is told (ms). */
@@ -51,8 +53,10 @@ export type Motion = "pan" | "glide" | "centerKeep" | "refit";
 export const STOPS = {
   /** Another note is loaded: it is not kept fitted for what was asked on the previous one. */
   noteLoaded: ["glide", "refit"],
-  /** The view the note had last time is put back on the first layout. */
+  /** The view the note had last time is put back on the first layout, or a view that was handed back on the next one. */
   viewRestored: ["pan", "glide"],
+  /** Undoing or redoing "Expand all" or "Collapse all" hands back the view of that moment, for the next layout. */
+  viewHandedBack: ["centerKeep"],
   /** "Fit to view" was asked for, or the presentation was entered or left. */
   fitAsked: ["refit"],
   /** The whole map was fitted, whatever asked for it. After that the selected node is not kept centered (as it is after a jump from the search or the viewer). */

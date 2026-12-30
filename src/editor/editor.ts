@@ -1,5 +1,5 @@
 /**
- * Commands that change the tree (add, remove, paste, marks, icons, checkbox, move, commit input).
+ * Commands that change the tree (add, remove, paste, marks, icons, checkbox, move, commit input), and those that change folds.
  * State and the flow of a command are in `state.ts`.
  */
 import { hasIcon, toggleIcon } from "../domain/icons";
@@ -16,8 +16,9 @@ import {
 import { isSamePlace } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { selectionAfterRemoval } from "../domain/selection";
-import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, NodeKind, relink, Zone } from "../domain/tree";
+import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, NodeKind, relink, walk, Zone } from "../domain/tree";
 import type { EditorReader, HeadingFold, InputSession } from "./access";
+import type { MapView } from "./history";
 import { ActionName } from "./input-rules";
 import { planLine } from "./line-commit";
 import { EditorState, Failure, MoveResult, NodeRef } from "./state";
@@ -30,6 +31,55 @@ let lastCopy: { text: string; nodes: MapNode[] } | null = null;
 const sameText = (a: string, b: string): boolean => a.replace(/\r\n?/g, "\n") === b.replace(/\r\n?/g, "\n");
 
 export class Editor extends EditorState implements EditorReader, InputSession {
+  // ------------------------------------------------------------------ Folding (each command that changes a fold is one step of undo, in view-only mode too)
+
+  /**
+   * Toggles the fold of a node with children: one step of undo. If the selection is inside, it moves to that node.
+   * selectedBefore (in the form of `select`): what was selected before the press that folds, when the press itself has selected already.
+   */
+  toggleFold(ref: NodeRef, selectedBefore: readonly number[] = []): boolean {
+    this.settleInput("toggleFold");
+    const node = this.nodes.get(ref.id);
+    if (!node) return false;
+    const before = this.foldStep();
+    if (selectedBefore.length) {
+      before.selectedId = selectedBefore[selectedBefore.length - 1];
+      before.picked = selectedBefore.length > 1 ? [...selectedBefore] : [];
+    }
+    node.collapsed = !node.collapsed;
+    if (node.children.length) this.history.record(before);
+    if (node.collapsed && isAncestorOrSelf(node, this.current)) this.selId = node.id;
+    this.emit({ tree: true, folds: true });
+    return true;
+  }
+
+  /**
+   * Unfolds the folded ancestors and selects just that node. Returns whether any ancestor was unfolded.
+   * remember is whether the unfolding is remembered: yes when jumping (then it is a step of undo too), no when starting to edit.
+   */
+  revealAndSelect(ref: NodeRef, remember: boolean): boolean {
+    const node = this.nodes.get(ref.id);
+    if (!node) return false;
+    const folded: MapNode[] = [];
+    for (let p = node.parent; p; p = p.parent) if (p.collapsed) folded.push(p);
+    const opened = folded.length > 0;
+    if (remember && opened) this.history.record(this.foldStep());
+    for (const p of folded) p.collapsed = false;
+    const before = [this.selId, ...this.pickedIds];
+    this.selId = node.id;
+    this.pickedIds = [];
+    this.emit({ tree: true, folds: remember && opened, selectionBefore: before });
+    return opened;
+  }
+
+  /** Preparation before editing: commits the input of another node, unfolds ancestors and selects the node. false when editing cannot start. */
+  prepareEdit(ref: NodeRef): boolean {
+    this.settleInput("edit");
+    if (this.viewOnly || !this.nodes.has(ref.id)) return false;
+    this.revealAndSelect(ref, false);
+    return true;
+  }
+
   // ------------------------------------------------------------------ Folds of headings (asked by line, for Obsidian's outline)
 
   headingFolds(): HeadingFold[] {
@@ -44,12 +94,13 @@ export class Editor extends EditorState implements EditorReader, InputSession {
 
   /**
    * Folds (true) or unfolds (false) the headings that start on these lines, in one notification. Lines without a heading that has
-   * children are skipped. The selection moves to a folded heading it was inside. Returns the first node that changed, null if none did.
+   * children are skipped. One step of undo. The selection moves to a folded heading it was inside. Returns the first node that changed, null if none did.
    */
   setHeadingFolds(changes: ReadonlyMap<number, boolean>): number | null {
     // The lines are read before the input is settled: they are the ones the caller saw
     const asked = this.lines().filter(([, line]) => changes.has(line));
     this.settleInput("toggleFold");
+    const before = this.foldStep();
     let first: number | null = null;
     for (const [id, line] of asked) {
       const node = this.nodes.get(id);
@@ -59,8 +110,35 @@ export class Editor extends EditorState implements EditorReader, InputSession {
       if (node.collapsed && isAncestorOrSelf(node, this.current)) this.selId = node.id;
       first ??= node.id;
     }
-    if (first !== null) this.emit({ tree: true, folds: true });
+    if (first !== null) {
+      this.history.record(before);
+      this.emit({ tree: true, folds: true });
+    }
     return first;
+  }
+
+  // ------------------------------------------------------------------ Folds of the whole map
+
+  /**
+   * Folds or unfolds everything. Even when folding, the root stays open. A step of undo only when a fold changed.
+   * The screen fits the view after it, so view, where the view is just before, is handed back when the step is undone.
+   */
+  setAllCollapsed(collapsed: boolean, view: MapView | null = null): void {
+    this.settleInput("foldAll");
+    const before = this.foldStep(true, view);
+    let changed = false;
+    walk(this.doc.root, (n) => {
+      const folded = collapsed && !!n.parent && n.children.length > 0;
+      if (n.children.length > 0 && n.collapsed !== folded) changed = true;
+      n.collapsed = folded;
+    });
+    if (collapsed) {
+      let top = this.current;
+      while (top.parent && top.parent.parent) top = top.parent;
+      this.selId = top.id;
+    }
+    if (changed) this.history.record(before);
+    this.emit({ tree: true, folds: true });
   }
 
   // ------------------------------------------------------------------ Add, remove, paste

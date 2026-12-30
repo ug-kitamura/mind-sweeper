@@ -2,6 +2,7 @@
 // The computations, and what stops which motion, are in rules/camera.ts.
 import { boundsOf } from "../../domain/layout";
 import { pathOf } from "../../domain/navigation";
+import type { MapView } from "../../editor/history";
 import type { DisplayPort, StorePort, ViewState } from "../ports/host";
 import type { LayoutPort, ViewportPort } from "../ports/parts";
 import {
@@ -28,7 +29,9 @@ export class Viewport implements ViewportPort {
   /** Keep a centered node centered for a while (thumbnails loading at the destination change sizes). */
   private centerKeep: { id: number; until: number } | null = null;
   /** The previous view state, applied on the first layout after loading. */
-  private pendingView: ViewState | null = null;
+  private pendingView: MapView | null = null;
+  /** The view handed back by undoing or redoing "Expand all" or "Collapse all", applied on the next fitting layout (before pendingView). */
+  private handedBack: MapView | null = null;
   /** The view state the outside has been told. null right after opening, when there is no baseline yet. */
   private viewKey: string | null = null;
   private viewTimer = 0;
@@ -62,18 +65,23 @@ export class Viewport implements ViewportPort {
     }
   }
 
-  /** The current zoom, position and selection. null when not on screen. */
+  /** The current zoom, position and selection. null when not on screen, and while a fit is waiting (a view that is about to be put back counts as the current one). */
   getViewState(): ViewState | null {
     const width = this.stage.root.clientWidth;
     const height = this.stage.root.clientHeight;
-    if (!width || !height || this.to.layout.needsFit) return null;
+    if (!width || !height) return null;
+    const selected = pathOf(this.stage.editor.selected);
+    if (this.to.layout.needsFit) {
+      const waiting = this.handedBack ?? this.pendingView;
+      return waiting && { ...waiting, selected };
+    }
     const tx = this.panAnimation?.toX ?? this.tx;
     const ty = this.panAnimation?.toY ?? this.ty;
     return {
       scale: Math.round(this.scale * 1000) / 1000,
       x: Math.round(((width / 2 - tx) / this.scale) * 10) / 10,
       y: Math.round(((height / 2 - ty) / this.scale) * 10) / 10,
-      selected: pathOf(this.stage.editor.selected),
+      selected,
     };
   }
 
@@ -83,7 +91,14 @@ export class Viewport implements ViewportPort {
     this.viewTimer = 0;
     this.viewKey = null;
     this.pendingView = view;
+    this.handedBack = null;
     this.stop("noteLoaded");
+  }
+
+  /** Undoing or redoing "Expand all" or "Collapse all": the view of that moment is put back on the next fitting layout. null: it is not known. */
+  returnTo(view: MapView | null): void {
+    this.handedBack = view;
+    if (view) this.stop("viewHandedBack");
   }
 
   /** Sends the pending view-state notification right now (before closing, before switching to another file). */
@@ -164,6 +179,8 @@ export class Viewport implements ViewportPort {
    * Nothing is fitted here: the positions are still the ones from before the change, and fitting to them would show a wrong zoom for a frame.
    */
   fitOnLayout(whole: boolean): void {
+    // A view that was still waiting to be put back (an undo just before) is out of date now
+    this.pendingView = this.handedBack = null;
     if (whole) this.refitUntil = this.stage.now() + SETTLE_MS;
     else this.stop("fitOnceAsked");
   }
@@ -174,8 +191,8 @@ export class Viewport implements ViewportPort {
   }
 
   restoreOrFit(width: number, height: number): void {
-    const view = this.pendingView;
-    this.pendingView = null;
+    const view = this.handedBack ?? this.pendingView;
+    this.pendingView = this.handedBack = null;
     if (view) {
       // Restore the previous zoom and position: put the point that was at the center of the screen at the center of the current screen
       this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));

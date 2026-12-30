@@ -158,6 +158,7 @@ test("Stops: every situation stops exactly the motions it did when each was stop
   const expected: Record<StopEvent, Motion[]> = {
     noteLoaded: ["glide", "refit"],
     viewRestored: ["pan", "glide"],
+    viewHandedBack: ["centerKeep"],
     fitAsked: ["refit"],
     fitted: ["pan", "glide", "centerKeep"],
     fitOnceAsked: ["refit"],

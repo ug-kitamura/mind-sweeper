@@ -503,6 +503,29 @@ module.exports = async ({
     await key("Control+z");
     assert.equal(await text(), source);
     await page.evaluate(() => (window.h.home.path = "検討メモ.md"));
+    // A step of folds alone ("Collapse all") is kept like the others, with the view from before it
+    await select("キーボード");
+    await key("Space");
+    const spot = await box("キーボード");
+    const zoom = (await fitInfo()).scale;
+    await page.evaluate(() => window.h.view.canvas.collapseAll());
+    await page.waitForTimeout(400);
+    assert.equal(await box("キーボード"), null);
+    await leave();
+    await back();
+    assert.equal(await box("キーボード"), null);
+    const nodes = await page.locator(".mind-sweeper-node").count();
+    await key("Control+z");
+    await page.waitForTimeout(400);
+    assert.equal(await selected(), "キーボード");
+    assert.equal(await box("Tab: 子ノード"), null);
+    assert.ok(await box("ドラッグで移動"));
+    const now = await box("キーボード");
+    assert.ok(Math.abs(now.x - spot.x) < 2 && Math.abs(now.y - spot.y) < 2 && Math.abs((await fitInfo()).scale - zoom) < 0.002, JSON.stringify([spot, now]));
+    // The nodes that were on the screen are the same ones; only the unfolded ones are new
+    assert.equal(await page.locator('.mind-sweeper-node[data-since-load="1"]').count(), nodes);
+    assert.equal(await text(), source);
+    await key("Space");
     // The note was changed while away: the kept history is dropped and undo does nothing
     await select("キーボード");
     await key("Delete");

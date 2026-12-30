@@ -1,12 +1,51 @@
-import { IndentUnit, MapNode } from "../domain/tree";
+import { IndentUnit, MapNode, walk } from "../domain/tree";
 
-/** A record for undo: the tree and the selection at that time. */
+/** Where the view of the map was: the zoom, and the point of the map at the center of the pane. The editor only carries it for the screen and never reads it. */
+export interface MapView {
+  readonly scale: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The record of a change of the note: the whole tree and the selection at that time. */
 export interface Snapshot {
   root: MapNode;
   /** The indent the note uses. It changes when nested lines disappear, so it is restored together with the tree. */
   indent: IndentUnit | null;
   selectedId: number;
   picked: number[];
+}
+
+/**
+ * The record of a step that changes folds alone. It holds no tree: such a step leaves the tree as it is, and every other record
+ * brings its own tree with its own node numbers. So when this record is the next one to go back to, the tree is the one it was taken on.
+ */
+export interface FoldStep {
+  /** The folded nodes that have children. */
+  folded: readonly number[];
+  selectedId: number;
+  picked: readonly number[];
+  /** The step fits the view itself ("Expand all", "Collapse all"). It says something about the step, not about this state. */
+  fitted: boolean;
+  /** Where the view was at that time. Only for a step that fits the view. null when it is not known. */
+  view: MapView | null;
+}
+
+export type UndoRecord = Snapshot | FoldStep;
+
+export const isFoldStep = (record: UndoRecord): record is FoldStep => "folded" in record;
+
+/** The numbers of the folded nodes that have children. */
+export function foldedIds(root: MapNode): number[] {
+  const ids: number[] = [];
+  walk(root, (n) => void (n.collapsed && n.children.length && ids.push(n.id)));
+  return ids;
+}
+
+/** Folds exactly the nodes with these numbers. A number that is not in the tree is skipped. */
+export function foldOnly(root: MapNode, ids: readonly number[]): void {
+  const folded = new Set(ids);
+  walk(root, (n) => void (n.collapsed = n.children.length > 0 && folded.has(n.id)));
 }
 
 /**
@@ -21,16 +60,19 @@ export interface KeptHistory {
    * the screen go on referring to the same nodes (otherwise the first undo would rebuild every node on screen).
    */
   readonly root: MapNode;
-  readonly undo: readonly Snapshot[];
-  readonly redo: readonly Snapshot[];
+  readonly undo: readonly UndoRecord[];
+  readonly redo: readonly UndoRecord[];
 }
 
+/** How many changes of the note can be undone. */
 export const UNDO_LIMIT = 100;
+/** How many steps can be undone in all, the steps of folds alone included. */
+export const STEP_LIMIT = 500;
 
 /** The undo and redo records. */
 export class History {
-  private undoStack: Snapshot[] = [];
-  private redoStack: Snapshot[] = [];
+  private undoStack: UndoRecord[] = [];
+  private redoStack: UndoRecord[] = [];
   /** How many records have been pushed so far (it only grows; used to tell whether a step recorded anything). */
   recorded = 0;
 
@@ -43,27 +85,31 @@ export class History {
   }
 
   /** Pushes the record from before a change. Clears redo. */
-  record(before: Snapshot): void {
+  record(before: UndoRecord): void {
     this.undoStack.push(before);
     this.recorded++;
-    if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
+    let changes = this.undoStack.filter((r) => !isFoldStep(r)).length;
+    while (changes > UNDO_LIMIT || this.undoStack.length > STEP_LIMIT) {
+      const oldest = this.undoStack.shift();
+      if (oldest && !isFoldStep(oldest)) changes--;
+    }
     this.redoStack = [];
   }
 
-  /** Takes the previous record. The current state is pushed to redo. null if there is none. */
-  undo(current: () => Snapshot): Snapshot | null {
-    const snap = this.undoStack.pop();
-    if (!snap) return null;
-    this.redoStack.push(current());
-    return snap;
+  /** Takes the previous record. The current state, which current gives in the form of the record taken, is pushed to redo. null if there is none. */
+  undo(current: (taken: UndoRecord) => UndoRecord): UndoRecord | null {
+    const taken = this.undoStack.pop();
+    if (!taken) return null;
+    this.redoStack.push(current(taken));
+    return taken;
   }
 
-  /** Takes the record to redo. The current state is pushed to undo. null if there is none. */
-  redo(current: () => Snapshot): Snapshot | null {
-    const snap = this.redoStack.pop();
-    if (!snap) return null;
-    this.undoStack.push(current());
-    return snap;
+  /** Takes the record to redo. The current state is pushed to undo, as in `undo`. null if there is none. */
+  redo(current: (taken: UndoRecord) => UndoRecord): UndoRecord | null {
+    const taken = this.redoStack.pop();
+    if (!taken) return null;
+    this.undoStack.push(current(taken));
+    return taken;
   }
 
   clear(): void {

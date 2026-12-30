@@ -11,6 +11,7 @@ import type { HostCommandPort, PresentationPort } from "../ports/host";
 import type {
   BusyPort, ClipboardPort, CommandsPort, FinderPort, InputPort, LayoutPort, MapPort, MessagesPort, NodesPort, RangePort, ViewportPort,
 } from "../ports/parts";
+import { UNFOLD_RENDER_WAIT_MS } from "../rules/camera";
 import { CommandName, CommandState, ShownCommand, commandState, isHostCommand } from "../rules/commands";
 import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
@@ -19,7 +20,7 @@ type Needs = {
   map: MapPort;
   busy: Pick<BusyPort, "blocks">;
   layout: Pick<LayoutPort, "needsFit" | "show" | "centerOn" | "schedule" | "requestFit">;
-  viewport: Pick<ViewportPort, "panBy" | "fit" | "fitOnLayout">;
+  viewport: Pick<ViewportPort, "panBy" | "fit" | "fitOnLayout" | "getViewState">;
   nodes: Pick<NodesPort, "isLong" | "isOpen" | "expand" | "toggleExpanded">;
   input: Pick<InputPort, "editing" | "start">;
   range: Pick<RangePort, "formatRange">;
@@ -33,8 +34,6 @@ type Needs = {
 
 /** How far the view scrolls when an arrow key reaches the edge. */
 const PAN_STEP = 24;
-/** The longest "Expand all" waits for the unfolded nodes to be rendered before it places and fits them. */
-const EXPAND_RENDER_WAIT_MS = 300;
 
 export class Commands implements CommandsPort {
   constructor(
@@ -99,8 +98,8 @@ export class Commands implements CommandsPort {
       case "firstSibling": sibling(false); break;
       case "lastSibling": sibling(true); break;
       case "toggleCheck": this.toggleCheck(node); break;
-      case "undo": editor.undo(); break;
-      case "redo": editor.redo(); break;
+      case "undo": editor.undo(this.to.viewport.getViewState()); break;
+      case "redo": editor.redo(this.to.viewport.getViewState()); break;
       case "bold": mark("bold"); break;
       case "italic": mark("italic"); break;
       case "highlight": mark("highlight"); break;
@@ -242,7 +241,7 @@ export class Commands implements CommandsPort {
    * Toggles open and closed. A node with children folds; tall code, quotes and tables switch between showing everything and cutting at the maximum height.
    * Whether code, a quote or a table is expanded is remembered only while open (stored neither in the file nor in the plugin data).
    */
-  toggleFold(node: ReadonlyNode = this.editor.selected): void {
+  toggleFold(node: ReadonlyNode = this.editor.selected, selectedBefore?: readonly number[]): void {
     if (!node.children.length) {
       if (!this.to.nodes.isLong(node)) return;
       this.editor.settleInput("showWholeBlock");
@@ -251,7 +250,7 @@ export class Commands implements CommandsPort {
       this.to.layout.show(node.id);
       return;
     }
-    this.editor.toggleFold(node);
+    this.editor.toggleFold(node, selectedBefore);
     this.to.layout.show(node.id);
   }
 
@@ -284,9 +283,12 @@ export class Commands implements CommandsPort {
 
   private setAllCollapsed(collapsed: boolean): void {
     this.editor.settleInput("foldAll");
+    // Read before the fit is asked for: from then on the view is the one of the command. The view of a presentation is not for the
+    // normal pane, where the step will be undone
+    const view = this.editor.readOnly ? null : this.to.viewport.getViewState();
     // Unfolded nodes are rendered a moment later. Fitting before that would show one zoom and then another
-    this.to.layout.requestFit(collapsed ? 0 : EXPAND_RENDER_WAIT_MS);
-    this.editor.setAllCollapsed(collapsed);
+    this.to.layout.requestFit(collapsed ? 0 : UNFOLD_RENDER_WAIT_MS);
+    this.editor.setAllCollapsed(collapsed, view);
     // After the change of the tree, which ends an earlier refitting
     this.to.viewport.fitOnLayout(!collapsed);
     // When nothing was folded or unfolded, nothing asks for a layout, and the view would not be fitted

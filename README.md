@@ -79,7 +79,7 @@ Try these six things first.
 5. **Rearrange**: Drag a node and drop it on the right half of another node to make it a child, or on the left half to place it just above. Its children move with it.
 6. **Fold**: `Space` folds the children of the selected node. Press it again to unfold.
 
-If you make a mistake, `Ctrl+Z` undoes it. "Undo" is also in the menu that opens when you right-click the background of the map, and in the three-dot menu at the top right. On macOS, use `Cmd` instead of `Ctrl`.
+If you make a mistake, `Ctrl+Z` undoes it. "Undo" is also in the menu that opens when you right-click the background of the map, and in the three-dot menu at the top right. Folding and unfolding can be undone too, one step at a time, including "Expand all" and "Collapse all" at the top right of the map. On macOS, use `Cmd` instead of `Ctrl`.
 
 ## What you can do
 
@@ -183,7 +183,7 @@ Right-click a node and choose "Export branch (PNG)" or "Export branch (PDF)" to 
 
 From version 0.2.0, Mind Sweeper also works in Obsidian's mobile app. Almost everything is the same as on desktop, with a finger in place of the mouse and the keys.
 
-<img src="assets/screenshot-phone.png" alt="The map on a phone. Undo, redo and edit are at the bottom left" width="300">
+<img src="assets/screenshot-phone.png" alt="The whole map on a phone held sideways. Undo, redo and edit are at the bottom left" width="480">
 
 | Operation | Action |
 | --- | --- |

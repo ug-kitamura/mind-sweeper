@@ -2,6 +2,7 @@
 // The expected results are the rules in openspec/specs/ and the behavior before the move out of canvas.
 import { strict as assert } from "node:assert";
 import { Editor, EditorChange, PendingInput } from "../src/editor/editor";
+import { isFoldStep, MapView, STEP_LIMIT, UNDO_LIMIT } from "../src/editor/history";
 import { ActionName, INPUT_RULES } from "../src/editor/input-rules";
 import { planLine } from "../src/editor/line-commit";
 import { ReadonlyNode, walk } from "../src/domain/tree";
@@ -530,6 +531,60 @@ test("Reorder: one up or down among siblings. At the ends it reverts and returns
   assert.equal(ed.text(), SAMPLE.replace("- a11\n- a12", "- a12\n- a11"));
 });
 
+test("A rule that becomes the first node does not turn the note into front matter, and undo and redo give the exact text", () => {
+  const FLAT = "a\n\n---\n\nb\n\n---\n";
+  const FLAT_AFTER = "\n---\n\nb\n\n---\n";
+  const DEEP = "# A\n\n- a\n\n---\n\n# B\n\n- b\n\n---\n";
+  type Setup = ReturnType<typeof setup>;
+  const cases: [name: string, source: string, run: (s: Setup) => unknown, after: string, nodes: string[]][] = [
+    ["delete", FLAT, (s) => s.ed.remove([s.find("a")]), FLAT_AFTER, ["---", "b", "---"]],
+    ["cut", FLAT, (s) => assert.equal(s.ed.cut([s.find("a")]), "a"), FLAT_AFTER, ["---", "b", "---"]],
+    ["reorder", FLAT, (s) => assert.equal(s.ed.reorder(s.find("---"), -1), true), "\n---\n\na\nb\n\n---\n", ["---", "a", "b", "---"]],
+    [
+      "move",
+      DEEP,
+      (s) => assert.equal(s.ed.move(s.find("---"), s.find("A"), "before"), "moved"),
+      "\n---\n\n# A\n\n- a\n\n# B\n\n- b\n\n---\n",
+      ["---", "A", "a", "B", "b", "---"],
+    ],
+  ];
+  for (const [name, source, run, after, nodes] of cases) {
+    const s = setup(source);
+    const texts = (): string[] => {
+      const found: string[] = [];
+      walk(s.ed.root, (n) => void (n.parent && found.push(n.text)));
+      return found;
+    };
+    const before = texts();
+    run(s);
+    assert.equal(s.ed.text(), after, name);
+    assert.deepEqual(texts(), nodes, name);
+    s.ed.undo();
+    assert.equal(s.ed.text(), source, name + ", undo");
+    assert.deepEqual(texts(), before, name + ", undo");
+    s.ed.redo();
+    assert.equal(s.ed.text(), after, name + ", redo");
+    assert.deepEqual(texts(), nodes, name + ", redo");
+  }
+});
+
+test("The blank line before a first rule is counted in the lines, and goes away when the rule is moved back", () => {
+  const { ed, find } = setup("a\n\n---\n\n# B\n\nb\n\n---\n");
+  const before = ed.text();
+  assert.equal(ed.reorder(find("---"), -1), true);
+  assert.equal(ed.text(), "\n---\n\na\n\n# B\n\nb\n\n---\n");
+  const lines = ed.text().split("\n");
+  assert.equal(ed.nodeAtLine(0), null);
+  assert.equal(ed.nodeAtLine(1), find("---"));
+  assert.equal(ed.nodeAtLine(lines.indexOf("a")), find("a"));
+  assert.equal(ed.nodeAtLine(lines.indexOf("b")), find("b"));
+  assert.equal(ed.headingLine(find("b")), lines.indexOf("# B"));
+  assert.deepEqual(ed.headingFolds().map((h) => h.line), [lines.indexOf("# B")]);
+  assert.equal(ed.reorder(find("---"), 1), true);
+  assert.equal(ed.text(), before);
+  assert.equal(ed.headingLine(find("b")), before.split("\n").indexOf("# B"));
+});
+
 // ------------------------------------------------------------------ Undo
 
 test("The undo records hold 100 steps", () => {
@@ -721,7 +776,7 @@ test("Replacing the selection reports the node selected before. The tree does no
   const first = other.root.children[0];
   other.select([first.id]);
   assert.deepEqual(seen, [
-    { tree: false, content: false, folds: false, restored: false, selectionBefore: [rootId], converted: [], rulesMoved: 0, othersMoved: 0 },
+    { tree: false, content: false, folds: false, restored: false, fitted: false, view: null, selectionBefore: [rootId], converted: [], rulesMoved: 0, othersMoved: 0 },
   ]);
   ed.select([find("a11").id, find("a12").id]);
   assert.equal(ed.selected.text, "a12");
@@ -784,8 +839,13 @@ test("Folding moves a selection inside to that node. The file content does not c
   assert.deepEqual(ed.foldedPaths(), ["A"]);
   assert.deepEqual(take(), ["tree+folds"]);
   assert.equal(ed.text(), SAMPLE);
+  // It is a step of undo. It does not fit the view, and no save is asked
   ed.undo();
-  assert.deepEqual(ed.foldedPaths(), ["A"]);
+  assert.deepEqual([ed.foldedPaths(), sel()], [[], "a11"]);
+  assert.deepEqual(take(), ["tree+folds+restored"]);
+  ed.redo();
+  assert.deepEqual([ed.foldedPaths(), sel()], [["A"], "A"]);
+  assert.deepEqual(take(), ["tree+folds+restored"]);
 });
 
 test("Folding everything leaves the root open and moves the selection to the topmost ancestor. Unfolding everything leaves the selection", () => {
@@ -800,6 +860,437 @@ test("Folding everything leaves the root open and moves the selection to the top
   ed.setAllCollapsed(false);
   assert.deepEqual(ed.foldedPaths(), []);
   assert.equal(sel(), "A");
+});
+
+// ------------------------------------------------------------------ Expand all and collapse all as steps of undo
+
+test("Collapse all is a step of undo: the folds and the selection come back, no save is asked, and redo brings back the moment undo was asked", () => {
+  const { ed, find, take, sel } = setup();
+  ed.toggleFold(find("A1"));
+  ed.select([find("b1").id]);
+  ed.setAllCollapsed(true);
+  assert.deepEqual([ed.canUndo, ed.canRedo], [true, false]);
+  assert.deepEqual(ed.foldedPaths(), ["A", "A\tA1", "B"]);
+  take();
+  ed.undo();
+  assert.deepEqual(take(), ["tree+folds+restored+fitted"]);
+  assert.deepEqual(ed.foldedPaths(), ["A\tA1"]);
+  assert.equal(sel(), "b1");
+  assert.equal(ed.canRedo, true);
+  ed.redo();
+  assert.deepEqual(take(), ["tree+folds+restored+fitted"]);
+  assert.deepEqual(ed.foldedPaths(), ["A", "A\tA1", "B"]);
+  assert.equal(sel(), "B");
+  // Nodes unfolded by hand after it go back one at a time, and only then "Collapse all"
+  ed.toggleFold(find("A"));
+  ed.toggleFold(find("A1"));
+  take();
+  ed.undo();
+  assert.deepEqual(ed.foldedPaths(), ["A\tA1", "B"]);
+  ed.undo();
+  assert.deepEqual(ed.foldedPaths(), ["A", "A\tA1", "B"]);
+  ed.undo();
+  assert.deepEqual(ed.foldedPaths(), ["A\tA1"]);
+  assert.equal(sel(), "b1");
+  ed.redo();
+  ed.redo();
+  ed.redo();
+  assert.deepEqual(ed.foldedPaths(), ["B"]);
+  // Only "Collapse all" fits the view, in both directions
+  const [one, bulk] = ["tree+folds+restored", "tree+folds+restored+fitted"];
+  assert.deepEqual(take(), [one, one, bulk, bulk, one, one]);
+  assert.equal(ed.text(), SAMPLE);
+});
+
+test("Expand all is a step of undo, and several selected nodes come back too", () => {
+  const { ed, find, take, sel, picked } = setup();
+  ed.toggleFold(find("A"));
+  ed.setAllCollapsed(false);
+  assert.deepEqual(ed.foldedPaths(), []);
+  take();
+  ed.undo();
+  assert.deepEqual(ed.foldedPaths(), ["A"]);
+  assert.deepEqual(take(), ["tree+folds+restored+fitted"]);
+  ed.redo();
+  assert.deepEqual(ed.foldedPaths(), []);
+  ed.select([find("a12").id, find("a11").id]);
+  ed.setAllCollapsed(true);
+  assert.deepEqual([sel(), picked()], ["A", []]);
+  ed.undo();
+  assert.deepEqual([sel(), picked()], ["a11", ["a12", "a11"]]);
+});
+
+test("An expand all or collapse all that changes no fold is not a step and keeps redo, but still notifies", () => {
+  const { ed, find, take } = setup();
+  ed.toggleCheck(find("b1"));
+  ed.undo();
+  take();
+  ed.setAllCollapsed(false);
+  assert.deepEqual(take(), ["tree+folds"]);
+  assert.deepEqual([ed.canUndo, ed.canRedo], [false, true]);
+  ed.redo();
+  assert.ok(ed.text().includes("- [ ] b1"));
+  ed.setAllCollapsed(true);
+  ed.undo();
+  ed.redo();
+  ed.setAllCollapsed(true);
+  // One undo for the folding, one for the checkbox: the second press took none
+  ed.undo();
+  assert.deepEqual(ed.foldedPaths(), []);
+  ed.undo();
+  assert.equal(ed.text(), SAMPLE);
+  assert.equal(ed.canUndo, false);
+  // One that does change a fold is like any other new step: redo is gone
+  ed.setAllCollapsed(true);
+  assert.deepEqual([ed.canUndo, ed.canRedo], [true, false]);
+  // A fold mark left on a node without children is not a fold
+  const flat = setup("- one\n- two\n");
+  flat.ed.toggleFold(flat.find("one"));
+  flat.ed.setAllCollapsed(false);
+  flat.ed.setAllCollapsed(true);
+  assert.equal(flat.ed.canUndo, false);
+});
+
+test("The view of the moment is kept with a step of folds alone and handed back. The other steps hand nothing back", () => {
+  const seen: (MapView | null)[] = [];
+  const ed = new Editor((c) => seen.push(c.view));
+  ed.load(SAMPLE, "Memo", { reset: true });
+  const take = (): (MapView | null)[] => seen.splice(0);
+  take();
+  const at = (x: number): MapView => ({ scale: 1, x, y: 0 });
+  ed.setAllCollapsed(true, at(1));
+  assert.deepEqual(take(), [null]);
+  ed.undo(at(2));
+  ed.redo(at(3));
+  ed.undo(at(4));
+  ed.redo(at(5));
+  assert.deepEqual(take(), [at(1), at(2), at(3), at(4)]);
+  // Not known when the step was done
+  ed.setAllCollapsed(false);
+  ed.undo(at(6));
+  ed.redo();
+  ed.undo(at(7));
+  assert.deepEqual(take(), [null, null, at(6), null]);
+  // An edit, and a fold of one node
+  ed.remove([ed.root.children[0]]);
+  ed.undo(at(8));
+  ed.redo(at(9));
+  assert.deepEqual(take(), [null, null, null]);
+  ed.toggleFold(ed.root.children[0]);
+  ed.undo(at(10));
+  ed.redo(at(11));
+  assert.deepEqual(take(), [null, null, null]);
+});
+
+test("A step of folds alone between edits is undone in its turn, and its folds are not mixed with those of the edits", () => {
+  const { ed, find, take, sel } = setup();
+  ed.toggleFold(find("A1"));
+  ed.select([find("b1").id]);
+  ed.finishLine(find("b1").id, { shown: "- b1", text: "- b1 new", commit: true, explicit: true });
+  const renamed = ed.text();
+  ed.setAllCollapsed(true);
+  ed.remove([find("A")]);
+  take();
+  ed.undo();
+  assert.deepEqual(take(), ["tree+content+restored"]);
+  assert.equal(ed.text(), renamed);
+  assert.deepEqual(ed.foldedPaths(), ["A", "A\tA1", "B"]);
+  ed.undo();
+  assert.deepEqual(take(), ["tree+folds+restored+fitted"]);
+  assert.equal(ed.text(), renamed);
+  assert.deepEqual([ed.foldedPaths(), sel()], [["A\tA1"], "b1 new"]);
+  ed.undo();
+  assert.deepEqual(take(), ["tree+content+restored"]);
+  assert.equal(ed.text(), SAMPLE);
+  assert.deepEqual(ed.foldedPaths(), ["A\tA1"]);
+  ed.redo();
+  ed.redo();
+  ed.redo();
+  assert.deepEqual(take(), ["tree+content+restored", "tree+folds+restored+fitted", "tree+content+restored"]);
+  assert.ok(!ed.text().includes("a11"));
+});
+
+test("Collapse all while a new node is being named commits it first: the folding and the new node are two steps", () => {
+  const { ed, find } = setup();
+  const made = ed.addChild(find("B"));
+  const id = made.id as number;
+  const input: PendingInput = {
+    id,
+    finish: (commit) => {
+      ed.endInput(input);
+      ed.finishLine(id, { shown: "- ", text: "- Memo", commit, explicit: false });
+    },
+  };
+  ed.beginInput(input);
+  ed.setAllCollapsed(true);
+  const added = ed.text();
+  assert.ok(added.includes("- Memo"));
+  ed.undo();
+  assert.equal(ed.text(), added);
+  assert.deepEqual(ed.foldedPaths(), []);
+  ed.undo();
+  assert.equal(ed.text(), SAMPLE);
+  // With a step of folds alone as the last one, undo on a new node still without a title removes only that node
+  ed.setAllCollapsed(true);
+  const empty = ed.addChild(find("A2")).id as number;
+  const blank: PendingInput = {
+    id: empty,
+    finish: (commit) => {
+      ed.endInput(blank);
+      ed.finishLine(empty, { shown: "- ", text: "- ", commit, explicit: false });
+    },
+  };
+  ed.beginInput(blank);
+  ed.undo();
+  assert.equal(ed.has(empty), false);
+  assert.deepEqual(ed.foldedPaths(), ["A", "A\tA1", "B"]);
+  assert.equal(ed.canUndo, true);
+});
+
+test("Expand all and collapse all in view-only mode are steps, undone after leaving it, and no comment stays hidden", () => {
+  const { ed, find, take, sel } = setup("# 章\n\n<!-- メモ -->\n\n- 項目\n  - 子\n\n# 次\n\n- x\n");
+  const hidden = (): number => {
+    let count = 0;
+    walk(ed.root, (n) => void (count += n.hidden ? 1 : 0));
+    return count;
+  };
+  ed.toggleFold(find("章"));
+  ed.select([find("x").id]);
+  ed.setReadOnly(true);
+  ed.setAllCollapsed(true);
+  assert.equal(hidden(), 1);
+  assert.deepEqual([ed.canUndo, ed.canRedo], [false, false]);
+  take();
+  ed.undo();
+  assert.deepEqual(take(), []);
+  assert.equal(sel(), "次");
+  ed.setReadOnly(false);
+  assert.equal(ed.canUndo, true);
+  ed.undo();
+  assert.equal(hidden(), 0);
+  assert.deepEqual([ed.foldedPaths(), sel()], [["章"], "x"]);
+  ed.redo();
+  assert.equal(hidden(), 0);
+  assert.deepEqual(ed.foldedPaths(), ["章", "章\t項目", "次"]);
+});
+
+test("A step of folds alone is kept with the other records when the note is left, and counts for the limit", () => {
+  const { ed, find } = setup();
+  ed.toggleFold(find("B"));
+  ed.setAllCollapsed(true, { scale: 2, x: 1, y: 1 });
+  const kept = ed.keepHistory();
+  const folded = ed.foldedPaths();
+  assert.equal(kept?.undo.length, 2);
+  const seen: EditorChange[] = [];
+  const next = new Editor((c) => seen.push(c));
+  next.load(SAMPLE, "Memo", { reset: true, history: kept, folded });
+  next.undo();
+  assert.deepEqual(next.foldedPaths(), ["B"]);
+  assert.deepEqual([seen[1].content, seen[1].view], [false, { scale: 2, x: 1, y: 1 }]);
+  next.redo();
+  assert.deepEqual(next.foldedPaths(), folded);
+
+  // Steps beyond the limit drop the oldest
+  for (let i = 0; i < STEP_LIMIT; i++) next.setAllCollapsed(i % 2 === 1);
+  assert.equal(next.keepHistory()?.undo.length, STEP_LIMIT);
+  let undone = 0;
+  while (next.canUndo) {
+    next.undo();
+    undone++;
+  }
+  assert.equal(undone, STEP_LIMIT);
+  assert.deepEqual(next.foldedPaths(), folded);
+});
+
+// ------------------------------------------------------------------ Every fold is a step of undo
+
+test("A jump that unfolds and a fold by the line of a heading are steps; preparing to edit and a jump that unfolds nothing are not", () => {
+  const { ed, find, take, sel } = setup();
+  ed.toggleFold(find("A1"));
+  ed.toggleFold(find("A"));
+  ed.select([find("b1").id]);
+  ed.revealAndSelect(find("a11"), true);
+  assert.deepEqual([ed.foldedPaths(), sel()], [[], "a11"]);
+  take();
+  ed.undo();
+  assert.deepEqual([ed.foldedPaths(), sel(), take()], [["A", "A\tA1"], "b1", ["tree+folds+restored"]]);
+  ed.redo();
+  assert.deepEqual([ed.foldedPaths(), sel()], [[], "a11"]);
+  ed.undo();
+  // Nothing to unfold: "Redo" is left alone
+  ed.revealAndSelect(find("B"), true);
+  assert.equal(ed.canRedo, true);
+  // Preparing to edit unfolds, but is not a step
+  assert.equal(ed.prepareEdit(find("a12")), true);
+  assert.deepEqual([ed.foldedPaths(), ed.canRedo], [[], true]);
+
+  // Two headings in one request of the outline are one step; a request that changes nothing is none
+  const other = setup();
+  const line = (t: string): number => SAMPLE.split("\n").indexOf(t);
+  other.ed.select([other.find("a11").id]);
+  other.ed.setHeadingFolds(new Map([[line("# A"), true], [line("# B"), true]]));
+  assert.deepEqual([other.ed.foldedPaths(), other.sel()], [["A", "B"], "A"]);
+  other.ed.undo();
+  assert.deepEqual([other.ed.foldedPaths(), other.sel(), other.ed.canUndo], [[], "a11", false]);
+  other.ed.setHeadingFolds(new Map([[line("# A"), false]]));
+  assert.deepEqual([other.ed.canUndo, other.ed.canRedo], [false, true]);
+  // A new fold throws "Redo" away
+  other.ed.toggleFold(other.find("B"));
+  assert.deepEqual([other.ed.canUndo, other.ed.canRedo], [true, false]);
+});
+
+test("Folds and edits in any order are undone and redone one by one, each showing the folds, the selection and the text of its moment", () => {
+  // The record of a fold has no tree, so its node numbers must fit the tree that the record of the edit beside it brings back
+  const { ed, find, sel, picked, add } = setup();
+  const look = (): string => JSON.stringify([ed.text(), ed.foldedPaths(), sel(), picked()]);
+  const moments = [look()];
+  const did = (fn: () => void): void => {
+    const steps = ed.keepHistory()?.undo.length ?? 0;
+    fn();
+    assert.equal(ed.keepHistory()?.undo.length, steps + 1);
+    moments.push(look());
+  };
+  did(() => ed.toggleFold(find("A1")));
+  did(() => add("A2", "- new"));
+  did(() => ed.toggleFold(find("A2")));
+  did(() => ed.remove([find("A1")]));
+  did(() => ed.toggleFold(find("B")));
+  did(() => ed.move(find("A2"), find("B"), "child"));
+  did(() => ed.revealAndSelect(find("new"), true));
+  did(() => ed.toggleFormat("bold"));
+  did(() => ed.setAllCollapsed(true));
+  did(() => ed.toggleFold(find("B")));
+  for (let round = 0; round < 2; round++) {
+    for (let i = moments.length - 2; i >= 0; i--) {
+      ed.undo();
+      assert.equal(look(), moments[i], `undo to ${i}`);
+    }
+    assert.equal(ed.canUndo, false);
+    for (let i = 1; i < moments.length; i++) {
+      ed.redo();
+      assert.equal(look(), moments[i], `redo to ${i}`);
+    }
+    assert.equal(ed.canRedo, false);
+  }
+  // The same after leaving the note in the middle and coming back in a new editor
+  const middle = 5;
+  while ((ed.keepHistory()?.undo.length ?? 0) > middle) ed.undo();
+  const next = new Editor(() => {});
+  next.setDefaultIndent("space2");
+  next.load(ed.text(), "Memo", { reset: true, history: ed.keepHistory(), folded: ed.foldedPaths() });
+  next.select([ed.selectedId]);
+  const seen = (): string =>
+    JSON.stringify([next.text(), next.foldedPaths(), next.selected.text, next.picked.map((id) => next.node(id)?.text ?? "?")]);
+  for (let i = middle - 1; i >= 0; i--) {
+    next.undo();
+    assert.equal(seen(), moments[i], `after coming back, undo to ${i}`);
+  }
+  for (let i = 1; i < moments.length; i++) {
+    next.redo();
+    assert.equal(seen(), moments[i], `after coming back, redo to ${i}`);
+  }
+});
+
+test("The unfolding that is part of an edit belongs to that edit", () => {
+  const { ed, find, add } = setup();
+  ed.toggleFold(find("B"));
+  add("B", "- child");
+  assert.deepEqual(ed.foldedPaths(), []);
+  ed.undo();
+  assert.deepEqual([ed.foldedPaths(), ed.text()], [["B"], SAMPLE]);
+});
+
+test("Folds of single nodes in view-only mode are undone one by one after it", () => {
+  const { ed, find } = setup();
+  ed.toggleFold(find("A1"));
+  ed.toggleFold(find("A"));
+  ed.setReadOnly(true);
+  ed.toggleFold(find("A"));
+  ed.toggleFold(find("A1"));
+  ed.undo();
+  assert.deepEqual(ed.foldedPaths(), []);
+  ed.setReadOnly(false);
+  ed.undo();
+  assert.deepEqual(ed.foldedPaths(), ["A\tA1"]);
+  ed.undo();
+  assert.deepEqual(ed.foldedPaths(), ["A", "A\tA1"]);
+});
+
+test("Limits: 100 changes of the note, 500 steps in all; the record of a fold holds no tree, on either side", () => {
+  const { ed, find } = setup();
+  ed.toggleCheck(find("b1"));
+  const changed = ed.text();
+  for (let i = 0; i < 400; i++) ed.toggleFold(find("A"));
+  assert.equal(ed.keepHistory()?.undo.length, 401);
+  for (let i = 0; i < 200; i++) ed.undo();
+  const kept = ed.keepHistory();
+  assert.deepEqual([kept?.undo.length, kept?.redo.length], [201, 200]);
+  assert.deepEqual(kept?.undo.map(isFoldStep), [false, ...Array<boolean>(200).fill(true)]);
+  for (const record of [...(kept?.undo.slice(1) ?? []), ...(kept?.redo ?? [])]) {
+    assert.deepEqual(Object.keys(record).sort(), ["fitted", "folded", "picked", "selectedId", "view"]);
+    assert.ok(!JSON.stringify(record).includes("a11"));
+  }
+  while (ed.canUndo) ed.undo();
+  assert.equal(ed.text(), SAMPLE);
+
+  // The change of the note is the oldest of 501 steps, so it can no longer be undone
+  ed.toggleCheck(find("b1"));
+  for (let i = 0; i < STEP_LIMIT; i++) ed.toggleFold(find("A"));
+  while (ed.canUndo) ed.undo();
+  assert.equal(ed.text(), changed);
+
+  // 101 changes with folds between them: the first change is dropped, with nothing after it
+  const { ed: many, find: at } = setup();
+  for (let i = 0; i <= UNDO_LIMIT; i++) {
+    many.toggleCheck(at("b1"));
+    many.toggleFold(at("A"));
+  }
+  const records = many.keepHistory()?.undo ?? [];
+  assert.equal(records.filter((r) => !isFoldStep(r)).length, UNDO_LIMIT);
+});
+
+test("Kept records whose tree is not the tree of the text are dropped, and a number that is not in the tree is skipped", () => {
+  const { ed, find } = setup();
+  ed.toggleFold(find("A"));
+  const kept = ed.keepHistory();
+  assert.ok(kept);
+  const next = new Editor(() => {});
+  next.load(SAMPLE, "Memo", { reset: true, history: { ...kept, root: { ...kept.root, children: [] } } });
+  assert.equal(next.canUndo, false);
+  const odd = { folded: [-5, find("B").id], selectedId: -5, picked: [], fitted: false, view: null };
+  next.load(SAMPLE, "Memo", { reset: true, history: { ...kept, undo: [odd] } });
+  next.undo();
+  assert.deepEqual([next.foldedPaths(), next.selectedId], [["B"], next.root.id]);
+});
+
+test("The root keeps the file name it has now: undo and redo after a rename do not bring back the old name", () => {
+  const { ed, find } = setup();
+  ed.toggleCheck(find("b1"));
+  ed.setAllCollapsed(true);
+  ed.setRootTitle("New name");
+  const title = (): string => ed.root.text;
+  ed.undo();
+  assert.deepEqual([title(), ed.foldedPaths()], ["New name", []]);
+  ed.undo();
+  assert.deepEqual([title(), ed.text()], ["New name", SAMPLE]);
+  ed.redo();
+  ed.redo();
+  assert.equal(title(), "New name");
+  // Renamed while the map showed something else: the kept records hold the old name
+  const kept = ed.keepHistory();
+  const left = ed.text();
+  const next = new Editor(() => {});
+  next.setDefaultIndent("space2");
+  next.load(left, "Newer name", { reset: true, history: kept });
+  next.undo();
+  next.undo();
+  assert.deepEqual([next.root.text, next.text()], ["Newer name", SAMPLE]);
+  // A command that cannot be done goes back to its own record; so does a new node that is dropped
+  next.redo();
+  const made = next.addChild(next.root.children[0]).id as number;
+  next.setRootTitle("Newest name");
+  next.finishLine(made, { shown: "- ", text: "- ", commit: false, explicit: false });
+  assert.deepEqual([next.has(made), next.root.text], [false, "Newest name"]);
 });
 
 test("Revealing and selecting a node inside a fold: the unfolding is remembered when jumping from search, not when starting to edit", () => {
@@ -855,6 +1346,10 @@ test("In view-only mode every command that changes the tree is refused. The file
   ed.toggleFold(find("A"));
   assert.deepEqual(take(), ["selectionBefore", "tree+folds"]);
   ed.setReadOnly(false);
+  // The fold made there is a step of its own; the one before it is the added node
+  ed.undo();
+  assert.equal(find("A").collapsed, false);
+  assert.equal(ed.text(), text);
   ed.undo();
   assert.equal(ed.text(), SAMPLE);
 });
@@ -882,6 +1377,25 @@ test("During view-only mode comment nodes are hidden. If one was selected, a vis
   ed.setReadOnly(false);
   assert.deepEqual(hidden(), []);
   assert.equal(ed.text(), NOTE + "\n%% 追記 %%\n");
+});
+
+test("The undo of a fold brings back what was selected before the press that folds, one node or several", () => {
+  const { ed, find } = setup();
+  const [one, two] = [find("a11").id, find("a12").id];
+  for (const before of [[two], [one, two]]) {
+    ed.select(before);
+    // The press of the fold dot selects its node first
+    ed.select([find("A").id]);
+    ed.toggleFold(find("A"), before);
+    assert.equal(ed.selectedId, find("A").id);
+    ed.undo();
+    assert.equal(find("A").collapsed, false);
+    assert.equal(ed.selectedId, two);
+    assert.deepEqual([...ed.picked], before.length > 1 ? before : []);
+    ed.redo();
+    assert.equal(ed.selectedId, find("A").id);
+    ed.undo();
+  }
 });
 
 // ------------------------------------------------------------------ The read-only tree

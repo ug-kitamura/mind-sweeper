@@ -61,6 +61,10 @@ export async function renderWorld(
     pixelRatio: pixelRatioFor(width, height),
     backgroundColor: background,
     skipFonts: true,
+    // A picture that cannot be read (an outside address whose server does not allow it) is left out alone, not all of them with it
+    onImageErrorHandler(this: HTMLElement) {
+      this.remove();
+    },
     style: {
       transform: `translate(${EXPORT_PADDING - box.x}px, ${EXPORT_PADDING - box.y}px)`,
       visibility: "visible",

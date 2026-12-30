@@ -1,7 +1,7 @@
 // Thumbnails: finds the images and videos in a node's text, draws thumbnails and opens them in the viewer.
 import { splitIcon } from "../../domain/icons";
-import { mapProseLines } from "../../domain/links";
-import { findMedia, mediaName, stripMedia } from "../../domain/media";
+import { embedText, mapProseLines } from "../../domain/links";
+import { MediaRef, findMedia, mediaName, stripMedia, youtubeVideo } from "../../domain/media";
 import { ReadonlyNode, isMultiline, isVerbatim, walk } from "../../domain/tree";
 import type { ResourcePort } from "../ports/host";
 import type { CommandsPort, InputPort, MediaItem, ThumbsPort } from "../ports/parts";
@@ -9,6 +9,7 @@ import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
 import { TOOL_SVG, lineIcon, setSvg } from "../widgets/icon-svg";
 import { MediaViewer, ViewerItem } from "../widgets/viewer";
+import { loadPicture } from "../widgets/youtube";
 
 type Needs = {
   commands: Pick<CommandsPort, "settleInput" | "jumpTo">;
@@ -28,6 +29,12 @@ const COPY_LIMIT = 200;
  * Now and then the frame cannot be read yet in the task that reports the video as loaded; one task later it can.
  */
 const FRAME_RETRY_MS = [0, 50, 200, 1000];
+
+/** The address of a YouTube video tells nothing, so its name is the text of the embed. */
+function itemOf(ref: MediaRef, url: string): MediaItem {
+  const name = ref.kind === "youtube" ? embedText(ref.alt ?? "") || "YouTube" : mediaName(ref.link);
+  return { link: ref.link, url, kind: ref.kind, name };
+}
 
 export class NodeMedia implements ThumbsPort {
   private viewer: MediaViewer;
@@ -86,7 +93,7 @@ export class NodeMedia implements ThumbsPort {
           const url = this.to.resources.resolveMedia(ref.link);
           if (!url) continue;
           out += line.slice(at, ref.start) + "\uE000" + items.length + "\uE001";
-          items.push({ link: ref.link, url, kind: ref.kind, name: mediaName(ref.link) });
+          items.push(itemOf(ref, url));
           at = ref.end;
         }
         return out + line.slice(at);
@@ -97,13 +104,13 @@ export class NodeMedia implements ThumbsPort {
     // A file that is not found is not treated as an embed; it is rendered as text
     const refs = findMedia(rest).filter((ref) => {
       const url = this.to.resources.resolveMedia(ref.link);
-      if (url) items.push({ link: ref.link, url, kind: ref.kind, name: mediaName(ref.link) });
+      if (url) items.push(itemOf(ref, url));
       return !!url;
     });
     return { rest: stripMedia(rest, refs), items };
   }
 
-  /** Draws a thumbnail. Videos and gifs do not play; a ▶ is laid over them. */
+  /** Draws a thumbnail. Videos (also those at YouTube) and gifs do not play; a ▶ is laid over them. */
   draw(el: HTMLElement, items: MediaItem[]): void {
     el.textContent = "";
     items.forEach((item, i) => el.appendChild(this.makeThumb(item, i)));
@@ -181,7 +188,10 @@ export class NodeMedia implements ThumbsPort {
           img.replaceWith(canvas);
         });
       }
-      img.src = item.url;
+      const video = item.kind === "youtube" ? youtubeVideo(item.link) : null;
+      // Without its picture (offline, a video that was removed) the frame stays, which has a size of its own (styles.css)
+      if (video) loadPicture(img, video, ["mqdefault"]);
+      else img.src = item.url;
       thumb.appendChild(img);
     }
     if (item.kind !== "image") {

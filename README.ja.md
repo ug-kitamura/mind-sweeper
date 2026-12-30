@@ -42,6 +42,10 @@ Obsidian のノートを、そのままマインドマップとして見て、�
 - 次の本は ==その場で== 決める
 ```
 
+## デモ
+
+https://github.com/user-attachments/assets/3c3502a2-66bd-4e4d-928d-99804bb20efb
+
 ## 入れ方
 
 Mind Sweeper は、Obsidian のコミュニティプラグインの一覧に載っています。

@@ -30,15 +30,15 @@
 
 ## 5. Checks
 
-- [ ] 5.1 `lint`, `build`, `check:structure`, `check:privacy`, unit tests, all interaction tests
-- [ ] 5.2 `node test/compare-builds.cjs BASE`: no step differs
-- [ ] 5.3 Time of "Expand all" on 8,322 nodes against `BASE` (three runs each, alternating): within the noise
-- [ ] 5.4 The imitated review rule (design decision 6) reports 0 places
-- [ ] 5.5 The preview scan of the review on the branch: the warning is gone and no new one came
+- [x] 5.1 `lint`, `build`, `check:structure`, `check:privacy`, unit tests, all interaction tests
+- [x] 5.2 `node test/compare-builds.cjs BASE`: no step differs for another reason than timing (the steps that do also differ between two runs of the same source)
+- [x] 5.3 Time of "Expand all" on 8,322 nodes against `BASE` (twelve runs each, alternating): the same
+- [x] 5.4 The imitated review rule (design decision 6) reports 0 places
+- [x] 5.5 The preview scan of the review on the branch (fcf9fc0, 2026-12-31): the warning is gone and no new one came; what is left are the nine about `!important` and `all` that are kept on purpose
 - [x] 5.6 Second round, from the review and the measuring:
   - [x] 5.6.1 The parts of a node are made in the callback of the helper (design decision 3)
   - [x] 5.6.2 `check:structure` also refuses a call of a global helper (`createDiv()` on its own); design decision 5 says so; tried once
   - [x] 5.6.3 `docs/design-notes.md`: the mention of `placeComments`, what the imitated review rule does not see, the numbers of decision 3; `docs/verification.md` 54: the time to unfold a large note
-- [ ] 5.7 Review of the diff; the findings worth the most go into this list and are done (at most three rounds)
+- [x] 5.7 Review of the diff; the findings worth the most go into this list and are done (at most three rounds)
 
 The real Obsidian (pop-out window, speed) is looked at together with the other changes of 0.3.1, before the release.

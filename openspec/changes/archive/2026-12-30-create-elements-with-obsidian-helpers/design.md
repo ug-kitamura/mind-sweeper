@@ -42,7 +42,9 @@ An element that must not stand last (the block input field and its mirror) is ma
 
 A helper appends at once. Used plainly, the seven parts of a node would each be added to an element that is already on the page, where before the node was built first and appended whole. On 8,322 nodes ("Expand all" on the test harness, `?big=9700`, headless Chromium, median of six alternating runs) that cost 1627 ms against 1502 ms, nearly all of it script (504 against 358 ms): every insertion on the page is work of its own, also for whoever watches the page (the harness has such an observer, and in the real app others can have one). So the parts of a node are made in the callback of the helper, which `obsidian.d.ts` says is called before the element is appended. Nothing in there loads or depends on the window, so decision 2 holds. If the callback came later in some version, the node would be the same, only slower.
 
-Everywhere else there are few elements, and the plain form is used.
+Measured again with the callback (six and then twelve alternating runs): 1641 ms, the same as before the change (1641 ms).
+
+Everywhere else the plain form is used. A line is a single element, so it is one insertion as before; a thumbnail has two or three, and a note seldom has many.
 
 A first trial with three runs each had shown no difference between the two forms; it was too noisy to tell.
 

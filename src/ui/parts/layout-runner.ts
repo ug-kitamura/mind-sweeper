@@ -10,7 +10,7 @@ type Needs = {
     ViewportPort,
     "scale" | "restoreOrFit" | "resized" | "follow" | "reveal" | "settleCenter" | "applyTransform" | "markBaseline" | "stepPan" | "extendRefit"
   >;
-  nodes: Pick<NodesPort, "pending">;
+  nodes: Pick<NodesPort, "pending" | "sizesDiffer" | "measureAll">;
   edges: Pick<EdgesPort, "draw">;
   drawn: Pick<DrawnPort, "on" | "update">;
   input: Pick<InputPort, "editing">;
@@ -42,6 +42,10 @@ export class LayoutRunner implements LayoutPort {
   /** When the last hold ended. */
   private releasedAt = 0;
   private layoutQueued = false;
+  /** Whether the queued layout was asked for by something other than a style change that Obsidian reported. */
+  private layoutAsked = false;
+  /** Obsidian reported a style change, and the next layout looks whether it changed the size of the nodes. */
+  private styleChange = false;
   private tickQueued = false;
   private frame = 0;
   private animation: { start: number; from: Map<number, { x: number; y: number }> } | null = null;
@@ -99,6 +103,17 @@ export class LayoutRunner implements LayoutPort {
   }
 
   schedule(): void {
+    this.layoutAsked = true;
+    this.queue();
+  }
+
+  /** The look of the app changed (a theme, a CSS snippet, a font). Everything is laid out again only if that changed the size of a node. */
+  styleChanged(): void {
+    this.styleChange = true;
+    this.queue();
+  }
+
+  private queue(): void {
     if (this.layoutQueued || this.stage.destroyed) return;
     this.layoutQueued = true;
     this.frame = this.stage.win.requestAnimationFrame(() => {
@@ -145,6 +160,16 @@ export class LayoutRunner implements LayoutPort {
     if (!width || !height) return; // A hidden tab. It runs again from the ResizeObserver when shown
     // On first display, positions are decided after the Markdown rendering finishes
     if (this.needsFit && this.to.nodes.pending > 0 && stage.now() < this.fitDeadline) return;
+
+    // Looked at before anything is measured: afterwards the nodes that are drawn have their new sizes. On a map that is drawn in full
+    // the layout measures every node anyway
+    if (this.styleChange && (stage.views.size <= MANY_NODES || this.to.nodes.sizesDiffer(this.to.viewport.scale))) {
+      this.to.nodes.measureAll();
+      this.layoutAsked = true;
+    }
+    this.styleChange = false;
+    if (!this.layoutAsked && !this.needsFit) return;
+    this.layoutAsked = false;
 
     // A node with new content must be drawn to be measured, and when few nodes are left all of them are drawn
     this.to.drawn.update({ width, height });

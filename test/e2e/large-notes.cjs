@@ -623,6 +623,80 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await settle();
   });
 
+  await step("Large map: a style change that Obsidian reports costs no measuring of the whole map when no size changed, and measures it all when one did, whatever ran before the report", async () => {
+    await load(bigNote(1200));
+    await d.lookAt("補足 15-0-0");
+    await select("補足 15-0-0");
+    await longSettle();
+    /** What the reports of a style change make the map do: whether it was laid out again, how many nodes were read, the fewest that were hidden. */
+    const report = (css = null, also = "") =>
+      page.evaluate(async ([css, also]) => {
+        const { stage, parts } = window.h.view.canvas;
+        const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+        const read = new Set();
+        const real = Element.prototype.getBoundingClientRect;
+        const update = parts.drawn.update;
+        let hidden = Infinity;
+        const look = () => (hidden = Math.min(hidden, document.querySelectorAll(".mind-sweeper-node.is-outside").length));
+        Element.prototype.getBoundingClientRect = function () {
+          if (this.classList.contains("mind-sweeper-node")) read.add(this);
+          return real.call(this);
+        };
+        parts.drawn.update = function (...args) {
+          update.apply(this, args);
+          look();
+        };
+        const pos = stage.pos;
+        if (css !== null) {
+          document.getElementById("theme")?.remove();
+          document.head.append(Object.assign(document.createElement("style"), { id: "theme", textContent: css }));
+        }
+        // The page is drawn, and laid out, with the style before Obsidian says anything
+        if (also === "seen before") for (let i = 0; i < 4; i++) await frame();
+        read.clear();
+        if (also === "layout") parts.layout.schedule();
+        for (let i = 0; i < 20; i++) window.h.fire("css-change");
+        for (let i = 0; i < 4; i++) await frame();
+        look();
+        Element.prototype.getBoundingClientRect = real;
+        delete parts.drawn.update;
+        return { laidOut: stage.pos !== pos, read: read.size, hidden };
+      }, [css, also]);
+    const { shown, drawn } = await d.count();
+    assert.ok(drawn < shown / 10, JSON.stringify([shown, drawn]));
+    const before = await d.places();
+    // The sizes were measured at 100%. Read at another zoom they differ by a thousandth of a pixel, which is no change
+    for (const zoom of [1, 0.73, 1.37, 1]) {
+      await page.evaluate((zoom) => {
+        const { viewport } = window.h.view.canvas.parts;
+        viewport.pinch(700, 400, zoom / viewport.scale, 0, 0);
+      }, zoom);
+      await settle();
+      const now = await d.count();
+      const cost = await report();
+      assert.deepEqual([cost.laidOut, cost.hidden], [false, now.shown - now.drawn], "zoom " + zoom);
+      assert.ok(cost.read <= now.drawn, "zoom " + zoom + ": " + JSON.stringify([cost, now]));
+    }
+    // Only a color
+    assert.equal((await report(".mind-sweeper-node { color: red }")).laidOut, false);
+    assert.deepEqual((await d.places()).nodes, before.nodes);
+    // Another size: with the report at once, with a layout already asked for in that frame, and after the drawn nodes were laid out with it
+    for (const [size, also] of [[21, ""], [18, "layout"], [22, "seen before"]]) {
+      const cost = await report(`.mind-sweeper-node { font-size: ${size}px !important }`, also);
+      assert.deepEqual([cost.laidOut, cost.hidden], [true, 0], also);
+      assert.ok(cost.read >= shown, also + ": " + JSON.stringify(cost));
+      await longSettle();
+      await d.assertSameAsAllDrawn(also || "at once");
+      // And the next report is cheap again
+      assert.equal((await report()).laidOut, false, also);
+    }
+    await page.evaluate(() => {
+      document.getElementById("theme").remove();
+      window.h.fire("css-change");
+    });
+    await longSettle();
+  });
+
   await step("Large map: an export draws everything, gives the same picture as when everything is drawn, and hides the rest again", async () => {
     await d.unfold();
     await d.lookAt("補足 15-0-0");

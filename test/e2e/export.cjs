@@ -5,6 +5,7 @@ const path = require("node:path");
 module.exports = async ({
   step, shots, page, open, text, saves, notices, settle, need, select, selected, key, editing, foldSize, pan, SAMPLE, pick, scale,
   action,
+  errors,
 }) => {
   // ---- Export
   await open();
@@ -490,6 +491,75 @@ module.exports = async ({
     const [first, second] = ["検討メモ - 操作.png", "検討メモ - 仕様.png"];
     const [busy, done] = ["エクスポートしています…", "エクスポートしました: "];
     assert.deepEqual(ends, { seen: [[busy, busy], [done + first, busy], [done + first, done + second]], created: [first, second] });
+  });
+
+  await step("Export: one that waits draws the map as it is when its turn comes, and commits the input field that is open then", async () => {
+    await open();
+    // The mark of a node that has just been folded grows for half a second, and a picture would catch it half way
+    await page.addStyleTag({ content: ".mind-sweeper-fold::before { transition: none !important }" });
+    const seen = await page.evaluate(async () => {
+      const { canvas } = window.h.view;
+      const of = (title) => canvas.editor.root.children.find((n) => n.text === title);
+      const data = (image) => image.canvas.toDataURL();
+      const before = data(await canvas.exportImage(of("操作")));
+      // An input field is opened as soon as the export has been asked for, and typed in while the whole map is drawn
+      const first = canvas.exportImage();
+      const waiting = canvas.exportImage(of("操作"));
+      canvas.run("edit", of("操作").children[0]);
+      const open = !!document.querySelector(".mind-sweeper-field");
+      document.execCommand("selectAll");
+      document.execCommand("insertText", false, "- 書きかけの長い長い長い長い長い長い長い文字");
+      await first;
+      const picture = data(await waiting);
+      const field = !!document.querySelector(".mind-sweeper-field");
+      const text = window.h.text();
+      const after = data(await canvas.exportImage(of("操作")));
+      // One that is opened while the export, whose turn it is, waits for the map to settle
+      canvas.parts.layout.schedule();
+      const settling = canvas.exportImage(of("操作"));
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      canvas.run("edit", of("操作").children[0]);
+      const late = !!document.querySelector(".mind-sweeper-field");
+      const sameLate = data(await settling) === after && !document.querySelector(".mind-sweeper-field");
+      // A fold changed while it waits
+      const second = canvas.exportImage();
+      const folded = canvas.exportImage(of("操作"));
+      canvas.run("toggleFold", of("操作"));
+      await second;
+      const small = data(await folded);
+      const alone = data(await canvas.exportImage(of("操作")));
+      canvas.run("toggleFold", of("操作"));
+      return { open, field, typed: text.includes("書きかけの長い"), changed: picture !== before, same: picture === after, late, sameLate, folds: small !== picture, sameFolded: small === alone };
+    });
+    assert.deepEqual(seen, { open: true, field: false, typed: true, changed: true, same: true, late: true, sameLate: true, folds: true, sameFolded: true });
+  });
+
+  await step("Export: the ones that wait when another note is loaded, or the view is closed, are given up without an error", async () => {
+    for (const what of ["load", "close"]) {
+      await open();
+      const known = errors.length;
+      await page.evaluate((what) => {
+        const { view } = window.h;
+        const [a, b, c] = view.canvas.editor.root.children;
+        for (const node of [a, b, c]) view.canvas.run("exportPng", node);
+        if (what === "load") view.setViewData("# 別のノート\n\n- 項目\n", true);
+        else void view.onClose();
+      }, what);
+      await page.waitForTimeout(1500);
+      assert.deepEqual(errors.slice(known), [], what);
+      const { shown, created } = await page.evaluate(() => ({
+        shown: [...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].map((el) => el.textContent),
+        created: window.h.log.created.length,
+      }));
+      assert.equal(created, 0, what);
+      assert.deepEqual(shown, what === "load" ? ["エクスポートできませんでした。"] : []);
+      if (what === "load") {
+        // An input field open on the new note is not touched, and the new note is exported as usual
+        await page.evaluate(() => window.h.view.canvas.run("exportPng", window.h.view.canvas.editor.root.children[0]));
+        await exported("検討メモ - 別のノート.png");
+      }
+    }
+    await open();
   });
 
   await step("Messages: the progress of copying an imported file has the same spinner, and the result has none", async () => {

@@ -164,6 +164,10 @@ export interface NodesPort {
   isLong(node: ReadonlyNode): boolean;
   /** Whether it is open: for a node with children, not folded; for tall code, quotes and tables, shown in full. */
   isOpen(node: ReadonlyNode): boolean;
+  /** Whether a drawn node has another size on the page than the one measured last, or had one since `measureAll`. */
+  sizesDiffer(scale: number): boolean;
+  /** Has the next layout measure every node, also the ones that are not drawn. */
+  measureAll(): void;
   /** Shows tall code, a quote or a table in full. */
   expand(id: number): void;
   /** Toggles tall code, a quote or a table between shown in full and cut at the maximum height. */

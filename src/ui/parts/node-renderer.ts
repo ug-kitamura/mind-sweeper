@@ -41,6 +41,9 @@ const MORE_SVG =
 /** How far the observed size of a node may be from the measured one (px): a little more than a 64th, the step in which the browser cuts sizes. */
 const SIZE_TOLERANCE = 0.02;
 
+/** Whether a size read from the page is another one than the one measured last. */
+const differs = (view: NodeView, w: number, h: number): boolean => Math.abs(w - view.w) > SIZE_TOLERANCE || Math.abs(h - view.h) > SIZE_TOLERANCE;
+
 export class NodeRenderer implements NodesPort {
   /** The tall code, quotes and tables shown in full. Remembered only while open. */
   private expanded = new Set<number>();
@@ -48,6 +51,8 @@ export class NodeRenderer implements NodesPort {
   private exporting = false;
   pending = 0;
   private nodeObserver: ResizeObserver;
+  /** A drawn node of a large map had another size than measured, for no known reason, since every node was last to be measured. */
+  private strayed = false;
   /** The settings that the sizes of the nodes were measured with. */
   private sizedBy = "";
   /** Whether the nodes were last synced for a presentation, which hides the comments inside a line. */
@@ -58,7 +63,8 @@ export class NodeRenderer implements NodesPort {
     private to: Needs,
   ) {
     this.nodeObserver = new stage.win.ResizeObserver((entries) => {
-      if (entries.some((entry) => this.resized(entry))) this.to.layout.schedule();
+      // Every entry is looked at, also after one that asks for a layout
+      if (entries.filter((entry) => this.resized(entry)).length) this.to.layout.schedule();
     });
     this.applyOptions();
   }
@@ -73,12 +79,31 @@ export class NodeRenderer implements NodesPort {
    */
   private resized(entry: ResizeObserverEntry): boolean {
     if (this.stage.views.size <= MANY_NODES) return true;
-    const view = this.stage.views.get(Number((entry.target as HTMLElement).dataset.id));
+    const id = Number((entry.target as HTMLElement).dataset.id);
+    const view = this.stage.views.get(id);
     const size = entry.borderBoxSize[0];
     if (!view || view.outside || !size) return false;
     const { inlineSize: w, blockSize: h } = size;
     if (!w && !h) return false;
-    return Math.abs(w - view.w) > SIZE_TOLERANCE || Math.abs(h - view.h) > SIZE_TOLERANCE;
+    if (!differs(view, w, h)) return false;
+    // Typing, a rendering or a picture that loads explains it for this node alone. Anything else can have changed others too, also the ones that are not drawn
+    if (!view.rendering && !view.unmeasured && !view.hasMedia && this.to.input.editing?.id !== id) this.strayed = true;
+    return true;
+  }
+
+  /**
+   * After a style change: whether a drawn node has another size on the page than the one measured last. All are read and nothing is
+   * written, so the page is laid out at most once. True too when such a difference was found before the change was reported, because
+   * the nodes that are drawn have been measured since.
+   */
+  sizesDiffer(scale: number): boolean {
+    if (this.strayed) return true;
+    for (const view of this.stage.views.values()) {
+      if (view.outside || view.unmeasured) continue;
+      const rect = view.el.getBoundingClientRect();
+      if (differs(view, rect.width / scale, rect.height / scale)) return true;
+    }
+    return false;
   }
 
   /** Copies the settings (node width, maximum height of code, quotes and tables) to CSS variables. */
@@ -96,6 +121,7 @@ export class NodeRenderer implements NodesPort {
 
   /** Every node may have another size now: the next layout measures them all, also the ones that are not drawn. */
   measureAll(): void {
+    this.strayed = false;
     for (const view of this.stage.views.values()) view.unmeasured = true;
   }
 

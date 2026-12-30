@@ -45,4 +45,6 @@
 - [x] 6.1.1 Exports of one map run one after another (`exporter.ts`)
 - [x] 6.1.2 Every node is measured again when Obsidian reports a style change (`view.ts`, `mind-map.ts`, `node-renderer.ts`)
 - [x] 6.1.3 A node drawn on its own is reported to the search; a dragged node gets its new place (`drawn-area.ts`)
+- [x] 6.1.4 An export that waited commits the input field when its turn comes, and is given up quietly when its map is gone (`exporter.ts`, `export-save.ts`)
+- [x] 6.1.5 A reported style change measures every node only when a drawn one has another size (`layout-runner.ts`, `node-renderer.ts`)
 - [ ] 6.2 Archive this change

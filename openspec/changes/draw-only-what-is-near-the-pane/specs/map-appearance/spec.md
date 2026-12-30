@@ -62,6 +62,14 @@ Whether a node is drawn MUST NOT change the places and sizes of nodes, the bound
 - **WHEN** Obsidian reports a style change (another theme, a CSS snippet turned on) that makes every node larger while a large unfolded map is open
 - **THEN** every node is placed as when everything is drawn, also the nodes far outside the pane, "Fit to view" fits the new bounds, and panning afterwards moves the nodes by exactly the distance panned
 
+#### Scenario: A reported style change that changes no size costs little
+- **WHEN** Obsidian reports a style change while a large unfolded map is open, and no node that is drawn has another size than before, at any zoom
+- **THEN** the nodes that are not drawn are neither drawn nor measured, and nothing is laid out again
+
+#### Scenario: The report comes after the change was seen
+- **WHEN** a style makes every node larger, the nodes near the pane have already been laid out with their new sizes, and only then does Obsidian report the style change
+- **THEN** every node is placed as when everything is drawn, also the nodes far outside the pane
+
 #### Scenario: A style changes sizes behind the map's back
 - **WHEN** the size of nodes that are not drawn changes by a style without Obsidian reporting it, and the view is moved to them
 - **THEN** the layout is run again with their new sizes

@@ -44,7 +44,7 @@ When more than 400 nodes are shown (the number above which positions are not ani
 - **THEN** that curve is drawn
 
 ### Requirement: Not drawing a node changes nothing else
-Whether a node is drawn MUST NOT change the places and sizes of nodes, the bounds of the map, the selection, the search, the jumps, keyboard navigation, dragging, or what is written to the note. A node that is not drawn keeps its last measured size. When its content changes, or a setting or a presentation changes its size, it MUST be measured again before the layout uses its size. If it has another size when it is drawn again, the layout MUST be run again.
+Whether a node is drawn MUST NOT change the places and sizes of nodes, the bounds of the map, the selection, the search, the jumps, the keys, dragging, or the note. A node that is not drawn keeps its last measured size. When its content, a setting, a presentation or a style change that Obsidian reports can change its size, it MUST be measured again before the layout uses it. If it has another size when it is drawn again (a style change that was not reported), the layout MUST be run again.
 
 #### Scenario: A change outside the pane uses the new size
 - **WHEN** the text of a node that is not drawn changes (an undo, an edit from another pane, a paste elsewhere that moves it)
@@ -58,8 +58,12 @@ Whether a node is drawn MUST NOT change the places and sizes of nodes, the bound
 - **WHEN** a presentation is started on a large unfolded map in which a node far outside the pane has a comment inside its line
 - **THEN** every node is placed as when everything is drawn, that node with its size without the comment
 
+#### Scenario: Another theme changes the size of every node
+- **WHEN** Obsidian reports a style change (another theme, a CSS snippet turned on) that makes every node larger while a large unfolded map is open
+- **THEN** every node is placed as when everything is drawn, also the nodes far outside the pane, "Fit to view" fits the new bounds, and panning afterwards moves the nodes by exactly the distance panned
+
 #### Scenario: A style changes sizes behind the map's back
-- **WHEN** a theme or a CSS snippet changes the size of nodes that are not drawn, and the view is moved to them
+- **WHEN** the size of nodes that are not drawn changes by a style without Obsidian reporting it, and the view is moved to them
 - **THEN** the layout is run again with their new sizes
 
 ### Requirement: What is always drawn
@@ -84,6 +88,14 @@ The node being edited, the selected node (the primary one), a node with the keyb
 #### Scenario: Dragged nodes stay drawn
 - **WHEN** two selected nodes far apart are dragged together on a large unfolded map
 - **THEN** both are drawn until they are dropped
+
+#### Scenario: The map is laid out during a drag
+- **WHEN** nodes are being dragged, one of them far outside the pane, and a heading above it is folded in Obsidian's outline
+- **THEN** that node is drawn at its new place
+
+#### Scenario: A node drawn because it was selected has its color
+- **WHEN** on a phone or a tablet, with the search bar open on a large unfolded map, a node that holds the keyword and is not drawn is selected, and the view is moved to it
+- **THEN** the keyword in it has its color
 
 #### Scenario: Nodes with pictures stay drawn
 - **WHEN** a large unfolded map has a node with an image far outside the pane

@@ -540,7 +540,7 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await characters(50);
     await longSettle();
     assert.deepEqual((await d.places()).nodes, wide.nodes);
-    // A theme or a CSS snippet: found when the nodes are drawn again
+    // A style that changes without a word from Obsidian (`css-change`): found when the nodes are drawn again
     await page.evaluate(() => {
       const style = document.createElement("style");
       style.id = "snippet";
@@ -572,6 +572,55 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await page.evaluate(() => window.h.view.canvas.setPresenting(false));
     await page.waitForTimeout(1700);
     assert.equal(await widthOf(), withComment);
+  });
+
+  await step("Large map: after another theme every node is measured again, so panning moves the nodes by just the distance and fit to view uses the new bounds", async () => {
+    await load(bigNote(1200));
+    await d.lookAt("補足 15-0-0");
+    await select("補足 15-0-0");
+    const before = await d.places();
+    /** A larger font for the nodes, and what Obsidian says after a change of the theme or of the CSS snippets. */
+    const theme = (size) =>
+      page.evaluate((size) => {
+        document.getElementById("theme")?.remove();
+        const style = document.createElement("style");
+        style.id = "theme";
+        if (size) style.textContent = `.mind-sweeper-node { font-size: ${size}px !important }`;
+        document.head.append(style);
+        window.h.fire("css-change");
+      }, size);
+    await theme(21);
+    await longSettle();
+    assert.notDeepEqual((await d.places()).nodes, before.nodes);
+    const c = await d.count();
+    assert.ok(c.drawn < c.shown / 10, "only what is near the pane is drawn again: " + JSON.stringify(c));
+    await d.assertSameAsAllDrawn("a larger font");
+    // Towards the start of the note, where nothing has been drawn since. How far the nodes in the pane go at each step
+    await d.lookAt("補足 15-0-0");
+    await page.mouse.move(700, 420);
+    const seen = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".mind-sweeper-node:not(.is-outside)")].map((el) => [el.dataset.id, el.getBoundingClientRect().y])));
+    const steps = [];
+    for (let i = 0; i < 12; i++) {
+      const from = await seen();
+      await page.mouse.wheel(0, -200);
+      await page.waitForTimeout(120);
+      const to = await seen();
+      steps.push(...new Set(Object.keys(from).filter((id) => id in to).map((id) => Math.round(to[id] - from[id]))));
+    }
+    assert.deepEqual([...new Set(steps)], [200], "the map does not shift by itself: " + JSON.stringify(steps));
+    assert.deepEqual(await d.holes(), []);
+    await theme(0);
+    await longSettle();
+    assert.deepEqual((await d.places()).nodes, before.nodes);
+    await page.evaluate(() => window.h.view.canvas.fit());
+    const fitted = (await d.places()).view;
+    await page.evaluate(() => window.drawn.all(true));
+    await settle();
+    await page.evaluate(() => window.h.view.canvas.fit());
+    assert.equal((await d.places()).view, fitted);
+    await page.evaluate(() => window.drawn.all(false));
+    await page.evaluate(() => document.getElementById("theme").remove());
+    await settle();
   });
 
   await step("Large map: an export draws everything, gives the same picture as when everything is drawn, and hides the rest again", async () => {
@@ -607,6 +656,41 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     assert.ok(some.data === all.data, "the same picture");
   });
 
+  await step("Large map: an export asked for during another one waits for it, and both pictures are the same as alone, also when one fails", async () => {
+    const run = () =>
+      page.evaluate(async () => {
+        const { canvas } = window.h.view;
+        const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const [large, small] = [window.drawn.node("章 3"), window.drawn.node("補足 20-0-0")];
+        const data = (image) => image.canvas.toDataURL();
+        const alone = [data(await canvas.exportImage(large)), data(await canvas.exportImage(small))];
+        await pause(500);
+        const ended = [];
+        const first = canvas.exportImage(large).finally(() => ended.push("large"));
+        // The first one is being drawn, seconds before its end
+        while (document.querySelector(".is-outside")) await pause(10);
+        await pause(150);
+        const second = canvas.exportImage(small).finally(() => ended.push("small"));
+        const early = [...ended];
+        const together = [data(await first), data(await second)];
+        // One that fails does not hold up the next
+        const { edges } = canvas.parts;
+        const { setExportTop } = edges;
+        edges.setExportTop = function (id) {
+          edges.setExportTop = setExportTop;
+          throw new Error("no picture " + id);
+        };
+        const failed = canvas.exportImage(small).then(() => "made", () => "failed");
+        const next = data(await canvas.exportImage(small));
+        return { early, ended, same: together.map((d, i) => d === alone[i]), failed: await failed, next: next === alone[1] };
+      });
+    assert.deepEqual(await run(), { early: [], ended: ["large", "small"], same: [true, true], failed: "failed", next: true });
+    await longSettle();
+    const c = await d.count();
+    assert.ok(c.drawn < c.shown / 10, "afterwards only what is near the pane is drawn: " + JSON.stringify(c));
+    assert.deepEqual(await d.holes(), []);
+  });
+
   await step("Large map: a node with a picture and nodes that are dragged stay drawn far outside the pane", async () => {
     await load(bigNote(1200, { "  - 補足 0-0-0": "  - 図 ![[構成図.png]]" }));
     const picture = () => page.evaluate(() => (window.pictured ??= document.querySelector(".mind-sweeper-thumb")).isConnected && getComputedStyle(window.pictured.closest(".mind-sweeper-node")).display !== "none");
@@ -633,6 +717,32 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await page.mouse.move(700, 420);
     await wheel(0, 300, 3);
     assert.deepEqual([await d.has("補足 10-0-0"), await d.has("補足 15-0-0")], [true, true]);
+    // The map is laid out during the drag: a chapter above both is folded in the outline. The far one is drawn at its new place
+    const far = () =>
+      page.evaluate(() => {
+        const { x, y } = window.drawn.at("補足 10-0-0");
+        const el = window.h.view.canvas.stage.views.get(window.drawn.node("補足 10-0-0").id).el;
+        const at = new DOMMatrix(el.style.transform);
+        return { dragging: el.classList.contains("is-dragging"), place: [x, y], drawnAt: [at.e, at.f], y: el.getBoundingClientRect().y };
+      });
+    const fold = (on) =>
+      page.evaluate((on) => {
+        const { canvas } = window.h.view;
+        canvas.foldHeadings(new Map([[window.h.text().split("\n").indexOf("# 章 5"), on]]));
+      }, on);
+    const old = await far();
+    const { x, y } = await page.evaluate(() => window.drawn.at("補足 15-0-0"));
+    await fold(true);
+    await longSettle();
+    // The view follows the chapter; back to where the dragged node was pressed
+    await page.evaluate(([x, y]) => window.drawn.lookAt(x, y), [x, y]);
+    const moved = await far();
+    assert.ok(moved.dragging && Math.abs(moved.place[1] - old.place[1]) > 100, JSON.stringify([old, moved]));
+    assert.ok(moved.y < 0 || moved.y > 820, "outside the pane: " + JSON.stringify(moved));
+    assert.deepEqual(moved.drawnAt, moved.place);
+    await fold(false);
+    await longSettle();
+    assert.deepEqual((await far()).drawnAt, old.place);
     // Dropped on one of them: nothing moves
     const note = await text();
     await d.lookAt("補足 15-0-0");

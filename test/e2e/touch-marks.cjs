@@ -187,6 +187,19 @@ module.exports = async ({ step, shots, withTouch, slide, bigNote, drawnOn }) => 
       const [count, missing] = await unpainted();
       assert.ok(count >= 3, "nodes with the keyword in the pane: " + count);
       assert.deepEqual(missing, []);
+      // A node drawn on its own, because it is selected before the view goes there
+      const alone = await t.page.evaluate(() => {
+        const { stage, parts } = window.h.view.canvas;
+        const node = window.drawn.node("補足 14-0-0");
+        const { el } = stage.views.get(node.id);
+        const marks = () => el.querySelectorAll(".mind-sweeper-text-mark").length;
+        const before = [el.classList.contains("is-outside"), marks()];
+        parts.commands.select(node);
+        const { x, y } = window.drawn.at("補足 14-0-0");
+        window.drawn.lookAt(x, y);
+        return { before, after: [el.classList.contains("is-outside"), marks()] };
+      });
+      assert.deepEqual(alone, { before: [true, 0], after: [false, 1] });
       // Back to where it began: the rectangles are not doubled
       await d.lookAt(first[0]);
       await t.wait();

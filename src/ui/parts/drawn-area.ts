@@ -46,11 +46,13 @@ export class DrawnArea implements DrawnPort {
     const again: number[] = [];
     for (const [id, view] of stage.views) {
       const keep =
-        touches(view, area) || view.unmeasured || view.hasMedia || id === selected || id === editing || id === focused;
+        touches(view, area) || view.unmeasured || view.hasMedia || id === selected || id === editing || id === focused ||
+        // It was drawn when it was picked up. The page is asked last, and not for the thousands of nodes that are hidden already
+        (!view.outside && view.el.classList.contains("is-dragging"));
       if (keep) {
         if (view.outside) again.push(id);
         this.show(view);
-      } else if (!view.outside && !view.el.classList.contains("is-dragging")) {
+      } else if (!view.outside) {
         view.outside = true;
         view.el.classList.add(OUTSIDE);
       }
@@ -61,7 +63,10 @@ export class DrawnArea implements DrawnPort {
 
   draw(id: number): void {
     const view = this.stage.views.get(id);
-    if (view?.outside) this.show(view);
+    if (!view?.outside) return;
+    this.show(view);
+    // The next `update` finds it drawn already
+    this.to.finder.drawnAgain([id]);
   }
 
   showAll(on: boolean): void {

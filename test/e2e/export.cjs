@@ -473,6 +473,25 @@ module.exports = async ({
     assert.equal(await page.locator(".mind-sweeper-world .mind-sweeper-toast, .mind-sweeper-world .mind-sweeper-busy").count(), 0);
   });
 
+  await step("Export: two exports one right after the other have a message each, and each turns into its own result", async () => {
+    await open();
+    const ends = await page.evaluate(async () => {
+      const { view, log } = window.h;
+      const root = view.canvas.editor.root;
+      const texts = () => [...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].map((el) => el.textContent);
+      const [a, b] = ["操作", "仕様"].map((title) => view.exportNode(root.children.find((n) => n.text === title), "png"));
+      const seen = [texts()];
+      await a;
+      seen.push(texts());
+      await b;
+      seen.push(texts());
+      return { seen, created: log.created.slice(-2) };
+    });
+    const [first, second] = ["検討メモ - 操作.png", "検討メモ - 仕様.png"];
+    const [busy, done] = ["エクスポートしています…", "エクスポートしました: "];
+    assert.deepEqual(ends, { seen: [[busy, busy], [done + first, busy], [done + first, done + second]], created: [first, second] });
+  });
+
   await step("Messages: the progress of copying an imported file has the same spinner, and the result has none", async () => {
     await page.evaluate(() => {
       document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove());

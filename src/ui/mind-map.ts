@@ -250,6 +250,12 @@ export class MindMap implements MapPort {
     this.parts.layout.schedule();
   }
 
+  /** The look of the app changed (a theme, a CSS snippet, a font): every node is measured again, also the ones far outside the pane of a large map. */
+  styleChanged(): void {
+    this.parts.nodes.measureAll();
+    this.parts.layout.schedule();
+  }
+
   getFoldedPaths(): string[] {
     return this.editor.foldedPaths();
   }

@@ -20,6 +20,9 @@ type Needs = {
 };
 
 export class Exporter {
+  /** Ends when the export asked for last has ended, whatever became of it. */
+  private last: Promise<unknown> = Promise.resolve();
+
   constructor(
     private stage: Stage,
     private to: Needs,
@@ -29,9 +32,18 @@ export class Exporter {
    * Turns a node and its visible descendants into a picture at 100% size. Nodes and lines outside the branch, the line coming in from the parent, and the selection color are not drawn.
    * When more nodes than `EXPORT_NODE_LIMIT` would be drawn, no picture is made and the answer is "too-many".
    * Neither the file nor the selection, zoom, position or folds change.
+   * An export asked for during another one waits for it: what is changed on the map for a picture is one state of the whole map, and the
+   * end of one would switch it off under the other.
    */
-  async run(node: ReadonlyNode = this.stage.editor.root): Promise<ExportOutcome> {
+  run(node: ReadonlyNode = this.stage.editor.root): Promise<ExportOutcome> {
+    // Now, not when its turn comes: the user can be typing again by then
     this.to.commands.settleInput("exportImage");
+    const picture = this.last.then(() => this.draw(node));
+    this.last = picture.catch(() => {});
+    return picture;
+  }
+
+  private async draw(node: ReadonlyNode): Promise<ExportOutcome> {
     const top = this.stage.editor.node(node.id);
     if (!top || this.stage.destroyed) return null;
     // After rendering and layout have settled (children just unfolded, thumbnails still loading)

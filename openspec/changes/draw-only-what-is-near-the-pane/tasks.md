@@ -37,5 +37,8 @@
 
 ## 6. Finish
 
-- [ ] 6.1 Review
+- [ ] 6.1 Review (the findings of the first one are fixed: below)
+- [x] 6.1.1 Exports of one map run one after another (`exporter.ts`)
+- [x] 6.1.2 Every node is measured again when Obsidian reports a style change (`view.ts`, `mind-map.ts`, `node-renderer.ts`)
+- [x] 6.1.3 A node drawn on its own is reported to the search; a dragged node gets its new place (`drawn-area.ts`)
 - [ ] 6.2 Archive this change

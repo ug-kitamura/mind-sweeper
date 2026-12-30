@@ -69,7 +69,7 @@ export class NodeRenderer implements NodesPort {
 
   /**
    * Whether an observed change of size asks for a layout. On a large map a node also reports when it is hidden (as empty) and drawn again;
-   * then only a size other than the measured one does: what changed the size (a theme, a font) may have done so while it was not drawn.
+   * then only a size other than the measured one does: what changed the size without being reported (a font that loads late) may have done so while it was not drawn.
    */
   private resized(entry: ResizeObserverEntry): boolean {
     if (this.stage.views.size <= MANY_NODES) return true;
@@ -89,10 +89,14 @@ export class NodeRenderer implements NodesPort {
       "--mind-sweeper-body-max-height",
       this.stage.options.bodyMaxHeight > 0 ? this.stage.options.bodyMaxHeight + "px" : "none",
     );
-    // Every node may have another size now, also the ones that are not drawn
     const sizedBy = `${this.stage.options.nodeMaxChars}|${this.stage.options.bodyMaxHeight}`;
-    if (sizedBy !== this.sizedBy) for (const view of this.stage.views.values()) view.unmeasured = true;
+    if (sizedBy !== this.sizedBy) this.measureAll();
     this.sizedBy = sizedBy;
+  }
+
+  /** Every node may have another size now: the next layout measures them all, also the ones that are not drawn. */
+  measureAll(): void {
+    for (const view of this.stage.views.values()) view.unmeasured = true;
   }
 
   setExporting(on: boolean): void {

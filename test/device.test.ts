@@ -2,7 +2,7 @@
 // Every value is written out again here, so that a value cannot change by accident: changing the table means changing this too.
 import { strict as assert } from "node:assert";
 import { DEVICES, type Device, type DeviceProfile } from "../src/ui/rules/device";
-import { GESTURE_SECTIONS, HELP_SECTIONS, helpSections } from "../src/ui/rules/help";
+import { GESTURE_SECTIONS, HELP_SECTIONS, helpColumns, helpSections } from "../src/ui/rules/help";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -115,3 +115,16 @@ test("The help shows the keys on desktop, the finger operations on a phone, and 
 });
 
 console.log(`device: ${passed} tests passed`);
+
+test("The help splits its sections into two columns of about the same height, in order: 3 and 3 on desktop, 5 and 4 on a tablet", () => {
+  for (const [device, left] of [["desktop", 3], ["tablet", 5], ["phone", 1]] as const) {
+    const sections = helpSections(DEVICES[device].help);
+    const columns = helpColumns(sections);
+    assert.equal(columns[0].length, left, device);
+    assert.deepEqual([...columns[0], ...columns[1]], sections, device + ": the order is kept");
+  }
+  // On a tie the left column gets more, and one section alone stays on the left
+  const section = (rows: number) => ({ title: "helpMove" as const, rows: HELP_SECTIONS[0].rows.slice(0, rows) });
+  assert.deepEqual(helpColumns([section(2), section(1), section(2)]).map((c) => c.length), [2, 1]);
+  assert.deepEqual(helpColumns([section(3)]).map((c) => c.length), [1, 0]);
+});

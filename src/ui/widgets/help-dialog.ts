@@ -1,5 +1,5 @@
 import type { DeviceProfile } from "../rules/device";
-import { helpSections } from "../rules/help";
+import { helpColumns, helpSections } from "../rules/help";
 import type { StringKey } from "../rules/i18n";
 import { IGNORE_SWIPE } from "./dom";
 import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
@@ -53,29 +53,34 @@ export class HelpDialog {
     close.addEventListener("click", () => this.close());
     head.append(make("div", "mind-sweeper-help-title", name), close);
     const body = make("div", "mind-sweeper-help-body");
-    for (const section of helpSections(profile.help)) {
-      const box = make("div", "mind-sweeper-help-section");
-      const table = doc.createElement("table");
-      for (const [keys, text, label] of section.rows) {
-        const row = doc.createElement("tr");
-        const left = doc.createElement("th");
-        left.scope = "row";
-        if (keys === null) {
-          left.className = "mind-sweeper-help-words";
-          left.textContent = t(label ?? text);
-        } else {
-          keys.split(" / ").forEach((key, i) => {
-            if (i) left.append(" / ");
-            left.append(make("kbd", "mind-sweeper-help-key", mac ? key.replace("Ctrl+", "⌘") : key));
-          });
+    // Two columns side by side when there is room, one above the other when there is not (styles.css)
+    for (const sections of helpColumns(helpSections(profile.help))) {
+      const column = make("div", "mind-sweeper-help-column");
+      for (const section of sections) {
+        const box = make("div", "mind-sweeper-help-section");
+        const table = doc.createElement("table");
+        for (const [keys, text, label] of section.rows) {
+          const row = doc.createElement("tr");
+          const left = doc.createElement("th");
+          left.scope = "row";
+          if (keys === null) {
+            left.className = "mind-sweeper-help-words";
+            left.textContent = t(label ?? text);
+          } else {
+            keys.split(" / ").forEach((key, i) => {
+              if (i) left.append(" / ");
+              left.append(make("kbd", "mind-sweeper-help-key", mac ? key.replace("Ctrl+", "⌘") : key));
+            });
+          }
+          const right = doc.createElement("td");
+          right.textContent = t(text);
+          row.append(left, right);
+          table.append(row);
         }
-        const right = doc.createElement("td");
-        right.textContent = t(text);
-        row.append(left, right);
-        table.append(row);
+        box.append(make("div", "mind-sweeper-help-heading", t(section.title)), table);
+        column.append(box);
       }
-      box.append(make("div", "mind-sweeper-help-heading", t(section.title)), table);
-      body.append(box);
+      body.append(column);
     }
     panel.append(head, body);
     el.append(panel);

@@ -29,4 +29,4 @@
 ## 5. Finish
 
 - [x] 5.1 Review against this change, the specs and issue #111 (at most three rounds of review and fix)
-- [ ] 5.2 Archive this change
+- [x] 5.2 Archive this change

@@ -60,7 +60,7 @@ export class LinkSuggest implements SuggestPort {
       el.addEventListener("mousedown", (e) => {
         e.preventDefault();
         const item = (e.target as HTMLElement).closest<HTMLElement>(".mind-sweeper-suggest-item");
-        if (item) this.accept(field, Number(item.dataset.index));
+        if (item && e.button === 0) this.accept(field, Number(item.dataset.index));
       });
       el.addEventListener("pointermove", (e) => this.hover(e));
       this.stage.root.appendChild(el);

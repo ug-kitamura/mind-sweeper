@@ -7,6 +7,6 @@
 - [x] 5 Interaction tests; harness (files in several folders)
 - [x] 6 `docs/design-notes.md`, `docs/verification.md` (item 50)
 - [x] 7 Checks pass; the time of one key with 20,000 files is measured
-- [ ] 8 Review and check by hand (desktop and phone, light and dark)
+- [x] 8 Review and check by hand (desktop and phone, light and dark); a right click on a suggestion no longer inserts it
 - [x] 9 The author chose the form of the extension (the gray label) and left out the files shown in the file explorer
-- [ ] 10 Sync the specs and archive this change
+- [x] 10 Sync the specs and archive this change

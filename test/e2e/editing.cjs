@@ -1214,6 +1214,10 @@ module.exports = async ({
     await page.keyboard.press("Tab");
     assert.equal(await fieldText(), "- F2: 編集[[README]]");
     await page.keyboard.type("[[定例");
+    // Only the left button chooses. The right one leaves the list and the text as they are
+    await page.locator(".mind-sweeper-suggest-item", { hasText: "2026-12-08" }).click({ button: "right" });
+    assert.equal(await fieldText(), "- F2: 編集[[README]][[定例");
+    assert.equal((await titles()).length, 2);
     await page.locator(".mind-sweeper-suggest-item", { hasText: "2026-12-08" }).click();
     assert.equal(await fieldText(), "- F2: 編集[[README]][[2026-12-08 定例]]");
     assert.equal(await editing(), 1);

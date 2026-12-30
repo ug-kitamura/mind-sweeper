@@ -1,6 +1,6 @@
 /** Writes the tree back to Markdown. Unchanged nodes use their original lines as they are. */
 import { IndentUnit, MapDoc, MapNode, isBlock, isContainer, isListItem } from "../tree";
-import { EMPTY_TEXT, colsOf, parseItem, stripCols } from "./line";
+import { EMPTY_TEXT, colsOf, frontMatterEnd, parseItem, stripCols } from "./line";
 
 /** Whether this is a list whose sibling items are separated by blank lines. */
 function isLoose(parent: MapNode): boolean {
@@ -173,6 +173,13 @@ function write(doc: MapDoc, detached: boolean, starts?: [number, number][]): str
   if (tail.raw && tail.raw.nextKey === -1 && inPlace(tail)) out.push(...tail.raw.blanks);
   // Keep the trailing newline from being lost when nodes are moved
   if (doc.endsWithNewline && out.length && out[out.length - 1] !== "") out.push("");
+
+  // A first `---` with another one after it would be read back as front matter, and the nodes in between would vanish.
+  // Front matter starts only on the very first line, so one blank line keeps the rule a rule
+  if (!detached && !doc.frontMatter.length && frontMatterEnd(out)) {
+    out.unshift("");
+    starts?.forEach((start) => start[1]++);
+  }
 
   return out;
 }

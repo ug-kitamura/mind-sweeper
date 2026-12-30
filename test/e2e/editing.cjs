@@ -1972,6 +1972,36 @@ module.exports = async ({
     assert.equal(await text(), SAMPLE);
   });
 
+  await step("A rule that becomes the first node keeps every node on the map, and undo gives the original text", async () => {
+    const NOTE = "最初\n\n---\n\n次\n\n---\n";
+    const kinds = () => page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node:not(.mind-sweeper-root-node)")].map((n) => n.dataset.kind).sort());
+    await page.evaluate((t) => window.h.view.setViewData(t, false), NOTE);
+    await settle();
+    assert.deepEqual(await kinds(), ["rule", "rule", "text", "text"]);
+    // Delete the node before the rule
+    await select("最初");
+    await key("Delete");
+    assert.equal(await text(), "\n---\n\n次\n\n---\n");
+    assert.deepEqual(await kinds(), ["rule", "rule", "text"]);
+    assert.ok(await box("次"));
+    await key("Control+z");
+    assert.equal(await text(), NOTE);
+    assert.deepEqual(await kinds(), ["rule", "rule", "text", "text"]);
+    // Move the rule above the first node
+    await select("最初");
+    await key("ArrowDown");
+    assert.equal(await page.evaluate(() => document.querySelector(".mind-sweeper-node.is-selected").dataset.kind), "rule");
+    await key("Control+ArrowUp");
+    assert.equal(await text(), "\n---\n\n最初\n次\n\n---\n");
+    assert.deepEqual(await kinds(), ["rule", "rule", "text", "text"]);
+    await key("Control+z");
+    assert.equal(await text(), NOTE);
+    assert.deepEqual(await kinds(), ["rule", "rule", "text", "text"]);
+    await page.evaluate((t) => window.h.view.setViewData(t, false), SAMPLE);
+    await settle();
+    assert.equal(await text(), SAMPLE);
+  });
+
   await step("Clicking a link opens it and does not toggle the node", async () => {
     await select("今後");
     const link = page.locator(".mind-sweeper-node a.internal-link");

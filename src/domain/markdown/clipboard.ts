@@ -1,5 +1,5 @@
 /** The text written out by copy and cut, and reading the text to paste. */
-import { MapDoc, MapNode, cloneTree, createNode, levelOf } from "../tree";
+import { DEFAULT_INDENT, MapDoc, MapNode, cloneTree, createNode, levelOf } from "../tree";
 import { TABLE_DELIMITER, colsOf, indentOf, isFenceOpen, matchHeading, parseItem } from "./line";
 import { parseMarkdown } from "./parse";
 import { serializeMarkdown } from "./serialize";
@@ -49,8 +49,8 @@ export function outlineToMarkdown(text: string): string | null {
   return out.join("\n");
 }
 
-/** Reads the text to paste into a list of top-level nodes. */
+/** Reads the text to paste into a list of top-level nodes. It is a piece of text, not a file, so it has no front matter. */
 export function parseClipboard(text: string): MapNode[] {
-  return parseMarkdown(outlineToMarkdown(text) ?? text, "").root.children;
+  return parseMarkdown(outlineToMarkdown(text) ?? text, "", DEFAULT_INDENT, false).root.children;
 }
 

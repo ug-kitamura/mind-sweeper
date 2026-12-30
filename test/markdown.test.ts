@@ -6,6 +6,7 @@ import {
   isCommentOnly,
   matchHeading,
   normalizeBlock,
+  nodeLines,
   normalizeTitle,
   outlineToMarkdown,
   parseClipboard,
@@ -1319,6 +1320,63 @@ test("Writing, moving and removing a rule: it cannot have children, becomes an i
   assert.equal(outline(doc.root), "H A\n  R ---\nH B\n  - b\n    R ---\n");
 });
 
+test("Writing never creates front matter: a blank line goes before a first rule that would open it", () => {
+  const remove = (src: string, text: string): MapDoc => {
+    const doc = parseMarkdown(src, "t");
+    removeNode(find(doc, text));
+    return doc;
+  };
+  /** What is written, and that reading it back gives this tree and the front matter from before. */
+  const writes = (doc: MapDoc, expected: string, tree: string): MapDoc => {
+    assert.equal(serializeMarkdown(doc), expected);
+    const next = settle(doc);
+    assert.deepEqual(next.frontMatter, doc.frontMatter);
+    assert.equal(outline(next.root), tree);
+    assert.equal(serializeMarkdown(next), expected);
+    return next;
+  };
+  let doc = writes(remove("a\n\n---\n\nb\n\n---\n", "a"), "\n---\n\nb\n\n---\n", "R ---\nT b\nR ---\n");
+  // The numbers of the lines count the blank line
+  assert.deepEqual(nodeLines(doc).map(([, line]) => line), [1, 3, 5]);
+  assert.deepEqual(nodeLines(remove("a\n\n---\n\nb\n\n---\n", "a")).map(([, line]) => line), [1, 3, 5]);
+  // It goes away with the rule: another node becomes the first
+  assert.ok(reorder(doc.root, doc.root.children[0], 1));
+  doc = writes(doc, "b\n\n---\n\n---\n", "T b\nR ---\nR ---\n");
+  // The closing line may be anything that is read as one: a rule with spaces after it, the underline of a text, a line in code
+  writes(remove("a\n\n---  \n\nb\n\n--- \n", "a"), "\n---  \n\nb\n\n--- \n", "R ---\nT b\nR ---\n");
+  writes(remove("a\n\n---\n\nb\n---\n", "a"), "\n---\n\nb\n---\n", "R ---\nT b\nT ---\n");
+  writes(remove("a\n\n---\n\n```\n---\n```\n", "a"), "\n---\n\n```\n---\n```\n", "R ---\nC ```\n");
+  // The line ending of the note is kept
+  writes(remove("a\r\n\r\n---\r\n\r\nb\r\n\r\n---\r\n", "a"), "\r\n---\r\n\r\nb\r\n\r\n---\r\n", "R ---\nT b\nR ---\n");
+  // Nothing would be read as front matter: no blank line
+  writes(remove("a\n\n---\n\nb\n", "a"), "---\n\nb\n", "R ---\nT b\n");
+  writes(remove("a\n\n***\n\nb\n\n---\n", "a"), "***\n\nb\n\n---\n", "R ***\nT b\nR ---\n");
+  writes(remove("a\n\n---\n\nb\n\n***\n", "a"), "---\n\nb\n\n***\n", "R ---\nT b\nR ***\n");
+  doc = parseMarkdown("---\n\nb\n", "t");
+  assert.ok(rewrite(doc, "b", "c"));
+  doc = writes(doc, "---\n\nc\n", "R ---\nT c\n");
+  // The second rule is what makes it necessary
+  assert.ok(pasteNodes(doc.root, doc.root, parseClipboard("---")));
+  writes(doc, "\n---\n\nc\n\n---\n", "R ---\nT c\nR ---\n");
+  // Front matter the note has stays as it is, with the one blank line any first node gets
+  const front = "---\ntags: [a]\n---\n";
+  doc = writes(remove(front + "\na\n\n---\n\nb\n\n---\n", "a"), front + "\n---\n\nb\n\n---\n", "R ---\nT b\nR ---\n");
+  assert.equal(doc.frontMatter.length, 3);
+  // Copied text is not a file: it gets no blank line
+  doc = parseMarkdown("a\n\n---\n\nb\n\n---\n", "t");
+  assert.equal(serializeNodes(doc, doc.root.children.slice(1)), "---\n\nb\n\n---");
+});
+
+test("Pasted text is not read as front matter", () => {
+  const read = (text: string) => parseClipboard(text).map((n) => n.kind + ":" + n.text);
+  assert.deepEqual(read("---\n\nx\n\n---"), ["rule:---", "text:x", "rule:---"]);
+  assert.deepEqual(read("---\ntags: [a]\n---\n\n# T\n"), ["rule:---", "text:tags: [a]", "text:---", "heading:T"]);
+  let doc = parseMarkdown("- a\n", "t");
+  assert.ok(pasteNodes(doc.root, find(doc, "a"), parseClipboard("---\n\nx\n\n---")));
+  doc = settle(doc);
+  assert.equal(outline(doc.root), "- a\n  R ---\n  - x\n  R ---\n");
+});
+
 // ---- Random tests ----
 let seed = 12345;
 const rand = () => {
@@ -1346,9 +1404,10 @@ test("Random Markdown round-trips unchanged", () => {
   }
 });
 
-/** rules is whether rule lines are mixed in. */
+/** rules is whether rule lines are mixed in. The first line may be one too (with a later `---` the source then has front matter). */
 function randomSource(rules = false): string {
   const src: string[] = [];
+  if (rules && rand() < 0.25) src.push(...pick([["---"], ["---", ""], ["", "---", ""], ["***", ""]]));
   const count = 1 + Math.floor(rand() * 14);
   let depth = 0;
   const style = Math.floor(rand() * 3);
@@ -1396,17 +1455,27 @@ function randomSource(rules = false): string {
  * Either way it checks that nothing is "dragged along":
  * - other than the operated node (and its descendants), no parent changes across the operation. Only rules may change
  * - a rule moves on re-parsing only into a heading (`displaced` others is 0)
+ *
+ * And that nothing vanishes into front matter: after every operation the front matter is that of the source, and re-parsing loses no node.
  */
 function randomEdits(rules: boolean): void {
   let moves = 0;
   let rewrites = 0;
   let pastes = 0;
+  /** How often a blank line had to be written before a first rule. */
+  let kept = 0;
+  const count = (root: MapNode): number => {
+    let nodes = 0;
+    walk(root, () => nodes++);
+    return nodes;
+  };
   const isUnder = (a: MapNode, x: MapNode): boolean => {
     for (let p = x.parent; p; p = p.parent) if (p === a) return true;
     return false;
   };
   for (let n = 0; n < 3000; n++) {
     let doc = parseMarkdown(randomSource(rules), "t");
+    const front = doc.frontMatter;
     for (let step = 0; step < 8; step++) {
       const all: MapNode[] = [];
       walk(doc.root, (x) => all.push(x));
@@ -1457,6 +1526,7 @@ function randomEdits(rules: boolean): void {
       // After an operation that cannot be done, re-parse the original text and continue
       try {
         const placed = parentIds(doc.root);
+        const nodes = count(doc.root);
         if (!ok) doc = parseMarkdown(snapshot, "t");
         else if (!rules) doc = commit(doc);
         else {
@@ -1472,7 +1542,11 @@ function randomEdits(rules: boolean): void {
             ids.add(x.id);
           });
         }
+        assert.deepEqual(doc.frontMatter, front, "the front matter changed");
         if (ok) {
+          assert.equal(count(doc.root), nodes, "the number of nodes changes when re-parsed");
+          const text = serializeMarkdown(doc);
+          if (text.startsWith("\n---") && !snapshot.startsWith("\n") && parseMarkdown(text.slice(1), "t").frontMatter.length) kept++;
           // A place changes on re-parsing only when a rule placed after a heading goes into the previous heading
           assert.equal(displaced(placed, doc.root).others, 0, "a node other than a rule after a heading changed place on re-parsing");
           // Other than the operated node, no parent changes (except rules)
@@ -1495,6 +1569,7 @@ function randomEdits(rules: boolean): void {
   assert.ok(moves > 1000, "移動が十分に試されていない: " + moves);
   assert.ok(rewrites > 1000, "記号の書き換えが十分に試されていない: " + rewrites);
   assert.ok(pastes > 1000, "貼り付けが十分に試されていない: " + pastes);
+  if (rules) assert.ok(kept > 20, "too few cases of a first rule that would open front matter: " + kept);
 }
 
 test("After random edits too, writing out and re-parsing gives the same tree", () => randomEdits(false));

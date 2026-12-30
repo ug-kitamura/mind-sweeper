@@ -48,4 +48,4 @@
 - [x] 6.1.4 An export that waited commits the input field when its turn comes, and is given up quietly when its map is gone (`exporter.ts`, `export-save.ts`)
 - [x] 6.1.5 A reported style change measures every node only when a drawn one has another size (`layout-runner.ts`, `node-renderer.ts`)
 - [x] 6.1.6 No `@property` in `styles.css` (`check-structure.mjs`); an action that the trace has missed fails the guard test
-- [ ] 6.2 Archive this change
+- [x] 6.2 Archive this change

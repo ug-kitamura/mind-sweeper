@@ -22,7 +22,7 @@
 
 ## 4. Real app
 
-- [ ] 4.1 A trial build in the real Obsidian on a PC: `docs/verification.md` number 49 (the spinner turns during the freeze, in both themes)
+- [x] 4.1 Moved to `docs/verification.md` number 49: whether the spinner turns during the freeze in the real Obsidian on a PC, in both themes, has not been looked at. It is left to the author's final check before the release
 - [x] 4.2 `docs/design-notes.md` (Look) and `docs/verification.md`
 
 ## 5. Finish
@@ -34,4 +34,4 @@
 - [x] 5.1.4 A press that is going on when the wait starts is dropped (`pointer/`, `mind-map.ts`)
 - [x] 5.1.5 A change of the tree during the wait leaves the first fit whole (`viewport.ts`)
 - [x] 5.1.6 The test of the input sends `copy`, `cut` and `paste` events
-- [ ] 5.2 Translate nothing (already English); archive this change
+- [x] 5.2 Translate nothing (already English); archive this change

@@ -308,6 +308,7 @@ export class MindMap implements MapPort {
     p.viewport.flushView();
     this.stage.destroyed = true;
     p.busy.end();
+    p.exporter.destroy();
     p.pointer.cancel();
     p.keys.stopMenuKey();
     p.panel.destroy();

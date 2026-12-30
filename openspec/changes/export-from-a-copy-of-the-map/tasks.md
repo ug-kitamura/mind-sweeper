@@ -5,24 +5,24 @@
 
 ## 2. The copy
 
-- [ ] 2.1 `src/ui/widgets/export-image.ts`: `renderWorld` without `keep`, with a signal and a report of the end of the reading; the second try without thumbnails reads the same element
-- [ ] 2.2 The copy of the branch (canvases painted, videos as canvases, classes taken off) and its class in `styles.css`
-- [ ] 2.3 `src/ui/parts/exporter.ts`: settle, copy in one step, put the map back, draw from the copy, take the copy away; the comments of `run` and `draw`
-- [ ] 2.4 `setExporting` removed from `node-renderer.ts` and `ports/parts.ts`
+- [x] 2.1 `src/ui/widgets/export-image.ts`: `renderWorld` without `keep`, ending the reading when the pane is not shown; the second try without thumbnails reads the same element
+- [x] 2.2 The copy of the branch (canvases painted, videos as canvases, sizes of images kept, classes taken off) and its class in `styles.css`
+- [x] 2.3 `src/ui/parts/exporter.ts`: settle, copy in one step, put the map back, draw from the copy, take the copy away; the comments of `run` and `draw`
+- [x] 2.4 `setExporting` removed from `node-renderer.ts` and `ports/parts.ts`
 
 ## 3. Closed and hidden
 
-- [ ] 3.1 Closing the view stops the reading, and the export answers null without an error; after the reading the picture is still saved
-- [ ] 3.2 A hidden pane: wait before copying; stop and read again when it is hidden during the reading
+- [x] 3.1 Closing the view stops the reading, and the export answers null without an error; after the reading the picture is still saved
+- [x] 3.2 A hidden pane: wait before copying; stop and read again when it is hidden during the reading
 
 ## 4. Tests
 
-- [ ] 4.1 `test/e2e/export.cjs`: each scenario of the spec delta, each compared with the picture made without a disturbance
-- [ ] 4.2 The steps of `large-notes.cjs` that look at the page during an export
-- [ ] 4.3 The new steps fail on main's `src/` (`E2E_SRC`)
-- [ ] 4.4 Pictures compared with main byte for byte again, with the final code
+- [x] 4.1 `test/e2e/export.cjs`: each scenario of the spec delta, each compared with the picture made without a disturbance
+- [x] 4.2 The steps of `large-notes.cjs` that look at the page during an export
+- [x] 4.3 The new steps fail on main's `src/` (`E2E_SRC`)
+- [x] 4.4 Pictures compared with main byte for byte again, with the final code
 - [ ] 4.5 Lint, build, structure check, unit tests and the whole interaction suite pass
 
 ## 5. Documents
 
-- [ ] 5.1 `docs/design-notes.md` (Export, Source layout if a file is added), `docs/verification.md`, `docs/backlog.md`
+- [x] 5.1 `docs/design-notes.md` (Export, Source layout if a file is added), `docs/verification.md`, `docs/backlog.md`

@@ -26,7 +26,7 @@ Only the first two are in the issue. The other four have the same cause, and sho
 ## Impact
 
 - Spec `export`: the requirements "What is done while a picture is made does not reach it", "Closing the view while a picture is made" and "An export waits while its pane is not shown" are added; the present ones stay. Spec `map-appearance`: "What is always drawn" says that everything is drawn while the map is copied, not for the whole export.
-- Code: `src/ui/parts/exporter.ts`, `src/ui/widgets/export-image.ts`, `src/ui/parts/node-renderer.ts` and `src/ui/ports/parts.ts` (`setExporting` goes), `src/ui/mind-map.ts` (closing), `src/obsidian/export-save.ts` (comments at most), `styles.css` (where the copy is kept).
+- Code: `src/ui/parts/exporter.ts`, `src/ui/widgets/export-image.ts`, `src/ui/parts/node-renderer.ts` and `src/ui/ports/parts.ts` (`setExporting` goes), `src/ui/mind-map.ts` (closing), `styles.css` (where the copy is kept).
 - Tests: `test/e2e/export.cjs`, `test/e2e/large-notes.cjs`.
 - Documents: `docs/design-notes.md` (Export), `docs/verification.md`, `docs/backlog.md`.
 - No setting, no wording and nothing in the README changes.

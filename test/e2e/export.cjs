@@ -1,5 +1,6 @@
 // Exporting to PNG and PDF.
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 
 module.exports = async ({
@@ -558,6 +559,262 @@ module.exports = async ({
         await page.evaluate(() => window.h.view.canvas.run("exportPng", window.h.view.canvas.editor.root.children[0]));
         await exported("検討メモ - 別のノート.png");
       }
+    }
+    await open();
+  });
+
+  // ---------- What happens while the page is read for a picture ----------
+  /** Opens a note whose map takes a second or more to read, and the tools for it in `window.during`. */
+  const openLong = async () => {
+    await open("?big=110");
+    await page.evaluate(() => {
+      const { view, log } = window.h;
+      const { canvas } = view;
+      canvas.expandAll();
+      const read = window.getComputedStyle.bind(window);
+      const during = (window.during = {
+        /** How many nodes were read for a picture so far, on the map or in a copy of it. */
+        nodes: 0,
+        /** Called when the last element is read, the one that holds the nodes, once this many nodes have been read. */
+        onEnd: null,
+        all: Infinity,
+        /** The export asked for last has ended. */
+        over: false,
+        pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        until: async (done) => {
+          while (!done()) await during.pause(5);
+        },
+        messages: () => [...document.querySelectorAll(".mind-sweeper-toast:not(.is-leaving)")].map((el) => el.textContent),
+        /** Asks for a picture of the whole map. `ended` is the bytes of the file, or null when none was made. */
+        start() {
+          during.nodes = 0;
+          during.over = false;
+          const made = log.created.length;
+          const ended = view.exportNode(canvas.editor.root, "png").then(() => {
+            during.over = true;
+            const [path] = log.created.slice(made);
+            return path ? { path, bytes: new Uint8Array(log.files[path]).join() } : null;
+          });
+          return { ended, made: () => log.created.length > made };
+        },
+        /** Waits until some nodes have been read and most have not. */
+        begun: () => during.until(() => during.nodes >= 20 || during.over),
+        /** Waits until nothing has been read for a while. */
+        still: async () => {
+          for (let last = -1; last !== during.nodes; await during.pause(250)) last = during.nodes;
+        },
+      });
+      window.getComputedStyle = (el, ...rest) => {
+        if (el.classList.contains("mind-sweeper-node")) during.nodes++;
+        if (el.classList.contains("mind-sweeper-world") && during.nodes >= during.all) during.onEnd?.();
+        return read(el, ...rest);
+      };
+    });
+    await settle();
+  };
+
+  await step("Export: working on while a picture is made does not reach it, is not held up and stays", async () => {
+    await openLong();
+    const seen = await page.evaluate(async () => {
+      const { during } = window;
+      const { view } = window.h;
+      const { canvas } = view;
+      const { root } = canvas.editor;
+      const note = window.h.text();
+      const live = (node) => canvas.stage.views.get(node.id)?.el;
+      const last = root.children.at(-1);
+      const leaf = last.children[0];
+      const alone = await during.start().ended;
+      const nodes = during.nodes;
+      // What is done, how it shows on the map, and how it is undone for the next one
+      const acts = {
+        nothing: [() => {}, () => live(canvas.selected).classList.contains("is-selected"), () => {}],
+        select: [() => canvas.parts.commands.select(last), () => live(last).classList.contains("is-selected"), () => {}],
+        fold: [() => canvas.run("toggleFold", last), () => last.collapsed && !live(leaf), () => canvas.run("toggleFold", last)],
+        type: [
+          () => {
+            canvas.run("edit", leaf);
+            document.execCommand("insertText", false, "書きかけ");
+          },
+          () => document.querySelector(".mind-sweeper-field")?.textContent.includes("書きかけ") && window.h.text() === note,
+          () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        ],
+        "change and undo": [
+          () => {
+            canvas.run("addChild", last);
+            document.execCommand("insertText", false, "新しい");
+            canvas.parts.commands.settleInput("exportImage");
+          },
+          () => window.h.text().includes("新しい"),
+          () => canvas.run("undo"),
+        ],
+        "from outside": [
+          () => view.setViewData(note + "\n# 外から\n", false),
+          () => [...canvas.stage.world.querySelectorAll(".mind-sweeper-node")].some((el) => el.textContent.includes("外から")),
+          () => view.setViewData(note, false),
+        ],
+        zoom: [() => canvas.parts.viewport.pinch(700, 400, 1.5, 30, 30), () => true, () => {}],
+      };
+      const results = {};
+      for (const [name, [act, shows, back]] of Object.entries(acts)) {
+        const picture = during.start();
+        await during.begun();
+        const early = during.nodes < nodes;
+        act();
+        const atOnce = shows();
+        const { bytes } = await picture.ended;
+        results[name] = { early, atOnce, stays: shows(), same: bytes === alone.bytes };
+        back();
+        await during.pause(300);
+      }
+      return { results, note: window.h.text() === note, copies: document.querySelectorAll(".mind-sweeper-world").length };
+    });
+    const right = { early: true, atOnce: true, stays: true, same: true };
+    assert.deepEqual(seen.results, Object.fromEntries(Object.keys(seen.results).map((name) => [name, right])));
+    assert.deepEqual([seen.note, seen.copies], [true, 1]);
+  });
+
+  await step("Export: another note loaded while a picture is made does not reach it, and the picture is saved under the name of the first note", async () => {
+    await openLong();
+    const seen = await page.evaluate(async () => {
+      const { during } = window;
+      const { view } = window.h;
+      const alone = await during.start().ended;
+      const picture = during.start();
+      await during.begun();
+      // As when another note is opened in the tab
+      view.file = { path: "別.md", basename: "別", extension: "md", parent: view.file.parent };
+      view.setViewData("# 別のノート\n\n- 項目\n", true);
+      await during.pause(50);
+      const loaded = [...view.canvas.stage.world.querySelectorAll(".mind-sweeper-node")].map((el) => el.children[3].textContent);
+      const { path, bytes } = await picture.ended;
+      return { same: bytes === alone.bytes, path, loaded, last: during.messages().at(-1) };
+    });
+    assert.deepEqual(seen, {
+      same: true, path: "検討メモ 1.png", loaded: ["別", "別のノート", "項目"], last: "エクスポートしました: 検討メモ 1.png",
+    });
+  });
+
+  await step("Export: a view closed while the page is read makes no file, message or error; closed after that, the picture is still saved", async () => {
+    // In Obsidian the pane leaves the page when its view is closed. The harness leaves it there, so both are looked at
+    for (const leaves of [true, false]) {
+      await openLong();
+      const known = errors.length;
+      const seen = await page.evaluate(async (leaves) => {
+        const { during } = window;
+        const { view } = window.h;
+        const shown = [];
+        const show = view.canvas.showMessage.bind(view.canvas);
+        view.canvas.showMessage = (...args) => {
+          const message = show(...args);
+          const { set } = message;
+          message.set = (...what) => {
+            shown.push(what[0]);
+            set(...what);
+          };
+          return message;
+        };
+        const close = () => {
+          void view.onClose();
+          if (leaves) view.containerEl.remove();
+        };
+        const picture = during.start();
+        await during.begun();
+        close();
+        return { made: (await picture.ended)?.path ?? null, shown, left: view.containerEl.querySelectorAll(".mind-sweeper-root").length };
+      }, leaves);
+      assert.deepEqual(seen, { made: null, shown: [], left: 0 }, "leaves the page: " + leaves);
+      assert.deepEqual(errors.slice(known), []);
+
+      await openLong();
+      const same = await page.evaluate(async (leaves) => {
+        const { during } = window;
+        const { view } = window.h;
+        const alone = await during.start().ended;
+        during.all = during.nodes;
+        const picture = during.start();
+        await new Promise((resolve) => (during.onEnd = () => setTimeout(resolve)));
+        const early = !picture.made();
+        void view.onClose();
+        if (leaves) view.containerEl.remove();
+        return [early, (await picture.ended)?.bytes === alone.bytes];
+      }, leaves);
+      assert.deepEqual(same, [true, true], "leaves the page: " + leaves);
+      assert.deepEqual(errors.slice(known), []);
+    }
+  });
+
+  await step("Export: it waits while another tab is in front of the map, goes on when the map is shown again, and is given up when the tab is closed", async () => {
+    await openLong();
+    const known = errors.length;
+    const seen = await page.evaluate(async () => {
+      const { during } = window;
+      const { view } = window.h;
+      // As Obsidian hides the pane of a tab that is behind another one
+      const hide = (on) => (view.containerEl.style.display = on ? "none" : "");
+      const alone = await during.start().ended;
+      const nodes = during.nodes;
+      const results = {};
+      for (const when of ["during", "twice", "before"]) {
+        if (when === "before") hide(true);
+        const picture = during.start();
+        for (let times = when === "twice" ? 2 : 1; times; times--) {
+          if (when !== "before") {
+            during.nodes = 0;
+            await during.begun();
+            hide(true);
+          }
+          await during.still();
+          results[when] = { waits: !picture.made() && during.nodes < nodes, message: during.messages().at(-1) };
+          hide(false);
+        }
+        results[when].same = (await picture.ended).bytes === alone.bytes;
+      }
+      // Closed while it is hidden
+      const picture = during.start();
+      await during.begun();
+      hide(true);
+      await during.still();
+      void view.onClose();
+      results.closed = (await picture.ended)?.path ?? null;
+      return results;
+    });
+    const waited = { waits: true, message: "エクスポートしています…", same: true };
+    assert.deepEqual(seen, { during: waited, twice: waited, before: waited, closed: null });
+    assert.deepEqual(errors.slice(known), []);
+  });
+
+  await step("Export: thumbnails of images, gifs and videos are in the picture, as they are first loaded and as reduced copies", async () => {
+    await open();
+    // The drawing tool cannot read the fixtures of a page opened as a file, so they are put in the vault as imported files
+    const files = Object.entries({ "構成図.png": "diagram.png", "操作.gif": "anim.gif", "demo.mp4": "clip.webm" });
+    const contents = files.map(([name, file]) => [name, fs.readFileSync(path.join(__dirname, "../fixtures", file)).toString("base64")]);
+    await page.evaluate(async (contents) => {
+      for (const [name, data] of contents) await window.h.app.vault.createBinary(name, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
+    }, contents);
+    for (const kinds of [["img", "canvas", "video"], ["canvas", "canvas", "canvas"]]) {
+      await page.evaluate(() => window.h.view.setViewData("- 図 ![[構成図.png]]\n- 操作 ![[操作.gif]]\n- デモ ![[demo.mp4]]\n", true));
+      const thumbs = () => page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-thumb")].map((el) => el.firstChild.localName));
+      await page.waitForFunction(() => {
+        const all = [...document.querySelectorAll(".mind-sweeper-thumb")].map((el) => el.firstChild);
+        return all.length === 3 && all[1].localName === "canvas" && all.every((el) => el.localName === "canvas" || el.naturalWidth || (el.readyState >= 2 && !el.seeking));
+      });
+      // The second time they are painted from their copies, which are made a moment after the first loading
+      await page.waitForFunction(() => window.h.view.canvas.parts.thumbs.copies.size === 3);
+      await settle();
+      assert.deepEqual(await thumbs(), kinds);
+      const found = await page.evaluate(async () => {
+        const { canvas } = await window.h.view.canvas.exportImage();
+        const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+        const near = (color) => {
+          let count = 0;
+          for (let i = 0; i < data.length; i += 4) if (color.every((c, k) => Math.abs(data[i + k] - c) < 12)) count++;
+          return count > 400;
+        };
+        // The triangle of the image, the square of the gif, and the square of the video
+        return [[31, 138, 112], [217, 83, 79], [245, 194, 76]].map(near);
+      });
+      assert.deepEqual(found, [true, true, true], kinds.join());
     }
     await open();
   });

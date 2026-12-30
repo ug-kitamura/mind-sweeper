@@ -1,4 +1,4 @@
-import { toCanvas } from "html-to-image";
+import { toCanvas, type CaptureEvent } from "html-to-image";
 
 /** Padding around the picture (px). */
 export const EXPORT_PADDING = 24;
@@ -24,37 +24,79 @@ export function pixelRatioFor(width: number, height: number): number {
   return Math.min(PIXEL_RATIO, MAX_SIDE / width, MAX_SIDE / height, Math.sqrt(MAX_AREA / (width * height)));
 }
 
-/** Recognizes what cannot be drawn into the picture (cross-origin videos and canvases throw when read). */
+/** Recognizes what cannot be drawn into the picture (a canvas painted from another origin throws when read). */
 function readable(el: HTMLElement): boolean {
+  if (el.localName !== "canvas") return true;
   try {
-    // Recognized by element name (instanceof does not match for elements in a popout window)
-    if (el.localName === "canvas") (el as HTMLCanvasElement).toDataURL();
-    else if (el.localName === "video") {
-      const probe = el.ownerDocument.createElement("canvas");
-      probe.width = probe.height = 1;
-      const context = probe.getContext("2d");
-      if (!context) return false;
-      context.drawImage(el as HTMLVideoElement, 0, 0, 1, 1);
-      probe.toDataURL();
-    }
+    (el as HTMLCanvasElement).toDataURL();
     return true;
   } catch {
     return false;
   }
 }
 
+/** A canvas with the frame a video shows now. Empty, in the size of an empty video, when there is none. */
+function frameOf(video: HTMLVideoElement): HTMLCanvasElement {
+  const canvas = video.ownerDocument.createElement("canvas");
+  canvas.className = video.className;
+  canvas.style.cssText = video.style.cssText;
+  if (!video.videoWidth || !video.videoHeight) return canvas;
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d")?.drawImage(video, 0, 0);
+  return canvas;
+}
+
 /**
- * Turns the range box of world (the element holding the map's nodes and lines) into a picture at 100% size.
- * Elements for which keep returns false are not drawn.
+ * A copy of an element with its content that keeps showing what the element shows now. A copied canvas is empty, and a copied video or
+ * image loads anew: canvases are painted, a video becomes a canvas with its present frame, and videos and images keep the size they
+ * have now. The element must be shown on the page.
+ */
+export function stillCopy(el: HTMLElement): HTMLElement {
+  const copy = el.cloneNode(true) as HTMLElement;
+  const media = "canvas, video, img";
+  const copies = Array.from(copy.querySelectorAll<HTMLElement>(media));
+  Array.from(el.querySelectorAll<HTMLElement>(media)).forEach((from, i) => {
+    let to = copies[i];
+    // Recognized by element name (instanceof does not match for elements in a popout window)
+    if (from.localName === "canvas") {
+      const canvas = from as HTMLCanvasElement;
+      // Painting from a canvas without a width or a height throws
+      if (canvas.width && canvas.height) (to as HTMLCanvasElement).getContext("2d")?.drawImage(canvas, 0, 0);
+      return;
+    }
+    if (from.localName === "video") {
+      const frame = frameOf(from as HTMLVideoElement);
+      // Without its address the copied video does not begin to load
+      to.removeAttribute("src");
+      to.replaceWith(frame);
+      to = frame;
+    } else if (!(from as HTMLImageElement).naturalWidth) return;
+    const { width, height, objectFit } = (el.ownerDocument.defaultView ?? window).getComputedStyle(from);
+    Object.assign(to.style, { width, height, objectFit });
+  });
+  return copy;
+}
+
+/** Thrown into the drawing tool to end a reading whose element is not shown any more. */
+class NotShown extends Error {}
+
+/**
+ * Turns the range box of world (an element holding nodes and lines that nothing changes meanwhile) into a picture at 100% size.
+ * The page is read for about 10 ms per node, and other things happen in between. shown says whether world is on the page with its sizes;
+ * once it is not, the reading ends and the answer is null. After the reading world is not needed any more, unless the drawing fails.
  */
 export async function renderWorld(
   world: HTMLElement,
   box: { x: number; y: number; w: number; h: number },
   background: string,
-  keep: (el: HTMLElement) => boolean,
-): Promise<ExportImage> {
+  shown: () => boolean,
+): Promise<ExportImage | null> {
   const width = Math.ceil(box.w + EXPORT_PADDING * 2);
   const height = Math.ceil(box.h + EXPORT_PADDING * 2);
+  const look = () => {
+    if (!shown()) throw new NotShown();
+  };
   const options = (media: boolean) => ({
     width,
     height,
@@ -65,22 +107,33 @@ export async function renderWorld(
       transform: `translate(${EXPORT_PADDING - box.x}px, ${EXPORT_PADDING - box.y}px)`,
       visibility: "visible",
     },
+    // Asked for every element, after the page had the chance to run and before the styles of the element are read
     filter: (node: HTMLElement) => {
+      look();
       if (node.nodeType !== 1) return true;
-      if (!keep(node)) return false;
       if (!media && node.classList?.contains("mind-sweeper-thumb")) return false;
       return readable(node);
     },
+    onEvent: (event: CaptureEvent) => {
+      // The first stage in which the elements are not read any more
+      if (event.type === "stage" && event.stage === "resources") look();
+    },
   });
-  let canvas: HTMLCanvasElement;
   try {
-    canvas = await toCanvas(world, options(true));
+    let canvas: HTMLCanvasElement;
+    try {
+      canvas = await toCanvas(world, options(true));
+    } catch (error) {
+      if (error instanceof NotShown) throw error;
+      // If an image or video could not be drawn, try again without it
+      console.warn("Mind Sweeper: retrying the export without media", error);
+      canvas = await toCanvas(world, options(false));
+    }
+    return { canvas, width, height };
   } catch (error) {
-    // If an image or video could not be drawn, try again without it
-    console.warn("Mind Sweeper: retrying the export without media", error);
-    canvas = await toCanvas(world, options(false));
+    if (error instanceof NotShown) return null;
+    throw error;
   }
-  return { canvas, width, height };
 }
 
 export function pngBytes(image: ExportImage): Promise<ArrayBuffer> {

@@ -8,7 +8,7 @@
 - Both forms are written, the uploaded address first, wrapped in `<div hidden style="display:none">` with an empty line before and after the address (GitHub needs the address to be a paragraph of its own). Each place then shows exactly one player.
 - The `<video>` element uses absolute addresses on `raw.githubusercontent.com/…/HEAD/assets/…` for `src` and `poster`, because a page outside GitHub cannot resolve a path relative to the repository. It has `controls`, `preload="metadata"` (the 3.5 MB file is not fetched until someone plays it) and `width="100%"`. The poster is the picture of the screen already in `assets/` (`screenshot.png`, `screenshot.ja.png`).
 - The copies in `assets/` are the same videos as the uploaded ones, written again without re-encoding so that the index is at the front of the file (playback can start before the whole file has arrived) and without metadata tags.
-- The earlier scenario that told people not to commit the video is replaced: the copy in the repository is now needed, next to the uploaded one.
+- The earlier scenario about a video file kept in the repository keeps its name and now says that both forms are kept (a modified requirement cannot drop a scenario).
 
 ## Risks
 

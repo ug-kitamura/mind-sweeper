@@ -64,5 +64,6 @@ Measured (Node, 8,201 nodes): `cloneTree` takes 2.7 ms and 100 copies hold 133 M
 - A fold after an undo clears "Redo". Same as any new step.
 - A jump that unfolds is a step, so `Ctrl+Z` after a search jump goes back to the node selected before, with the branch folded
   again. A jump that unfolds nothing is not a step (selection alone is never a step).
-- Decisions made by the AI, to be confirmed by the author when trying the build: 4 (no view return for a single fold), 5, 6
-  (presentation folds are steps), 7 (the numbers 100 and 500), 8 (outline folds are steps), and that jumps are steps.
+- Decisions made by the AI: 4 (no view return for a single fold), 5, 6 (presentation folds are steps), 7 (the numbers 100 and
+  500), 8 (outline folds are steps), and that jumps are steps. The author tried the build and chose this rule on 2026-12-30
+  without objecting to these points; none of them was discussed one by one.

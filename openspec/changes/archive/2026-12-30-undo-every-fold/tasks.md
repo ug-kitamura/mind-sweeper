@@ -21,5 +21,5 @@
 
 - [x] 4.1 Both READMEs together (one sentence where undo is explained), `docs/design-notes.md` (the rule, the light record, the limits; the paragraph of `undo-bulk-folds` brought up to date), `docs/verification.md` (item 44 extended or a new item: what to check in the real Obsidian)
 - [x] 4.2 `npm run lint`, `npm run build`, `npm run check:structure`, `npm run check:privacy`, `npm run test:unit`, the interaction tests
-- [ ] 4.3 A trial build tried by the author in the real Obsidian on a PC
-- [ ] 4.4 Archive
+- [x] 4.3 A trial build tried by the author in the real Obsidian on a PC
+- [x] 4.4 Archive

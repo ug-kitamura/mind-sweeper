@@ -183,7 +183,7 @@ Right-click a node and choose "Export branch (PNG)" or "Export branch (PDF)" to 
 
 From version 0.2.0, Mind Sweeper also works in Obsidian's mobile app. Almost everything is the same as on desktop, with a finger in place of the mouse and the keys.
 
-<img src="assets/screenshot-phone.png" alt="The map on a phone. Undo, redo and edit are at the bottom left" width="300">
+<img src="assets/screenshot-phone.png" alt="The whole map on a phone held sideways. Undo, redo and edit are at the bottom left" width="480">
 
 | Operation | Action |
 | --- | --- |

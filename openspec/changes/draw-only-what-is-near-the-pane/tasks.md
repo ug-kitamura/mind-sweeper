@@ -22,6 +22,8 @@
 - [x] 3.8 `search-controller.ts`: paint the marks again when a node is drawn again (touch devices)
 - [x] 3.9 `styles.css`: `.is-outside`
 
+- [x] 3.10 `styles.css`: the hand, the color of the selection without the focus and the inset of the phone's bar no longer restyle every node (found in the author's trial: grabbing took a second)
+
 ## 4. Tests
 
 - [x] 4.1 `test/e2e/large-notes.cjs`: every scenario of the spec delta (drawn count after "Expand all" at 100%, no hole while panning by wheel and by dragging, zooming out, a small map, folding below the number, the same fit and places as with everything drawn, a jump, arrow keys past the edge, the node being edited, a crossing branch, a change outside the pane, the export, a node with a picture)
@@ -29,11 +31,13 @@
 - [x] 4.3 Lint, build, structure check, unit tests and the whole interaction suite pass
 - [x] 4.4 `node test/compare-builds.cjs origin/main`: no difference on ordinary maps (differences only in steps on maps with more than 400 shown nodes, each explained)
 - [x] 4.5 Measure again with `bench.cjs` and put the numbers in `design.md` and `docs/design-notes.md`
+- [x] 4.6 The elements restyled in one pass by each action on 8,322 nodes (`restyled` in `test/e2e/tools.cjs`; steps in `large-notes.cjs` and, for a phone, `touch-keyboard.cjs`), with a check that the count sees a pass over every node
 
 ## 5. Real app
 
 - [ ] 5.1 A trial build in the real Obsidian on a PC: the same measurement as 1.4, and the list of `docs/verification.md` number 45
 - [x] 5.2 `docs/design-notes.md` (Look) and `docs/verification.md`
+- [ ] 5.3 A second trial build on a PC: the background follows the mouse from the press
 
 ## 6. Finish
 

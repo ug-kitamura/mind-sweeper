@@ -1,7 +1,7 @@
 // The view after "Expand all" and "Collapse all", and a note with more than 1000 nodes (its first opening, and responsiveness).
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, page, open, text, settle, box, click, select, selected, key, fitInfo, assertFitted, field, bigNote, drawnOn, errors }) => {
+module.exports = async ({ step, page, open, text, settle, box, click, select, selected, key, fitInfo, assertFitted, field, bigNote, drawnOn, restyled, errors }) => {
   // ---------- View after expand all and collapse all ----------
   /** Where the root sits in the pane: its left edge and the height of its center. */
   const rootSpot = () =>
@@ -1516,5 +1516,133 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
       assert.deepEqual([await spinner(), await shown(), await text()], [0, 0, note]);
       assert.deepEqual(errors, []);
     }
+  });
+
+  // ---------- What an action on a large map makes the browser work out again ----------
+  await open("?big=9700");
+  d = await drawnOn(page);
+  await d.unfold();
+  const { shown: all } = await d.count();
+  /** More elements than any of the actions below is about (about 300 at 100%), and far fewer than the nodes shown. */
+  const FEW = 1000;
+  const hand = () => page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-root")).cursor);
+  /** A point on the background, and points on nodes without children, with nothing over them. */
+  const places = () =>
+    page.evaluate(() => {
+      const { root } = window.h.view.canvas;
+      let free = null;
+      for (let y = 700; y > 100 && !free; y -= 10) for (let x = 1200; x > 200 && !free; x -= 10) if (document.elementFromPoint(x, y) === root) free = [x, y];
+      const nodes = [...document.querySelectorAll(".mind-sweeper-node:not(.is-outside, .has-children, .is-selected)")]
+        .map((el) => [el, el.getBoundingClientRect()])
+        .map(([el, r]) => ({ el, id: Number(el.dataset.id), at: [r.left + 12, (r.top + r.bottom) / 2] }))
+        .filter(({ el, at: [x, y] }) => x > 250 && x < 1150 && y > 120 && y < 700 && el.contains(document.elementFromPoint(x, y)))
+        .map(({ id, at }) => ({ id, at }));
+      return { free, nodes };
+    });
+  const selectedId = () => page.evaluate(() => window.h.view.canvas.stage.editor.selectedId);
+  /** The action restyles few elements. It returns the number, for the ones that must restyle something (that the count works). */
+  const few = async (name, fn, wait) => {
+    const count = await restyled(page, fn, wait);
+    assert.ok(count < FEW, `${name}: ${count} elements in one style pass, of a map of ${all} nodes`);
+    return count;
+  };
+  /** Moves the view to the middle one of the nodes without children: there are more of them around it. */
+  const atLeaves = async () => {
+    await page.evaluate(() => {
+      const { stage } = window.h.view.canvas;
+      const leaves = [...stage.pos].filter(([id]) => !stage.editor.node(id).children.length);
+      const [, at] = leaves[leaves.length >> 1];
+      window.drawn.lookAt(at.x, at.y);
+    });
+    await settle();
+  };
+
+  await step("On a large map, grabbing, moving and letting go the background does not restyle the nodes, and the hand is shown", async () => {
+    assert.ok(all > 8000, "nodes: " + all);
+    // The count sees a pass over every node when there is one (what the grab did: a value that every node inherits)
+    const every = await restyled(page, () => page.evaluate(() => (document.querySelector(".mind-sweeper-world").style.cursor = "wait")));
+    await page.evaluate(() => (document.querySelector(".mind-sweeper-world").style.cursor = ""));
+    assert.ok(every > all, "the count of a pass over every node: " + every);
+    await settle();
+    await atLeaves();
+    const { free } = await places();
+    await page.mouse.move(...free);
+    for (const focused of [false, true]) {
+      if (!focused) await page.evaluate(() => document.activeElement.blur());
+      const before = (await d.places()).view;
+      assert.equal(await hand(), "grab");
+      assert.ok((await few("press, focus " + focused, () => page.mouse.down())) > 0);
+      assert.equal(await hand(), "grabbing");
+      await few("pan", () => page.mouse.move(free[0] - 60, free[1] - 40, { steps: 5 }));
+      assert.notEqual((await d.places()).view, before);
+      assert.ok((await few("release", () => page.mouse.up(), 900)) > 0);
+      assert.equal(await hand(), "grab");
+      await page.mouse.move(...(await places()).free);
+    }
+  });
+
+  await step("On a large map, pressing, dragging and dropping a node does not restyle the others, and the fold marks and the hand are as before", async () => {
+    await atLeaves();
+    const { nodes } = await places();
+    const [a, b] = [nodes[1], nodes[5]];
+    const note = await text();
+    /** How many of the drawn nodes show their fold mark (its hit area). */
+    const marks = () => page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node.has-children:not(.is-outside) .mind-sweeper-fold")].filter((el) => getComputedStyle(el).display !== "none").length);
+    assert.ok((await marks()) > 0);
+    await few("pointer over nodes", async () => {
+      for (const { at } of nodes.slice(0, 10)) await page.mouse.move(...at, { steps: 2 });
+    });
+    await page.mouse.move(...a.at);
+    assert.ok((await few("press", () => page.mouse.down())) > 0);
+    assert.equal(await selectedId(), a.id);
+    await few("start of the drag", () => page.mouse.move(a.at[0] + 15, a.at[1] + 10, { steps: 3 }));
+    assert.deepEqual([await hand(), await marks(), await page.locator(".mind-sweeper-ghost").count()], ["grabbing", 0, 1]);
+    await few("drag over a node", () => page.mouse.move(...b.at, { steps: 4 }));
+    await few("drop", () => page.mouse.up(), 600);
+    assert.notEqual(await text(), note);
+    assert.deepEqual([await hand(), (await marks()) > 0, await page.locator(".mind-sweeper-ghost").count()], ["grab", true, 0]);
+    await few("undo", () => page.keyboard.press("Control+z"), 600);
+    assert.equal(await text(), note);
+  });
+
+  await step("On a large map, selecting, editing, menus and the focus do not restyle the other nodes", async () => {
+    await atLeaves();
+    const { free, nodes } = await places();
+    await few("click", () => page.mouse.click(...nodes[2].at));
+    assert.equal(await selectedId(), nodes[2].id);
+    await few("arrow key", () => page.keyboard.press("ArrowDown"));
+    assert.notEqual(await selectedId(), nodes[2].id);
+    await few("Shift and click", async () => {
+      await page.keyboard.down("Shift");
+      await page.mouse.click(...nodes[4].at);
+      await page.keyboard.up("Shift");
+    });
+    await page.mouse.click(...nodes[2].at);
+    const editing = () => page.locator(".mind-sweeper-node.is-editing").count();
+    const note = await text();
+    assert.ok((await few("start of an edit", () => page.keyboard.press("F2"))) > 0);
+    assert.equal(await editing(), 1);
+    await few("typing", () => page.keyboard.type("zz"));
+    await few("commit", () => page.keyboard.press("Enter"), 600);
+    assert.equal(await editing(), 0);
+    assert.notEqual(await text(), note);
+    await few("undo", () => page.keyboard.press("Control+z"), 600);
+    assert.equal(await text(), note);
+    await page.keyboard.press("F2");
+    await few("cancel", () => page.keyboard.press("Escape"));
+    assert.equal(await editing(), 0);
+    // The selected node is paler while the map does not have the focus
+    const color = () => page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-node.is-selected")).backgroundColor);
+    const focused = await color();
+    assert.ok((await few("focus leaves", () => page.evaluate(() => document.activeElement.blur()))) > 0);
+    const unfocused = await color();
+    assert.notEqual(unfocused, focused);
+    assert.ok((await few("focus enters", () => page.evaluate(() => window.h.view.canvas.focus()))) > 0);
+    assert.equal(await color(), focused);
+    await few("menu of a node", () => page.mouse.click(...nodes[3].at, { button: "right" }));
+    await few("menu of the map", () => page.mouse.click(...free, { button: "right" }));
+    await few("search opens", () => page.keyboard.press("Control+f"));
+    await few("search closes", () => page.keyboard.press("Escape"));
+    assert.deepEqual(errors, []);
   });
 };

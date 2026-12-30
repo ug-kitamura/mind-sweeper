@@ -21,12 +21,13 @@ On main, a pan step is spent on painting (about 20 ms), on finding what is under
 - What must stay on the page is always drawn: the node being edited, the selected node, a node with the keyboard focus inside it, nodes being dragged, nodes that show images or videos, nodes that have not been measured and placed yet, and everything while a picture is exported.
 - The layout measures the nodes that are drawn and keeps the last measured size of the others. A node whose content changes is drawn until it has been measured again.
 - The layout writes only what changed: the place of a node, the path of a branch and the classes of a node are written when they differ from what is on the page. A node that is not drawn gets its place when it is drawn.
+- Grabbing the background, dragging a node, editing and moving the focus no longer make the browser work out the style of every node again (in the author's trial on a PC, grabbing took about a second).
 - Nothing changes in what the user can do or where things are: the places and sizes of nodes, the bounds used by "Fit to view" and "Expand all", the selection, the search, the jumps, the keys, dragging, the export.
 - "Expand all" itself gets only a little faster (most of its time is creating and measuring the elements, which is still needed once for every node). It is followed by a second change that shows a spinner while a long operation runs (the author's idea, 2026-12-29), not by this one.
 
 ## Impact
 
-- Spec `map-appearance`: requirements "Only what is near the pane is drawn on a large map", "Not drawing a node changes nothing else" and "What is always drawn" are added. Spec `export`: requirement "Exports run one after another" is added, because everything is drawn only while a picture is made and two exports at a time would end that for each other.
+- Spec `map-appearance`: requirements "Only what is near the pane is drawn on a large map", "Not drawing a node changes nothing else", "An action on the map restyles only what it is about" and "What is always drawn" are added. Spec `export`: requirement "Exports run one after another" is added, because everything is drawn only while a picture is made and two exports at a time would end that for each other.
 - Code: `src/ui/rules/camera.ts` (the drawn area and the test, pure), a new part in `src/ui/parts/` for what is drawn, `stage.ts` (the record of a node), `viewport.ts`, `layout-runner.ts`, `node-renderer.ts`, `edges.ts`, `search-controller.ts`, `pointer/carry.ts`, `exporter.ts`, `mind-map.ts`, `ports/parts.ts`, `styles.css`; `src/obsidian/view.ts` (a style change reported by Obsidian is handed to the map).
 - Tests: `test/camera.test.ts`, `test/e2e/large-notes.cjs`, and `test/compare-builds.cjs` against main to show that ordinary maps behave the same.
 - Documents: `docs/design-notes.md` (Look: the measurement, the decisions, what was dropped), `docs/verification.md` (number 45; number 44 is taken by the change for issue #94).

@@ -66,6 +66,25 @@ Whether a node is drawn MUST NOT change the places and sizes of nodes, the bound
 - **WHEN** the size of nodes that are not drawn changes by a style without Obsidian reporting it, and the view is moved to them
 - **THEN** the layout is run again with their new sizes
 
+### Requirement: An action on the map restyles only what it is about
+Pressing, dragging and letting go the background or a node, moving the pointer over nodes, selecting, editing, the focus entering or leaving the map, and opening a menu or the search MUST NOT make the browser work out the style of every node again. On a map of about 8,000 shown nodes at 100%, each of these MUST restyle fewer than 1,000 elements in any one pass. What is seen MUST stay as described elsewhere.
+
+#### Scenario: The background is grabbed at once
+- **WHEN** the background of a note of several thousand nodes, unfolded with "Expand all" and shown at 100%, is pressed with the mouse, moved and let go, with the focus in the map before or not
+- **THEN** the grabbing hand shows from the press to the release and the map follows from the first move, and in none of these does the browser restyle 1,000 elements or more in one pass
+
+#### Scenario: A node is dragged on a large map
+- **WHEN** a node of that map is pressed, dragged over another one and dropped, and the move is undone
+- **THEN** the grabbing hand shows and no fold mark shows while it is dragged, both are as before after the drop, and in none of these does the browser restyle 1,000 elements or more in one pass
+
+#### Scenario: Selecting, editing and the focus on a large map
+- **WHEN** nodes of that map are selected by click and by key, one is edited, the focus leaves the map and comes back, a menu is opened, and the search is opened and closed
+- **THEN** the selected node is paler while the focus is outside, and in none of these does the browser restyle 1,000 elements or more in one pass
+
+#### Scenario: Obsidian's navigation bar goes and comes on a phone
+- **WHEN** a large unfolded map is open on a phone, and Obsidian's navigation bar goes (as while the keyboard is open) and comes back
+- **THEN** the buttons at the bottom left come down and go up with it, and in neither does the browser restyle 1,000 elements or more in one pass
+
 ### Requirement: What is always drawn
 The node being edited, the selected node (the primary one), a node with the keyboard focus inside it (a link), nodes being dragged, nodes that show an image or a video, and nodes that have not been measured and placed yet (just created, content just changed, or Markdown still being rendered) MUST be drawn wherever they are. While a picture is exported, everything MUST be drawn.
 

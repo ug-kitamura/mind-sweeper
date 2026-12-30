@@ -6,6 +6,21 @@
   overflow: hidden;
 }
 
+/* How much of the pane's bottom Obsidian's bar covers on a phone (written on the pane by the view). Not inherited except by the root and by
+   what uses it: the bar goes and comes with the keyboard, and an inherited value would have the style of every node worked out again */
+@property --mind-sweeper-bottom-inset {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.mind-sweeper-root,
+.mind-sweeper-history,
+.mind-sweeper-edit-buttons,
+.mind-sweeper-toasts {
+  --mind-sweeper-bottom-inset: inherit;
+}
+
 .mind-sweeper-root {
   /* The width of one line. em is relative to the node's font size (one full-width character is 1em). Overridden from the settings */
   --mind-sweeper-node-max-width: 50em;
@@ -40,6 +55,9 @@
   left: 0;
   top: 0;
   transform-origin: 0 0;
+  /* The hand that grabs is on the root (above) and is inherited. It ends here: nothing in the world uses it, and otherwise the browser
+     works out the style of every node again, each time the background is grabbed or let go */
+  cursor: grab;
 }
 
 .mind-sweeper-root.is-loading .mind-sweeper-world {
@@ -159,8 +177,10 @@
   background: var(--mind-sweeper-selected);
 }
 
-.mind-sweeper-root:not(:focus-within) .mind-sweeper-node.is-selected,
-.mind-sweeper-root:not(:focus-within) .mind-sweeper-node.is-picked {
+/* Without `.mind-sweeper-node`: when the focus comes or goes, the browser would work out the style of every element with that class again,
+   not only of the selected ones. The class is written twice to give the rule the weight it needs against the ones around it */
+.mind-sweeper-root:not(:focus-within) .is-selected.is-selected,
+.mind-sweeper-root:not(:focus-within) .is-picked.is-picked {
   background: var(--background-modifier-hover);
 }
 

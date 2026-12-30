@@ -399,6 +399,22 @@ module.exports = async ({ page, browser, errors, url }) => {
   };
 
   // ---- Large maps, where only what is near the pane is drawn (more than 400 nodes shown)
+  /**
+   * The largest number of elements whose style the browser worked out in one pass while fn ran (from a trace of the browser). It is a count
+   * of the elements it visited, not a time, so it is the same on every run and every machine.
+   */
+  const restyled = async (p, fn, wait = 300) => {
+    await browser.startTracing(p, { categories: ["devtools.timeline"] });
+    let trace;
+    try {
+      await fn();
+      await p.waitForTimeout(wait);
+    } finally {
+      trace = await browser.stopTracing();
+    }
+    const passes = JSON.parse(trace.toString()).traceEvents.filter((e) => e.name === "UpdateLayoutTree" && e.ph === "X");
+    return Math.max(0, ...passes.map((e) => e.args.elementCount));
+  };
   /** A note of about `count` nodes: chapters with sections, items and sub-items (as `?big=` of the harness). `change` can replace a line by its text. */
   const bigNote = (count, change = {}) => {
     const lines = [];
@@ -598,5 +614,6 @@ module.exports = async ({ page, browser, errors, url }) => {
     bringIn,
     bigNote,
     drawnOn,
+    restyled,
   };
 };

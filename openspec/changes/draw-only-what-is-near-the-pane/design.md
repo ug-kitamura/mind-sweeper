@@ -116,6 +116,37 @@ The pass goes through all records once. It must stay small: no element is read, 
 - `exporter.ts`: on a large map, once it is known that the branch is not over the limit of an export, everything is drawn (`showAll(true)`) and the export waits for one more layout, which measures every node; afterwards `showAll(false)` lets the next layout hide again. It is the exporter that asks, not `setExporting` of the node renderer, which only takes the look of the selection away. Exports of one map run one after another (`Exporter.run` waits for the one before; corrected after the review). `showAll`, `setExporting` and `setExportTop` are each one state of the whole map, so a small export that ended while a large one was still being drawn switched all three off under it, and the large picture came out with blank nodes. The last two could already overlap before this change. Waiting covers all three; counting the calls of `showAll` would have covered one, and refusing or dropping the second export would take something away that works. The messages need nothing: each export has its own box, which says "Exporting…" from the start and turns into its own result. The input field is committed when the export is asked for, not when its turn comes: that can be many seconds later, in the middle of a word.
 - The tests' helpers that read `getBoundingClientRect` of a node get an empty rectangle for a node that is not drawn; only steps on maps with more than 400 shown nodes can meet this.
 
+### An action restyles only what it is about
+
+The author's trial of this change in the real Obsidian on a PC (8,322 nodes unfolded, 2026-12-30): zooming and, once the background was grabbed, panning were smooth, but grabbing took about a second, in which moving the mouse did nothing. The press put `is-panning` on the root, which turns its `cursor` to `grabbing`; `cursor` is inherited, so the browser worked out the style again of every element under the root that has one, and once more at the release. How long that takes grows with the size of the style sheets, and Obsidian's are far larger than the test page's: on the test page the press cost 20 to 40 ms, with 1,500 rules added about twice that.
+
+Every action was then looked at with a trace of the browser (`UpdateLayoutTree`, `elementCount`: the elements worked out in one pass, which is the same on every run). The largest pass of each, on the test page at 100% (75 nodes drawn):
+
+| | before | now |
+| --- | --- | --- |
+| pressing or letting go the background | 16,648 | 4 |
+| a step of panning | 25 | 25 |
+| starting to drag a node | 16,801 | 158 |
+| dropping it (it moves) | 16,841 | 305 |
+| undoing the move | 313 | 313 |
+| starting an edit (`F2`), opening the search | 8,323 | 8, 18 |
+| ending an edit | 8,332 | 12 |
+| the focus entering or leaving the map | 8,324 | 4 |
+| pressing a node, an arrow key, a click, `Shift` and click | 14 or fewer | the same |
+| moving over nodes, a menu | 0 | 0 |
+| phone, 384 nodes drawn at 20%: one or two fingers on the background | 16,671 | 52 |
+| the same: Obsidian's navigation bar goes or comes | 20,478 | 9 |
+
+There were three causes, all in `styles.css`:
+
+- **The hand.** The world (the element that holds all nodes) has `cursor: grab` of its own. It has no size and nothing in it uses the value (nodes have their own cursor, branches take no pointer), but the change on the root stops there. The hand itself is still the root's, which has the pointer while it is pressed. The pictures of the pointer were compared with the build before in a browser with a window (over the background, pressed, panning, over the panel, dragging a node, over another node, dropped): all the same. An element of its own that takes the pointer capture was considered. It needs no class on the root, but changes where events arrive and what is under the pointer while a node is dragged, for a gain of three elements.
+- **The paler color of the selection without the focus.** The rule named `.mind-sweeper-node` as well as `.is-selected`, and the browser went by that class too. It now names only `.is-selected` and `.is-picked`, each written twice to keep its weight.
+- **The inset of the phone's navigation bar.** `--mind-sweeper-bottom-inset` on the pane was inherited by every element. It is now registered (`@property`) as not inherited, and the root and the three boxes that use it say `inherit`. Where `@property` is not known (iOS before 16.4) it is inherited as before, and only slower.
+
+The fold marks and the "more" buttons are hidden during a drag by `is-dragging` on the root, as before. It is not only hover: the mark of a folded node and the button of a long one always show, and they reach out of the node, where they would take the drop. This restyles two elements for each node that is drawn (158 at 100%, 759 with 376 nodes drawn at 20%), not for each node of the map.
+
+Known and accepted, because they happen once and the user waits for them anyway: `is-loading` and `is-waiting` on the root (loading a note, "Expand all"), `is-presenting` (entering and leaving the presentation), the settings written on the root (the width of a node, the height of code), and a change of the theme. The test counts elements, not time, and only with the plugin's own style sheet: a rule of Obsidian or of a theme that restyles everything on a press or a change of focus would not be seen by it.
+
 ### Structure
 
 A new part, `src/ui/parts/drawn-area.ts`, owns the decision: whether it is on, the area, the list of what is always drawn, and the class on the node elements. It is asked through a new port, `DrawnPort`: `on` (whether only a part is drawn now), `update(pane?)` (decide again; by the viewport and the layout), `draw(id)` (this node, now; by the selection and by carrying), `showAll(on)` (by the export). The edges part owns the path elements, so it applies the class to them itself, given the area (`EdgesPort.drawIn(area)`). The search is told which nodes are drawn again (`FinderPort.drawnAgain(ids)`). The record of a node (`NodeView` in `stage.ts`) gets the fields the parts share: whether it is outside, whether it is to be measured, how many renderings into it are going on, the place written last to its element, whether it has media.

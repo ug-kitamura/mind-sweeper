@@ -1,7 +1,7 @@
 // Phone: the multi-line field, the on-screen keyboard, and Obsidian's navigation bar.
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, withTouch, tapEdit, openField, bringIn }) => {
+module.exports = async ({ step, withTouch, tapEdit, openField, bringIn, bigNote, drawnOn, restyled }) => {
   await step("Phone: on a quote Enter in the multi-line field adds a line and Edit commits", async () => {
     await withTouch(390, 844, "phone", async (t) => {
       const original = await t.state();
@@ -118,6 +118,62 @@ module.exports = async ({ step, withTouch, tapEdit, openField, bringIn }) => {
       });
       await t.wait(100);
       assert.equal((await bottoms()).history, 12, "the bar is not displayed");
+    });
+  });
+
+  await step("Phone: on a large map, a finger, a held node and Obsidian's navigation bar that goes and comes do not restyle every node", async () => {
+    await withTouch(390, 844, "phone", async (t) => {
+      const { page } = t;
+      await page.evaluate((v) => {
+        const bar = document.createElement("div");
+        bar.className = "mobile-navbar";
+        bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:33px;height:52px";
+        document.body.appendChild(bar);
+        window.h.view.setViewData(v, true);
+      }, bigNote(9700));
+      const d = await drawnOn(page);
+      await d.unfold(0.5);
+      const { shown } = await d.count();
+      assert.ok(shown > 8000, "nodes: " + shown);
+      const few = async (name, fn, wait) => {
+        const count = await restyled(page, fn, wait);
+        assert.ok(count > 0 && count < 1000, `${name}: ${count} elements in one style pass, of a map of ${shown} nodes`);
+      };
+      const bottom = () => page.evaluate(() => getComputedStyle(document.querySelector(".mind-sweeper-history")).bottom);
+      const lifted = await bottom();
+      const bar = (display) => page.evaluate((display) => {
+        document.querySelector(".mobile-navbar").style.display = display;
+        document.body.classList.toggle("is-hidden-nav", display === "none");
+      }, display);
+      await few("the bar goes", () => bar("none"), 600);
+      assert.equal(await bottom(), "12px");
+      await few("the bar comes", () => bar(""), 600);
+      assert.equal(await bottom(), lifted);
+      assert.notEqual(lifted, "12px");
+      const before = await t.state();
+      const [x, y] = await page.evaluate(() => {
+        const { root } = window.h.view.canvas;
+        const free = (x, y) => document.elementFromPoint(x, y) === root;
+        for (let y = 600; y > 200; y -= 10) for (let x = 60; x < 300; x += 10) if (free(x, y) && free(x - 20, y) && free(x + 20, y)) return [x, y];
+        return null;
+      });
+      await few("a finger on the background", async () => {
+        await t.fingers("touchStart", [[x, y]]);
+        for (let i = 1; i <= 5; i++) await t.fingers("touchMove", [[x + i * 8, y - i * 8]]);
+        await t.fingers("touchEnd", []);
+      }, 900);
+      assert.notEqual((await t.state()).tx, before.tx);
+      const held = "補足 8-1-0";
+      await d.lookAt(held);
+      const box = await t.box(held);
+      const node = [box.x + box.w * 0.2, box.y + box.h / 2];
+      await t.fingers("touchStart", [node]);
+      await t.wait(600);
+      await few("a node is carried", async () => {
+        for (let i = 1; i <= 5; i++) await t.fingers("touchMove", [[node[0] + i * 6, node[1] + i * 6]]);
+      });
+      assert.equal((await t.state()).ghost, true);
+      await few("the press is dropped", () => t.fingers("touchCancel", []));
     });
   });
 };

@@ -244,8 +244,8 @@ module.exports = async ({ step, withTouch, asked, paneMenu, menuOf, choose, hist
       await clickNode(t, "キーボード");
       await t.page.keyboard.press("Space");
       await t.wait();
-      // Folding one node is not a step
-      assert.deepEqual(await paneMenuOff(t), ["元に戻す", "やり直す"]);
+      // Folding one node is a step too, so there is something to undo from here on
+      assert.deepEqual(await paneMenuOff(t), ["やり直す"]);
       const command = (id) => t.page.evaluate((id) => {
         const c = window.h.plugin.commands.find((c) => c.id === id);
         if (c.checkCallback) c.checkCallback(false);
@@ -272,7 +272,7 @@ module.exports = async ({ step, withTouch, asked, paneMenu, menuOf, choose, hist
         await t.wait(400);
         sameState(await t.state(), before, name);
         assert.deepEqual(await foldedOf(t), ["キーボード"], name);
-        assert.deepEqual(await paneMenuOff(t), ["元に戻す"], name);
+        assert.deepEqual(await paneMenuOff(t), [], name);
       }
       for (const [name, press] of [["the header", () => header("chevrons-up-down")], ["the background menu", () => fromMenu("すべて展開")], ["the command", () => command("expand-all")]]) {
         const before = await t.state();

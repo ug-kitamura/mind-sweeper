@@ -307,6 +307,11 @@ module.exports = async ({ step, page, open, text, saves, settle, select, selecte
     await key("Control+z");
     assert.equal(await selected(), "目的");
     assert.equal(await painted(), false);
+    // The jump was a step of its own; the next undo takes back the collapse all
+    assert.deepEqual(await outlineFolded(), ["仕様", "操作", "今後"]);
+    await key("Control+z");
+    assert.deepEqual(await outlineFolded(), []);
+    assert.deepEqual(await mapFolded(), []);
   });
 
   await step("Outline folds: a fold in the outline folds that node on the map, moves the selection out of it, shows it and is remembered", async () => {
@@ -343,10 +348,13 @@ module.exports = async ({ step, page, open, text, saves, settle, select, selecte
     assert.equal(await editing(), 0);
     assert.deepEqual(await mapFolded(), ["仕様"]);
     assert.ok((await text()).includes("- F2: 編集?"));
+    // The fold and the commit are two steps. The outline follows the undo of the fold
+    await key("Control+z");
+    assert.deepEqual(await outlineFolded(), []);
+    assert.deepEqual(await mapFolded(), []);
+    assert.ok((await text()).includes("- F2: 編集?"));
     await key("Control+z");
     assert.equal(await text(), SAMPLE);
-    // The undo puts the folds back as they were before the commit, and the outline follows
-    assert.deepEqual(await outlineFolded(), []);
     assert.deepEqual(await mapFolded(), []);
   });
 
@@ -391,6 +399,12 @@ module.exports = async ({ step, page, open, text, saves, settle, select, selecte
     await cacheChanged();
     assert.deepEqual(await outlineFolded(), ["仕様", "操作"]);
     assert.deepEqual(await mapFolded(), ["仕様", "操作"]);
+    // The fold from the outline, the fold on the map and the heading: three steps
+    await key("Control+z");
+    assert.deepEqual(await mapFolded(), ["操作"]);
+    await key("Control+z");
+    assert.deepEqual(await mapFolded(), []);
+    assert.notEqual(await text(), SAMPLE);
     await key("Control+z");
     assert.equal(await text(), SAMPLE);
     await cacheChanged();

@@ -1,7 +1,7 @@
 // The view after "Expand all" and "Collapse all", and a note with more than 1000 nodes (its first opening, and responsiveness).
 const assert = require("node:assert/strict");
 
-module.exports = async ({ step, page, open, text, settle, box, click, select, selected, key, fitInfo, assertFitted, saves }) => {
+module.exports = async ({ step, page, open, text, settle, box, select, selected, key, fitInfo, assertFitted, saves }) => {
   // ---------- View after expand all and collapse all ----------
   /** Where the root sits in the pane: its left edge and the height of its center. */
   const rootSpot = () =>
@@ -725,7 +725,12 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     const count = await page.locator(".mind-sweeper-node").count();
     assert.ok(count > 1000, "ノード数: " + count);
     const big = await text();
-    await click("章 0");
+    // "章 0" is above the pane at this zoom, so a click would miss it and the keys would do nothing
+    await page.evaluate(() => {
+      window.h.view.canvas.jumpToLine(0);
+      window.h.view.canvas.focus();
+    });
+    await longSettle();
     await page.keyboard.press("ArrowRight");
     const time = async (fn) => {
       const t0 = Date.now();
@@ -741,6 +746,7 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     });
     const shift = await time(() => page.keyboard.press("Control+ArrowUp"));
     console.log(`  ${count} nodes: move ${move}ms, add ${add}ms, reorder ${shift}ms`);
+    assert.ok((await text()).includes("足した"));
     assert.ok(move < 300, "移動が遅い: " + move);
     assert.ok(add < 1500, "追加が遅い: " + add);
     assert.ok(shift < 1000, "並べ替えが遅い: " + shift);
@@ -748,5 +754,24 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     await page.keyboard.press("Control+z");
     await settle();
     assert.equal(await text(), big);
+    // One node folded, and that fold undone and redone
+    await page.evaluate(() => {
+      window.h.view.canvas.jumpToLine(0);
+      window.h.view.canvas.focus();
+    });
+    await longSettle();
+    assert.equal(await selected(), "章 0");
+    // The nodes that go are removed a moment later
+    const fold = await time(() => page.keyboard.press("Space"));
+    await longSettle();
+    assert.ok((await page.locator(".mind-sweeper-node").count()) < count);
+    const undo = await time(() => page.keyboard.press("Control+z"));
+    await longSettle();
+    assert.equal(await page.locator(".mind-sweeper-node").count(), count);
+    const redo = await time(() => page.keyboard.press("Control+Shift+z"));
+    console.log(`  ${count} nodes: fold ${fold}ms, undo of it ${undo}ms, redo ${redo}ms`);
+    for (const ms of [fold, undo, redo]) assert.ok(ms < 1000, "a fold is slow: " + ms);
+    await page.keyboard.press("Control+z");
+    await settle();
   });
 };

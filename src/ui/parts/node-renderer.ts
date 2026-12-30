@@ -47,8 +47,6 @@ const differs = (view: NodeView, w: number, h: number): boolean => Math.abs(w - 
 export class NodeRenderer implements NodesPort {
   /** The tall code, quotes and tables shown in full. Remembered only while open. */
   private expanded = new Set<number>();
-  /** While the export picture is being made. Removes the look of the selection. */
-  private exporting = false;
   pending = 0;
   private nodeObserver: ResizeObserver;
   /** A drawn node of a large map had another size than measured, for no known reason, since every node was last to be measured. */
@@ -123,10 +121,6 @@ export class NodeRenderer implements NodesPort {
   measureAll(): void {
     this.strayed = false;
     for (const view of this.stage.views.values()) view.unmeasured = true;
-  }
-
-  setExporting(on: boolean): void {
-    this.exporting = on;
   }
 
   expand(id: number): void {
@@ -225,7 +219,7 @@ export class NodeRenderer implements NodesPort {
       `mind-sweeper-node mind-sweeper-kind-${node.kind}` +
       (depth === 0 ? " mind-sweeper-root-node" : "") +
       (node.checked ? " is-checked" : "") +
-      (this.exporting ? "" : node.id === this.stage.editor.selectedId ? " is-selected" : this.stage.editor.picked.includes(node.id) ? " is-picked" : "") +
+      (node.id === this.stage.editor.selectedId ? " is-selected" : this.stage.editor.picked.includes(node.id) ? " is-picked" : "") +
       (node.children.some((c) => !c.hidden) ? " has-children" : "") +
       (node.collapsed ? " is-collapsed" : "") +
       (block && this.expanded.has(node.id) ? " is-expanded" : "") +

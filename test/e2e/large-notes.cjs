@@ -1224,22 +1224,27 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
     const picture = () =>
       page.evaluate(async () => {
         const canvas = window.h.view.canvas;
-        const seen = { least: Infinity };
+        const { world } = canvas.stage;
+        const seen = {};
         const read = window.getComputedStyle.bind(window);
-        // While the picture is made, the styles of the world are read
+        // The picture is made from a copy of the branch, whose world is read first
         window.getComputedStyle = (el, ...rest) => {
-          if (el === canvas.stage.world) seen.least = document.querySelectorAll(".is-outside").length;
+          if (el.classList.contains("mind-sweeper-world") && el !== world) {
+            seen.outside ??= el.querySelectorAll(".is-outside").length;
+            seen.drawn ??= world.querySelectorAll(".mind-sweeper-node:not(.is-outside)").length;
+          }
           return read(el, ...rest);
         };
         const image = await canvas.exportImage(window.drawn.node("章 3"));
         window.getComputedStyle = read;
-        return { data: image.canvas.toDataURL(), width: image.width, height: image.height, outside: seen.least };
+        return { data: image.canvas.toDataURL(), width: image.width, height: image.height, ...seen };
       });
     const some = await picture();
     await longSettle();
     assert.deepEqual(await d.count(), before, "afterwards only what is near the pane is drawn");
     assert.deepEqual(await d.holes(), []);
-    assert.equal(some.outside, 0, "everything is drawn while the picture is made");
+    assert.equal(some.outside, 0, "everything is drawn in the copy");
+    assert.equal(some.drawn, before.drawn, "while the picture is made, the map draws only what is near the pane");
     assert.ok(some.height > 800, "the whole branch, which is far outside the pane: " + some.height);
     await page.evaluate(() => window.drawn.all(true));
     await settle();
@@ -1260,8 +1265,8 @@ module.exports = async ({ step, page, open, text, settle, box, click, select, se
         await pause(500);
         const ended = [];
         const first = canvas.exportImage(large).finally(() => ended.push("large"));
-        // The first one is being drawn, seconds before its end
-        while (document.querySelector(".is-outside")) await pause(10);
+        // The first one is being drawn from its copy, seconds before its end
+        while (!document.querySelector(".mind-sweeper-export-copy")) await pause(10);
         await pause(150);
         const second = canvas.exportImage(small).finally(() => ended.push("small"));
         const early = [...ended];

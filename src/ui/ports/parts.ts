@@ -149,7 +149,7 @@ export interface DrawnPort {
   update(pane?: { width: number; height: number }): void;
   /** Draws this node now, before something needs its element on the screen (to focus it, for example). */
   draw(id: number): void;
-  /** While true, everything is drawn (an export). After false, the next `update` decides again. */
+  /** While true, everything is drawn (an export copies the map). After false, the next `update` decides again. */
   showAll(on: boolean): void;
 }
 
@@ -160,7 +160,7 @@ export interface EdgesPort {
   /** Draws only the lines that reach into this part of the map. null: all of them. */
   drawIn(area: Box | null): void;
   remove(id: number): void;
-  /** The head of the branch being exported. Its line is the underline only, without the curve from the parent. */
+  /** The head of the branch being copied for an export. Its line is the underline only, without the curve from the parent. */
   setExportTop(id: number | null): void;
 }
 
@@ -182,8 +182,6 @@ export interface NodesPort {
   expand(id: number): void;
   /** Toggles tall code, a quote or a table between shown in full and cut at the maximum height. */
   toggleExpanded(id: number): void;
-  /** While the export picture is being made. Removes the look of the selection. */
-  setExporting(on: boolean): void;
 }
 
 /** Thumbnails, and the image and video viewer. */

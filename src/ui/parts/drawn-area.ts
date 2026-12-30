@@ -19,7 +19,7 @@ export class DrawnArea implements DrawnPort {
   private pane: { width: number; height: number } | null = null;
   /** Something may be hidden: the last `update` was for a large map. */
   private hiding = false;
-  /** Everything is drawn, for an export. */
+  /** Everything is drawn, for an export to copy it. */
   private all = false;
 
   constructor(

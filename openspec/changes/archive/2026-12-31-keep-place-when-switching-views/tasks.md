@@ -7,4 +7,4 @@
 - [x] 5 Interaction tests: map to note (a list item, a heading, the root, several selected, an input in progress); note to map (the cursor's node, a node in a folded branch, the same node keeps the view, another node is centered at the same zoom, a note opened for the first time, the cursor out of sight, the reading view, the properties); the folds and the file never change
 - [x] 6 `README.md`, `README.ja.md`, `docs/design-notes.md`, `docs/verification.md`
 - [x] 7 Checks pass (`lint`, `build`, `check:structure`, unit tests, interaction tests)
-- [ ] 8 Sync the specs and archive this change (`validate --strict` keeps one warning: "Saving the view state" was longer than 500 characters before this change)
+- [x] 8 Sync the specs and archive this change (`validate --strict` keeps one warning: "Saving the view state" was longer than 500 characters before this change)

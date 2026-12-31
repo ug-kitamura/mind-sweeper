@@ -83,6 +83,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       ["Ctrl+B / Ctrl+I", "helpBoldItalic"],
       ["Ctrl+L", "helpCheck"],
       ["Ctrl+F", "helpSearch"],
+      ["F5", "fit"],
       ["Shift+F10", "helpMenu"],
     ],
   },

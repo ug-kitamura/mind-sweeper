@@ -21,7 +21,7 @@ const MENU_KEY_WATCH_MS = 600;
 
 /** Actions that leave a multiple selection as it is. After any other action it goes back to the last selected node. */
 const KEEP_PICKED: ReadonlySet<Command> = new Set<Command>([
-  "delete", "extendUp", "extendDown", "block", "undo", "redo", "bold", "italic",
+  "delete", "extendUp", "extendDown", "block", "undo", "redo", "bold", "italic", "fit",
 ]);
 
 function pressOf(e: KeyboardEvent): KeyPress {
@@ -118,7 +118,7 @@ export class Keyboard implements KeysPort {
   }
 
   /**
-   * Keys while presenting. Only moving the selection and folding work.
+   * Keys while presenting. Only moving the selection, folding and fitting the view work.
    * Editing keys (add, remove, move, marks, undo, menu) are swallowed without doing anything (and not passed to the same Obsidian key).
    */
   private presentKey(e: KeyboardEvent): boolean {

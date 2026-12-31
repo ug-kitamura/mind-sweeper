@@ -75,6 +75,7 @@ export const KEYMAP: readonly KeyRow[] = [
   ["y", "Mod", "map", "redo"],
   ["b", "Mod", "map", "bold"],
   ["i", "Mod", "map", "italic"],
+  ["F5", "", "map", "fit"],
 
   // ---- The input field being edited
   ["b", "Mod", "field", "bold"],
@@ -88,7 +89,7 @@ export const KEYMAP: readonly KeyRow[] = [
   ["Enter", "Shift", "searchField", "searchPrev"],
   ["Escape", "", "searchField", "closeSearch"],
 
-  // ---- While presenting. Only moving the selection and folding work
+  // ---- While presenting. Only moving the selection, folding and fitting the view work
   [" ", "", "present", "toggleFold"],
   ["Escape", "", "present", "exitPresent"],
   ["Backspace", "", "present", "closeOrParent"],
@@ -100,6 +101,7 @@ export const KEYMAP: readonly KeyRow[] = [
   ["End", "Mod", "present", "selectLast"],
   ["Home", "", "present", "firstSibling"],
   ["End", "", "present", "lastSibling"],
+  ["F5", "", "present", "fit"],
   // Editing keys (add, remove, move, marks, undo, menu) are just swallowed
   ["Tab", "*", "present", "block"],
   ["Insert", "*", "present", "block"],

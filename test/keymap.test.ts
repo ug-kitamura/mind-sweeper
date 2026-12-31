@@ -18,7 +18,7 @@ function test(name: string, fn: () => void) {
 
 // ------------------------------------------------------------------ Keys registered with Obsidian
 
-/** The list written by hand in view.ts before the table (37 keys). */
+/** The list written by hand in view.ts before the table (37 keys), and `F5`, which came later. */
 const OLD_KEYS: [string[], string][] = [
   [[], "Tab"],
   [[], "Insert"],
@@ -54,13 +54,14 @@ const OLD_KEYS: [string[], string][] = [
   [["Mod"], "y"],
   [["Mod"], "b"],
   [["Mod"], "i"],
+  [[], "F5"],
   [["Mod"], "f"],
   [[], "F3"],
   [["Shift"], "F3"],
 ];
 
-test("The registered keys are the same 37 in the same order as before", () => {
-  assert.equal(OLD_KEYS.length, 37);
+test("The registered keys are the same 37 in the same order as before, and F5", () => {
+  assert.equal(OLD_KEYS.length, 38);
   assert.deepEqual(registeredKeys(), OLD_KEYS);
 });
 
@@ -150,6 +151,8 @@ function oldMap(p: KeyPress, composing: boolean, line: boolean, hasParent: boole
   else if (key.toLowerCase() === "l" && mod && !p.alt && !p.shift) return "toggleCheck";
   else if (key.toLowerCase() === "z" && mod && !p.alt) return p.shift ? "redo" : "undo";
   else if (key.toLowerCase() === "y" && mod && !p.alt && !p.shift) return "redo";
+  // Not one of the earlier conditions: F5 was added in 0.3.1
+  else if (key === "F5" && plain) return "fit";
   else if (key.length === 1 && !mod && !p.alt && line && hasParent) return "type";
   return null;
 }
@@ -166,6 +169,8 @@ function oldPresent(p: KeyPress): Command | null {
   else if (p.key.startsWith("Arrow") && plain) return DIRECTION[p.key] ?? null;
   else if (p.key === "Home" && modOnly) return "selectRoot";
   else if (p.key === "End" && modOnly) return "selectLast";
+  // Not one of the earlier conditions: F5 was added in 0.3.1
+  else if (p.key === "F5" && plain) return "fit";
   else if ((p.key === "Home" || p.key === "End") && plain) return p.key === "Home" ? "firstSibling" : "lastSibling";
   else if (
     ["Tab", "Insert", "Enter", "F2", "Delete", "ContextMenu"].includes(p.key) ||
@@ -321,7 +326,7 @@ test("Every key in the help table is in the key table, and every description exi
       }
     }
   }
-  assert.equal(keys, 36);
+  assert.equal(keys, 37);
 });
 
 test("Every finger operation in the help is written in words, and every description exists in both Japanese and English", () => {

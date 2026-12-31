@@ -3,7 +3,7 @@
 import MindSweeperPlugin from "../src/main";
 import { VIEW_TYPE } from "../src/obsidian/view";
 import { FileSystemAdapter, MarkdownView, Platform, TFile, customIcons, log } from "./obsidian-mock";
-import { installDomHelpers } from "./obsidian-dom";
+import { installDomHelpers, tellMoved } from "./obsidian-dom";
 // The bytes of the picture fixtures (esbuild's binary loader), for `Vault.readBinary`
 import animGif from "./fixtures/anim.gif";
 import diagramPng from "./fixtures/diagram.png";
@@ -132,15 +132,15 @@ const MEDIA_SAMPLE = `# 図
 - \`![[構成図.png]]\` と書く
 `;
 
-/** Moves the pane to another window (an iframe with a document of its own), as "Move to new window" does. The plugin stays in this one. */
+/**
+ * Moves the pane to another window (an iframe with a document of its own), as "Move to new window" does. The plugin stays in this one.
+ * Like a window opened by a script, it is an empty page without a doctype, which the browser lays out in quirks mode.
+ */
 async function moveToOtherWindow(pane: HTMLElement): Promise<void> {
   const frame = document.createElement("iframe");
   frame.id = "other-window";
   frame.style.cssText = "flex: 1; min-height: 0; border: 0";
-  frame.srcdoc = "<!doctype html>";
-  const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
   document.body.append(frame);
-  await loaded;
   const win = frame.contentWindow as Window & typeof globalThis;
   installDomHelpers(win);
   const styles = Array.from(document.head.querySelectorAll("style, link"), (el) => win.document.importNode(el, true));
@@ -148,11 +148,20 @@ async function moveToOtherWindow(pane: HTMLElement): Promise<void> {
   win.document.head.append(...styles);
   win.document.body.append(pane);
   await Promise.all(styled);
+  tellMoved();
+}
+
+/** Moves the pane from the other window back to where it was, and closes that window. */
+function moveBack(pane: HTMLElement, home: HTMLElement): void {
+  home.append(pane);
+  document.querySelector("#other-window")?.remove();
+  tellMoved();
 }
 
 async function start() {
   installDomHelpers(window);
   const containerEl = document.querySelector<HTMLElement>(".workspace-leaf-content")!;
+  const home = containerEl.parentElement!;
   /** Puts it in the state where the active pane is not a note, as after touching the sidebar. */
   const state = {
     sidebar: false,
@@ -402,7 +411,7 @@ async function start() {
       }
     }
   }).observe(document.body, { childList: true, subtree: true });
-  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, text: () => view.getViewData(), fire, outline, openNote, showNote, customIcons };
+  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, moveToOtherWindow: () => moveToOtherWindow(containerEl), moveBack: () => moveBack(containerEl, home), text: () => view.getViewData(), fire, outline, openNote, showNote, customIcons };
 }
 
 void start();

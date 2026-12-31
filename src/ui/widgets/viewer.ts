@@ -47,10 +47,16 @@ export class MediaViewer {
    */
   private ready = new Map<string, HTMLImageElement>();
 
+  /** near: an element of the map. The viewer covers the window it is in. */
   constructor(
-    private doc: Document,
+    private near: Element,
     private host: ViewerHost,
   ) {}
+
+  /** The page the map is in now: its tab can have been moved to another window. */
+  private get doc(): Document {
+    return this.near.ownerDocument;
+  }
 
   get isOpen(): boolean {
     return this.el !== null;

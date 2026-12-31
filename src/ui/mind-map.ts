@@ -100,7 +100,7 @@ export class MindMap implements MapPort {
     p.exporter = new Exporter(stage, p);
     p.buttons = new MapButtons(stage, p);
 
-    this.help = new HelpDialog(stage.root.ownerDocument, { profile, t: host.t, onClose: () => this.focus() });
+    this.help = new HelpDialog(stage.root, { profile, t: host.t, onClose: () => this.focus() });
 
     // Hand the root element's events to the parts
     stage.listen("keydown", (e) => {
@@ -133,6 +133,7 @@ export class MindMap implements MapPort {
       e.preventDefault();
       e.stopPropagation();
     };
+    stage.onMoved(() => p.thumbs.repaint());
     stage.listen("click", blockLink, { capture: true });
     stage.listen("auxclick", blockLink, { capture: true });
   }

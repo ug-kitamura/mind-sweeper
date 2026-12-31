@@ -108,6 +108,11 @@ export class Stage {
     this.cleanups.push(() => this.root.removeEventListener(type, fn, opts));
   }
 
+  /** Calls fn each time the map was moved to another window, once it is shown there. */
+  onMoved(fn: () => void): void {
+    this.cleanups.push(this.root.onWindowMigrated(fn));
+  }
+
   /** Removes the listeners added. */
   unlisten(): void {
     for (const fn of this.cleanups) fn();

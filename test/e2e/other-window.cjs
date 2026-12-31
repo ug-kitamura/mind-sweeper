@@ -54,7 +54,8 @@ module.exports = async ({ step, shots, page, errors, __dirname, open, text, sett
     assert.deepEqual(await thumbs(), [
       ["image", "img", "div", 72], ["motion", "canvas", "div", 72], ["youtube", "img", "div", 72], ["image", "img", "td", 72], ["video", "video", "td", 72],
     ]);
-    assert.deepEqual((await inOtherWindow("first drawing")).sort(), ["img", "img", "img", "img", "video"]);
+    // The gif and the video are asked for twice: the fixtures of a page opened as a file may not be read, so the plain way follows
+    assert.deepEqual((await inOtherWindow("first drawing")).sort(), ["img", "img", "img", "img", "img", "video", "video"]);
     // The texts around what took the place of a mark
     assert.deepEqual(await inside(() => [document.querySelector(".mind-sweeper-comment").parentElement.textContent, document.querySelector("td:last-child").textContent]), ["後で <!-- 注 --> 直す", " と "]);
     assert.equal(await inside(() => document.querySelectorAll(".mind-sweeper-edges > .mind-sweeper-edge").length), 5);
@@ -164,4 +165,102 @@ module.exports = async ({ step, shots, page, errors, __dirname, open, text, sett
     assert.deepEqual(errors, []);
   });
   await page.unroute(YOUTUBE);
+
+  const MIXED = "- 点\n- [ ] 箱\n\n1. 番号\n\n# 見出し\n\n- 長い gjpq\n";
+  /** Where the kind labels are in their nodes (at 100%), read in a page or a frame. */
+  const labels = (where) =>
+    where.evaluate(() => {
+      const zoom = new DOMMatrix(getComputedStyle(document.querySelector(".mind-sweeper-world")).transform).a;
+      return [...document.querySelectorAll(".mind-sweeper-dot, .mind-sweeper-check-icon, .mind-sweeper-label[data-label='1.']")].map((el) => {
+        const [r, n] = [el, el.closest(".mind-sweeper-node")].map((e) => e.getBoundingClientRect());
+        return [r.left - n.left, r.top - n.top, r.width, r.height, n.height].map((v) => Math.round((v / zoom) * 10) / 10);
+      });
+    });
+  const show = async () => {
+    await page.evaluate((note) => window.h.view.setViewData(note, true), MIXED);
+    await settle();
+  };
+
+  await step("Another window: the dot of a bullet, the box and the number are where they are in the window of the app", async () => {
+    await open();
+    await show();
+    const here = await labels(page);
+    assert.equal(here.length, 4);
+    await open("?window=other");
+    await show();
+    const there = await (await page.$("#other-window")).contentFrame();
+    // As in a pop-out window, the page has no doctype
+    assert.equal(await there.evaluate(() => document.compatMode), "BackCompat");
+    assert.deepEqual(await labels(there), here);
+  });
+
+  await step("Another window: right after a map was moved, and moved back, the help and the viewer open in the window it is in", async () => {
+    await open();
+    await page.evaluate(() => window.h.view.setViewData("- 図 ![[構成図.png]]\n", true));
+    const both = () =>
+      page.evaluate(() => [document, document.querySelector("#other-window")?.contentDocument].map((doc) => doc?.querySelectorAll(".mind-sweeper-help, .mind-sweeper-viewer").length ?? 0));
+    const seen = async () => {
+      const counts = [];
+      await page.evaluate(() => window.h.view.canvas.toggleHelp());
+      counts.push(await both());
+      await page.evaluate(() => window.h.view.canvas.toggleHelp());
+      counts.push(await both());
+      await page.evaluate(() => {
+        const [thumb] = window.h.view.canvas.stage.world.querySelectorAll(".mind-sweeper-thumb");
+        const { thumbs } = window.h.view.canvas.parts;
+        thumbs.openViewer(window.h.view.canvas.stage.nodeFrom(thumb), 0);
+      });
+      counts.push(await both());
+      await page.evaluate(() => window.h.view.canvas.parts.thumbs.closeViewer());
+      return counts;
+    };
+    assert.deepEqual(await seen(), [[1, 0], [0, 0], [1, 0]]);
+    await page.evaluate(() => window.h.moveToOtherWindow());
+    await settle();
+    assert.deepEqual(await seen(), [[0, 1], [0, 0], [0, 1]]);
+    await page.evaluate(() => window.h.moveBack());
+    await settle();
+    assert.deepEqual(await seen(), [[1, 0], [0, 0], [1, 0]]);
+    await open();
+  });
+
+  await step("Another window: after a map was moved, and moved back, its thumbnails are on new canvases with the same pictures", async () => {
+    // A browser can leave a canvas that was moved to another window blank. The test browser does not, so the elements are compared
+    await open();
+    const note = "- 操作 ![[操作.gif]]\n\n| 画像 |\n| --- |\n| ![[操作.gif]] と ![[構成図.png]] |\n";
+    await page.evaluate((text) => window.h.view.setViewData(text, true), note);
+    const ready = () =>
+      page.waitForFunction(() => {
+        const { stage, parts } = window.h.view.canvas;
+        return parts.thumbs.copies.size === 2 && stage.world.querySelectorAll(".mind-sweeper-thumb").length === 3;
+      });
+    await ready();
+    // Drawn again, now from the reduced copies, which can be read back
+    await page.evaluate((text) => window.h.view.setViewData(text, true), "- 別\n");
+    await page.evaluate((text) => window.h.view.setViewData(text, true), note);
+    await ready();
+    /** For each thumbnail: whether its canvas is another one than at the last look, how many canvases it has, its picture, and whether that is empty. */
+    const look = () =>
+      page.evaluate(() => {
+        const before = window.canvases ?? [];
+        const thumbs = [...window.h.view.canvas.stage.world.querySelectorAll(".mind-sweeper-thumb")];
+        window.canvases = thumbs.map((t) => t.firstElementChild);
+        return thumbs.map((t, i) => {
+          const canvas = t.firstElementChild;
+          const { width, height } = canvas;
+          const picture = canvas.toDataURL();
+          const empty = picture === Object.assign(document.createElement("canvas"), { width, height }).toDataURL();
+          return { fresh: canvas !== before[i], count: t.querySelectorAll("canvas").length, picture, empty };
+        });
+      });
+    const first = await look();
+    assert.equal(first.length, 3);
+    assert.ok(first.every(({ count, empty }) => count === 1 && !empty));
+    assert.deepEqual((await look()).map(({ fresh }) => fresh), [false, false, false]);
+    await page.evaluate(() => window.h.moveToOtherWindow());
+    assert.deepEqual(await look(), first);
+    await page.evaluate(() => window.h.moveBack());
+    assert.deepEqual(await look(), first);
+    await open();
+  });
 };

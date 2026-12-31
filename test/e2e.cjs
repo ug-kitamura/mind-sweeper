@@ -116,9 +116,15 @@ const run = async () => {
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  /**
+   * A video or a gif of the vault is first asked for as one that may be read. The browser refuses that for the fixtures of a page opened
+   * as a file, and says so in the console; then they are loaded the plain way.
+   */
+  const refused = (m) => /fixtures\/(clip\.webm|anim\.gif)/.test(m.location().url + m.text()) && /blocked by CORS policy|net::ERR_FAILED/.test(m.text());
+  const watchConsole = (watched) => watched.on("console", (m) => m.type() === "error" && !refused(m) && errors.push(m.text()));
+  watchConsole(page);
 
-  const tools = await require("./e2e/tools.cjs")({ page, browser, errors, url });
+  const tools = await require("./e2e/tools.cjs")({ page, browser, errors, watchConsole, url });
   const { text, selected, SAMPLE } = tools;
   dump = async () => "---- 今のテキスト ----\n" + (await text()).slice(0, 4000) + "---- 選択: " + (await selected());
   // When continuing after a failure (E2E_KEEP_GOING=1), clean up input and selection and go back to the original text

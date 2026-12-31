@@ -1,6 +1,6 @@
 /** Rules for file names. */
 import { splitIcon } from "./icons";
-import { embedsToLinks } from "./links";
+import { embedsToLinks, withoutMarks } from "./links";
 import { findMedia, stripMedia } from "./media";
 
 /** Characters that cannot be used in a file name. Characters that cannot be written in an Obsidian link are avoided too. */
@@ -82,12 +82,8 @@ export function exportName(note: string, nodeText: string | null): string {
     // The leading markers of quotes, tables and code
     .replace(/^[>|`~\s]+/, "")
     .replace(/\[\[(.*?)\]\]/g, (_match, inside: string) => inside.slice(inside.indexOf("|") + 1))
-    .replace(/\[((?:\\.|[^\\\]])*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
-    .replace(/(\*\*|__|==|~~|`)/g, "")
-    .replace(/\*([^*\s][^*]*)\*/g, "$1")
-    // Escaped characters
-    .replace(/\\([!-/:-@[-`{-~])/g, "$1");
-  const text = safeName(plain).replace(/\s+/g, " ").trim();
+    .replace(/\[((?:\\.|[^\\\]])*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1");
+  const text = safeName(withoutMarks(plain)).replace(/\s+/g, " ").trim();
   const short = Array.from(text).slice(0, NAME_LIMIT).join("").trim();
   return short ? `${base} - ${short}` : base;
 }

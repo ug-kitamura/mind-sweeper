@@ -1,6 +1,6 @@
 // Thumbnails: finds the images and videos in a node's text, draws thumbnails and opens them in the viewer.
 import { splitIcon } from "../../domain/icons";
-import { embedText, mapProseLines } from "../../domain/links";
+import { embedText, findYouTubeLinks, mapProseLines } from "../../domain/links";
 import { MediaRef, findMedia, mediaName, stripMedia, youtubeVideo } from "../../domain/media";
 import { ReadonlyNode, isMultiline, isVerbatim, walk } from "../../domain/tree";
 import type { ResourcePort } from "../ports/host";
@@ -31,7 +31,13 @@ const COPY_LIMIT = 200;
  */
 const FRAME_RETRY_MS = [0, 50, 200, 1000];
 
-/** The address of a YouTube video tells nothing, so its name is the text of the embed. */
+/** What gets a thumbnail, in the order written: the embeds of images and videos, and the links to YouTube videos (the text of a link stays: its range is empty). */
+function shownIn(text: string): MediaRef[] {
+  const links = findYouTubeLinks(text);
+  return links.length ? [...findMedia(text), ...links].sort((a, b) => a.start - b.start) : findMedia(text);
+}
+
+/** The address of a YouTube video tells nothing, so its name is the text of the embed or the link. */
 function itemOf(ref: MediaRef, url: string): MediaItem {
   const name = ref.kind === "youtube" ? embedText(ref.alt ?? "") || "YouTube" : mediaName(ref.link);
   return { link: ref.link, url, kind: ref.kind, name };
@@ -121,11 +127,11 @@ export class NodeMedia implements ThumbsPort {
     if (!node.parent || isVerbatim(node)) return { rest: node.text, items: [] };
     const items: MediaItem[] = [];
     if (isMultiline(node)) {
-      // In tables and quotes, a placeholder is put where the embed was written and swapped for a thumbnail after the outside renders
+      // In tables and quotes, a placeholder is put where the embed was written (or after the link) and swapped for a thumbnail after the outside renders
       const rest = mapProseLines(node.text, (line) => {
         let out = "";
         let at = 0;
-        for (const ref of findMedia(line)) {
+        for (const ref of shownIn(line)) {
           const url = this.to.resources.resolveMedia(ref.link);
           if (!url) continue;
           out += line.slice(at, ref.start) + "\uE000" + items.length + "\uE001";
@@ -138,12 +144,12 @@ export class NodeMedia implements ThumbsPort {
     }
     const rest = splitIcon(node.text).rest;
     // A file that is not found is not treated as an embed; it is rendered as text
-    const refs = findMedia(rest).filter((ref) => {
+    const refs = shownIn(rest).filter((ref) => {
       const url = this.to.resources.resolveMedia(ref.link);
       if (url) items.push(itemOf(ref, url));
       return !!url;
     });
-    return { rest: stripMedia(rest, refs), items };
+    return { rest: stripMedia(rest, refs.filter((ref) => ref.end > ref.start)), items };
   }
 
   /** Draws a thumbnail. Videos (also those at YouTube) and gifs do not play; a ▶ is laid over them. */

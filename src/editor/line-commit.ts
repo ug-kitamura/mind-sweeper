@@ -1,5 +1,5 @@
-import { EMPTY_TEXT, LineInfo, normalizeTitle, parseLine } from "../domain/markdown";
-import { MapNode } from "../domain/tree";
+import { EMPTY_TEXT, LineInfo, blockKind, normalizeTitle, parseLine } from "../domain/markdown";
+import { MapNode, isMultiline } from "../domain/tree";
 
 /** Decides how one line of input is applied to a node. */
 export interface LinePlan {
@@ -20,7 +20,7 @@ export interface LinePlan {
  * shown is the line shown when input started (with marker), explicit is whether it was committed with Enter or Tab, isDraft is whether the node was just added.
  */
 export function planLine(
-  node: Pick<MapNode, "kind" | "text">,
+  node: Pick<MapNode, "kind" | "text"> & Partial<Pick<MapNode, "children">>,
   shown: string,
   input: string,
   explicit: boolean,
@@ -29,9 +29,12 @@ export function planLine(
   const before = parseLine(shown);
   const line = parseLine(input);
   // When the content of a text node could be read as other syntax ("# " inside a list, for example), it is not treated as a marker; only the text is fixed
-  const literal = !isDraft && before.kind !== node.kind;
+  const literal = !isDraft && !isMultiline(node) && before.kind !== node.kind;
   // Text cannot stay as an empty line, so text committed empty with Enter or Tab becomes the placeholder "..."
   if (explicit && !literal && line.kind === "text" && line.text === "") line.text = EMPTY_TEXT;
+  // One line that is a block by itself (a quote, a fence, a comment). A single table row is only text, and a node with children cannot be a block
+  const block = line.kind === "text" && !node.children?.length ? blockKind(line.text) : null;
+  if (block && block !== "table") line.kind = block;
   const text = literal ? normalizeTitle(input, "text") || (explicit ? EMPTY_TEXT : "") : line.text;
   // A marker-only line ("- ", "# ") can stay in the file with empty text. An empty node is created only when committed with Enter or Tab
   const filled = text !== "" || (explicit && !literal);

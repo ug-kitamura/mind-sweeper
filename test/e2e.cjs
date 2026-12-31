@@ -12,6 +12,7 @@ const { snapshots } = require("./e2e-snapshot.cjs");
 /** The areas (test/e2e/<area>.cjs), in the order they run. Each opens the pages it needs, so it can also run alone. */
 const AREAS = [
   "editing",
+  "blocks",
   "start-states",
   "selection-clipboard",
   "large-notes",

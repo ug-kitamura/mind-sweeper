@@ -1,11 +1,11 @@
 /** Reads Markdown into a tree. The original lines are kept so that unchanged parts can be written back as they are. */
 import { DEFAULT_INDENT, IndentUnit, MapDoc, MapNode, NodeKind, RawInfo, createNode } from "../tree";
 import {
-  FENCE_CLOSE,
   TABLE_DELIMITER,
   THEMATIC,
   colsOf,
   commentEnd,
+  fenceEnd,
   frontMatterEnd,
   indentOf,
   isFenceOpen,
@@ -150,15 +150,7 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
     // Code blocks. A "# ..." or "- ..." inside is not a heading or a list item
     const fence = isFenceOpen(rest);
     if (fence) {
-      let end = i + 1;
-      for (; end < lines.length; end++) {
-        const close = FENCE_CLOSE.exec(lines[end].trimStart());
-        if (close && close[1][0] === fence[1][0] && close[1].length >= fence[1].length) {
-          end++;
-          break;
-        }
-      }
-      block("code", end);
+      block("code", fenceEnd(lines, i, fence).end);
       continue;
     }
 

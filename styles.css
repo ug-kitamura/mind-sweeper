@@ -556,7 +556,7 @@
   line-height: inherit;
 }
 
-.mind-sweeper-node[data-kind="code"] .mind-sweeper-block-mirror {
+.mind-sweeper-block-mirror.is-code {
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
 }
@@ -568,7 +568,7 @@
   line-height: inherit;
 }
 
-.mind-sweeper-root .mind-sweeper-node[data-kind="code"] textarea.mind-sweeper-block-field {
+.mind-sweeper-root textarea.mind-sweeper-block-field.is-code {
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
 }

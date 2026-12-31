@@ -237,7 +237,7 @@ export class MindMap implements MapPort {
 
     if (resume) {
       const node = nodeAt(this.editor.root, resume.path);
-      if (node && (resume.kind === "block") === isMultiline(node)) p.input.start(node, resume.kind, resume.text, true);
+      if (node && resume.multiline === isMultiline(node)) p.input.start(node, resume.kind, resume.text, true);
     }
   }
 

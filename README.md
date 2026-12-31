@@ -205,7 +205,7 @@ From version 0.2.0, Mind Sweeper also works in Obsidian's mobile app. Almost eve
 
 - "Undo" and "Redo" are next to the pencil. The arrow keys and other keys also work if you connect a keyboard.
 - On a phone, the top bar has only search, fit to view and "Open as Markdown". The rest (presentation mode, expand all, collapse all and more) is in the three-dot menu.
-- To add a note or a file, open the file list, hold the file, and carry it to the map. On a phone, rest the finger for a moment on the dimmed part beside the file list, and the list closes.
+- To add a note or a file on a tablet, open the file list beside the map, hold the file, and carry it to the map.
 - Exporting as a picture and dropping files from outside Obsidian work on desktop only for now.
 
 The same list is in "Controls": in the three-dot menu on a phone, and behind the "?" button on a tablet.

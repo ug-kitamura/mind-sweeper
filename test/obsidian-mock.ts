@@ -195,7 +195,7 @@ const EMBEDDED = "埋め込み先の中身";
 const MD_LINK = /(!?)\[((?:[^[\]]|\[[^[\]]*\])*)\]\((?:&lt;(.+?)&gt;|((?:[^() \t]|\([^() \t]*\))+))(?:[ \t]+"[^"]*")?\)/g;
 
 /**
- * An embed draws the content of its target, as in Obsidian. Links to an outside address in the form [text](https://…) stay text.
+ * An embed draws the content of its target, as in Obsidian.
  * Inline code and escaped characters are put aside first (numbers between private-use characters) and put back at the end.
  */
 function inline(s: string): string {
@@ -211,9 +211,11 @@ function inline(s: string): string {
     .replace(/(!?)\[\[((?:(?!\[\[|\]\]|\|).)+)(?:\|((?:(?!\[\[|\]\]).)*))?\]\]/g, (_m, embed: string, target: string, text?: string) =>
       embed ? `<span class="internal-embed" src="${target}">${EMBEDDED}</span>` : `<a class="internal-link" data-href="${target}">${text ?? target}</a>`,
     )
-    .replace(MD_LINK, (whole: string, embed: string, text: string, spaced?: string, plain?: string) => {
+    .replace(MD_LINK, (_whole: string, embed: string, text: string, spaced?: string, plain?: string) => {
       const path = spaced ?? plain!;
-      if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return embed ? `<img src="${path}" alt="${text}">` : whole;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(path)) {
+        return embed ? `<img src="${path}" alt="${text}">` : `<a class="external-link" href="${path}" target="_blank" rel="noopener">${text}</a>`;
+      }
       if (embed) return `<span class="internal-embed" src="${path}">${EMBEDDED}</span>`;
       return `<a class="internal-link" data-href="${decodeURIComponent(path)}">${text}</a>`;
     })

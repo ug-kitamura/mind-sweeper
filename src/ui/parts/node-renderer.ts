@@ -286,9 +286,11 @@ export class NodeRenderer implements NodesPort {
       view.kind = node.kind;
       view.unmeasured = true;
       view.titleEl.textContent = "";
-      // Image and video embeds are removed from the text and shown after it as thumbnails
+      // Image and video embeds are removed from the text and shown below it as thumbnails
       const media = this.to.thumbs.mediaOf(node);
       view.hasMedia = media.items.length > 0;
+      // The thumbnails of a table and a quote are inside it
+      el.toggleAttribute("data-media", view.hasMedia && !block);
       this.to.thumbs.draw(view.mediaEl, block ? [] : media.items);
       // A comment would disappear if rendered, so it is shown dimmed as plain text
       const comment = node.kind === "comment";
@@ -310,7 +312,7 @@ export class NodeRenderer implements NodesPort {
       } else if (comment) {
         titleEl.textContent = media.rest;
       } else if (block) {
-        // In tables and quotes, bare addresses and embeds of other files become links, and embed placeholders are swapped for thumbnails. Code is left as it is
+        // In tables and quotes, bare addresses and embeds of other files become links, and the thumbnails go where the embed placeholders say. Code is left as it is
         const shown =
           node.kind === "code" ? node.text : mapProseLines(media.rest, (line) => autolink(embedsToLinks(markComments(line, comments))));
         view.dispose = this.render(shown, view, media.items.length || comments.length ? finish : undefined);

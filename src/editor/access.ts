@@ -58,6 +58,6 @@ export interface InputSession {
     id: number,
     input: { shown: string; text: string; commit: boolean; explicit: boolean },
   ): { rename: string | null; failure: Failure | null };
-  /** Hands over what was typed in the field of code, a quote or a table. */
-  finishBlock(id: number, input: { text: string; commit: boolean }): void;
+  /** Hands over what was typed in a field of several lines. failure as above. */
+  finishBlock(id: number, input: { text: string; commit: boolean; explicit?: boolean }): { failure: Failure | null };
 }

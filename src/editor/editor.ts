@@ -4,11 +4,16 @@
  */
 import { hasIcon, toggleIcon } from "../domain/icons";
 import {
+  blockKind,
+  completeTable,
   hasMark,
+  isBareBlock,
+  linePrefix,
   Mark,
   normalizeBlock,
   normalizeTitle,
   parseClipboard,
+  parseLine,
   serializeMarkdown,
   serializeNodes,
   toggleMark,
@@ -16,7 +21,7 @@ import {
 import { isSamePlace } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { selectionAfterRemoval } from "../domain/selection";
-import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, MapNode, NodeKind, relink, walk, Zone } from "../domain/tree";
+import { cloneTree, indexNodes, isAncestorOrSelf, isBlock, isListItem, isMultiline, MapNode, NodeKind, relink, walk, Zone } from "../domain/tree";
 import type { EditorReader, HeadingFold, InputSession } from "./access";
 import type { MapView } from "./history";
 import { ActionName } from "./input-rules";
@@ -380,33 +385,58 @@ export class Editor extends EditorState implements EditorReader, InputSession {
       return { rename: input.commit && text && text !== node.text ? text : null, failure: null };
     }
     const plan = planLine(node, input.shown, input.text, input.explicit, draft !== null);
-    const apply = (): boolean | void => {
+    const apply = (): boolean => {
       if (plan.literal) node.text = plan.text;
       else if (!ops.applyLine(this.doc.root, node, plan.line)) return false;
-      for (let p = node.parent; p; p = p.parent) p.collapsed = false;
+      return true;
     };
-    let failure: Failure | null = null;
-    if (draft) {
-      // With no content that can stay, the new node is dropped as if it never existed
-      if (input.commit && plan.filled && apply() !== false) {
-        relink(this.doc.root);
-        this.commit(draft.snapshot, id);
-      } else {
-        this.restore(draft.snapshot);
-        this.emit({ tree: true, restored: true });
-        if (input.commit && plan.filled) failure = "cannotPlace";
-      }
-    } else if (input.commit && plan.filled && plan.changed) {
-      if (!this.mutate(apply, id)) failure = "cannotPlace";
-    }
-    return { rename: null, failure };
+    return { rename: null, failure: this.land(node, draft, input.commit && plan.filled, plan.changed, apply) };
   }
 
-  /** Ends the input of code, a quote or a table. The content without surrounding blank lines is written if it is non-empty and changed. */
-  finishBlock(id: number, input: { text: string; commit: boolean }): void {
+  /**
+   * Ends the input of several lines: that of code, a quote, a table or a comment, or that of another node into which the marker of one was typed.
+   * The content without surrounding blank lines is written if it is non-empty and changed. A table without its delimiter row gets one.
+   * explicit is false when the edit was left without committing it: then a block of which only the marker was typed is dropped.
+   */
+  finishBlock(id: number, input: { text: string; commit: boolean; explicit?: boolean }): { failure: Failure | null } {
     this.settleInput("finishBlock");
+    const { commit, explicit = true } = input;
     const node = this.nodes.get(id);
+    if (!node?.parent) return { failure: null };
     const text = normalizeBlock(input.text);
-    if (node && input.commit && text && text !== node.text) this.mutate(() => void (node.text = text));
+    const own = isMultiline(node);
+    const kind = blockKind(text);
+    const written = commit && text !== "" && (own || explicit || !isBareBlock(text));
+    if (!kind && !text.includes("\n") && (own ? parseLine(text).kind === "heading" : true)) {
+      // One ordinary line: it is read like that of the one-line input. An item keeps the marker that was dropped when the block was opened
+      const shown = own ? text : linePrefix(node) + node.text;
+      const line = isListItem(node) ? linePrefix(node) + text : text;
+      return { failure: this.finishLine(id, { shown, text: line, commit: written || (commit && text === ""), explicit }).failure };
+    }
+    const draft = this.draft?.id === id ? this.draft : null;
+    this.draft = null;
+    const body = completeTable(text);
+    // Lines that are no block by themselves are written apart from what is around them, and read again as what they are
+    const line = { ...parseLine(""), kind: kind ?? (own ? node.kind : "quote"), text: body };
+    const apply = () => (own ? ((node.text = body), true) : ops.applyLine(this.doc.root, node, line));
+    return { failure: this.land(node, draft, written, !own || body !== node.text, apply) };
+  }
+
+  /** Writes what was typed into the node. A new node (draft) with no content that can stay is dropped as if it never existed. Returns why it could not be placed and was reverted. */
+  private land(node: MapNode, draft: EditorState["draft"], filled: boolean, changed: boolean, apply: () => boolean): Failure | null {
+    const applyAndOpen = (): boolean => {
+      if (!apply()) return false;
+      for (let p = node.parent; p; p = p.parent) p.collapsed = false;
+      return true;
+    };
+    if (!draft) return filled && changed && !this.mutate(applyAndOpen, node.id) ? "cannotPlace" : null;
+    if (filled && applyAndOpen()) {
+      relink(this.doc.root);
+      this.commit(draft.snapshot, node.id);
+      return null;
+    }
+    this.restore(draft.snapshot);
+    this.emit({ tree: true, restored: true });
+    return filled ? "cannotPlace" : null;
   }
 }

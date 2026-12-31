@@ -154,15 +154,15 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 
 ### Images and videos
 
-- An image or video written in a node (`![[figure.png]]`) is shown as a small thumbnail. Click it to see it large; `←` `→` switch to the previous and next image, and `Ctrl+wheel` changes the size.
-- A YouTube video written with a `!` in front (`![](https://www.youtube.com/watch?v=…)`) is shown as a thumbnail too. Click it, then ▶, to play it. If YouTube does not allow a video to be played there, it opens in your browser instead.
+- An image or video written in a node (`![[figure.png]]`) is shown as a small thumbnail below the text of the node. Click it to see it large; `←` `→` switch to the previous and next image, and `Ctrl+wheel` changes the size.
+- When you write the address of a YouTube video in a node, as it is or as a link (`[text](https://www.youtube.com/watch?v=…)`), a thumbnail of the video is shown below it. Click it, then ▶, to play it. `Ctrl+wheel` changes the size while it plays, too. If YouTube does not allow a video to be played there, it opens in your browser instead.
 - Drop an image or video file from your computer onto a node to copy it into the same folder as the note (or the folder chosen in the setting "Location for imported images and videos") and add it to the map, as a child of that node or just above it in the same way. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
 - Files that are not images or videos (such as PDFs) can be dropped or pasted in the same way: the file is copied into the same folder as the note, and a node with a link to it (`[[paper.pdf]]`) is added.
 - A file that is already in the vault is not copied. The node points to that file as it is.
 
 ### Code, quotes and tables
 
-A code block, a quote or a table becomes one node as a whole, and a table is shown as a table. `F2` edits it as Markdown; `Enter` confirms and `Alt+Enter` inserts a new line. Tall ones are shown only partway. `→`, or a click on the mark at the bottom, shows the whole.
+A code block, a quote or a table becomes one node as a whole, and a table is shown as a table. `F2` edits it as Markdown; `Enter` confirms and `Alt+Enter` inserts a new line. To write a new one, add a node and type ` ``` ` for code, `>` for a quote or `|` for a table at the start of the line: the input then takes several lines. The closing ` ``` ` of code is added for you, and so is the `| --- | --- |` line of a table when you leave it out. Tall ones are shown only partway. `→`, or a click on the mark at the bottom, shows the whole.
 
 <img src="assets/blocks.png" alt="One map with a table cut partway with a mark at the bottom that shows the whole, a quote shown whole, and a code block shown whole, each as one node" width="946">
 
@@ -172,7 +172,7 @@ A comment cannot have children, formatting (such as bold) or icons (a bullet who
 
 ### Showing it to others (presentation mode)
 
-Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. Tall code, quotes and tables open and close with a click, like a node with children: the first click selects, the next ones show the whole or cut it again. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
+Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, fit the view (`F5`), search, and enlarge images. Tall code, quotes and tables open and close with a click, like a node with children: the first click selects, the next ones show the whole or cut it again. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
 
 ### Exporting as a picture (PNG, PDF)
 
@@ -181,7 +181,7 @@ Right-click a node and choose "Export branch (PNG)" or "Export branch (PDF)" to 
 ### The view of the whole map
 
 - Buttons at the top right of the map (from the left): Search / Presentation mode / Expand all / Collapse all / Fit to view / Open as Markdown / Keyboard shortcuts
-- "Fit to view" sets the size at which the whole map just fits. Small maps are enlarged (up to 250%) and large maps are shrunk (down to 20%).
+- "Fit to view" (`F5`) sets the size at which the whole map just fits. Small maps are enlarged (up to 250%) and large maps are shrunk (down to 20%).
 - Drag an empty area or use the wheel to move the view, and `Ctrl+wheel` to zoom.
 - The mouse's "back" and "forward" buttons work as Obsidian's "back" and "forward". You can return from a note opened through a link to the note you came from (`Ctrl+Alt+←` works too).
 - The folded state, and the zoom, position and selected node, are remembered per note. The next time you open the note, it opens with the same view.
@@ -235,6 +235,7 @@ Click the "?" button at the top right of the map to see the same list in the mid
 | `Ctrl+L` | Toggle the checkbox |
 | `Ctrl+B` / `Ctrl+I` | Bold / italic |
 | `Ctrl+F` | Search |
+| `F5` | Fit to view |
 | Menu key / `Shift+F10` | Menu of the selected node |
 
 Keys while editing:
@@ -289,7 +290,7 @@ The detailed rules (such as the cases in which a kind is changed automatically) 
 
 ## Files and network use
 
-- This plugin does not send the content of your notes or any usage data anywhere. The only network access happens when a note embeds an image or video at an outside address, like `![](https://…)`. In that case the image or video is loaded from that address to show it on the map (and once more when you export the map). For a YouTube video embedded this way, only the picture of the video is loaded from YouTube when the map shows it, and again in a larger size when you click it. YouTube's player is loaded only when you press ▶ in the enlarged view.
+- This plugin does not send the content of your notes or any usage data anywhere. Network access happens only in two cases. When a note embeds an image or video at an outside address, like `![](https://…)`, it is loaded from that address to show it on the map (and once more when you export the map). When the address of a YouTube video is written in a note, as it is, as a link or as an embed, the picture of the video is loaded from YouTube when the map shows it (and once more when you export the map), and in a larger size when you click it. YouTube's player is loaded only when you press ▶ in the enlarged view.
 - Files outside the vault are read only when you drop or paste an outside file (an image, a video or any other file) onto the map. The file is copied into the same folder as the note, or, for an image or a video, into the folder chosen in the setting "Location for imported images and videos".
 - Files are written outside the vault only when you set "Export location" to "Ask every time" and choose a place outside the vault.
 - Copy, cut and paste read and write the clipboard.

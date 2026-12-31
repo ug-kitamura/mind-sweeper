@@ -556,7 +556,7 @@
   line-height: inherit;
 }
 
-.mind-sweeper-node[data-kind="code"] .mind-sweeper-block-mirror {
+.mind-sweeper-block-mirror.is-code {
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
 }
@@ -568,7 +568,7 @@
   line-height: inherit;
 }
 
-.mind-sweeper-root .mind-sweeper-node[data-kind="code"] textarea.mind-sweeper-block-field {
+.mind-sweeper-root textarea.mind-sweeper-block-field.is-code {
   font-family: var(--font-monospace, monospace);
   font-size: 0.9em;
 }
@@ -1318,20 +1318,59 @@ button:is(
   pointer-events: none;
 }
 
-/* ---- Image and video thumbnails. Lined up on the same line after the text ---- */
-
-.mind-sweeper-media {
-  flex: none;
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  align-self: center;
-  margin: 2px 0;
-}
+/* ---- Image and video thumbnails. In rows below the text, starting where the text starts ---- */
 
 .mind-sweeper-media:empty,
 .mind-sweeper-node.is-editing > .mind-sweeper-media {
   display: none;
+}
+
+/* Two rows: the label, the check, the icon and the text, and the thumbnails below the text. An empty part takes no column, so the space
+   between the parts is a margin and not a gap, which would be there for empty columns too */
+.mind-sweeper-node[data-media]:not(.is-editing) {
+  display: grid;
+  grid-template-columns: [label] auto [check] auto [icon] auto [text] auto;
+  gap: 0;
+}
+
+.mind-sweeper-node[data-media]:not(.is-editing) > .mind-sweeper-label {
+  grid-area: 1 / label;
+  margin-right: 4px;
+}
+
+.mind-sweeper-node[data-media]:not(.is-editing) > .mind-sweeper-check {
+  grid-area: 1 / check;
+  margin-right: 4px;
+}
+
+.mind-sweeper-node[data-media]:not(.is-editing) > .mind-sweeper-icon {
+  grid-area: 1 / icon;
+  margin-right: 4px;
+}
+
+.mind-sweeper-node[data-media]:not(.is-editing) > .mind-sweeper-title {
+  grid-area: 1 / text;
+}
+
+.mind-sweeper-node[data-media]:not(.is-editing) > .mind-sweeper-media {
+  grid-area: 2 / text;
+}
+
+/* Without a text the thumbnails take its place */
+.mind-sweeper-node[data-media]:not(.is-editing) > .mind-sweeper-title:empty {
+  display: none;
+}
+
+.mind-sweeper-node[data-media]:not(.is-editing) > .mind-sweeper-title:empty + .mind-sweeper-media {
+  grid-row: 1;
+}
+
+/* A row has four at most (node-media.ts). In a narrow cell of a table it wraps earlier */
+.mind-sweeper-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
 }
 
 .mind-sweeper-thumb {
@@ -1364,13 +1403,6 @@ button:is(
 
 .mind-sweeper-thumb[data-kind="youtube"] > img {
   width: 100%;
-}
-
-/* Thumbnails inside tables and quotes go where they were written */
-.mind-sweeper-block .mind-sweeper-thumb {
-  display: inline-flex;
-  vertical-align: middle;
-  margin: 2px 4px 2px 0;
 }
 
 /* The mark for videos and gifs: a ▶ in a small circle */

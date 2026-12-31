@@ -25,11 +25,13 @@ module.exports = async ({ page, browser, errors, watchConsole, url }) => {
       );
       if (!el) return null;
       const r = el.getBoundingClientRect();
+      const text = el.children[3].getBoundingClientRect();
       return {
         x: r.x,
         y: r.y,
         w: r.width,
         h: r.height,
+        textY: el.hasAttribute("data-media") ? text.y + text.height / 2 : null,
         cls: el.className,
         kind: el.dataset.kind,
         label: el.children[0].dataset.label,
@@ -47,7 +49,8 @@ module.exports = async ({ page, browser, errors, watchConsole, url }) => {
   };
   const click = async (title) => {
     const b = await need(title);
-    await page.mouse.click(b.x + Math.min(30, b.w / 2), b.y + b.h / 2);
+    // Thumbnails are below the text, and a click on one opens it
+    await page.mouse.click(b.x + Math.min(30, b.w / 2), b.textY ?? b.y + b.h / 2);
     await settle();
   };
   /** Selects that node. Clicking an already selected node toggles it, so click only if it is not selected. */
@@ -187,7 +190,7 @@ module.exports = async ({ page, browser, errors, watchConsole, url }) => {
   const thumbs = (title) =>
     page.evaluate((t) => {
       const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === t);
-      return [...el.querySelectorAll(":scope > .mind-sweeper-media > .mind-sweeper-thumb")].map((th) => {
+      return [...el.querySelectorAll(":scope > .mind-sweeper-media .mind-sweeper-thumb")].map((th) => {
         const r = th.getBoundingClientRect();
         return {
           kind: th.dataset.kind,

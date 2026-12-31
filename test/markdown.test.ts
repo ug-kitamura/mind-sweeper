@@ -18,7 +18,7 @@ import {
   toggleMarkRange,
 } from "../src/domain/markdown";
 import { findEmbeds, findMedia, mediaKind, mediaName, stripMedia, youtubeVideo } from "../src/domain/media";
-import { autolink, embedText, embedsToLinks, mapProseLines, namedLink } from "../src/domain/links";
+import { autolink, embedText, embedsToLinks, mapProseLines, namedLink, findYouTubeLinks } from "../src/domain/links";
 import { buildPdf, pixelRatioFor } from "../src/ui/widgets/export-image";
 import { EXPORT_TARGETS, exportFolder, exportName } from "../src/domain/names";
 import { NODE_ICONS, hasIcon, splitIcon, toggleIcon } from "../src/domain/icons";
@@ -684,9 +684,49 @@ test("YouTube videos: an embed is read as media, a link and a pasted address are
   assert.deepEqual(findMedia(`話 ![](${address}) と ![講演](<${address}> "題")`).map((r) => [r.kind, r.link, r.alt]), [["youtube", address, ""], ["youtube", address, "講演"]]);
   assert.deepEqual(findMedia(`${address} [話](${address}) \`![](${address})\` \\![](${address}) ![](https://www.youtube.com/@channel)`), []);
   assert.equal(stripMedia(`話 ![](${address}) です`, findMedia(`話 ![](${address}) です`)), "話 です");
-  assert.equal(embedsToLinks(`![](${address})`), `![](${address})`);
+  assert.equal(embedsToLinks(`![](${address})`), `<${address}>`);
   // The text of an embed, without its size
   assert.deepEqual(["", "講演", "講演|300", "300", "講演\\|300", "a|b"].map(embedText), ["", "講演", "講演", "", "講演", "a|b"]);
+});
+
+test("YouTube videos: an embed is shown as a link, with its text or its address", () => {
+  const address = "https://youtu.be/abcdefghijk?t=5";
+  for (const [text, want] of [
+    [`話 ![](${address}) 後`, `話 <${address}> 後`], [`![講演|300](<${address}> "題")`, `[講演](<${address}> "題")`], [`![講演\\|300](${address})`, `[講演](${address})`],
+    [`![300](${address})`, `<${address}>`], [`![[${address}]]`, `<${address}>`], [`必見!![話](${address})`, `必見\\![話](${address})`],
+    ["![](https://example.com/badge)", "![](https://example.com/badge)"], ["![](https://www.youtube.com/@channel)", "![](https://www.youtube.com/@channel)"],
+  ]) assert.equal(embedsToLinks(text), want);
+});
+
+test("YouTube videos: the links to them, with their place and their text", () => {
+  const id = "abcdefghijk";
+  const address = `https://www.youtube.com/watch?v=${id}&t=5`;
+  /** Where each link ends is marked with "^", followed by its name. */
+  const marked = (text: string) => {
+    let out = "";
+    let at = 0;
+    for (const { link, kind, start, end, alt } of findYouTubeLinks(text)) {
+      assert.deepEqual([kind, start, !!youtubeVideo(link)], ["youtube", end, true]);
+      out += text.slice(at, end) + "^" + (alt ?? "") + "^";
+      at = end;
+    }
+    return (out + text.slice(at)).split(address).join("A");
+  };
+  const A = address;
+  for (const [text, want] of [
+    [A, "A^^"], [`話 ${A} の続き`, "話 A^^ の続き"], [`見る（${A}）と、${A}。`, "見る（A^^）と、A^^。"], [`**${A}**, (${A}).`, "**A^^**, (A^^)."],
+    [`<${A}> と <br>${A}`, "<A>^^ と <br>A^^"], [`[講演](${A}) の後`, "[講演](A)^講演^ の後"], [`[**太字** の \\[題\\]](<${A}> "題")`, "[**太字** の \\[題\\]](<A> \"題\")^太字 の [題]^"],
+    [`[a [b] c](${A})`, "[a [b] c](A)^a [b] c^"], [`[](${A})`, "[](A)^^"], [`[![絵](a.png)](${A})`, "[![絵](a.png)](A)^^"], [`[${A}](${A})`, "[A](A)^A^"],
+    [`| [話](${A}) | ${A} |`, "| [話](A)^話^ | A^^ |"], [`\\![話](${A})`, "\\![話](A)^話^"], [`%%c%%${A}<!-- c -->`, "%%c%%A^^<!-- c -->"],
+    [`[話](${A}) ![動画](${A}) ${A}`, "[話](A)^話^ ![動画](A) A^^"],
+  ]) assert.equal(marked(text), want, text);
+  // Not links, or not to a video
+  for (const text of [
+    `![](${A})`, `![[${A}]]`, `[[${A}]]`, `\`${A}\` \`\`[話](${A})\`\``, `%% ${A} %%`, `<!-- [話](${A}) -->`, `\\[話](${A})`, `x${A}`, `<iframe src="${A}"></iframe>`,
+    `[a [b [c]]](${A})`, "https://www.youtube.com/@channel", "[リスト](https://www.youtube.com/playlist?list=PL1234567890)", `https://example.com/?u=${A}`, "https://example.com/youtube.png", "youtu.be/abcdefghijk",
+  ]) assert.deepEqual(findYouTubeLinks(text), [], text);
+  // The address is read as the link of the map reads it
+  assert.equal(findYouTubeLinks(`(https://youtu.be/${id}?t=1m30s)。`)[0].link, `https://youtu.be/${id}?t=1m30s`);
 });
 
 test("Embeds: brackets, white space and inline code are read as Obsidian reads them", () => {

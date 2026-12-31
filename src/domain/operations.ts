@@ -1,4 +1,4 @@
-import { LineInfo, parseMarkdown, serializeMarkdown } from "./markdown";
+import { LineInfo, parseMarkdown, seal, serializeMarkdown } from "./markdown";
 import { borrowMarker, kindForChild, kindForSibling, normalizeKinds, renumberAround, setKind } from "./kinds";
 import {
   MapDoc,
@@ -10,7 +10,6 @@ import {
   freshCopy,
   isAncestorOrSelf,
   isBlock,
-  isMultiline,
   isContainer,
   isListItem,
   levelOf,
@@ -204,12 +203,12 @@ function placeHeading(node: MapNode, level: number): void {
 }
 
 /**
- * Applies one line rewritten by editing to the node. If the marker changed, the kind changes and the place follows.
+ * Applies what was written by editing to the node: one line, or a whole block (its kind and its lines as text). If the marker changed, the kind changes and the place follows.
  * Only this node and its descendants move; the parents of other nodes do not change.
  * Returns false when the result cannot be written as Markdown (the tree is partly changed, so the caller must restore it).
  */
 export function applyLine(root: MapNode, node: MapNode, line: LineInfo): boolean {
-  if (!node.parent || isMultiline(node)) return false;
+  if (!node.parent) return false;
   node.text = line.text;
 
   if (line.kind === "heading") {
@@ -279,12 +278,13 @@ function adoptMoved(oldRoot: MapNode, newRoot: MapNode): void {
 }
 
 /**
- * Replaces the tree with the one re-parsed from the written Markdown.
+ * Replaces the tree with the one re-parsed from the written Markdown. Code and comments left open are closed first, so that they do not take in what follows.
  * From here on, "output the original lines as they are" is judged against the current text.
  * When the written result disagrees with the tree (a text node given text starting with "- ", for example),
  * the shape read as Markdown is taken as the correct one.
  */
 export function settle(doc: MapDoc): MapDoc {
+  seal(doc);
   const next = parseMarkdown(serializeMarkdown(doc), doc.root.text, doc.defaultIndent);
   if (sameTree(doc.root, next.root)) adoptIds(doc.root, next.root);
   else {

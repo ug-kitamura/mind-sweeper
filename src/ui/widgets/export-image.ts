@@ -1,4 +1,4 @@
-import { toCanvas, type CaptureEvent } from "html-to-image";
+import { getFontEmbedCSS, toCanvas, type CaptureEvent } from "html-to-image";
 
 /** Padding around the picture (px). */
 export const EXPORT_PADDING = 24;
@@ -96,6 +96,33 @@ function keepMedia(from: HTMLElement, copy: HTMLElement): void {
   Object.assign(to.style, { width, height, objectFit });
 }
 
+/** The names of MathJax's fonts in a list of fonts. */
+const FORMULA_FONTS = /MJX[\w-]*/g;
+
+/**
+ * The fonts of the formulas in an element, as CSS with the fonts themselves in it. undefined when there is no formula.
+ * MathJax, which draws them in Obsidian, places every character by the measures of its own fonts and cuts what is outside its box
+ * (clip-path): in another font the characters sink, and their lower half is missing. The rules of these fonts are in a style element
+ * that MathJax adds to the page. Style sheets with an address (themes, what they import) are not looked at: nothing is asked of
+ * another place.
+ */
+async function formulaFonts(el: HTMLElement): Promise<string | undefined> {
+  const win = el.ownerDocument.defaultView ?? window;
+  const names = new Set<string>();
+  for (const part of Array.from(el.querySelectorAll("mjx-container *"))) {
+    for (const [name] of win.getComputedStyle(part).fontFamily.matchAll(FORMULA_FONTS)) names.add(name);
+  }
+  if (!names.size) return undefined;
+  // The library embeds what the element it is given uses
+  const user = el.createDiv();
+  user.style.fontFamily = Array.from(names).join(", ");
+  try {
+    return await getFontEmbedCSS(user, { stylesheetFilter: ({ href }) => href === null });
+  } finally {
+    user.remove();
+  }
+}
+
 /** Thrown into the drawing tool to end a reading whose element is not shown any more. */
 class NotShown extends Error {}
 
@@ -115,12 +142,15 @@ export async function renderWorld(
   const look = () => {
     if (!shown()) throw new NotShown();
   };
+  const fontEmbedCSS = await formulaFonts(world);
   const options = (media: boolean) => ({
     width,
     height,
     pixelRatio: pixelRatioFor(width, height),
     backgroundColor: background,
+    // No fonts but those of formulas
     skipFonts: true,
+    fontEmbedCSS,
     // A picture that cannot be read (an outside address whose server does not allow it) is left out alone, not all of them with it
     onImageErrorHandler(this: HTMLElement) {
       this.remove();

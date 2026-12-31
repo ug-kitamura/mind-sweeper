@@ -2,7 +2,7 @@
 // The runner (test/e2e.cjs) makes them once, for the page the areas share, and hands them to each area.
 const assert = require("node:assert/strict");
 
-module.exports = async ({ page, browser, errors, url }) => {
+module.exports = async ({ page, browser, errors, watchConsole, url }) => {
   const open = async (query = "") => {
     await page.goto(url + query);
     await page.waitForFunction(() => window.h && !document.querySelector(".mind-sweeper-root.is-loading"));
@@ -223,7 +223,7 @@ module.exports = async ({ page, browser, errors, url }) => {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true });
     const tp = await context.newPage();
     tp.on("pageerror", (e) => errors.push(String(e)));
-    tp.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    watchConsole(tp);
     const cdp = await context.newCDPSession(tp);
     await tp.goto(url + (device ? "?device=" + device : ""));
     await tp.waitForFunction(() => window.h && !document.querySelector(".mind-sweeper-root.is-loading"));

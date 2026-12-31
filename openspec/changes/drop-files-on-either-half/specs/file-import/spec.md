@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Where file nodes are added
-The node added for a file brought in MUST go, for a drop, at the end of the children of the node when dropped on its right half, and just above the node at the same level when dropped on its left half (the same as a dragged node, `pointer-operations`). On the root both halves MUST mean the end of its children. When dropped where there is no node, and for a paste, it MUST go at the end of the children of the selected node. Several files MUST keep their order in either place. The kind rules are the same as for pasting text (paste in `keyboard-operations`), and the selection after it is the same: the node dropped on. On the right half of a code, quote, table or rule node, and for a paste on one, nothing MUST happen (the file is not copied either). Where a scenario says only that a file is dropped on a node, the right half is meant. While a file is dragged over the map, the color of the target node MUST change (for outside files and for files dragged from inside Obsidian). When the clipboard has both files and text, the files MUST be used. During a presentation, no drop or paste of any file MUST do anything.
+The node added for a file brought in MUST go, for a drop, at the end of the children of the node when dropped on its right half, and just above the node at the same level when dropped on its left half (the same as a dragged node, `pointer-operations`). On the root both halves MUST mean the end of its children. When dropped where there is no node, and for a paste, it MUST go at the end of the children of the selected node. Several files MUST keep their order in either place. At the end of children the kind rules are the same as for pasting text (paste in `keyboard-operations`). Just above a node, the added node MUST have the kind of that node, like a sibling added with a key (a bullet above a bullet, a numbered item above a numbered item, a heading above a heading, text above text; above code, a quote, a table or a rule, what a new node gets there). The selection after it is the same as after a paste: the node dropped on. On the right half of a code, quote, table or rule node, and for a paste on one, nothing MUST happen (the file is not copied either). Where a scenario says only that a file is dropped on a node, the right half is meant. While a file is dragged over the map, the color of the target node MUST change (for outside files and for files dragged from inside Obsidian). When the clipboard has both files and text, the files MUST be used. During a presentation, no drop or paste of any file MUST do anything.
 
 #### Scenario: Drop on the left half
 - **WHEN** `Plan memo.md` is dropped from Obsidian's file list on the left half of the node `- Materials`, a child of `- Project`
@@ -12,6 +12,10 @@ The node added for a file brought in MUST go, for a drop, at the end of the chil
 #### Scenario: Drop several on the left half
 - **WHEN** `diagram.png` and `document.pdf` are dropped together on the left half of `- Materials`
 - **THEN** the nodes `![[diagram.png]]` and `[[document.pdf]]` are added just above `Materials` in this order, and one `Ctrl+Z` removes both
+
+#### Scenario: The kind of a node added above
+- **WHEN** `target.md` is dropped on the left half of `- second` in the top-level list `- first`, `- second`, `- third`
+- **THEN** the list is `- first`, `- [[target]]`, `- second`, `- third`, with no blank line between them
 
 #### Scenario: Drop on the root
 - **WHEN** a file is dropped on the left half of the root

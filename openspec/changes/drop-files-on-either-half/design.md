@@ -10,7 +10,7 @@ The rules for selected nodes set `background-color` only. Raising the weight of 
 
 `FileDrop` never looked at the half: everything was "last child", which was the rule of the spec. It now asks the same rules as a dragged node (`pointerZone`, `dropTarget` in `ui/rules/carry.ts`), so that the two cannot drift apart. The one difference is the root: a dragged node cannot go on its left half, but a file dropped there became a child until now, and taking that away would help nobody.
 
-The nodes are added by the same command as a paste, which gets the zone (`Editor.paste`, `ops.pasteNodes`). Several files dropped on the left half keep their order. The kind rules are those of a move and a paste: a text line that lands among the children of a list item becomes an item, under a heading it stays text.
+The nodes are added by the same command as a paste, which gets the zone (`Editor.paste`, `ops.pasteNodes`). Several files dropped on the left half keep their order. The kind is that of the node dropped on, the rule of a sibling added with a key (`kindForSibling`). At first it was the rule of a move and a paste, which keeps text as text wherever that can be written; seen in the real app, a file dropped between two bullets under the root became a line of text without a dot and cut the list in two. A node that is moved had a kind before, which is worth keeping; a file has none.
 
 A drop where there is no node still goes to the end of the children of the selected node.
 

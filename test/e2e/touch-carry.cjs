@@ -475,13 +475,13 @@ module.exports = async ({ step, page, open, settle, need, resetView, withTouch, 
         assert.deepEqual(await marked(), [["資料", "child"]], device);
         await carry("dragover", left);
         assert.equal(await carry("drop", left), true);
-        assert.deepEqual([(await t.state()).text, await marked(), await label()], ["- 目的\n\n[[企画メモ]]\n\n- 資料\n- ほか\n", [], opaque], device);
+        assert.deepEqual([(await t.state()).text, await marked(), await label()], ["- 目的\n- [[企画メモ]]\n- 資料\n- ほか\n", [], opaque], device);
         await t.wait();
         await carry("dragover", start);
         const under = await finger("ほか", 0.7);
         await carry("dragover", under);
         await carry("drop", under);
-        const after = "- 目的\n\n[[企画メモ]]\n\n- 資料\n- ほか\n  - [[企画メモ]]\n";
+        const after = "- 目的\n- [[企画メモ]]\n- 資料\n- ほか\n  - [[企画メモ]]\n";
         assert.equal((await t.state()).text, after, device);
         await t.wait();
         // Obsidian's label cannot be read: the point under the finger chooses

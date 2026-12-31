@@ -17,9 +17,11 @@ export function suggestLinks(app: App, source: string, query: string): LinkSugge
   const files = app.vault.getFiles();
   const text = query.trim();
   const around = { open: source, recent: app.workspace.getLastOpenFiles() };
-  const targets = text ? matchingTargets(files, text, prepareFuzzySearch(text), around) : nearestTargets(files, around);
-  return targets.map((file) => {
+  const targets = text
+    ? matchingTargets(files, text, prepareFuzzySearch(text), around)
+    : nearestTargets(files, around).map((file) => ({ file, matches: [] }));
+  return targets.map(({ file, matches }) => {
     const folder = folderOfFile(file);
-    return { ...rowName(file), note: folder && folder + "/", insert: () => linkTo(app, file, source) };
+    return { ...rowName(file), matches, note: folder && folder + "/", insert: () => linkTo(app, file, source) };
   });
 }

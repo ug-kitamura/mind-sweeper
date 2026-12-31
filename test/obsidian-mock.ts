@@ -352,12 +352,15 @@ export class Setting {}
 export function debounce<T extends (...args: any[]) => any>(fn: T): T {
   return fn;
 }
-/** A simple search that keeps only names containing the typed text. An earlier match scores higher. */
-export function prepareFuzzySearch(query: string): (text: string) => { score: number } | null {
-  const q = query.toLowerCase();
+/** A simple search that keeps only texts containing every typed word, in any order. An earlier match of the first word scores higher. */
+export function prepareFuzzySearch(query: string): (text: string) => { score: number; matches: [number, number][] } | null {
+  const words = query.toLowerCase().split(/\s+/);
   return (text) => {
-    const at = text.toLowerCase().indexOf(q);
-    return at < 0 ? null : { score: -at };
+    const matches = words.map((word): [number, number] => {
+      const at = text.toLowerCase().indexOf(word);
+      return [at, at + word.length];
+    });
+    return matches.some(([at]) => at < 0) ? null : { score: -matches[0][0], matches };
   };
 }
 export function normalizePath(path: string): string {

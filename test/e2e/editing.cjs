@@ -1421,6 +1421,32 @@ module.exports = async ({
     });
   });
 
+  await step("What matches the typed text is bold in the names of the '[[' suggestions, not in the folders", async () => {
+    await withTouch(1200, 900, "", async (t) => {
+      await nearVault(t.page);
+      const typed = async (query) => {
+        await t.page.keyboard.type(query);
+        await t.wait(100);
+        return (await suggestList(t.page)).marked;
+      };
+      assert.ok((await startList(t)) && (await suggestList(t.page)).marked.every((row) => !row.includes("[")));
+      // The case does not count, and the letters stay as the name has them
+      assert.deepEqual(await typed("PLA"), ["[Pla]n Maps/"]);
+      for (let i = 0; i < 3; i++) await t.page.keyboard.press("Backspace");
+      // Two words in separate places, typed in the other order
+      assert.deepEqual(await typed("n pl"), ["[Pl]a[n] Maps/"]);
+      for (let i = 0; i < 4; i++) await t.page.keyboard.press("Backspace");
+      // Only the extension matches
+      assert.deepEqual(await typed("png"), ["figure Maps/", "before Recent/"]);
+      for (let i = 0; i < 3; i++) await t.page.keyboard.press("Backspace");
+      // The folder is compared too, but stays as it is
+      assert.deepEqual(await typed("maps/fig"), ["[fig]ure Maps/"]);
+      // Choosing it writes the whole name
+      await t.page.keyboard.press("Enter");
+      assert.equal(await t.page.evaluate(() => document.querySelector(".mind-sweeper-field").textContent), "- item![[figure.png]]");
+    });
+  });
+
   await step("Moving the mouse over the '[[' suggestions chooses the row under it; a list that scrolls or changes under a mouse that stands still does not", async () => {
     await withTouch(1200, 900, "", async (t) => {
       await nearVault(t.page);

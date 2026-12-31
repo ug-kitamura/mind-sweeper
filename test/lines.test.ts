@@ -92,6 +92,42 @@ test("the lines follow the tree after a change, without the file being read agai
   assert.deepEqual([0, 2, 4, 6].map((line) => ed.nodeAtLine(line)?.text), ["B", "b", "A", "a"]);
 });
 
+test("the line of a node, and null for the root, which is not written", () => {
+  const { ed, find } = open(NOTE);
+  assert.deepEqual([find("Plan"), find("Notes"), find("Notes", 1), find("Later")].map((n) => ed.lineOf(n)), [4, 9, 20, 29]);
+  assert.equal(ed.lineOf(ed.root), null);
+});
+
+test("the node that stands for a line: nothing is unfolded, so inside a fold it is the topmost folded ancestor", () => {
+  const { ed, find } = open("# A\n\n## B\n\n- b\n  - c\n\n# D\n\n- d\n");
+  ed.select([find("d").id]);
+  const at = (line: number) => ed.shownNodeAtLine(line).text;
+  assert.deepEqual([0, 2, 4, 5, 6, 7, 9].map(at), ["A", "B", "b", "c", "c", "D", "d"]);
+  ed.toggleFold(find("b"));
+  assert.deepEqual([4, 5].map(at), ["b", "b"]);
+  ed.toggleFold(find("A"));
+  assert.deepEqual([0, 2, 4, 5, 7].map(at), ["A", "A", "A", "A", "D"]);
+  assert.deepEqual([find("A").collapsed, find("B").collapsed, find("b").collapsed], [true, false, true]);
+  // Folding selects nothing: d was selected all along
+  assert.equal(ed.selected.text, "d");
+});
+
+test("the node that stands for a line: a selected root stays while no node starts above the line", () => {
+  const plain = open("# A\n\n- a\n");
+  assert.equal(plain.ed.shownNodeAtLine(0), plain.ed.root);
+  assert.equal(plain.ed.shownNodeAtLine(1), plain.find("A"));
+  plain.ed.select([plain.find("a").id]);
+  assert.equal(plain.ed.shownNodeAtLine(0), plain.find("A"));
+  // With front matter: its lines, the blank line below it, and the first node
+  const { ed, find } = open("---\nk: v\n---\n\n# A\n\n- a\n");
+  assert.deepEqual([0, 2, 3, 4].map((line) => ed.shownNodeAtLine(line)), [ed.root, ed.root, ed.root, ed.root]);
+  assert.equal(ed.shownNodeAtLine(5), find("A"));
+  ed.select([find("a").id]);
+  assert.deepEqual([0, 3, 4].map((line) => ed.shownNodeAtLine(line)), [ed.root, ed.root, find("A")]);
+  const empty = open("");
+  assert.equal(empty.ed.shownNodeAtLine(0), empty.ed.root);
+});
+
 test("the node for a line: the last node that starts at or before it, none in the front matter", () => {
   const { ed, find } = open(NOTE);
   assert.equal(ed.nodeAtLine(0), null);

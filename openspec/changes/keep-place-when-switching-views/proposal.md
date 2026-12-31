@@ -17,7 +17,9 @@ Decided with the author on 2027-01-01, one question at a time:
 Chosen by the AI and told to the author:
 
 - Every way of switching carries the place (the ribbon button, the command, the button in the header of a note, the menus, "Open as Markdown" on the map). No setting is added.
-- With the root selected, the note opens at its top without a highlight, as today. A line before the first node (the properties) selects the root.
+- With the root selected, the note opens at its top without a highlight, as today, and coming straight back keeps the root. A line before the first node (the properties) selects the root.
+- With the cursor out of sight, a blank line at the top of the pane gives the node below it, not the one that has scrolled away above it.
+- The reading view cannot scroll the last lines of a note to the top. After a switch to such a line, coming straight back still gives its node.
 - The map shows the node by the selection only; the orange of a jump from the outline is not painted.
 - With several nodes selected, the node the selection was last moved to decides.
 - A switch with no place to carry stays as today: a note opened as a map from the file list while another note is in the pane, a restored pane, going back in history.
@@ -30,11 +32,11 @@ None.
 
 ### Modified Capabilities
 
-- `obsidian-integration`: new requirements "The note opens at the selected node", "The map selects the node of the current line of the note", "The current line of a note", "Switching leaves the folds alone", "View of the map after switching from the note"; "Saving the view state" names the new exception.
+- `obsidian-integration`: new requirements "The note opens at the selected node", "The map selects the node of the current line of the note", "The current line of a note", "Straight back from the end of a note in the reading view", "The current line is read without relying on Obsidian's internals", "Switching leaves the folds alone", "View of the map after switching from the note"; "Saving the view state" names the new exception.
 
 ## Impact
 
-- `src/obsidian/plugin.ts` (both switches), a new `src/obsidian/note-place.ts` (the current line of a note), `src/obsidian/view.ts`, `src/ui/mind-map.ts`, `src/ui/parts/commands.ts`, `src/editor/state.ts` (the line of a node, the shown node of a line).
+- `src/obsidian/plugin.ts` (both switches), a new `src/obsidian/note-places.ts` (the current line of a note), `src/obsidian/view.ts`, `src/ui/mind-map.ts`, `src/ui/parts/commands.ts`, `src/editor/state.ts` (the line of a node, the shown node of a line).
 - `test/obsidian-mock.ts` and `test/harness.ts` (a note pane with a cursor, a scroll position and a mode), unit tests, interaction tests.
 - `README.md`, `README.ja.md` (one sentence), `docs/design-notes.md`, `docs/verification.md`.
 - No stored data changes. Nothing is added to the build.

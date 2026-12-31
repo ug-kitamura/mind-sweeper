@@ -55,7 +55,7 @@ When a pane that shows a note in the Markdown view is switched to the map, by an
 - **THEN** the map opens with the zoom, position and selection remembered for that note
 
 ### Requirement: The current line of a note
-In the editing view (source mode and live preview) the current line of a note MUST be the line of the cursor while any part of that line is on screen, and otherwise the first line shown at the top of the pane. In the reading view it MUST be the first line shown at the top of the pane. Whether the cursor's line is on screen is not in Obsidian's public API: every part used to find out MUST be looked for first, and when one is missing the line of the cursor MUST be used and no error shown.
+In the editing view (source mode and live preview) the current line of a note MUST be the line of the cursor while any part of that line is on screen, and otherwise the first line with text at the top of the pane. In the reading view it MUST be the first line shown at the top of the pane. A line of which only a sliver is left at the top does not count as shown.
 
 #### Scenario: The cursor on screen
 - **WHEN** the cursor is on a line that is on screen in the editing view
@@ -63,15 +63,33 @@ In the editing view (source mode and live preview) the current line of a note MU
 
 #### Scenario: Scrolled away from the cursor
 - **WHEN** the cursor was left at the top of a long note, the note is scrolled far down with the wheel or a finger, and it is switched to the map
-- **THEN** the node of the first line shown at the top of the pane is selected, not the node of the cursor
+- **THEN** the node of the first line at the top of the pane is selected, not the node of the cursor
 
-#### Scenario: An editor of another shape
-- **WHEN** the editor does not have the parts used to tell whether a line is on screen
-- **THEN** the line of the cursor is the current line and nothing fails
+#### Scenario: A blank line at the top of the pane
+- **WHEN** the cursor is out of sight, and at the top of the pane are a blank line and below it "## Plan"
+- **THEN** "Plan" is selected, not the node that has scrolled away above the blank line
 
 #### Scenario: The reading view
 - **WHEN** a note in the reading view is scrolled so that "## Plan" is the first line shown, and it is switched to the map
 - **THEN** "Plan" is selected
+
+### Requirement: Straight back from the end of a note in the reading view
+In the reading view, a line near the end of a note cannot be scrolled up to the top of the pane. When a switch from the map showed such a line, it MUST stay the current line of the note as long as the note is not scrolled away from its end and its text does not change.
+
+#### Scenario: A short note
+- **WHEN** a note that fits the pane is switched from the map to the reading view with "Buy milk", its last item, selected, and switched straight back
+- **THEN** "Buy milk" is selected at the same place of the pane, at the same zoom
+
+#### Scenario: Scrolled up in between
+- **WHEN** the reading view shows the last item of a long note after a switch, the note is scrolled up until "## Plan" is the first line shown, and it is switched to the map
+- **THEN** "Plan" is selected
+
+### Requirement: The current line is read without relying on Obsidian's internals
+Whether the cursor's line is on screen, and whether the reading view is at its end, is not in Obsidian's public API. Every part used to find out MUST be looked for before it is used. When one is missing, the line of the cursor MUST be used in the editing view and the first line shown in the reading view, and no error MUST be shown. When a note is in a tab that is not in front, its reading view has no line shown, and the map MUST open as `Saving the view state` says.
+
+#### Scenario: An editor of another shape
+- **WHEN** the editor does not have the parts used to tell whether a line is on screen
+- **THEN** the line of the cursor is the current line and nothing fails
 
 ### Requirement: Switching leaves the folds alone
 Switching a pane between the map and the Markdown view MUST NOT fold or unfold any node, and MUST NOT change whether a tall code block, quote or table is shown in full. When the node of the current line is inside a folded branch, the map MUST select the nearest ancestor that is shown (the topmost folded one) instead. The selection made by a switch MUST NOT be a step of undo, and the file MUST NOT change.
@@ -85,7 +103,7 @@ Switching a pane between the map and the Markdown view MUST NOT fold or unfold a
 - **THEN** "Plan" is selected, and "Plan" and "Steps" are still folded
 
 ### Requirement: View of the map after switching from the note
-When a switch from the note selects the node of the remembered view state, the remembered zoom and position MUST be restored unchanged. The first line of the note stands for the root too: a remembered root MUST stay selected there. Another node MUST be selected and centered at the remembered zoom, or, when nothing is remembered, selected in the first view of a note with nothing centered. The orange of a jump MUST NOT be painted.
+When a switch from the note selects the node of the remembered view state, the remembered zoom and position MUST be restored unchanged. A root that was selected MUST stay selected while the current line is not below the first node. Another node MUST be selected and centered at the remembered zoom, or, when nothing is remembered, selected in the first view of a note with nothing centered. The orange of a jump MUST NOT be painted. The new selection MUST be remembered.
 
 #### Scenario: To the note and straight back
 - **WHEN** the map is zoomed in with "Buy milk" selected near a corner of the pane, switched to the Markdown view and switched back without moving in the note
@@ -95,13 +113,17 @@ When a switch from the note selects the node of the remembered view state, the r
 - **WHEN** the root is selected, the map is switched to the Markdown view of a note whose first line is a heading, and switched back without moving in the note
 - **THEN** the root is selected and the map is where it was
 
+#### Scenario: Back from the root, with properties
+- **WHEN** the root is selected, the map is switched to the Markdown view of a note with properties, where the cursor is in the properties or on the first line below them, and switched back
+- **THEN** the root is selected and the map is where it was
+
 #### Scenario: Another node
 - **WHEN** the map is switched to the Markdown view with "Buy milk" selected, the cursor is put on the line of "Call the bank" in another section, and the note is switched back
 - **THEN** "Call the bank" is selected at the center of the pane, at the zoom the map had before, and its text is not orange
 
 #### Scenario: A note that was never a map
 - **WHEN** a note that has never been opened as a map is switched to the map with the cursor on the line of "Buy milk"
-- **THEN** the whole map is fitted and "Buy milk" is selected
+- **THEN** the whole map is fitted and "Buy milk" is selected, and that is what the note opens with the next time
 
 #### Scenario: A note that was never a map, on a phone
 - **WHEN** on a phone a large note that has never been opened as a map is switched to the map with the cursor on the line of "Buy milk"

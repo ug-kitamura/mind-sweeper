@@ -13,7 +13,7 @@ import { applyFolds, foldForFirstOpening, foldedPaths } from "../domain/folds";
 import { KindChange, kindChanges } from "../domain/kinds";
 import { displaced, parentIds } from "../domain/placement";
 import { isCommentOnly, nodeLines, parseMarkdown, serializeMarkdown } from "../domain/markdown";
-import { nodeAt, verticalNeighbour } from "../domain/navigation";
+import { nodeAt, outsideFolds, verticalNeighbour } from "../domain/navigation";
 import * as ops from "../domain/operations";
 import { extendSelection, keptSelection, rangeSelection, selectedTops, toggleSelection } from "../domain/selection";
 import {
@@ -159,12 +159,26 @@ export abstract class EditorState {
     return found === null ? null : (this.nodes.get(found) ?? null);
   }
 
+  /**
+   * The node that stands for a line of that file while nothing is unfolded: the node written there, or the topmost folded ancestor that
+   * hides it. The root before the first node. A selected root also stays while no node starts above the line: it has no line of its own,
+   * and a note left with the root selected opens at its top.
+   */
+  shownNodeAtLine(line: number): ReadonlyNode {
+    if (!this.current.parent && !this.nodeAtLine(line - 1)) return this.doc.root;
+    return outsideFolds(this.nodeAtLine(line) ?? this.doc.root);
+  }
+
+  /** The first line of a node in the file as `text()` gives it (0-based). null for the root, which is not written in the file. */
+  lineOf(ref: NodeRef): number | null {
+    return this.lines().find(([id]) => id === ref.id)?.[1] ?? null;
+  }
+
   /** The first line of the heading a node is under (its own when it is a heading). null when it is under none. */
   headingLine(ref: NodeRef): number | null {
     let node = this.nodes.get(ref.id) ?? null;
     while (node && (node.kind !== "heading" || !node.parent)) node = node.parent;
-    const id = node?.id;
-    return this.lines().find((entry) => entry[0] === id)?.[1] ?? null;
+    return node && this.lineOf(node);
   }
 
   protected lines(): [id: number, line: number][] {
@@ -245,10 +259,8 @@ export abstract class EditorState {
     if (opts.reset) this.pickedIds = [];
     if (opts.reset || !this.nodes.has(this.selId)) this.selId = next.root.id;
     if (opts.reset && opts.selectedPath) {
-      // The node selected last time. If it is inside a fold, use the topmost folded ancestor
-      let node = nodeAt(next.root, opts.selectedPath) ?? next.root;
-      for (let n = node.parent; n; n = n.parent) if (n.collapsed) node = n;
-      this.selId = node.id;
+      // The node selected last time, or what stands for it when it is inside a fold
+      this.selId = outsideFolds(nodeAt(next.root, opts.selectedPath) ?? next.root).id;
     }
     if (this.viewOnly) this.markHidden();
     this.emit({ tree: true });

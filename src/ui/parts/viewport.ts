@@ -132,6 +132,11 @@ export class Viewport implements ViewportPort {
     if (this.viewKey === null) this.viewKey = this.currentViewKey();
   }
 
+  reportFirstView(): void {
+    // No view has this key, so the first one after the layout is a change
+    this.viewKey ??= "";
+  }
+
   private currentViewKey(): string {
     return `${this.scale}|${this.tx}|${this.ty}|${this.stage.editor.selectedId}`;
   }

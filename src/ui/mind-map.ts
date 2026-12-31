@@ -67,6 +67,8 @@ export class MindMap implements MapPort {
   private stage: Stage;
   private parts: Wiring;
   private help: HelpDialog;
+  /** Whether the open note came with a view to go back to (its zoom and position from the last time). */
+  private hasView = false;
 
   constructor(container: HTMLElement, host: MapHost, options: MapOptions) {
     this.editor = new Editor((change) => this.onEditorChange(change));
@@ -229,6 +231,7 @@ export class MindMap implements MapPort {
       selectedPath: opts.view?.selected,
       history: opts.history,
     });
+    if (reset) this.hasView = !!opts.view && !foldedBySize;
     if (foldedBySize) {
       // A large note opened for the first time: the remembered position, if any, was a point of the unfolded map
       p.viewport.reset(null);
@@ -371,6 +374,30 @@ export class MindMap implements MapPort {
     this.parts.commands.jumpTo(node);
     this.parts.finder.markJump(node.id);
     return true;
+  }
+
+  /**
+   * The map gives its pane to the note: the first line (0-based) of the selected node, which the note is to show. null for the root,
+   * which has no line. An input on the root renames the file, so it is left to `destroy()`: the switch names the file by its path.
+   */
+  leaveForNote(): number | null {
+    if (!this.editor.selected.parent) return null;
+    this.editor.settleInput("leaveForNote");
+    return this.editor.lineOf(this.editor.selected);
+  }
+
+  /**
+   * The map took its pane over from the note, which was at this line (0-based). Selects the node that stands for the line, without
+   * unfolding anything. The view stays as it was remembered when that node was selected already; another node is centered, unless the
+   * note is shown for the first time (its first view shows the map as a whole). Such a selection is remembered like one made on the map.
+   */
+  arriveFromNote(line: number): void {
+    const node = this.editor.shownNodeAtLine(line);
+    if (this.stage.destroyed || node.id === this.editor.selectedId) return;
+    this.parts.commands.select(node);
+    this.parts.viewport.reportFirstView();
+    if (this.hasView) this.parts.layout.centerOn(node.id);
+    this.parts.layout.schedule();
   }
 
   /** The first line of the heading the selected node is under (its own when it is a heading). null when it is under none. */

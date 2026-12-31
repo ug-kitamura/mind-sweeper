@@ -118,15 +118,16 @@ function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): bool
 }
 
 /**
- * Adds copies of a list of nodes, in order, as the last children of target (paste). The result is the same as dropping them one by one on the right half.
+ * Adds copies of a list of nodes, in order, as the last children of target (paste) or just above it (files dropped on its left half).
+ * The result is the same as dropping them one by one on that half.
  * Returns the added nodes. null when some node cannot be placed (the tree is partly changed, so the caller must restore it).
  */
-export function pasteNodes(root: MapNode, target: MapNode, nodes: MapNode[]): MapNode[] | null {
-  if (isBlock(target)) return null;
+export function pasteNodes(root: MapNode, target: MapNode, nodes: MapNode[], zone: "before" | "child" = "child"): MapNode[] | null {
+  if (zone === "child" ? isBlock(target) : !target.parent) return null;
   const added: MapNode[] = [];
   for (const source of nodes) {
     const node = freshCopy(source);
-    if (!attach(root, node, target, "child")) return null;
+    if (!attach(root, node, target, zone)) return null;
     added.push(node);
   }
   return added;

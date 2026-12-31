@@ -227,9 +227,9 @@ export class Commands implements CommandsPort {
     return text;
   }
 
-  /** Pastes the clipboard text as the last children of the node. The result is the same as dropping on the right half. */
-  pasteText(text: string, node: ReadonlyNode = this.editor.selected): void {
-    if (this.editor.paste(text, node)) this.to.layout.show(this.editor.selectedId);
+  /** Pastes the clipboard text as the last children of the node, or just above it. The result is the same as dropping on its right or left half. */
+  pasteText(text: string, node: ReadonlyNode = this.editor.selected, zone: "before" | "child" = "child"): void {
+    if (this.editor.paste(text, node, zone)) this.to.layout.show(this.editor.selectedId);
   }
 
   /** Toggles the checkbox. A bullet or numbered item without a checkbox becomes an unchecked task item. */

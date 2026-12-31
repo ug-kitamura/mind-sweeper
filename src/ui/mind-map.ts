@@ -123,7 +123,7 @@ export class MindMap implements MapPort {
     });
     stage.listen("dragover", (e) => p.drop.dragOver(e));
     stage.listen("dragleave", (e) => {
-      if (!stage.root.contains(e.relatedTarget as Node | null)) p.drop.setFileDrop(null);
+      if (!stage.root.contains(e.relatedTarget as Node | null)) p.drop.leave();
     });
     stage.listen("drop", (e) => p.drop.drop(e));
     stage.listen("wheel", (e) => p.viewport.onWheel(e), { passive: false });
@@ -291,7 +291,7 @@ export class MindMap implements MapPort {
       this.parts.pointer.cancel();
       this.parts.keys.stopMenuKey();
       this.editor.clearPicked();
-      this.parts.drop.setFileDrop(null);
+      this.parts.drop.leave();
     }
     this.root.classList.toggle("is-presenting", on);
     this.editor.setReadOnly(on);

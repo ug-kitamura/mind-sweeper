@@ -918,7 +918,7 @@ module.exports = async ({
       data.items.add(new File([new Uint8Array(4)], "大きい.pdf"));
       const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "操作").children[3];
       const r = target.getBoundingClientRect();
-      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.right - 1, clientY: r.y + 4 }));
     });
     const message = () =>
       page.evaluate(() => {

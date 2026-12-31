@@ -1307,6 +1307,18 @@ test("Paste gives the same result as dropping on the right half", () => {
   doc = parseMarkdown(src, "t");
   assert.equal(pasteNodes(doc.root, find(doc, "企画"), parseClipboard("```\ncode\n```")), null);
 
+  // Just above a node, in order: files dropped on its left half. Among the children of an item a line becomes an item, under a heading it stays text
+  const above = (src: string, target: string, text: string) => {
+    const d = parseMarkdown(src, "t");
+    return pasteNodes(d.root, find(d, target), parseClipboard(text), "before") && serializeMarkdown(commit(d));
+  };
+  assert.equal(above("- 親\n  - 子 1\n  - 子 2\n", "子 2", "![[a.png]]\n[[b]]"), "- 親\n  - 子 1\n  - ![[a.png]]\n  - [[b]]\n  - 子 2\n");
+  assert.equal(above("# A\n\n- b\n", "b", "[[c]]"), "# A\n\n[[c]]\n\n- b\n");
+  assert.equal(above("# A\n\n# B\n", "B", "[[c]]"), "# A\n\n# [[c]]\n\n# B\n");
+  assert.equal(above("| a |\n| --- |\n", "| a |", "[[c]]"), "[[c]]\n\n| a |\n| --- |\n");
+  doc = parseMarkdown("- a\n", "t");
+  assert.equal(pasteNodes(doc.root, doc.root, parseClipboard("[[c]]"), "before"), null);
+
   // Pasted nodes get new ids and do not carry over the original lines
   doc = parseMarkdown("- a\n  - b\n", "t");
   const source = [find(doc, "a")];

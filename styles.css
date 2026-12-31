@@ -168,26 +168,27 @@
   font-weight: var(--font-bold, 700);
 }
 
-/* The same color when several are selected (is-picked) */
+/* The same color when several are selected (is-picked). Only `background-color` in the rules of selected nodes: `background` would also
+   clear the picture that colors a drop target below, and files are dragged from the file list while the map does not have the focus */
 .mind-sweeper-node.is-selected,
 .mind-sweeper-node.is-picked {
-  background: var(--mind-sweeper-selected);
+  background-color: var(--mind-sweeper-selected);
 }
 
 /* Without `.mind-sweeper-node`: when the focus comes or goes, the browser would work out the style of every element with that class again,
    not only of the selected ones. The class is written twice to give the rule the weight it needs against the ones around it */
 .mind-sweeper-root:not(:focus-within) .is-selected.is-selected,
 .mind-sweeper-root:not(:focus-within) .is-picked.is-picked {
-  background: var(--background-modifier-hover);
+  background-color: var(--background-modifier-hover);
 }
 
 .mind-sweeper-root .mind-sweeper-root-node.is-selected {
-  background: var(--interactive-accent);
+  background-color: var(--interactive-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 35%, transparent);
 }
 
 .mind-sweeper-root:not(:focus-within) .mind-sweeper-root-node.is-selected {
-  background: var(--interactive-accent);
+  background-color: var(--interactive-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
 }
 
@@ -688,6 +689,14 @@ textarea.mind-sweeper-block-field:focus {
   max-width: calc(180px / var(--mind-sweeper-label-scale, 1));
   transform-origin: 0 0;
   background: color-mix(in srgb, var(--background-secondary) 60%, transparent);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+/* The label Obsidian draws above the finger while a file is dragged, as long as it is over the map (parts/file-drop.ts). It is opaque
+   and lies on the node that will take the drop, so it is made see-through like the one above */
+.mind-sweeper-file-label.mind-sweeper-file-label {
+  background-color: color-mix(in srgb, var(--drag-ghost-background, #000) 60%, transparent);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }

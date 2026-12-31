@@ -5,7 +5,7 @@ import type { MapHost } from "../ui/ports/host";
 import type { HostCommand } from "../ui/rules/commands";
 import type { PaneChrome } from "./chrome";
 import { currentDevice, isMac } from "./device";
-import { draggedLinks, importFiles } from "./file-import";
+import { draggedLabel, draggedLinks, importFiles } from "./file-import";
 import { suggestLinks } from "./link-suggestions";
 import { MenuContext, showEditMenu, showMapMenu, showNodeMenu } from "./menus";
 import { folderOfFile } from "./vault-paths";
@@ -51,6 +51,7 @@ export function createHost(view: MindMapView, owner: ViewOwner, chrome: PaneChro
         return source ? importFiles({ app, source, mediaTo: store.data.importMediaTo, t, show }, files, pasted) : [];
       },
       draggedLinks: (event) => (view.file ? draggedLinks(app, event, view.file) : null),
+      draggedLabel: () => draggedLabel(app),
     },
     menus: {
       showNodeMenu: (node, at) => {

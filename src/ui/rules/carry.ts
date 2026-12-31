@@ -53,6 +53,11 @@ export function dropTarget(dragged: readonly (ReadonlyNode | undefined)[], targe
   return { id: target.id, zone };
 }
 
+/** The drop of files on that half of target. As for a dragged node, but the root takes them on both halves as its children. */
+export function fileDropTarget(target: ReadonlyNode, zone: DropZone): DropTarget | null {
+  return dropTarget([], target, target.parent ? zone : "child");
+}
+
 /** The half of the node under the mouse: at x, on a node with this frame. The middle belongs to the right half, as in `labelHit`. */
 export function pointerZone(x: number, box: { left: number; width: number }): DropZone {
   return x >= box.left + box.width / 2 ? "child" : "before";

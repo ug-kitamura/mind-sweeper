@@ -952,10 +952,10 @@ module.exports = async ({
     await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
     await page.waitForTimeout(200);
     await page.evaluate(() => (window.h.log.created.length = 0));
-    /** Moves files over the node whose title is title (or the background if none). */
-    const drag = (type, title, files) =>
+    /** Moves files over the node whose title is title (or the background if none), on its right half unless half is "left". */
+    const drag = (type, title, files, half = "right") =>
       page.evaluate(
-        async ({ type, title, files }) => {
+        async ({ type, title, files, half }) => {
           const data = new DataTransfer();
           for (const [name, base64] of files) {
             const bytes = base64 ? Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)) : new Uint8Array(4);
@@ -963,13 +963,13 @@ module.exports = async ({
           }
           const node = title === null ? null : [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
           const target = node ? node.children[3] : document.querySelector(".mind-sweeper-root");
-          const r = target.getBoundingClientRect();
-          const init = { dataTransfer: data, bubbles: true, cancelable: true, clientX: node ? r.x + 4 : 40, clientY: node ? r.y + 4 : 300 };
+          const r = (node ?? target).getBoundingClientRect();
+          const init = { dataTransfer: data, bubbles: true, cancelable: true, clientX: node ? (half === "left" ? r.x + 3 : r.right - 3) : 40, clientY: node ? r.y + r.height / 2 : 300 };
           const event = new DragEvent(type, init);
           target.dispatchEvent(event);
           return event.defaultPrevented;
         },
-        { type, title, files: files.map(([name, from]) => [name, from && fs.readFileSync(path.join(__dirname, from)).toString("base64")]) },
+        { type, title, half, files: files.map(([name, from]) => [name, from && fs.readFileSync(path.join(__dirname, from)).toString("base64")]) },
       );
     const created = () => page.evaluate(() => window.h.log.created.slice());
     const added = async (expected) => {
@@ -1033,8 +1033,28 @@ module.exports = async ({
     await page.waitForTimeout(300);
     assert.equal(await text(), before);
     assert.equal((await created()).length, 6);
-    // When nothing happens, no message shows either. For a copy that finishes at once, 'Copying…' was not shown
     assert.equal(await messages(), shown);
+    // The left half: colored at the top, and the files go just above in the order carried. One undo removes them. A table takes them there too
+    assert.equal(await drag("dragover", "ほか", [["前.pdf", null]], "left"), true);
+    let over = (await need("ほか")).cls;
+    assert.ok(over.includes("mind-sweeper-drop-before") && !over.includes("mind-sweeper-drop-child"), over);
+    await drag("dragover", "ほか", [["前.pdf", null]]);
+    over = (await need("ほか")).cls;
+    assert.ok(!over.includes("mind-sweeper-drop-before") && over.includes("mind-sweeper-drop-child"), over);
+    const seen = await messages();
+    await drag("drop", "資料 1.pdf", [["前.pdf", null], ["後.png", "fixtures/diagram.png"]], "left");
+    await added(before.replace("  - [[資料 1.pdf]]", "  - [[前.pdf]]\n  - ![[後.png]]\n  - [[資料 1.pdf]]"));
+    assert.equal(await messages(), seen + 1);
+    assert.equal(await selected(), "資料 1.pdf");
+    await key("Control+z");
+    assert.equal(await text(), before);
+    await drag("dragover", "表中", [["x.pdf", null]], "left");
+    assert.ok((await need("表中")).cls.includes("mind-sweeper-drop-before"));
+    await drag("drop", "表中", [["x.pdf", null]], "left");
+    await added(before.replace("\n| 表 |", "\n[[x.pdf]]\n\n| 表 |"));
+    await key("Control+z");
+    assert.equal(await text(), before);
+    // For a copy that finishes at once, 'Copying…' was not shown
     assert.ok(!(await toasts()).some((t) => t.startsWith("コピーしています")));
     assert.equal(await notices(), 0);
   });
@@ -1101,9 +1121,9 @@ module.exports = async ({
      * fires the events over the node whose title is title (the background if none, the input field for "field"). No browser files are carried.
      * A name ending in / is a folder. If how is getter, it is passed through getDraggable (since Obsidian 1.16.1).
      */
-    const carry = (type, title, draggable, how = "draggable") =>
+    const carry = (type, title, draggable, how = "draggable", half = "right") =>
       page.evaluate(
-        ({ type, title, draggable, how }) => {
+        ({ type, title, draggable, how, half }) => {
           const file = (path) => {
             const name = path.replace(/^.*\//, "");
             if (path.endsWith("/")) return { path, children: [] };
@@ -1117,12 +1137,12 @@ module.exports = async ({
           data.setData("text/plain", "obsidian://open?vault=v&file=x");
           const node = title === null || title === "field" ? null : [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
           const target = title === "field" ? document.querySelector(".mind-sweeper-field") : node ? node.children[3] : document.querySelector(".mind-sweeper-root");
-          const r = target.getBoundingClientRect();
-          const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: node ? r.x + 4 : 40, clientY: node ? r.y + 4 : 300 });
+          const r = (node ?? target).getBoundingClientRect();
+          const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: node ? (half === "left" ? r.x + 3 : r.right - 3) : 40, clientY: node ? r.y + r.height / 2 : 300 });
           target.dispatchEvent(event);
           return event.defaultPrevented;
         },
-        { type, title, draggable, how },
+        { type, title, draggable, how, half },
       );
     const added = async (expected) => {
       await page.waitForFunction((t) => window.h.text() === t, expected, { timeout: 3000 }).catch(() => undefined);
@@ -1164,6 +1184,39 @@ module.exports = async ({
     await carry("dragover", "表中", image);
     assert.ok(!(await need("表中")).cls.includes("mind-sweeper-drop-child"));
     assert.equal(await carry("drop", "表中", image), true);
+    // Both halves, on a node that is not selected and on one that is, while the focus is outside the map (as when dragging from the file list):
+    // the color is really painted, and is gone when the files leave
+    const painted = (title) =>
+      page.evaluate((title) => {
+        const el = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === title);
+        return [el.classList.contains("is-selected"), getComputedStyle(el).backgroundImage.replace(/,.*/, "")];
+      }, title);
+    await select("ほか");
+    await page.evaluate(() => document.activeElement.blur());
+    for (const [title, chosen] of [["資料", false], ["ほか", true]]) {
+      assert.deepEqual(await painted(title), [chosen, "none"]);
+      await carry("dragover", title, image);
+      assert.deepEqual(await painted(title), [chosen, "linear-gradient(to right"]);
+      await carry("dragover", title, image, "draggable", "left");
+      const top = (await painted(title))[1];
+      assert.ok(top.startsWith("linear-gradient(") && !top.includes("to right") && (await need(title)).cls.includes("mind-sweeper-drop-before"));
+      await page.evaluate(() => document.querySelector(".mind-sweeper-root").dispatchEvent(new DragEvent("dragleave", { bubbles: true, relatedTarget: document.body })));
+      assert.deepEqual(await painted(title), [chosen, "none"]);
+    }
+    // The left half: just above, at the same level, in the order carried. The node dropped on is selected. One undo removes them
+    await carry("drop", "企画メモ", { type: "files", files: ["資料.pdf", "wide.jpg"] }, "draggable", "left");
+    await added(before.replace("  - [[企画メモ]]", "  - [[資料.pdf]]\n  - ![[wide.jpg]]\n  - [[企画メモ]]"));
+    assert.equal(await selected(), "企画メモ");
+    await key("Control+z");
+    await added(before);
+    // On the root both halves add a child
+    const root = await page.evaluate(() => document.querySelector(".mind-sweeper-root-node").children[3].textContent.trim());
+    await carry("dragover", root, image, "draggable", "left");
+    assert.ok((await need(root)).cls.includes("mind-sweeper-drop-child"));
+    await carry("drop", root, { type: "file", file: "資料.pdf" }, "draggable", "left");
+    await added(before + "\n[[資料.pdf]]\n");
+    await key("Control+z");
+    await added(before);
     // While presenting, nothing happens
     await page.evaluate(() => window.h.view.setPresenting(true));
     assert.equal(await carry("drop", "資料", image), true);
@@ -1212,7 +1265,7 @@ module.exports = async ({
       }
       const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "資料").children[3];
       const r = target.getBoundingClientRect();
-      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.right - 1, clientY: r.y + 4 }));
     });
     await page.waitForFunction(() => window.h.text().includes("見積"), null, { timeout: 3000 }).catch(() => undefined);
     // The 2 inside the vault are not copied; only the 1 outside is
@@ -1240,7 +1293,7 @@ module.exports = async ({
         for (const name of names) data.items.add(new File([new Uint8Array(4)], name));
         const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim().split("\n")[0] === "資料").children[3];
         const r = target.getBoundingClientRect();
-        target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+        target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.right - 1, clientY: r.y + 4 }));
       }, names);
     const created = () => page.evaluate(() => window.h.log.created.slice());
     const folders = () => page.evaluate(() => window.h.log.folders.slice());
@@ -1294,7 +1347,7 @@ module.exports = async ({
         for (const name of names) data.items.add(new File([new Uint8Array(4)], name));
         const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "資料").children[3];
         const r = target.getBoundingClientRect();
-        target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+        target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.right - 1, clientY: r.y + 4 }));
       }, names);
     // A slow copy: nothing shows at first, and 'Copying…' shows after 0.5 seconds
     await drop(["大きい.pdf"]);

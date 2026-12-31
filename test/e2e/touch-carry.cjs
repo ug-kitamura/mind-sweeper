@@ -426,6 +426,79 @@ module.exports = async ({ step, page, open, settle, need, resetView, withTouch, 
     });
   });
 
+  await step("Phone and tablet: a file dragged from Obsidian's file list is taken; Obsidian's label above the finger chooses the place, and the color shows through it; without a label the finger chooses; a file from outside is not taken", async () => {
+    const NOTE = "- 目的\n- 資料\n- ほか\n";
+    for (const device of ["phone", "tablet"]) {
+      await withTouch(device === "phone" ? 390 : 820, device === "phone" ? 844 : 1180, device, async (t) => {
+        await t.page.evaluate((note) => {
+          window.h.view.setViewData(note, true);
+          // As Obsidian does on mobile: the label is moved after the map has seen the event, centered above the finger
+          const label = document.body.createDiv("drag-ghost");
+          label.textContent = "企画メモ";
+          label.setAttribute("style", "position: fixed; left: 0; top: 0; width: 90px; height: 26px; pointer-events: none");
+          document.head.createEl("style").textContent = ".drag-ghost { background-color: rgb(0, 0, 0); }";
+          window.addEventListener("dragover", (e) => (label.style.translate = `calc(${e.clientX}px - 50%) calc(${e.clientY - 20}px - 100%)`));
+          const file = Object.assign(new window.h.TFile(), { path: "企画メモ.md", name: "企画メモ.md", basename: "企画メモ", extension: "md" });
+          window.h.app.dragManager = { draggable: { type: "file", file }, ghostEl: label };
+          window.carryFile = (type, x, y, outside) => {
+            const data = new DataTransfer();
+            if (outside) data.items.add(new File([new Uint8Array(4)], "外.pdf"));
+            const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: x, clientY: y });
+            document.elementFromPoint(x, y).dispatchEvent(event);
+            return event.defaultPrevented;
+          };
+        }, NOTE);
+        await t.page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading"));
+        await t.wait();
+        const carry = (type, [x, y], outside = false) => t.page.evaluate(([type, x, y, outside]) => window.carryFile(type, x, y, outside), [type, x, y, outside]);
+        const marked = () =>
+          t.page.evaluate(() =>
+            [...document.querySelectorAll(".mind-sweeper-drop-before, .mind-sweeper-drop-child")].map((n) => [n.children[3].textContent.trim(), n.classList.contains("mind-sweeper-drop-before") ? "before" : "child"]),
+          );
+        const label = () => t.page.evaluate(() => getComputedStyle(document.querySelector(".drag-ghost")).backgroundColor);
+        /** Where the finger is when the left edge of the label is at `part` of the node's width, and its middle at the node's height. */
+        const finger = async (title, part) => {
+          const b = await t.box(title);
+          return [Math.round(b.x + b.w * part + 45), Math.round(b.y + b.h / 2 + 13 + 20)];
+        };
+        const opaque = await label();
+        const start = await t.background();
+        await carry("dragover", start);
+        assert.deepEqual(await marked(), [], device);
+        // The label on the left half, then on the right half. The finger is on neither
+        const left = await finger("資料", 0.2);
+        assert.equal(await carry("dragover", left), true);
+        assert.deepEqual(await marked(), [["資料", "before"]], device);
+        assert.notEqual(await label(), opaque, device + ": the label is see-through over the map");
+        const right = await finger("資料", 0.7);
+        await carry("dragover", right);
+        assert.deepEqual(await marked(), [["資料", "child"]], device);
+        await carry("dragover", left);
+        assert.equal(await carry("drop", left), true);
+        assert.deepEqual([(await t.state()).text, await marked(), await label()], ["- 目的\n\n[[企画メモ]]\n\n- 資料\n- ほか\n", [], opaque], device);
+        await t.wait();
+        await carry("dragover", start);
+        const under = await finger("ほか", 0.7);
+        await carry("dragover", under);
+        await carry("drop", under);
+        const after = "- 目的\n\n[[企画メモ]]\n\n- 資料\n- ほか\n  - [[企画メモ]]\n";
+        assert.equal((await t.state()).text, after, device);
+        await t.wait();
+        // Obsidian's label cannot be read: the point under the finger chooses
+        await t.page.evaluate(() => (window.h.app.dragManager.ghostEl = null));
+        const b = await t.box("目的");
+        await carry("dragover", [b.x + 3, b.y + b.h / 2]);
+        assert.deepEqual(await marked(), [["目的", "before"]], device);
+        // From outside Obsidian: not taken, and not opened either
+        await t.page.evaluate(() => (window.h.app.dragManager = undefined));
+        assert.equal(await carry("dragover", [b.x + 3, b.y + b.h / 2], true), true);
+        assert.equal(await carry("drop", [b.x + 3, b.y + b.h / 2], true), true);
+        await t.wait();
+        assert.deepEqual([(await t.state()).text, await t.page.evaluate(() => window.h.log.created.slice())], [after, []], device);
+      });
+    }
+  });
+
   await step("Phone: on a large unfolded map the label of a carried node finds the node under it, also one that was not drawn when the node was picked up", async () => {
     await withTouch(390, 844, "phone", async (t) => {
       await t.page.evaluate((v) => window.h.view.setViewData(v, true), bigNote(1200));

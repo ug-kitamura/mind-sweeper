@@ -150,13 +150,13 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 - Type `[[` while editing to get suggestions of the notes and files (images, videos, PDFs and so on) in your vault. Choose with `↑` `↓` and insert with `Enter`. An image or a video is shown as a thumbnail, anything else becomes a link.
 - Click a link on the map to open that note. Text that starts with `https://…` can be opened with a click too.
 - A note or a file embedded with `![[name]]` that is not an image or a video is shown as a link. Its content is not shown on the map.
-- Drop a note or a file from Obsidian's file list onto a node to add a child node with a link to that file (`[[name]]`). Images and videos are shown as thumbnails. The file is not copied.
+- Drag a note or a file from Obsidian's file list and drop it on the right half of a node to add a child node with a link to that file (`[[name]]`), or on the left half to add it just above. Images and videos are shown as thumbnails. The file is not copied. This works on a phone and a tablet too.
 
 ### Images and videos
 
 - An image or video written in a node (`![[figure.png]]`) is shown as a small thumbnail. Click it to see it large; `←` `→` switch to the previous and next image, and `Ctrl+wheel` changes the size.
 - A YouTube video written with a `!` in front (`![](https://www.youtube.com/watch?v=…)`) is shown as a thumbnail too. Click it, then ▶, to play it. If YouTube does not allow a video to be played there, it opens in your browser instead.
-- Drop an image or video file from your computer onto a node to copy it into the same folder as the note (or the folder chosen in the setting "Location for imported images and videos") and add it as a child of that node. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
+- Drop an image or video file from your computer onto a node to copy it into the same folder as the note (or the folder chosen in the setting "Location for imported images and videos") and add it to the map, as a child of that node or just above it in the same way. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
 - Files that are not images or videos (such as PDFs) can be dropped or pasted in the same way: the file is copied into the same folder as the note, and a node with a link to it (`[[paper.pdf]]`) is added.
 - A file that is already in the vault is not copied. The node points to that file as it is.
 
@@ -205,7 +205,8 @@ From version 0.2.0, Mind Sweeper also works in Obsidian's mobile app. Almost eve
 
 - "Undo" and "Redo" are next to the pencil. The arrow keys and other keys also work if you connect a keyboard.
 - On a phone, the top bar has only search, fit to view and "Open as Markdown". The rest (presentation mode, expand all, collapse all and more) is in the three-dot menu.
-- Exporting as a picture and dropping files onto the map work on desktop only for now.
+- To add a note or a file, open the file list, hold the file, and carry it to the map. On a phone, rest the finger for a moment on the dimmed part beside the file list, and the list closes.
+- Exporting as a picture and dropping files from outside Obsidian work on desktop only for now.
 
 The same list is in "Controls": in the three-dot menu on a phone, and behind the "?" button on a tablet.
 

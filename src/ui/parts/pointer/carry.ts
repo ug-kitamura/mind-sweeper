@@ -85,11 +85,7 @@ export class Carry {
     const left = within(x - LABEL_LEFT - w / 2, w, rect.width);
     const top = within(y - LABEL_ABOVE - h, h, rect.height);
     this.label.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
-    const boxes = function* (views: Stage["views"]) {
-      // A node that is not drawn is far outside the pane, so not under the label either
-      for (const [id, view] of views) if (!view.outside) yield [id, view.el.getBoundingClientRect()] as const;
-    };
-    const hit = this.armed ? labelHit(this.label.getBoundingClientRect(), boxes(this.stage.views)) : null;
+    const hit = this.armed ? labelHit(this.label.getBoundingClientRect(), this.stage.frames()) : null;
     const on = hit && this.stage.editor.node(hit.on);
     this.choose(hit && on ? { on, zone: hit.zone } : null);
   }

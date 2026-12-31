@@ -14,7 +14,7 @@ Not chosen: `skipFonts: false` (it embeds the fonts of the theme too, which the 
 
 ### Videos and gifs: `crossorigin`, with the plain way behind it
 
-A canvas painted from a file of the vault cannot be read back, because the vault has another origin than the app. The export could not read it and left it out. With `crossorigin="anonymous"` the browser asks for the file as one that may be read. Obsidian's answers allow this for images, which the drawing tool fetches the same way; that they do for videos is to be seen in the real app. If the file is refused, the `error` event comes and the address is set again without the attribute, so a thumbnail can never be lost by this.
+A canvas painted from a file of the vault cannot be read back, because the vault has another origin than the app. The export could not read it and left it out. With `crossorigin="anonymous"` the browser asks for the file as one that may be read. Obsidian's answers allow this for images, which the drawing tool fetches the same way; they do for videos too (seen in the real app on Windows). If the file is refused, the `error` event comes and the address is set again without the attribute, so a thumbnail can never be lost by this.
 
 Not chosen: reading the whole file (`readBinary`) as for the copies of images, because a video can be very large. Outside addresses are left as they are: asking there again would double the requests.
 
@@ -37,8 +37,6 @@ What helps is known: folding and unfolding puts new canvases there. The same is 
 Not chosen: drawing the nodes again (it would load the thumbnails without a copy anew, and throw away rendered Markdown); showing the pictures in `<img>` elements (they load asynchronously, which the reduced copies are there to avoid).
 
 ## Risks
-
-- That new canvases made right after the move are shown is to be seen in the real app; those made later are.
 
 - A formula in a picture takes the time to load a few fonts of 5 to 40 KB each from the app's own files.
 - In quirks mode a code block is also about 2px lower than in the main window. It is not noticeable, and it is left as it is.

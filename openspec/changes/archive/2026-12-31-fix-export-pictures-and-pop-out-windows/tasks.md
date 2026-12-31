@@ -23,3 +23,7 @@
 ## 4. Documents
 
 - [x] 4.1 `docs/design-notes.md`, `docs/verification.md`
+
+## 5. The real Obsidian
+
+- [x] 5.1 All five on Windows (item 55 of `docs/verification.md`), the blank thumbnails with several moves there and back

@@ -7,7 +7,7 @@ Four faults were found while 0.3.1 was checked in the real Obsidian (Windows). A
 - In a map in a pop-out window the bullet dot sits at the upper left of its text (issue #123).
 - After a map is moved to a new window, its help and its viewer open in the window it came from (issue #124).
 
-A fifth was found there while the fixes of these four were checked. Whether 0.3.0 has it too was not looked at.
+A fifth was found there while the fixes of these four were checked. It is in 0.3.0 too.
 
 - After a map is moved back from a pop-out window, the thumbnails of its videos and gifs are blank (issue #126).
 

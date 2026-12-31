@@ -1433,6 +1433,9 @@ module.exports = async ({
       // The case does not count, and the letters stay as the name has them
       assert.deepEqual(await typed("PLA"), ["[Pla]n Maps/"]);
       for (let i = 0; i < 3; i++) await t.page.keyboard.press("Backspace");
+      // Two words in separate places, typed in the other order
+      assert.deepEqual(await typed("n pl"), ["[Pl]a[n] Maps/"]);
+      for (let i = 0; i < 4; i++) await t.page.keyboard.press("Backspace");
       // Only the extension matches
       assert.deepEqual(await typed("png"), ["figure Maps/", "before Recent/"]);
       for (let i = 0; i < 3; i++) await t.page.keyboard.press("Backspace");

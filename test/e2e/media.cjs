@@ -431,7 +431,7 @@ module.exports = async ({
     assert.deepEqual(errors, []);
   });
 
-  await step("Images and videos: embeds inside tables and quotes also appear as thumbnails where they were written. Inside a code block they stay text", async () => {
+  await step("Images and videos: embeds inside tables and quotes also appear as thumbnails, at the end of their cell or of the quote. Inside a code block they stay text", async () => {
     const BLOCKS = "- 前 ![[wide.jpg]]\n\n> 図 ![[構成図.png]] のとおり\n> 次の行\n\n| 場所 | 画像 |\n| --- | --- |\n| 表 | ![[構成図.png\\|80]] と ![[demo.mp4]] |\n\n```md\n![[構成図.png]]\n```\n";
     const saved = await saves();
     await page.evaluate((t) => window.h.view.setViewData(t, true), BLOCKS);
@@ -440,13 +440,13 @@ module.exports = async ({
     await page.waitForTimeout(300);
     const info = await page.evaluate(() => {
       const of = (kind) => document.querySelector(`.mind-sweeper-node[data-kind="${kind}"]`);
-      const thumbs = (el) => [...el.querySelectorAll(".mind-sweeper-thumb")].map((t) => [t.dataset.kind, t.dataset.index, t.parentElement.tagName, t.offsetHeight]);
+      const thumbs = (el) => [...el.querySelectorAll(".mind-sweeper-thumb")].map((t) => [t.dataset.kind, t.dataset.index, t.parentElement.parentElement.tagName, t.offsetHeight]);
       const q = of("quote");
-      const th = q.querySelector(".mind-sweeper-thumb");
       return {
         quote: thumbs(q),
-        // It is between '図' and 'のとおり'
-        around: [th.previousSibling.textContent.trim(), th.nextSibling.textContent.trim()],
+        // The text of the quote goes on without it, and the thumbnail is below all of it
+        lines: [...q.querySelectorAll("p")].map((p) => p.textContent.replace(/\s+/g, " ")),
+        last: q.querySelector("blockquote").lastElementChild.className,
         table: thumbs(of("table")),
         tableText: of("table").querySelector("td:last-child").textContent.trim(),
         code: thumbs(of("code")),
@@ -455,8 +455,9 @@ module.exports = async ({
       };
     });
     assert.deepEqual(info, {
-      quote: [["image", "0", "P", 72]],
-      around: ["図", "のとおり"],
+      quote: [["image", "0", "BLOCKQUOTE", 72]],
+      lines: ["図 のとおり", "次の行"],
+      last: "mind-sweeper-thumbs",
       table: [["image", "0", "TD", 72], ["video", "1", "TD", 72]],
       tableText: "と",
       code: [],
@@ -484,6 +485,80 @@ module.exports = async ({
     assert.equal((await field()).text, "> 図 ![[構成図.png]] のとおり\n> 次の行");
     await key("Escape");
     assert.equal(await text(), BLOCKS);
+    assert.equal(await saves(), saved);
+  });
+
+  await step("Thumbnails: below the text in rows of four, from where the text starts; alone where there is no text. In a table at the end of the cell, in a quote at its end", async () => {
+    const IMG = "![[構成図.png]]";
+    const NOTE =
+      `## 見出し ${IMG}\n\n- 前 ${IMG} 中 ${IMG} 後\n- ${IMG}\n- [ ] 💡 やる ${IMG.repeat(4)}\n- 五枚 ${IMG.repeat(5)}\n- 九枚 ${IMG.repeat(9)}\n1. ${IMG} ![[demo.mp4]]\n\n` +
+      `| 左 | 右 |\n| :-: | --- |\n| 上 ${IMG} 下 | ${IMG.repeat(6)} |\n\n> 一行目 ${IMG}\n> ${IMG}\n> 三行目\n`;
+    const saved = await saves();
+    await page.evaluate((t) => window.h.view.setViewData(t, true), NOTE);
+    await page.waitForFunction(() => !document.querySelector(".mind-sweeper-root.is-loading") && document.querySelectorAll(".mind-sweeper-thumb").length === 33);
+    await page.waitForFunction(() => [...document.querySelectorAll(".mind-sweeper-thumb img")].every((i) => i.complete));
+    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: "全体を表示" }).click();
+    await settle();
+    const zoom = await scale();
+    /** For each place with thumbnails: how many are in each row, how far the first of each row is from the left of the text, and how far the first row is below it. */
+    const places = await page.evaluate((zoom) => {
+      const textOf = (el) => {
+        const range = document.createRange();
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (n) => (n.nodeValue.trim() && !n.parentElement.closest(".mind-sweeper-thumbs") ? 1 : 2));
+        const texts = [];
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n);
+        if (!texts.length) return null;
+        range.setStart(texts[0], 0);
+        range.setEndAfter(texts.at(-1));
+        return range.getBoundingClientRect();
+      };
+      return [...new Set([...document.querySelectorAll(".mind-sweeper-thumbs")].map((r) => r.parentElement))].map((place) => {
+        const rows = [...place.querySelectorAll(":scope > .mind-sweeper-thumbs")];
+        const node = place.closest(".mind-sweeper-node");
+        const beside = place.classList.contains("mind-sweeper-media");
+        const text = textOf(beside ? node.children[3] : place);
+        const tops = rows.map((r) => new Set([...r.children].map((t) => t.getBoundingClientRect().top)).size);
+        const first = rows[0].firstElementChild.getBoundingClientRect();
+        // Without a text: how far the thumbnail is from the parts before it, and from the top of the node
+        const label = [...node.children].slice(0, 3).filter((el) => el.offsetWidth).at(-1)?.getBoundingClientRect();
+        return {
+          where: node.dataset.kind + ":" + place.tagName, rows: rows.map((r) => r.children.length), tops,
+          left: rows.map((r) => Math.round((r.getBoundingClientRect().left - first.left) / zoom)),
+          text: text && [Math.round((first.left - text.left) / zoom), first.top >= text.bottom - 1 && first.top - text.bottom < 12 * zoom],
+          bare: text || !beside ? null : [Math.round((first.left - label.right) / zoom), first.top - label.top < 6 * zoom],
+          inside: node.getBoundingClientRect().bottom >= rows.at(-1).getBoundingClientRect().bottom,
+        };
+      });
+    }, zoom);
+    const one = (where, more) => ({ where, rows: [1], tops: [1], left: [0], text: [0, true], bare: null, inside: true, ...more });
+    const centered = places.find((p) => p.where === "table:TD" && p.text);
+    // The author of the note centered the text of that column. The thumbnail starts at the left all the same
+    assert.ok(centered.text[0] <= 0 && centered.text[1], JSON.stringify(centered));
+    centered.text = [0, true];
+    assert.deepEqual(places, [
+      one("heading:DIV"),
+      one("bullet:DIV", { rows: [2] }),
+      one("bullet:DIV", { text: null, bare: [4, true] }),
+      one("bullet:DIV", { rows: [4] }),
+      one("bullet:DIV", { rows: [4, 1], tops: [1, 1], left: [0, 0] }),
+      one("bullet:DIV", { rows: [4, 4, 1], tops: [1, 1, 1], left: [0, 0, 0] }),
+      one("ordered:DIV", { rows: [2], text: null, bare: [4, true] }),
+      one("table:TD"),
+      one("table:TD", { rows: [4, 2], tops: [1, 1], left: [0, 0], text: null }),
+      one("quote:BLOCKQUOTE", { rows: [2] }),
+    ]);
+    // The line that held only an image is gone
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("blockquote p")].map((p) => p.textContent.trim())), ["一行目", "三行目"]);
+    await page.screenshot({ path: path.join(shots, "34-thumbnail-rows.png") });
+    // A node with only a thumbnail is edited as before
+    await page.evaluate(() => window.h.view.canvas.parts.input.focus());
+    await select("前 中 後");
+    await key("ArrowDown");
+    await key("F2");
+    assert.equal(await fieldText(), `- ${IMG}`);
+    await key("Escape");
+    assert.equal(await text(), NOTE);
     assert.equal(await saves(), saved);
   });
 
@@ -527,7 +602,7 @@ module.exports = async ({
       ["code", "![[計画メモ]]", ""],
     ]);
     assert.equal(await page.locator(".mind-sweeper-node .internal-embed").count(), 0);
-    // An image keeps its thumbnail beside the link, and an outside address still reaches the renderer as an image
+    // An image keeps its thumbnail below the link, and an outside address still reaches the renderer as an image
     assert.equal((await thumbs("と 計画 と 図面.excalidraw")).length, 1);
     assert.equal((await thumbs("括弧")).length, 1);
     assert.equal(await page.locator('.mind-sweeper-title img[src="https://example.com/badge"]').count(), 1);
@@ -585,7 +660,7 @@ module.exports = async ({
       const late = `ready = false; onmessage = (e) => { const m = JSON.parse(e.data); if (ready && m.func) ${tell(JSON.stringify(JSON.stringify({ event: "onError", info: 150 })))}; else if (!ready && m.event === "listening") setTimeout(() => { ready = true; ${tell(ready)}; }, 50); };`;
       const eager = `heard = []; onmessage = (e) => { heard.push(JSON.parse(e.data)); if (heard.at(-1).event === "listening") ${tell(ready)}; };`;
       const script = url.includes("subscribela") ? late : url.includes("eagervideo1") ? eager : `heard = []; setTimeout(() => (onmessage = (e) => { heard.push(JSON.parse(e.data)); if (heard.length === 2) for (const [ms, line] of ${says}) setTimeout(() => parent.postMessage(line, "*"), ms); }), 400);`;
-      return route.fulfill({ contentType: "text/html", body: `<body style="margin:0;height:100vh;display:grid;place-items:center;background:#111;color:#fff;font:24px sans-serif">player<script>${script}</script></body>` });
+      return route.fulfill({ contentType: "text/html", body: `<body tabindex="0" style="margin:0;height:100vh;display:grid;place-items:center;background:#111;color:#fff;font:24px sans-serif">player<script>${script}</script></body>` });
     }
     const answer = youtube.picture(url);
     // The page may show the picture but not read it, as when its server does not allow it (Playwright's own answers always do)
@@ -623,14 +698,17 @@ module.exports = async ({
   /** What every address of the player has. The test page has no origin to name (it is a file). */
   const PLAYS = "?autoplay=1&playsinline=1&enablejsapi=1";
   const TALK = "https://www.youtube.com/watch?v=abcdefghijk";
+  /** The whole text of the node that starts with that word: the link of the video follows it. */
+  const full = (word) =>
+    page.evaluate((w) => [...document.querySelectorAll(".mind-sweeper-node")].map((n) => n.children[3].textContent.trim()).find((t) => t === w || t.startsWith(w + " ")), word);
   const openThumb = async (title, index = 0) => {
-    const t = (await thumbs(title))[index];
+    const t = (await thumbs(await full(title)))[index];
     await page.mouse.click(t.x, t.y);
     await settle();
     await page.waitForTimeout(200);
   };
 
-  await step("YouTube: an embed is a thumbnail with a ▶, also in a table and a quote, and there is no player in the node. A pasted address and a link ask for nothing", async () => {
+  await step("YouTube: an embed is a thumbnail with a ▶, also in a table and a quote, and there is no player in the node. Addresses of other sites ask for nothing", async () => {
     await page.route(YOUTUBE, answerYouTube);
     const NOTE =
       `- 話 ![](${TALK})\n- 二つ ![講演|300](https://youtu.be/ABCDEFGHIJK?t=1m30s) ![[構成図.png]]\n\n| 表 |\n| --- |\n| ![](https://www.youtube.com/shorts/tabletablet) |\n\n> 引用 ![](https://youtu.be/quotequoteq)\n`;
@@ -639,19 +717,69 @@ module.exports = async ({
     assert.deepEqual(asked().sort(), ["ABCDEFGHIJK", "abcdefghijk", "quotequoteq", "tabletablet"].map((id) => PICTURES + id + "/mqdefault.jpg"));
     const zoom = await scale();
     const size = (t) => [t.kind, t.play, Math.round(t.w / zoom), Math.round(t.h / zoom)];
-    assert.deepEqual((await thumbs("話")).map(size), [["youtube", true, 128, 72]]);
-    assert.deepEqual((await thumbs("二つ")).map(size), [["youtube", true, 128, 72], ["image", false, 96, 72]]);
+    assert.deepEqual((await thumbs(await full("話"))).map(size), [["youtube", true, 128, 72]]);
+    assert.deepEqual((await thumbs(await full("二つ"))).map(size), [["youtube", true, 128, 72], ["image", false, 96, 72]]);
     assert.deepEqual(
-      await page.evaluate(() => [...document.querySelectorAll('.mind-sweeper-block .mind-sweeper-thumb[data-kind="youtube"]')].map((t) => [t.parentElement.tagName, t.offsetWidth, t.offsetHeight, !!t.querySelector(".mind-sweeper-thumb-play")])),
-      [["TD", 128, 72, true], ["P", 128, 72, true]],
+      await page.evaluate(() => [...document.querySelectorAll('.mind-sweeper-block .mind-sweeper-thumb[data-kind="youtube"]')].map((t) => [t.parentElement.parentElement.tagName, t.offsetWidth, t.offsetHeight, !!t.querySelector(".mind-sweeper-thumb-play")])),
+      [["TD", 128, 72, true], ["BLOCKQUOTE", 128, 72, true]],
+    );
+    // Its text, or its address, is there as a link
+    assert.deepEqual(
+      await page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node a")].map((a) => [a.textContent, a.getAttribute("href")])),
+      [
+        [TALK, TALK], ["講演", "https://youtu.be/ABCDEFGHIJK?t=1m30s"], ["https://www.youtube.com/shorts/tabletablet", "https://www.youtube.com/shorts/tabletablet"],
+        ["https://youtu.be/quotequoteq", "https://youtu.be/quotequoteq"],
+      ],
     );
     assert.equal(await page.locator("iframe").count(), 0);
     assert.equal(await text(), NOTE);
     assert.equal(await saves(), saved);
-    // Without the "!" they stay links, and nothing is asked of any site
-    await loadYouTube(`- ${TALK}\n- [話](${TALK})\n- https://example.com/photo.jpg\n- [絵](https://example.com/photo.jpg)\n\n> ${TALK}\n`, 0);
+    // Addresses of pictures and videos elsewhere stay links without the "!", and so do other places at YouTube: nothing is asked of any site
+    await loadYouTube("- https://example.com/photo.jpg\n- [絵](https://example.com/photo.jpg)\n- https://www.youtube.com/@channel\n- `https://youtu.be/codecodecod`\n- %% https://youtu.be/commentcomm %%\n", 0);
     assert.deepEqual(asked(), []);
-    assert.ok((await page.locator(`.mind-sweeper-node a[href="${TALK}"]`).count()) >= 2);
+  });
+
+  await step("YouTube: an address and a link stay links, with a thumbnail after them, also in a table and a quote. The viewer names it by the text of the link", async () => {
+    const NOTE =
+      `# https://youtu.be/linkaddress\n\n- 前 [講演の話](https://youtu.be/linkwithtim?t=1m30s) 後 ![[構成図.png]]\n- <https://youtu.be/anglebracke>\n\n| 表 | 隣 |\n| --- | --- |\n| [話](https://www.youtube.com/shorts/linktableid) の後 | https://youtu.be/othercellxx |\n\n> 引用（https://youtu.be/linkquoteid）です\n`;
+    const saved = await saves();
+    await loadYouTube(NOTE, 7);
+    assert.deepEqual(asked().sort(), ["anglebracke", "linkaddress", "linkquoteid", "linktableid", "linkwithtim", "othercellxx"].map((id) => PICTURES + id + "/mqdefault.jpg"));
+    assert.deepEqual(
+      await page.evaluate(() =>
+        [...document.querySelectorAll(".mind-sweeper-node")].filter((n) => n.querySelector(".mind-sweeper-thumb")).map((n) => ({
+          links: [...n.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]),
+          // The text above the thumbnails inside a cell or a quote
+          above: [...n.querySelectorAll(".mind-sweeper-block .mind-sweeper-thumbs")].map((t) => t.parentElement.textContent.trim()),
+          thumbs: [...n.querySelectorAll(".mind-sweeper-thumb")].map((t) => [t.dataset.kind, t.offsetWidth, t.offsetHeight]),
+          marks: /[\uE000-\uE003]/.test(n.textContent),
+        })),
+      ),
+      [
+        { links: [["https://youtu.be/linkaddress", "https://youtu.be/linkaddress"]], above: [], thumbs: [["youtube", 128, 72]], marks: false },
+        { links: [["講演の話", "https://youtu.be/linkwithtim?t=1m30s"]], above: [], thumbs: [["youtube", 128, 72], ["image", 96, 72]], marks: false },
+        { links: [["https://youtu.be/anglebracke", "https://youtu.be/anglebracke"]], above: [], thumbs: [["youtube", 128, 72]], marks: false },
+        {
+          links: [["話", "https://www.youtube.com/shorts/linktableid"], ["https://youtu.be/othercellxx", "https://youtu.be/othercellxx"]],
+          above: ["話 の後", "https://youtu.be/othercellxx"], thumbs: [["youtube", 128, 72], ["youtube", 128, 72]], marks: false,
+        },
+        { links: [["https://youtu.be/linkquoteid", "https://youtu.be/linkquoteid"]], above: ["引用（https://youtu.be/linkquoteid）です"], thumbs: [["youtube", 128, 72]], marks: false },
+      ],
+    );
+    assert.equal(await page.locator("iframe").count(), 0);
+    await page.screenshot({ path: path.join(shots, "33-youtube-links.png") });
+    // Opening and playing are those of an embed. The order is that of the note
+    await openThumb("前 講演の話 後");
+    const shown = await screen();
+    assert.deepEqual([shown.name, shown.picture, await page.locator(".mind-sweeper-viewer-count").textContent()], ["講演の話", PICTURES + "linkwithtim/maxresdefault.jpg", "2 / 7"]);
+    await key("Space");
+    assert.equal((await screen()).player, PLAYER + "linkwithtim" + PLAYS + "&start=90");
+    await key("ArrowLeft");
+    assert.equal((await screen()).name, "YouTube");
+    await key("Escape");
+    assert.equal(await text(), NOTE);
+    assert.equal(await saves(), saved);
+    asked();
   });
 
   await step("YouTube: the viewer shows the large picture first. ▶, a click on the picture and Space load the player, from the start time. Switching and closing remove it", async () => {
@@ -696,9 +824,6 @@ module.exports = async ({
     assert.deepEqual([second.player, second.play, second.name, second.w, second.picture], [null, true, "長い題", first.w, PICTURES + "ABCDEFGHIJK/maxresdefault.jpg"]);
     await key("Space");
     assert.equal((await screen()).player, PLAYER + "ABCDEFGHIJK" + PLAYS + "&start=90");
-    // After a click in the player the keys are YouTube's; a button of the viewer brings them back
-    await page.frameLocator(".mind-sweeper-viewer iframe").getByText("player").click();
-    assert.equal((await screen()).focused, false);
     await page.locator(".mind-sweeper-viewer-next").click();
     await settle();
     assert.deepEqual([(await viewer()).tag, (await viewer()).focused, await page.locator("iframe").count()], ["IMG", true, 0]);
@@ -708,6 +833,86 @@ module.exports = async ({
     await key("Escape");
     assert.equal(await viewer(), null);
     assert.equal(await page.locator("iframe").count(), 0);
+    asked();
+  });
+
+  await step("YouTube: while it plays, Ctrl + wheel over the player resizes it, also after a click in it, and Space pauses and plays. Without Ctrl the player has the wheel and the clicks", async () => {
+    await loadYouTube(`- 話 ![](${TALK})\n- 図 ![[構成図.png]]\n`, 2);
+    // The player tells its state as the real one does
+    const state = (n) => JSON.stringify({ event: "infoDelivery", info: { playerState: n } });
+    youtube.says = [["abcdefghijk", [[0, state(3)], [50, state(1)]]]];
+    await openThumb("話");
+    await page.locator(".mind-sweeper-viewer-play").click();
+    const player = page.frameLocator(".mind-sweeper-viewer iframe");
+    await player.getByText("player").waitFor();
+    const frame = page.frames().find((f) => f.url().startsWith(PLAYER));
+    await frame.evaluate(() => {
+      window.got = [];
+      for (const type of ["wheel", "click", "keydown"]) addEventListener(type, (e) => window.got.push(e.type));
+    });
+    const got = () => frame.evaluate(() => window.got.splice(0));
+    const zoom = async (deltaY) => {
+      await page.keyboard.down("Control");
+      await page.waitForTimeout(100);
+      await page.mouse.wheel(0, deltaY);
+      await page.waitForTimeout(100);
+      await page.keyboard.up("Control");
+      await page.waitForTimeout(100);
+      return screen();
+    };
+    const first = await screen();
+    const map = await scale();
+    await page.mouse.move(640, 400);
+    // The same player goes on: it is not loaded again
+    const small = await zoom(300);
+    assert.ok(small.w < first.w - 100 && Math.abs(small.w / small.h - 16 / 9) < 0.01, JSON.stringify(small));
+    assert.deepEqual([small.player, frame.isDetached(), await got()], [first.player, false, []]);
+    // Without Ctrl the wheel and the clicks are the player's
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(100);
+    await page.mouse.click(640, 400);
+    await page.waitForTimeout(100);
+    assert.deepEqual(await got(), ["wheel", "click"]);
+    assert.equal((await screen()).w, small.w);
+    // The click took the focus, and the viewer took it back
+    assert.equal((await screen()).focused, true);
+    const large = await zoom(-200);
+    assert.ok(large.w > small.w + 50, JSON.stringify([small.w, large.w]));
+    // Not smaller than YouTube allows, nor larger than the screen
+    assert.deepEqual([Math.round((await zoom(5000)).h), (await zoom(-5000)).w], [200, first.w]);
+    assert.equal(await scale(), map);
+    // The Ctrl key was let go of in another window: the next move over the player gives it back
+    await page.keyboard.down("Control");
+    const through = () => page.evaluate(() => document.querySelector(".mind-sweeper-viewer iframe").style.pointerEvents);
+    assert.equal(await through(), "none");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    assert.equal(await through(), "");
+    await page.keyboard.up("Control");
+    // Space, by the state that the player told last
+    const commands = () => frame.evaluate(() => window.heard.filter((m) => /Video$/.test(m.func)).map((m) => m.func));
+    await key("Space");
+    assert.deepEqual(await commands(), ["pauseVideo"]);
+    await frame.evaluate((m) => parent.postMessage(m, "*"), state(2));
+    await page.waitForTimeout(100);
+    await key("Space");
+    assert.deepEqual(await commands(), ["pauseVideo", "playVideo"]);
+    // Reached with Tab, the player keeps the focus
+    await page.mouse.move(5, 5);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement.tagName === "IFRAME")); i++) await key("Tab");
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), "IFRAME");
+    // Back in the viewer, a click in the player leaves the keys with the viewer again, also when the pointer comes from outside
+    await page.evaluate(() => document.querySelector(".mind-sweeper-viewer").focus());
+    await page.mouse.move(640, 400);
+    await page.mouse.click(640, 400);
+    await page.waitForTimeout(100);
+    assert.equal((await screen()).focused, true);
+    // The keys of the viewer after a click in the player
+    await key("ArrowRight");
+    assert.deepEqual([(await viewer()).tag, await page.locator("iframe").count()], ["IMG", 0]);
+    await key("Escape");
+    assert.equal(await viewer(), null);
+    youtube.says = [];
     asked();
   });
 
@@ -835,7 +1040,7 @@ module.exports = async ({
     youtube.picture = () => null;
     await loadYouTube(`- 話 ![](https://youtu.be/offlinevid1)\n- 図 ![[構成図.png]]\n`, 2);
     const zoom = await scale();
-    const [bare] = await thumbs("話");
+    const [bare] = await thumbs(await full("話"));
     assert.deepEqual([bare.kind, bare.tag, bare.play, Math.round(bare.w / zoom), Math.round(bare.h / zoom)], ["youtube", "SPAN", true, 128, 72]);
     await openThumb("話");
     const empty = await screen();
@@ -855,7 +1060,7 @@ module.exports = async ({
     for (const status of [404, 200]) {
       youtube.picture = () => ({ body: DOT, status });
       await loadYouTube(`- 話 ![](https://youtu.be/nothing0${status})\n`, 1);
-      const [none] = await thumbs("話");
+      const [none] = await thumbs(await full("話"));
       assert.deepEqual([none.tag, none.play, Math.round(none.w / (await scale()))], ["SPAN", true, 128]);
     }
     // The page may not read the picture (no permission from its server): the export leaves out that one, and keeps the others and the ▶
@@ -1530,7 +1735,7 @@ module.exports = async ({
       ["https://example.com/b"],
       ["https://example.com/c_(d)", "http://example.com/e"],
       [],
-      ["https://example.com/h"],
+      ["https://example.com/g", "https://example.com/h"],
       [],
       ["https://example.com/i"],
       [],

@@ -1,7 +1,7 @@
 import { MediaKind, YouTubeVideo, youtubeVideo } from "../../domain/media";
 import type { StringKey } from "../rules/i18n";
 import { TOOL_SVG, lineIcon, setSvg } from "./icon-svg";
-import { loadPicture, watchPlayer, youtubePlayer } from "./youtube";
+import { PlayerWatch, loadPicture, shareInput, watchPlayer, youtubePlayer } from "./youtube";
 
 export interface ViewerItem {
   url: string;
@@ -21,6 +21,8 @@ export interface ViewerHost {
 /** The lower limit when shrinking with Ctrl + wheel: twice the thumbnail frame (160px wide, 72px high). */
 const MIN_WIDTH = 320;
 const MIN_HEIGHT = 144;
+/** YouTube does not allow its player to be smaller than 200 x 200. */
+const YOUTUBE_MIN_HEIGHT = 200;
 /** The diameter of the ▶ circle at the center of a video: a ratio of the video's shorter visible side, and a lower limit (px). */
 const PLAY_RATIO = 0.16;
 const PLAY_MIN = 24;
@@ -34,13 +36,13 @@ export class MediaViewer {
   private caption: HTMLElement | null = null;
   private items: ViewerItem[] = [];
   private index = 0;
-  /** Toggles play and pause of the video shown (one at YouTube is only started). null if it is not a video. */
+  /** Toggles play and pause of the video shown. null if it is not a video. */
   private toggleVideo: (() => void) | null = null;
   private playObserver: ResizeObserver | null = null;
   /** The videos (by id) that YouTube's player could not play. Kept while the map is open. */
   private refused = new Set<string>();
-  /** Ends the watching of YouTube's player. */
-  private stopWatching: (() => void) | null = null;
+  /** YouTube's player while it is there. */
+  private player: PlayerWatch | null = null;
   /**
    * Pictures kept ready, by display URL: the previous and the next of the one shown, read and decoded ahead,
    * and the picture that is or was shown. Switching puts the kept element on the screen instead of loading the file again.
@@ -155,7 +157,7 @@ export class MediaViewer {
   /**
    * Scales the image or video shown by factor. The aspect ratio is kept.
    * The maximum is the largest size that fits the screen (the frame of CSS max-width and max-height).
-   * The minimum is the size that fits twice the thumbnail frame (320px wide, 144px high).
+   * The minimum is the size that fits twice the thumbnail frame (320px wide, 144px high); a YouTube video stays at least 200px high.
    */
   private resize(factor: number): void {
     const media = this.stage?.querySelector<HTMLElement>(".mind-sweeper-viewer-media");
@@ -168,7 +170,7 @@ export class MediaViewer {
     const boxW = parseFloat(style.maxWidth) || win.innerWidth;
     const boxH = parseFloat(style.maxHeight) || win.innerHeight;
     const max = Math.min(boxW, boxH * ratio);
-    const min = Math.min(max, MIN_WIDTH, MIN_HEIGHT * ratio);
+    const min = Math.min(max, ...(media.dataset.kind === "youtube" ? [YOUTUBE_MIN_HEIGHT * ratio] : [MIN_WIDTH, MIN_HEIGHT * ratio]));
     const width = Math.max(min, Math.min(max, rect.width * factor));
     media.style.width = Math.round(width * 100) / 100 + "px";
     media.style.height = Math.round((width / ratio) * 100) / 100 + "px";
@@ -198,8 +200,8 @@ export class MediaViewer {
     this.toggleVideo = null;
     this.playObserver?.disconnect();
     this.playObserver = null;
-    this.stopWatching?.();
-    this.stopWatching = null;
+    this.player?.stop();
+    this.player = null;
     this.stage?.querySelector("iframe")?.remove();
     const video = this.stage?.querySelector("video");
     if (!video) return;
@@ -294,12 +296,20 @@ export class MediaViewer {
     }
     box.textContent = "";
     const player = youtubePlayer(box, video, item.name);
-    this.stopWatching = watchPlayer(player, () => {
+    const watch = watchPlayer(player, () => {
       this.refused.add(video.id);
       this.show();
       this.el?.focus({ preventScroll: true });
       browse();
     });
+    const unshare = this.el ? shareInput(this.el, player) : null;
+    this.player = {
+      toggle: () => watch.toggle(),
+      stop: () => {
+        watch.stop();
+        unshare?.();
+      },
+    };
     return true;
   }
 
@@ -335,7 +345,7 @@ export class MediaViewer {
       picture.alt = "";
       picture.draggable = false;
       loadPicture(picture, youtube, ["maxresdefault", "mqdefault"]);
-      this.addPlay(frame, box, (clicks) => this.playYouTube(item, youtube, box, clicks), () => undefined);
+      this.addPlay(frame, box, (clicks) => this.playYouTube(item, youtube, box, clicks), () => this.player?.toggle());
     } else {
       const img = this.ready.get(item.url) ?? this.makeImage(stage, item);
       this.ready.set(item.url, img);

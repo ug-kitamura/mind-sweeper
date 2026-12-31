@@ -763,7 +763,7 @@ An embed whose target is not an image, a gif or a video as defined in `media` (a
 
 #### Scenario: Beside an image
 - **WHEN** the node `- ![[Plan memo]] ![[diagram.png]]` is shown and `diagram.png` is in the vault
-- **THEN** the text is the link "Plan memo" and the thumbnail of the image follows it
+- **THEN** the text is the link "Plan memo" and the thumbnail of the image is below it
 
 #### Scenario: Right after an exclamation mark
 - **WHEN** the node `Read this!![[Plan memo]]` is shown

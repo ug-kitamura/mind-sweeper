@@ -36,6 +36,54 @@ const LISTEN = [
 const LISTEN_EVERY = 250;
 const LISTEN_TRIES = 60;
 
+/**
+ * YouTube's player keeps the wheel and the keys to itself while the pointer or the focus is on it: they never reach this page. So while Ctrl
+ * (Cmd) is held the pointer passes through the player to the box behind it, where Ctrl + wheel resizes it; and after a click in the player
+ * the focus goes back to the viewer (el), which would not hear of Ctrl otherwise. Nothing is laid over the player, which YouTube does not
+ * allow. A player reached with Tab keeps the focus, and so does one on a device without a mouse. Returns what ends it.
+ */
+export function shareInput(el: HTMLElement, frame: HTMLIFrameElement): () => void {
+  const win = el.ownerDocument.defaultView;
+  if (!win || !win.matchMedia("(any-hover: hover)").matches) return () => undefined;
+  let tabbed = false;
+  const pass = (on: boolean) => {
+    frame.style.pointerEvents = on ? "none" : "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    tabbed = e.key === "Tab";
+    pass(e.ctrlKey || e.metaKey);
+  };
+  // The release of the key can be missed (another window came to the front), so the pointer tells it too
+  const onMove = (e: PointerEvent) => {
+    tabbed = false;
+    if (!e.ctrlKey && !e.metaKey) pass(false);
+  };
+  const onFocus = () => {
+    tabbed = false;
+  };
+  // The window loses the focus to the player, or to another window
+  const onBlur = () => {
+    pass(false);
+    if (tabbed) return;
+    // Which element got it is known a moment later
+    win.setTimeout(() => {
+      if (frame.isConnected && frame.ownerDocument.activeElement === frame) el.focus({ preventScroll: true });
+    });
+  };
+  win.addEventListener("keydown", onKey, true);
+  win.addEventListener("keyup", onKey, true);
+  win.addEventListener("pointermove", onMove, true);
+  win.addEventListener("focus", onFocus);
+  win.addEventListener("blur", onBlur);
+  return () => {
+    win.removeEventListener("keydown", onKey, true);
+    win.removeEventListener("keyup", onKey, true);
+    win.removeEventListener("pointermove", onMove, true);
+    win.removeEventListener("focus", onFocus);
+    win.removeEventListener("blur", onBlur);
+  };
+}
+
 /** Puts YouTube's player, which starts to play by itself, into a box. */
 export function youtubePlayer(box: HTMLElement, video: YouTubeVideo, name: string): HTMLIFrameElement {
   // playsinline: without it an iPhone leaves the viewer for its own full screen. enablejsapi and origin: it may tell this page its errors.
@@ -58,20 +106,31 @@ export function youtubePlayer(box: HTMLElement, video: YouTubeVideo, name: strin
   });
 }
 
-/** The name of the event that a message of the player tells. The text is another site's: nothing else is taken from it. */
-function eventOf(data: unknown): unknown {
+/** The states of the player in which a press of Space pauses it: playing, and loading in the middle of it. */
+const RUNNING = [1, 3];
+
+/** What a message of the player tells: the name of its event, and the state it is in when it says so. The text is another site's: nothing else is taken from it. */
+function readMessage(data: unknown): { event: unknown; state: unknown } | null {
   if (typeof data !== "string") return null;
   try {
-    return (JSON.parse(data) as { event?: unknown } | null)?.event;
+    const message = JSON.parse(data) as { event?: unknown; info?: { playerState?: unknown } | null } | null;
+    return message && { event: message.event, state: message.info?.playerState };
   } catch {
     return null;
   }
 }
 
-/** Calls refused, once, when the player (which is on the page) tells that it cannot play. Returns what ends the watching. */
-export function watchPlayer(frame: HTMLIFrameElement, refused: () => void): () => void {
+export interface PlayerWatch {
+  /** Pauses the video, or plays it on. */
+  toggle(): void;
+  /** Ends the watching. */
+  stop(): void;
+}
+
+/** Listens to the player, which is on the page. Calls refused, once, when it tells that it cannot play. */
+export function watchPlayer(frame: HTMLIFrameElement, refused: () => void): PlayerWatch {
   const win = frame.ownerDocument.defaultView;
-  if (!win) return () => undefined;
+  if (!win) return { toggle: () => undefined, stop: () => undefined };
   const ask = () => {
     for (const message of LISTEN) frame.contentWindow?.postMessage(message, "*");
   };
@@ -82,10 +141,12 @@ export function watchPlayer(frame: HTMLIFrameElement, refused: () => void): () =
   }, LISTEN_EVERY);
   let answered = false;
   let ready = false;
+  let running = false;
   const hear = (e: MessageEvent) => {
     if (!e.source || e.source !== frame.contentWindow || !YOUTUBE_ORIGINS.includes(e.origin)) return;
     win.clearInterval(asking);
-    const event = eventOf(e.data);
+    const { event, state } = readMessage(e.data) ?? {};
+    if (typeof state === "number") running = RUNNING.includes(state);
     if (event === "onError") {
       stop();
       refused();
@@ -103,5 +164,9 @@ export function watchPlayer(frame: HTMLIFrameElement, refused: () => void): () =
     win.removeEventListener("message", hear);
   };
   win.addEventListener("message", hear);
-  return stop;
+  const toggle = () => {
+    const func = running ? "pauseVideo" : "playVideo";
+    frame.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [], id: 1, channel: "widget" }), "*");
+  };
+  return { toggle, stop };
 }

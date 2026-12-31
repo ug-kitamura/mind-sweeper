@@ -14,7 +14,11 @@ The nodes are added by the same command as a paste, which gets the zone (`Editor
 
 A drop where there is no node still goes to the end of the children of the selected node.
 
-## 3. Mobile
+## 3. The "not allowed" pointer
+
+Found by the author with a trial build (2026-12-31): the pointer showed "not allowed" for a moment. The browser asks twice: `dragenter` when the drag comes onto an element, then `dragover`. An element that does not accept the first counts as one that takes nothing until the next `dragover`. The map accepted only `dragover`, so the sign flashed on the way in and at every border between the elements of the map (the text, the dot and the frame of a node are elements of their own). The map now accepts `dragenter` by the same rule. It does not choose the place there: Obsidian moves its label on `dragover` only, and one follows at once.
+
+## 4. Mobile
 
 Read in the released code of Obsidian 1.16.2 (`obsidian-1.16.2.asar`): the mobile app drags from the file list with the system's own drag and drop, the same events and the same `app.dragManager.draggable` as on desktop.
 

@@ -7,6 +7,7 @@
 - [x] 5 Mobile: `acceptsDrops` in the device table, the label of Obsidian (`draggedLabel`) chooses the place
 - [x] 6 Interaction tests: both halves, a selected node without the focus, the root, a table, several files, phone and tablet
 - [x] 7 Documents: `README.md`, `README.ja.md`, `docs/design-notes.md`, `docs/verification.md`, `docs/backlog.md`
-- [ ] 8 Lint, build, structure check, unit tests and interaction tests pass
-- [ ] 9 Checked in the real Obsidian on a PC
-- [ ] 10 Sync the specs and archive this change
+- [x] 8 The map accepts `dragenter` too, with a test
+- [ ] 9 Lint, build, structure check, unit tests and interaction tests pass
+- [ ] 10 Checked in the real Obsidian on a PC
+- [ ] 11 Sync the specs and archive this change

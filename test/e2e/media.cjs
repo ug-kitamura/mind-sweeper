@@ -976,6 +976,7 @@ module.exports = async ({
       await page.waitForFunction((t) => window.h.text() === t, expected, { timeout: 3000 }).catch(() => undefined);
       assert.equal(await text(), expected);
     };
+    assert.equal(await drag("dragenter", "資料", [["写真.png", "fixtures/diagram.png"]]), true);
     // While dragging, the node to drop on changes color
     assert.equal(await drag("dragover", "資料", [["写真.png", "fixtures/diagram.png"]]), true);
     assert.ok((await need("資料")).cls.includes("mind-sweeper-drop-child"));
@@ -1203,6 +1204,10 @@ module.exports = async ({
       await page.evaluate(() => document.querySelector(".mind-sweeper-root").dispatchEvent(new DragEvent("dragleave", { bubbles: true, relatedTarget: document.body })));
       assert.deepEqual(await painted(title), [chosen, "none"]);
     }
+    // Taken from the moment it comes onto an element of the map (otherwise the pointer shows "not allowed" until the next dragover). No place is chosen yet
+    for (const title of [null, "資料"]) assert.equal(await carry("dragenter", title, image), true);
+    assert.equal(await carry("dragenter", "資料", { type: "heading" }), false);
+    assert.equal(await page.locator(".mind-sweeper-drop-child, .mind-sweeper-drop-before").count(), 0);
     // The left half: just above, at the same level, in the order carried. The node dropped on is selected. One undo removes them
     await carry("drop", "企画メモ", { type: "files", files: ["資料.pdf", "wide.jpg"] }, "draggable", "left");
     await added(before.replace("  - [[企画メモ]]", "  - [[資料.pdf]]\n  - ![[wide.jpg]]\n  - [[企画メモ]]"));

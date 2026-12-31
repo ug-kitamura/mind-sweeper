@@ -44,16 +44,26 @@ export class FileDrop implements DropPort {
     return this.stage.editor.readOnly || (!inside && this.stage.profile.acceptsDrops !== "all");
   }
 
-  /** Changes the color of the node to drop on while files are being dragged. */
-  dragOver(e: DragEvent): void {
-    if (this.stage.destroyed || !e.dataTransfer) return;
+  /**
+   * Tells the browser whether the files under the pointer are taken. It asks on `dragenter`, for every element the files come onto, and
+   * then on `dragover`; where the first is not answered the pointer shows "not allowed" until the second.
+   */
+  accept(e: DragEvent): boolean {
+    if (this.stage.destroyed || !e.dataTransfer) return false;
     // Check files dragged from inside Obsidian first. If neither, do not accept
     const inside = this.draggedLinks(e).length > 0;
-    if (!inside && !Array.from(e.dataTransfer.types).includes("Files")) return;
+    if (!inside && !Array.from(e.dataTransfer.types).includes("Files")) return false;
     e.preventDefault();
-    if (this.refuses(inside)) return void (e.dataTransfer.dropEffect = "none");
+    const taken = !this.refuses(inside);
+    if (!taken) e.dataTransfer.dropEffect = "none";
     // For a drag inside Obsidian, leave the effect to what the source decided (a mismatch would prevent the drop)
-    if (!inside) e.dataTransfer.dropEffect = "copy";
+    else if (!inside) e.dataTransfer.dropEffect = "copy";
+    return taken;
+  }
+
+  /** Changes the color of the node to drop on while files are being dragged. */
+  dragOver(e: DragEvent): void {
+    if (!this.accept(e)) return;
     const hit = this.to.input.editing ? null : this.hit(e);
     this.mark(hit && fileDropTarget(hit.on, hit.zone));
     // From here on the label shows the color of the node under it

@@ -121,6 +121,7 @@ export class MindMap implements MapPort {
     stage.listen("dragstart", (e) => {
       if (stage.profile.stopsSystemDrag) e.preventDefault();
     });
+    stage.listen("dragenter", (e) => void p.drop.accept(e));
     stage.listen("dragover", (e) => p.drop.dragOver(e));
     stage.listen("dragleave", (e) => {
       if (!stage.root.contains(e.relatedTarget as Node | null)) p.drop.leave();

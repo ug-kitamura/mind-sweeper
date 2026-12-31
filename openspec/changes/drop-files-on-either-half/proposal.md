@@ -14,6 +14,7 @@ Files dragged from Obsidian's file list onto the map do not behave like nodes dr
 - On the root both halves mean "last child", because nothing can be above the root.
 - On code, a quote, a table and a rule, the left half now takes files (just above). The right half still takes nothing.
 - The color of the target shows on a selected node too.
+- The "not allowed" pointer no longer flashes when a file comes onto the map or passes from one thing on it to the next.
 - On a phone and a tablet, files of the vault dragged inside Obsidian (from the file list, or a link) can be dropped on the map. As when a finger carries a node, the label above the finger chooses the place. Files from outside Obsidian are still not taken there.
 
 ## Capabilities

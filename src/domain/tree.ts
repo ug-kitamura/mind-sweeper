@@ -31,6 +31,11 @@ export interface RawInfo {
   /** The node that comes next in document order. -1 for the last node. */
   nextKey: number;
   childKeys: number[];
+  /**
+   * Set on an item with code that starts on the item's own line (`` - ```js ``), and on that code. The item's line then ends before the fence,
+   * and the first line of the code has an indent in place of the marker.
+   */
+  shared: boolean;
 }
 
 /** The content of a node (everything but the links to parent and children). */

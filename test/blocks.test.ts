@@ -226,26 +226,122 @@ test("Existing blocks: a deleted end marker comes back, a deleted delimiter row 
   assert.deepEqual([ed.node(quote)?.kind, ed.node(quote)?.parent], ["heading", find("A")]);
 });
 
+/** The nodes as an outline: kind and text, indented by depth. */
+const shape = (text: string): string[] => {
+  const list: string[] = [];
+  const add = (n: ReadonlyNode, depth: number) => {
+    list.push("  ".repeat(depth) + n.kind + ": " + n.text.replace(/\n/g, "/"));
+    n.children.forEach((child) => add(child, depth + 1));
+  };
+  setup(text).ed.root.children.forEach((n) => add(n, 0));
+  return list;
+};
+
+test("Code that starts on the line of an item is a child of the item, and nothing after it is taken in", () => {
+  const cases: [string, string[]][] = [
+    ["- ```js\n  a\n  ```\n- b\n", ["bullet: ", "  code: ```js/a/```", "bullet: b"]],
+    ["1. ```\n   a\n\n   b\n   ```\n   - kid\n2. b\n", ["ordered: ", "  code: ```/a//b/```", "  bullet: kid", "ordered: b"]],
+    ["- x\n\t-   ~~~\n\t    a\n\t    ~~~\n\n\t    t\n\t- y\n", ["bullet: x", "  bullet: ", "    code: ~~~/a/~~~", "    text: t", "  bullet: y"]],
+    ["- ```js\n\ta\n\t```\n- b\n", ["bullet: ", "  code: ```js/a/```", "bullet: b"]],
+    ["- [ ] ```js\n  a\n  ```\n- b\n", ["bullet: ", "  code: ```js/a/```", "bullet: b"]],
+    // Lines indented too little, up to a closing fence
+    ["- ```js\na\n```\n- b\n", ["bullet: ", "  code: ```js/a/```", "bullet: b"]],
+    // Never closed: up to the end of the item
+    ["- ```js\n  a\n\n- b\n\n# H\n\n```\nc\n```\n", ["bullet: ", "  code: ```js/a", "bullet: b", "heading: H", "  code: ```/c/```"]],
+    ["- ``` is a fence\n- b\n\n```\nc\n```\n", ["bullet: ", "  code: ``` is a fence", "bullet: b", "code: ```/c/```"]],
+    ["- x\n\n  ```js\n  a\n\n- b\n\nc\n", ["bullet: x", "  code: ```js/a", "bullet: b", "text: c"]],
+    ["- ```a``` b\n- c\n", ["bullet: ```a``` b", "bullet: c"]],
+  ];
+  for (const [text, nodes] of cases) {
+    assert.deepEqual(shape(text), nodes, text);
+    assert.equal(setup(text).ed.text(), text);
+    // Another node edited: the lines stay
+    const { ed, line } = setup("z\n\n" + text);
+    line(ed.root.children[0].id, "zz");
+    assert.equal(ed.text(), "zz\n\n" + text);
+  }
+});
+
+test("Changing an item that has code on its line, and its code", () => {
+  const text = "- a\n- ```js\n  x\n  ```\n  - kid\n- b\n";
+  let { ed, line, find } = setup(text);
+  const code = () => find("```js\nx\n```");
+  ed.finishBlock(code().id, { text: "```js\ny\n  z", commit: true });
+  assert.equal(ed.text(), text.replace("x\n", "y\n    z\n"));
+  ({ ed, line, find } = setup(text));
+  line(code().parent!.id, "- text");
+  assert.equal(ed.text(), text.replace("```js", "text\n  ```js"));
+  ({ ed, line, find } = setup(text));
+  line(code().parent!.id, "10. ");
+  assert.equal(code().parent?.kind, "ordered");
+  assert.equal(code().parent?.children.length, 2);
+  ({ ed, line, find } = setup(text));
+  assert.equal(ed.move(code(), find("b"), "child"), "moved");
+  assert.equal(ed.text(), "- a\n-\n  - kid\n- b\n\n  ```js\n  x\n  ```\n");
+  ({ ed, line, find } = setup(text));
+  assert.equal(ed.move(code().parent!, find("a"), "child"), "moved");
+  assert.equal(ed.text(), "- a\n  - ```js\n    x\n    ```\n    - kid\n- b\n");
+  // A fence typed as the text of an item that has children
+  ({ ed, line, find } = setup("- p\n  - kid\n- b\n"));
+  line(find("p").id, "- ```js");
+  assert.equal(ed.text(), "- ```js\n  ```\n\n  - kid\n- b\n");
+  // Code that is not closed is closed when a child is added after it
+  ({ ed, line, find } = setup("- ```js\n  a\n- b\n"));
+  const id = ed.addSibling(find("```js\na")).id as number;
+  line(id, "- c");
+  assert.equal(ed.text(), "- ```js\n  a\n  ```\n\n  - c\n- b\n");
+});
+
 /** What may be typed or pasted, and could be read together with what follows it. */
 const LINES = [
   "```", "```js", "~~~", ">", "> q", "|", "| a | b |", "| | |", "<!--", "<!-- x", "<!-- x --> <!--", "%%", "%% x", "%%x%%", "$$", "---", "***", "===", "-", "- x", "1. x",
   "# x", "###### x", "    x", "<div>", "[^1]: x", "a | b", "\\", "`", "- ```", "- <!--", "> ```", "...",
 ];
-const BLOCKS = ["```\na", "```\na\n```\n```", "```\na\n```\nb", "x\n```\ny", "> a\nb", "<!--\nz", "%%\nz", "| a | b |\n| c | d |", "~~~\n```", "%% a\n```"];
+const BLOCKS = ["```\na", "```\na\n```\n```", "```\na\n```\nb", "x\n```\ny", "> a\nb", "<!--\nz", "%%\nz", "| a | b |\n| c | d |", "~~~\n```", "%% a\n```", "- ```js\n  a\n  ```", "- ```\n  a", "x\n- ```\ny", "- [ ] ~~~"];
 
-test("No node outside the operation changes, whatever is typed or pasted anywhere", () => {
-  const nodes = setup().all().length;
+/** Code on the line of an item, closed and not closed. */
+const IN_ITEMS = `- a
+- \`\`\`js
+  x
+  \`\`\`
+  - kid
+- c
+  1. \`\`\`
+     deep
+- d
+
+  \`\`\`
+  open too
+
+- e
+
+tail
+`;
+
+for (const note of [NOTE, IN_ITEMS]) test("No node outside the operation changes, whatever is typed or pasted anywhere", () => {
+  const nodes = setup(note).all().length;
   /** Kind, text and parent of every node, by number. */
   const others = (list: ReadonlyNode[]) => new Map(list.map((n) => [n.id, `${n.kind} ${n.parent?.id} ${n.text}`]));
   /** The kinds of the node itself and of what is under it may change with it. */
   const under = (node: ReadonlyNode | undefined, id: number): boolean => !!node && (node.id === id || under(node.parent ?? undefined, id));
   const check = (label: string, act: (s: ReturnType<typeof setup>) => number | null) => {
-    const s = setup();
+    const s = setup(note);
     const before = others(s.all());
+    /** Items whose text is empty can change numbers among them, so where there are any, only the content is compared. Code left open may get its closing fence. */
+    const look = (n: ReadonlyNode) => `${n.kind} ${n.text.replace(/(deep|open too)\n```/, "$1")} < ${n.parent?.parent ? n.parent.text : ""}`;
+    const content = s.all().map((n) => [n, look(n)] as const);
     const id = act(s);
     if (id === null) return;
     const after = others(s.all());
-    for (const [other, was] of before) if (other !== id && !under(s.ed.node(other), id)) assert.equal(after.get(other), was, label + "\n" + s.ed.text());
+    if (note === IN_ITEMS) {
+      const left = s.all().map(look);
+      for (const [n, was] of content) {
+        if (under(n, id)) continue;
+        const at = left.indexOf(was);
+        assert.ok(at >= 0, `${label}: ${was}\n${s.ed.text()}`);
+        left.splice(at, 1);
+      }
+    } else for (const [other, was] of before) if (other !== id && !under(s.ed.node(other), id)) assert.equal(after.get(other), was, label + "\n" + s.ed.text());
     const again = setup(s.ed.text());
     assert.deepEqual(again.all().map((n) => [n.kind, n.text]), s.all().map((n) => [n.kind, n.text]), label);
   };

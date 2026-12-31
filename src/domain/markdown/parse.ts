@@ -55,6 +55,7 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
     parentKey: parent?.raw ? parent.raw.key : -1,
     nextKey: -1,
     childKeys: [],
+    shared: false,
     ...fields,
   });
 
@@ -80,7 +81,7 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
     parent.raw!.childKeys.push(node.raw.key);
     last.raw!.nextKey = node.raw.key;
     last = node;
-    if (node.raw.parentCols > 0) {
+    if (node.raw.parentCols > 0 && !(node.raw.shared && node.kind === "code")) {
       const unit = unitOfLine(node, parent);
       if (unit) {
         if (!votes[unit]) seen.push(unit);
@@ -150,7 +151,7 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
     // Code blocks. A "# ..." or "- ..." inside is not a heading or a list item
     const fence = isFenceOpen(rest);
     if (fence) {
-      block("code", fenceEnd(lines, i, fence).end);
+      block("code", fenceEnd(lines, i, fence, parentCols).end);
       continue;
     }
 
@@ -183,12 +184,25 @@ export function parseMarkdown(text: string, rootTitle: string, defaultIndent: In
 
     const item = parseItem(rest, cols);
     if (item) {
-      const node = createNode(item.text, item.ordered ? "ordered" : "bullet");
+      // Code that starts right after the marker is a child of the item, whose own text is empty
+      const inner = isFenceOpen(item.text);
+      const node = createNode(inner ? "" : item.text, item.ordered ? "ordered" : "bullet");
       node.marker = item.marker;
       node.number = item.number;
       node.checked = item.checked;
-      add(node, parent, { lines: [line], indent, parentCols });
+      const at = inner ? line.trimEnd().length - item.text.length : line.length;
+      add(node, parent, { lines: [line.slice(0, at)], indent, parentCols, shared: inner !== null });
       lists.push({ node, cols: item.contentCols });
+      if (inner) {
+        const end = fenceEnd(lines, i, inner, item.contentCols, true).end;
+        const codeIndent = indent + " ".repeat(item.contentCols - cols);
+        const own = [codeIndent + line.slice(at), ...lines.slice(i + 1, end)];
+        const code = createNode(own.map((l) => stripCols(l, item.contentCols).trimEnd()).join("\n"), "code");
+        add(code, node, { lines: own, indent: codeIndent, parentCols: item.contentCols, shared: true });
+        i = end - 1;
+        prevLine = "other";
+        continue;
+      }
       prevLine = "item";
       if (item.text) paraHost = node;
       continue;

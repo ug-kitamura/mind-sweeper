@@ -182,13 +182,32 @@ export function isFenceOpen(rest: string): RegExpExecArray | null {
   return m && !(m[1][0] === "`" && m[2].includes("`")) ? m : null;
 }
 
-/** The line after the last one of the code whose opening fence (the match of `isFenceOpen`) is lines[start]. Code that is not closed goes on to the end. */
-export function fenceEnd(lines: readonly string[], start: number, fence: RegExpExecArray): { end: number; closed: boolean } {
+/**
+ * The line after the last one of the code whose opening fence (the match of `isFenceOpen`) is lines[start].
+ * parentCols is where the text of the item that holds the code starts (0 when none does). Code that is not closed goes on to the end of that item, or of the note.
+ * A closing fence is accepted also where the lines are indented too little for the item. shared: the code starts on the item's own line, and there
+ * the search ends at the next item or heading, so that a text that merely starts with ``` does not take in the items below it.
+ */
+export function fenceEnd(
+  lines: readonly string[],
+  start: number,
+  fence: RegExpExecArray,
+  parentCols = 0,
+  shared = false,
+): { end: number; closed: boolean } {
+  let left = -1;
   for (let i = start + 1; i < lines.length; i++) {
-    const close = FENCE_CLOSE.exec(lines[i].trimStart());
+    const rest = lines[i].trimStart();
+    const close = FENCE_CLOSE.exec(rest);
     if (close && close[1][0] === fence[1][0] && close[1].length >= fence[1].length) return { end: i + 1, closed: true };
+    const cols = colsOf(indentOf(lines[i]));
+    if (rest === "" || cols >= parentCols) continue;
+    if (left < 0) left = i;
+    if (shared && (parseItem(rest, cols) || matchHeading(lines[i]))) break;
   }
-  return { end: lines.length, closed: false };
+  if (left < 0) return { end: lines.length, closed: false };
+  while (left > start + 1 && lines[left - 1].trim() === "") left--;
+  return { end: left, closed: false };
 }
 
 /** The opening and closing markers of comments: HTML comments and Obsidian comments. */

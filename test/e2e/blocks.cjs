@@ -205,6 +205,23 @@ module.exports = async ({ step, shots, page, open, text, settle, select, selecte
     assert.equal(await text(), NOTE.replace("tail", "tail 2").replace("one\ntwo\n", "one\n\n> two\n"));
   });
 
+  await step("Code that starts on the line of an item is shown as code, and what follows stays as it is", async () => {
+    const note = "# A\n\n- first\n- ```js\n  x()\n  ```\n- last\n\n## B\n";
+    await load(note);
+    const nodes = await page.locator(".mind-sweeper-node").count();
+    assert.equal(nodes, 7);
+    await select("last");
+    await key("F2");
+    await page.keyboard.type(" one");
+    await key("Enter");
+    assert.equal(await text(), note.replace("last", "last one"));
+    await select("x()");
+    await key("F2");
+    await page.locator("textarea.mind-sweeper-block-field").fill("```js\nx()\ny()\n```");
+    await key("Enter");
+    assert.equal(await text(), note.replace("last", "last one").replace("  x()\n", "  x()\n  y()\n"));
+  });
+
   await step("Deleting the closing fence of code does not take in what follows, and no message appears", async () => {
     const note = "# A\n\n```\nx\n```\n\nafter\n\n## B\n";
     await load(note);

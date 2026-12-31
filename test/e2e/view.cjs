@@ -102,7 +102,7 @@ module.exports = async ({
     assert.equal(open.veil, open.viewerVeil);
     assert.equal(open.title, "ショートカットキー");
     assert.equal(open.focused, true);
-    assert.equal(open.keys, 37);
+    assert.equal(open.keys, 38);
     assert.deepEqual(open.rows[1], ["→ / ←", "子へ / 親へ"]);
     assert.ok(open.rows.some((r) => r[0] === "Ctrl+→ / Ctrl+←" && r[1] === "1 段深く / 1 段浅く"));
     assert.ok(open.rows.some((r) => r[0] === "文字を打つ" && r[1] === "中身を置き換えて編集"));
@@ -680,6 +680,78 @@ module.exports = async ({
     await page.setViewportSize(size);
     await settle();
     assert.ok(same(before, await centerPoint()));
+  });
+
+  await step("Fit: F5 does the same as the button, in the normal view and while presenting, and keeps the selection. While editing and in the search bar it does nothing", async () => {
+    await load(PRESENT);
+    const view = async () => [await pan(), await scale()];
+    /** Moves the view away from the fitted one, and returns it. */
+    const away = async () => {
+      await page.mouse.move(700, 500);
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, 300);
+      await page.keyboard.up("Control");
+      await page.mouse.wheel(90, -60);
+      await settle();
+      return view();
+    };
+    const picked = () =>
+      page.evaluate(() => [...document.querySelectorAll(".mind-sweeper-node.is-selected, .mind-sweeper-node.is-picked")].map((n) => n.textContent));
+    const NOW = await text();
+    for (const present of [false, true]) {
+      const label = present ? "プレゼン中の F5" : "F5";
+      if (present) {
+        await action("play").click();
+        await page.waitForTimeout(1700); // The map is fitted again for a while after a presentation starts
+      }
+      await select("子");
+      if (!present) await key("Shift+ArrowDown");
+      const selection = await picked();
+      assert.equal(selection.length, present ? 1 : 2);
+      await action("maximize").click();
+      await settle();
+      const fitted = await view();
+      // A button of the test page keeps the focus after a click
+      await page.evaluate(() => window.h.view.canvas.focus());
+      assert.notDeepEqual(await away(), fitted);
+      await key("F5");
+      await settle();
+      assert.deepEqual(await view(), fitted, label);
+      assertFitted(await fitInfo(), label);
+      assert.deepEqual(await picked(), selection, label);
+      assert.equal((await presenting()).view, present);
+      // With another key held it is not taken
+      const moved = await away();
+      for (const k of ["Shift+F5", "Alt+F5"]) await key(k);
+      await settle();
+      assert.deepEqual(await view(), moved, label);
+      // In the search bar. The map takes it again once it has the focus
+      await key("Control+f");
+      assert.equal(await searchFocused(), true);
+      await key("F5");
+      await settle();
+      assert.deepEqual(await view(), moved, label);
+      await key("Escape");
+      await key("F5");
+      await settle();
+      assert.deepEqual(await view(), fitted, label);
+    }
+    await key("Escape");
+    await page.waitForTimeout(1700);
+    // While editing, the view stays and editing goes on
+    await select("子");
+    await away();
+    await key("F2");
+    const editingView = await view();
+    await key("F5");
+    await settle();
+    assert.equal(await editing(), 1);
+    assert.deepEqual(await view(), editingView);
+    await key("Escape");
+    assert.equal(await text(), NOW);
+    await load(PRESENT);
+    await action("maximize").click();
+    await settle();
   });
 
   await step("The header while presenting: the note name and buttons get larger. They return on leaving", async () => {

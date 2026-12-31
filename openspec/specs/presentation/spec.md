@@ -102,7 +102,7 @@ During a presentation, no operation that changes the file MUST be accepted. Edit
 - **THEN** the file does not change
 
 ### Requirement: What works during a presentation
-During a presentation, the following operations MUST work the same as in the normal view: moving the selection with arrow keys, `Home`, `End`, `Ctrl+Home`, `Ctrl+End`, selecting by click, folding and unfolding (`Space`, `Backspace`, `→`, a click on the selected node, a click on the circle at the right end, the mark below long code, quotes and tables), expand all, collapse all and fit to view, panning the view by drag and wheel, zooming with `Ctrl` + wheel, search (`Ctrl+F`, `F3`, the header button), and the modal opened by clicking a thumbnail (enlarging, playing, switching to previous and next, resizing). The folding state MUST be saved as before.
+During a presentation, the following operations MUST work the same as in the normal view: moving the selection with arrow keys, `Home`, `End`, `Ctrl+Home`, `Ctrl+End`, selecting by click, folding and unfolding (`Space`, `Backspace`, `→`, a click on the selected node, a click on the circle at the right end, the mark below long code, quotes and tables), expand all, collapse all and fit to view (the header buttons, and `F5` for fit to view), panning the view by drag and wheel, zooming with `Ctrl` + wheel, search (`Ctrl+F`, `F3`, the header button), and the modal opened by clicking a thumbnail (enlarging, playing, switching to previous and next, resizing). The folding state MUST be saved as before.
 
 #### Scenario: Fold and unfold
 - **WHEN** during a presentation a node with children is selected and `Space` is pressed
@@ -119,6 +119,10 @@ During a presentation, the following operations MUST work the same as in the nor
 #### Scenario: Zoom
 - **WHEN** during a presentation the wheel is turned while holding `Ctrl`
 - **THEN** the zoom of the map changes
+
+#### Scenario: Fit to view with the key
+- **WHEN** during a presentation the map is zoomed in and `F5` is pressed
+- **THEN** the whole map fits the screen and the presentation goes on
 
 ### Requirement: Links do not open during a presentation
 During a presentation, clicking a link in the text of a node (internal links, outside addresses, `mailto:`) MUST NOT open it. The same MUST hold for a click with `Ctrl` and a middle click. A click on a link MUST be treated the same as a click elsewhere on the node (select; fold or unfold if it is selected and has children; show in full or cut if it is selected and is a code, quote or table node taller than the configured height).

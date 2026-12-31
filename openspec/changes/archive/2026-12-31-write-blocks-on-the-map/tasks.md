@@ -6,5 +6,5 @@
 - [x] 4 `README.md`, `README.ja.md`, `docs/`
 - [x] 5 Read and write code that starts on the line of an item, with unit tests and an interaction test
 - [x] 6 Checks pass
-- [ ] 7 Look at it in Obsidian on a PC (`docs/verification.md`, item 61)
-- [ ] 8 Sync the specs and archive this change
+- [x] 7 Look at it in Obsidian on a PC (`docs/verification.md`, item 61)
+- [x] 8 Sync the specs and archive this change

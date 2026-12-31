@@ -90,6 +90,8 @@ export interface ViewportPort {
   extendRefit(ms: number): void;
   /** Makes the view right after opening the baseline for notifications (merely opening does not notify the outside). */
   markBaseline(): void;
+  /** The first view after opening is to be told as well, although nothing moved (the note chose the selection). */
+  reportFirstView(): void;
   /** Advances the pan animation and what is carried on after a swipe or pinch one frame. true if either continues. */
   stepPan(now: number): boolean;
   /** If the view state differs from what was last reported, tells the outside after a short wait. */

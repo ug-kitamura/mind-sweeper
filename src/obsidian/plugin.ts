@@ -5,6 +5,7 @@ import { OBSIDIAN_COMMANDS } from "../ui/rules/surfaces";
 import { helpIconSvg } from "./chrome";
 import { KeptHistories } from "./kept-histories";
 import { NoteButtons } from "./note-buttons";
+import { NotePlaces } from "./note-places";
 import { MindSweeperSettingTab, SettingsOwner } from "./settings-tab";
 import { PluginData, StoredData } from "./stored-data";
 import { MindMapView, VIEW_ICON, VIEW_TYPE, ViewOwner } from "./view";
@@ -27,6 +28,8 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
       if (view.file) void this.showMindmap(view.leaf, view.file);
     },
   });
+  /** Reads where a note pane is, for the map that takes its place. */
+  private notePlaces = new NotePlaces();
   /** The string table of the current language. Chosen again when the "Language" setting changes. */
   private strings = translator("en");
   /** Looks up a string. It reads the current table on every call, so the language changes without rebuilding whatever received it. */
@@ -135,14 +138,22 @@ export default class MindSweeperPlugin extends Plugin implements ViewOwner, Sett
     }
   }
 
+  /** Switches a pane to the map. When it shows this note as Markdown, the map goes to the place the note is at. */
   async showMindmap(leaf: WorkspaceLeaf, file: TFile): Promise<void> {
+    const note = leaf.view;
+    const line = note instanceof MarkdownView && note.file?.path === file.path ? this.notePlaces.current(note) : null;
     await leaf.setViewState({ type: VIEW_TYPE, state: { file: file.path }, active: true });
+    if (line !== null && leaf.view instanceof MindMapView) leaf.view.arriveFromNote(line);
   }
 
+  /** Switches a map to the Markdown view, which goes to the selected node the way Obsidian goes to a heading chosen in the outline. */
   async showMarkdown(leaf: WorkspaceLeaf): Promise<void> {
-    const file = leaf.view instanceof MindMapView ? leaf.view.file : null;
-    if (!file) return;
-    await leaf.setViewState({ type: "markdown", state: { file: file.path }, active: true });
+    const map = leaf.view;
+    if (!(map instanceof MindMapView) || !map.file) return;
+    const file = map.file.path;
+    const line = map.canvas?.leaveForNote() ?? null;
+    await leaf.setViewState({ type: "markdown", state: { file }, active: true }, line === null ? undefined : { line });
+    if (line !== null && leaf.view instanceof MarkdownView) this.notePlaces.shown(leaf.view, line);
   }
 
   /**

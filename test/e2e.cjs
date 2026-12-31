@@ -19,6 +19,7 @@ const AREAS = [
   "panel",
   "search",
   "outline",
+  "switching",
   "folds",
   "media",
   "view",

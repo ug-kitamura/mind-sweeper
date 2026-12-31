@@ -33,6 +33,7 @@ export const INPUT_RULES = {
   load: "discard",
   present: "commit",
   close: "commit",
+  leaveForNote: "commit",
   // Screen-only actions
   showWholeBlock: "commit",
   openViewer: "commit",

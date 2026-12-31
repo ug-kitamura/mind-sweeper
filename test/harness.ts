@@ -162,6 +162,8 @@ async function start() {
   installDomHelpers(window);
   const containerEl = document.querySelector<HTMLElement>(".workspace-leaf-content")!;
   const home = containerEl.parentElement!;
+  /** The map. After a switch to the note and back it is a new view, as in Obsidian. */
+  let view: any = null;
   /** Puts it in the state where the active pane is not a note, as after touching the sidebar. */
   const state = {
     sidebar: false,
@@ -175,6 +177,10 @@ async function start() {
     cacheHandlers: {} as Record<string, (...args: any[]) => void>,
     /** The panes asked to become active, with what was passed. */
     activated: [] as any[],
+    /** Whether the map's pane really changes its view when it is asked to (otherwise what it was asked is only noted in `viewStates`). */
+    switches: false,
+    /** The mode a note opens in ("source" or "preview"), as Obsidian's setting "Default view for new tabs". */
+    noteMode: "source",
   };
   /** The headings Obsidian's cache holds for the note as the map would save it (front matter and code fences are not read). */
   const headings = () => {
@@ -369,7 +375,36 @@ async function start() {
   const leaf: any = {
     app,
     containerEl,
-    setViewState: async (viewState: any) => void state.viewStates.push(viewState),
+    setViewState: async (viewState: any, eState?: any) => {
+      state.viewStates.push(viewState);
+      if (state.switches) await switchPane(viewState.type, eState);
+    },
+  };
+  /** Changes the view of the map's pane as Obsidian does: the old view gives up the file, and a new one reads it. */
+  const switchPane = async (type: string, eState?: any) => {
+    const { file } = leaf.view;
+    const text = leaf.view.getViewData();
+    if (type === "markdown") {
+      await view.onUnloadFile(file);
+      await view.onClose();
+      view.contentEl.replaceChildren();
+      containerEl.querySelector(".view-actions")!.replaceChildren();
+      const note = (leaf.view = new MarkdownView(leaf));
+      note.file = file;
+      // What the map saved while it was closed
+      note.text = view.getViewData();
+      note.mode = state.noteMode as "source" | "preview";
+      if (eState) note.setEphemeralState(eState);
+    } else await openMap(file, text);
+    fire("layout-change");
+  };
+  const openMap = async (file: any, text: string) => {
+    view = plugin.views[VIEW_TYPE](leaf);
+    leaf.view = view;
+    await view.onOpen();
+    view.file = file;
+    view.setViewData(text, true);
+    view.canvas.focus();
   };
   const params = new URLSearchParams(location.search);
   // `?window=other`: the map in another window than the one the plugin was loaded in
@@ -392,14 +427,9 @@ async function start() {
   // When a settings file from an earlier version remains
   if (params.get("legacy") !== null) plugin.stored = { layout: "both", nodeMaxWidth: 280 };
   await plugin.onload();
-  const view: any = plugin.views[VIEW_TYPE](leaf);
-  leaf.view = view;
-  await view.onOpen();
-  view.file = { path: "検討メモ.md", basename: "検討メモ", extension: "md", parent: { isRoot: () => true, path: "/" } };
   const big = Number(params.get("big") ?? 0);
   const initial = params.get("empty") !== null ? "" : big ? bigSample(big) : SAMPLE;
-  view.setViewData(initial, true);
-  view.canvas.focus();
+  await openMap({ path: "検討メモ.md", basename: "検討メモ", extension: "md", parent: { isRoot: () => true, path: "/" } }, initial);
 
   // The bottom-right messages disappear with time, so keep a record of what was shown
   new MutationObserver((records) => {
@@ -411,7 +441,7 @@ async function start() {
       }
     }
   }).observe(document.body, { childList: true, subtree: true });
-  (window as any).h = { plugin, view, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, moveToOtherWindow: () => moveToOtherWindow(containerEl), moveBack: () => moveBack(containerEl, home), text: () => view.getViewData(), fire, outline, openNote, showNote, customIcons };
+  (window as any).h = { plugin, get view() { return view; }, leaf, log, state, app, FileSystemAdapter, TFile, SAMPLE, MEDIA_SAMPLE, moveToOtherWindow: () => moveToOtherWindow(containerEl), moveBack: () => moveBack(containerEl, home), text: () => view.getViewData(), fire, outline, openNote, showNote, customIcons };
 }
 
 void start();

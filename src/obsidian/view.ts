@@ -176,6 +176,12 @@ export class MindMapView extends TextFileView {
     this.outline.schedule();
   }
 
+  /** The pane was switched from the note, which was at this line (0-based): the map selects its node. */
+  arriveFromNote(line: number): void {
+    this.canvas?.arriveFromNote(line);
+    this.outline.schedule();
+  }
+
   /** The selection or the view changed. */
   noteViewChange(): void {
     this.outline.schedule();

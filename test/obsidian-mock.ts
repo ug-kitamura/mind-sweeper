@@ -317,10 +317,86 @@ export class FileSystemAdapter {}
 /** The test browser stands in for desktop Obsidian (the tests put the Electron API on window). */
 /** The harness changes these with `?device=phone` or `?device=tablet` before the view is created. */
 export const Platform = { isDesktopApp: true, isDesktop: true, isMobileApp: false, isMobile: false, isPhone: false, isTablet: false, isMacOS: false };
-/** A note pane in the Markdown view. Each view has its own header, as in Obsidian. */
+/** The height of a line of a note pane (px), and how many lines the pane shows at once. */
+const NOTE_LINE = 20;
+const NOTE_ROWS = 10;
+
+/**
+ * A note pane in the Markdown view. Each view has its own header, as in Obsidian.
+ * Nothing is drawn: the text is lines of one height, and the parts the plugin reads (the cursor, the scroll position, the editor's `cm`)
+ * answer from numbers. What Obsidian 1.16.2 does when it is asked to show a line, and how far each mode scrolls, is imitated.
+ */
 export class MarkdownView {
   file: any = null;
   containerEl: HTMLElement = document.createElement("div");
+  text = "";
+  mode: "source" | "preview" = "source";
+  /** The line of the cursor, and the lines scrolled out at the top. */
+  cursor = 0;
+  scrolled = 0;
+  /** What the view was asked to show, in order. */
+  asked: any[] = [];
+  /** false: a tab that is not in front. */
+  inFront = true;
+  private get lines(): string[] {
+    return this.text.split("\n");
+  }
+  /** The editing view scrolls until the last line is at the top; the reading view leaves room for half a pane only. */
+  private get end(): number {
+    const { length } = this.lines;
+    return this.mode === "source" ? length - 1 : Math.max(0, length + NOTE_ROWS / 2 - NOTE_ROWS);
+  }
+  scrollTo(line: number): void {
+    this.scrolled = Math.min(Math.max(0, line), this.end);
+  }
+  get contentEl(): any {
+    return { clientHeight: this.inFront ? NOTE_ROWS * NOTE_LINE : 0 };
+  }
+  getMode(): string {
+    return this.mode;
+  }
+  getViewData(): string {
+    return this.text;
+  }
+  currentMode = { getScroll: () => (this.inFront ? this.scrolled : 0) };
+  previewMode = {
+    containerEl: {
+      querySelector: () => ({
+        clientHeight: NOTE_ROWS * NOTE_LINE,
+        scrollHeight: (this.end + NOTE_ROWS) * NOTE_LINE,
+        scrollTop: this.scrolled * NOTE_LINE,
+      }),
+    },
+  };
+  editor: any = {
+    getCursor: () => ({ line: this.cursor, ch: 0 }),
+    getLine: (n: number) => this.lines[n],
+    lastLine: () => this.lines.length - 1,
+    posToOffset: ({ line, ch }: any) => this.lines.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0) + ch,
+    cm: (() => {
+      const view = this;
+      return {
+        // The pane begins 100 px below the top of the window
+        scrollDOM: { getBoundingClientRect: () => ({ top: 100, bottom: view.inFront ? 100 + NOTE_ROWS * NOTE_LINE : 100 }) },
+        get documentTop() {
+          return 100 - view.scrolled * NOTE_LINE;
+        },
+        lineBlockAt: (offset: number) => {
+          const line = view.text.slice(0, offset).split("\n").length - 1;
+          return { top: line * NOTE_LINE, bottom: (line + 1) * NOTE_LINE };
+        },
+      };
+    })(),
+  };
+  /** Asked to show a line: the editing view puts the cursor on it, in the middle of the pane; the reading view scrolls it to the top, a hair short of it. */
+  setEphemeralState(state: any): void {
+    this.asked.push(state);
+    if (typeof state.line !== "number") return;
+    if (this.mode === "source") {
+      this.cursor = state.line;
+      this.scrollTo(state.line - NOTE_ROWS / 2);
+    } else this.scrollTo(state.line - 0.03);
+  }
   constructor(public leaf: any) {
     const actions = document.createElement("div");
     actions.className = "view-actions";

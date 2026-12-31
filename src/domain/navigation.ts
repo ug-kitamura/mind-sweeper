@@ -9,6 +9,13 @@ export function visibleKids<N extends NodeOf<N>>(node: N): readonly N[] {
   return node.children.some((c) => c.hidden) ? node.children.filter((c) => !c.hidden) : node.children;
 }
 
+/** The node itself, or the topmost folded ancestor when it is inside a fold: what stands for the node on the map without unfolding anything. */
+export function outsideFolds<N extends NodeOf<N>>(node: N): N {
+  let shown = node;
+  for (let n = node.parent; n; n = n.parent) if (n.collapsed) shown = n;
+  return shown;
+}
+
 /**
  * The node at the same depth in the row directly above or below. It moves even across different parents.
  * When that branch has no visible node at the same depth, the deepest visible node in it.

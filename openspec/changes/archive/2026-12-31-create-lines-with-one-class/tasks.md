@@ -7,5 +7,5 @@
 ## 2. Documents and checks
 
 - [x] 2.1 `docs/design-notes.md`, `docs/verification.md`
-- [ ] 2.2 Lint, build, structure, privacy, unit tests and all interaction tests
-- [ ] 2.3 Look at it in the real Obsidian on a PC
+- [x] 2.2 Lint, build, structure, privacy, unit tests and all interaction tests
+- [x] 2.3 Look at it in the real Obsidian on a PC

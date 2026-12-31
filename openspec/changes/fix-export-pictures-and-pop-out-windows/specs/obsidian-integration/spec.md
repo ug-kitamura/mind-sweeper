@@ -10,3 +10,10 @@ The table of keyboard shortcuts and the viewer of images and videos MUST open in
 #### Scenario: Moved back
 - **WHEN** that tab is moved back to the main window and "?" is pressed
 - **THEN** the help opens in the main window
+
+### Requirement: Thumbnails stay visible when the map changes its window
+The thumbnails of images, videos and gifs MUST show the same pictures after the tab of a map was moved to a new window or back, without folding or loading anything again.
+
+#### Scenario: Moved back with a video and a gif
+- **WHEN** the tab of a map with the thumbnails of a video and a gif is moved to a new window and back to the main window
+- **THEN** both thumbnails show their pictures, each with a ▶ over it

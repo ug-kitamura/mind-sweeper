@@ -1,6 +1,6 @@
 ## Context
 
-None of the four can be seen in the real Obsidian from where this was written. Each was reproduced on the test harness first, the formula with the real MathJax (4 with its TeX font, as in Obsidian 1.16.2, and 3): its picture shows the same cut as the picture made in Obsidian. What was then read there with the developer tools agrees: the canvas of the video cannot be read back, and the pop-out window is in quirks mode with the dot 7.8px too high.
+None of the first four can be seen in the real Obsidian from where this was written. Each was reproduced on the test harness first, the formula with the real MathJax (4 with its TeX font, as in Obsidian 1.16.2, and 3): its picture shows the same cut as the picture made in Obsidian. What was then read there with the developer tools agrees: the canvas of the video cannot be read back, and the pop-out window is in quirks mode with the dot 7.8px too high.
 
 ## Decisions
 
@@ -28,7 +28,17 @@ Not chosen: a doctype for the window (it belongs to Obsidian); a fixed distance 
 
 Both get the root of the map and read `ownerDocument` when they open.
 
+### Blank thumbnails: new canvases after a move
+
+Read in Obsidian (Windows): the thumbnails stay blank after the tab was dragged back, a picture exported meanwhile has them, and folding and unfolding brings them back. So what was painted is still in the canvases, and the browser does not show it. Moving canvases between two windows of the test browser did not show this, with and without a (software) graphics processor, so the cause inside the browser is not known.
+
+What helps is known: folding and unfolding puts new canvases there. The same is now done after every move, painting each new canvas from the old one. Obsidian's `onWindowMigrated` tells of a move once the element is shown in the other window.
+
+Not chosen: drawing the nodes again (it would load the thumbnails without a copy anew, and throw away rendered Markdown); showing the pictures in `<img>` elements (they load asynchronously, which the reduced copies are there to avoid).
+
 ## Risks
+
+- That new canvases made right after the move are shown is to be seen in the real app; those made later are.
 
 - A formula in a picture takes the time to load a few fonts of 5 to 40 KB each from the app's own files.
 - In quirks mode a code block is also about 2px lower than in the main window. It is not noticeable, and it is left as it is.

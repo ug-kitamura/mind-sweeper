@@ -215,18 +215,52 @@ module.exports = async ({ step, shots, page, errors, __dirname, open, text, sett
       return counts;
     };
     assert.deepEqual(await seen(), [[1, 0], [0, 0], [1, 0]]);
-    await page.evaluate(() => {
-      window.home = window.h.view.containerEl.parentElement;
-      return window.h.moveToOtherWindow();
-    });
+    await page.evaluate(() => window.h.moveToOtherWindow());
     await settle();
     assert.deepEqual(await seen(), [[0, 1], [0, 0], [0, 1]]);
-    await page.evaluate(() => {
-      window.home.appendChild(window.h.view.containerEl);
-      document.querySelector("#other-window").remove();
-    });
+    await page.evaluate(() => window.h.moveBack());
     await settle();
     assert.deepEqual(await seen(), [[1, 0], [0, 0], [1, 0]]);
+    await open();
+  });
+
+  await step("Another window: after a map was moved, and moved back, its thumbnails are on new canvases with the same pictures", async () => {
+    // A browser can leave a canvas that was moved to another window blank. The test browser does not, so the elements are compared
+    await open();
+    const note = "- 操作 ![[操作.gif]]\n\n| 画像 |\n| --- |\n| ![[操作.gif]] と ![[構成図.png]] |\n";
+    await page.evaluate((text) => window.h.view.setViewData(text, true), note);
+    const ready = () =>
+      page.waitForFunction(() => {
+        const { stage, parts } = window.h.view.canvas;
+        return parts.thumbs.copies.size === 2 && stage.world.querySelectorAll(".mind-sweeper-thumb").length === 3;
+      });
+    await ready();
+    // Drawn again, now from the reduced copies, which can be read back
+    await page.evaluate((text) => window.h.view.setViewData(text, true), "- 別\n");
+    await page.evaluate((text) => window.h.view.setViewData(text, true), note);
+    await ready();
+    /** For each thumbnail: whether its canvas is another one than at the last look, how many canvases it has, its picture, and whether that is empty. */
+    const look = () =>
+      page.evaluate(() => {
+        const before = window.canvases ?? [];
+        const thumbs = [...window.h.view.canvas.stage.world.querySelectorAll(".mind-sweeper-thumb")];
+        window.canvases = thumbs.map((t) => t.firstElementChild);
+        return thumbs.map((t, i) => {
+          const canvas = t.firstElementChild;
+          const { width, height } = canvas;
+          const picture = canvas.toDataURL();
+          const empty = picture === Object.assign(document.createElement("canvas"), { width, height }).toDataURL();
+          return { fresh: canvas !== before[i], count: t.querySelectorAll("canvas").length, picture, empty };
+        });
+      });
+    const first = await look();
+    assert.equal(first.length, 3);
+    assert.ok(first.every(({ count, empty }) => count === 1 && !empty));
+    assert.deepEqual((await look()).map(({ fresh }) => fresh), [false, false, false]);
+    await page.evaluate(() => window.h.moveToOtherWindow());
+    assert.deepEqual(await look(), first);
+    await page.evaluate(() => window.h.moveBack());
+    assert.deepEqual(await look(), first);
     await open();
   });
 };

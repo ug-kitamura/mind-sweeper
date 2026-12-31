@@ -38,7 +38,7 @@ function itemOf(ref: MediaRef, url: string): MediaItem {
 }
 
 /** Paints a picture on a new canvas, in that size. One that stays empty is removed, and the answer is false. */
-function paint(canvas: HTMLCanvasElement, picture: HTMLImageElement | ImageBitmap, width: number, height: number): boolean {
+function paint(canvas: HTMLCanvasElement, picture: HTMLImageElement | HTMLCanvasElement | ImageBitmap, width: number, height: number): boolean {
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
@@ -158,6 +158,19 @@ export class NodeMedia implements ThumbsPort {
       const item = items[n];
       return item ? (at) => this.makeThumb(at, item, n) : null;
     });
+  }
+
+  /**
+   * Puts new canvases in the place of those on the map, with the same pictures. After a move to another window the browser can leave a
+   * canvas blank although what was painted on it is still there and can be read.
+   */
+  repaint(): void {
+    for (const { el, hasMedia } of this.stage.views.values()) {
+      if (!hasMedia) continue;
+      for (const old of Array.from(el.querySelectorAll<HTMLCanvasElement>(".mind-sweeper-thumb > canvas"))) {
+        if (paint(old.parentNode!.createEl("canvas", { prepend: true }), old, old.width, old.height)) old.remove();
+      }
+    }
   }
 
   private makeThumb(parent: HTMLElement, item: MediaItem, i: number): void {

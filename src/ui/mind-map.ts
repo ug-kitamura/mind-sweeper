@@ -133,6 +133,7 @@ export class MindMap implements MapPort {
       e.preventDefault();
       e.stopPropagation();
     };
+    stage.onMoved(() => p.thumbs.repaint());
     stage.listen("click", blockLink, { capture: true });
     stage.listen("auxclick", blockLink, { capture: true });
   }

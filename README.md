@@ -154,8 +154,8 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 
 ### Images and videos
 
-- An image or video written in a node (`![[figure.png]]`) is shown as a small thumbnail. Click it to see it large; `←` `→` switch to the previous and next image, and `Ctrl+wheel` changes the size.
-- When you write the address of a YouTube video in a node, as it is or as a link (`[text](https://www.youtube.com/watch?v=…)`), a thumbnail of the video is shown after the link. Click it, then ▶, to play it. `Ctrl+wheel` changes the size while it plays, too. If YouTube does not allow a video to be played there, it opens in your browser instead.
+- An image or video written in a node (`![[figure.png]]`) is shown as a small thumbnail below the text of the node. Click it to see it large; `←` `→` switch to the previous and next image, and `Ctrl+wheel` changes the size.
+- When you write the address of a YouTube video in a node, as it is or as a link (`[text](https://www.youtube.com/watch?v=…)`), a thumbnail of the video is shown below it. Click it, then ▶, to play it. `Ctrl+wheel` changes the size while it plays, too. If YouTube does not allow a video to be played there, it opens in your browser instead.
 - Drop an image or video file from your computer onto a node to copy it into the same folder as the note (or the folder chosen in the setting "Location for imported images and videos") and add it to the map, as a child of that node or just above it in the same way. You can also paste a screenshot with `Ctrl+V`. After copying, a message at the bottom right of the map tells you the name the file was given.
 - Files that are not images or videos (such as PDFs) can be dropped or pasted in the same way: the file is copied into the same folder as the note, and a node with a link to it (`[[paper.pdf]]`) is added.
 - A file that is already in the vault is not copied. The node points to that file as it is.

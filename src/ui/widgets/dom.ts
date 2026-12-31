@@ -49,6 +49,23 @@ export function replaceMarks(el: HTMLElement, mark: RegExp, fill: (n: number) =>
   }
 }
 
+/** Takes an element out of a text, and with it the line that would be left empty: its line break, or the paragraph that held nothing else. */
+export function takeOut(el: HTMLElement): void {
+  const near = (way: "previousSibling" | "nextSibling"): Node | null => {
+    let at = el[way];
+    while (at && at.nodeType === 3 && !at.nodeValue?.trim()) at = at[way];
+    return at;
+  };
+  const breaks = (at: Node | null): at is ChildNode => at?.nodeName === "BR";
+  const before = near("previousSibling");
+  const after = near("nextSibling");
+  const parent = el.parentElement;
+  el.remove();
+  if ((!before || breaks(before)) && breaks(after)) after.remove();
+  else if (breaks(before) && !after) before.remove();
+  else if (!before && !after && parent?.nodeName === "P") parent.remove();
+}
+
 /**
  * Keeps actions on parts laid over the map (the panel, the search bar) from moving the map or changing the selection.
  * When keepFocus is true, pressing does not move focus (the range selected in the input field being edited is kept).

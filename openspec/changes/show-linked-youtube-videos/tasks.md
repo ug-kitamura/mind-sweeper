@@ -9,12 +9,17 @@
 - [x] 2.1 `test/e2e/media.cjs`: `Ctrl` + wheel while it plays, after a click, the limits, no reload; `Space`; the keys after a click; `Tab`
 - [x] 2.2 `src/ui/widgets/youtube.ts`, `src/ui/widgets/viewer.ts`
 
-## 3. Documents
+## 3. The places of thumbnails
 
-- [x] 3.1 `README.md`, `README.ja.md`, `docs/design-notes.md`, `docs/verification.md`
-- [x] 3.2 Lint, build, structure, versions, privacy, unit and interaction tests pass
+- [x] 3.1 `test/e2e/media.cjs`: with and without a text, 1 to 9 thumbnails, label, check and icon, a centered column, a quote, a line that held only an image; `test/markdown.test.ts`: an embed of a video as a link
+- [x] 3.2 `src/ui/parts/node-media.ts`, `src/ui/widgets/dom.ts`, `src/domain/links.ts`, `styles.css`
 
-## 4. Finish
+## 4. Documents
 
-- [ ] 4.1 Seen in Obsidian on a PC
-- [ ] 4.2 Archive
+- [x] 4.1 `README.md`, `README.ja.md`, `docs/design-notes.md`, `docs/verification.md`
+- [x] 4.2 Lint, build, structure, versions, privacy, unit and interaction tests pass
+
+## 5. Finish
+
+- [ ] 5.1 Seen in Obsidian on a PC
+- [ ] 5.2 Archive

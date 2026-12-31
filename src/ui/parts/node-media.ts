@@ -7,7 +7,7 @@ import type { ResourcePort } from "../ports/host";
 import type { CommandsPort, InputPort, MediaItem, ThumbsPort } from "../ports/parts";
 import type { Translate } from "../rules/i18n";
 import type { Stage } from "../stage";
-import { replaceMarks } from "../widgets/dom";
+import { replaceMarks, takeOut } from "../widgets/dom";
 import { TOOL_SVG, lineIcon, setSvg } from "../widgets/icon-svg";
 import { MediaViewer, ViewerItem } from "../widgets/viewer";
 import { loadPicture } from "../widgets/youtube";
@@ -21,6 +21,8 @@ type Needs = {
 
 /** The placeholder for where a thumbnail goes inside tables and quotes (a number between private-use characters). */
 const THUMB_MARK = /\uE000(\d+)\uE001/g;
+/** The most thumbnails in one row. */
+const ROW = 4;
 /** The height of the reduced copy kept for a thumbnail: four times the thumbnail, so it stays sharp when zoomed in on a dense screen. */
 const COPY_HEIGHT = 288;
 /** How many reduced copies are kept. The least recently used go first. */
@@ -31,10 +33,25 @@ const COPY_LIMIT = 200;
  */
 const FRAME_RETRY_MS = [0, 50, 200, 1000];
 
-/** What gets a thumbnail, in the order written: the embeds of images and videos, and the links to YouTube videos (the text of a link stays: its range is empty). */
+/**
+ * What gets a thumbnail, in the order written: the embeds of images and videos, and what leads to a YouTube video. The range of the latter is
+ * empty: a link stays, and an embed becomes one (`embedsToLinks`), so that its address or its text is always there.
+ */
 function shownIn(text: string): MediaRef[] {
+  const embeds = findMedia(text).map((ref) => (ref.kind === "youtube" ? { ...ref, start: ref.end } : ref));
   const links = findYouTubeLinks(text);
-  return links.length ? [...findMedia(text), ...links].sort((a, b) => a.start - b.start) : findMedia(text);
+  return links.length ? [...embeds, ...links].sort((a, b) => a.start - b.start) : embeds;
+}
+
+/** Where the thumbnails of what is written at that place go, at the end: the cell of a table, or the outermost quote. */
+function placeOf(at: HTMLElement, block: HTMLElement): HTMLElement {
+  const cell = at.closest<HTMLElement>("td, th");
+  if (cell && block.contains(cell)) return cell;
+  let place = block;
+  for (let up = at.parentElement; up && up !== block; up = up.parentElement) {
+    if (up.matches("blockquote, .callout")) place = up;
+  }
+  return place.querySelector<HTMLElement>(":scope > .callout-content") ?? place;
 }
 
 /** The address of a YouTube video tells nothing, so its name is the text of the embed or the link. */
@@ -127,7 +144,7 @@ export class NodeMedia implements ThumbsPort {
     if (!node.parent || isVerbatim(node)) return { rest: node.text, items: [] };
     const items: MediaItem[] = [];
     if (isMultiline(node)) {
-      // In tables and quotes, a placeholder is put where the embed was written (or after the link) and swapped for a thumbnail after the outside renders
+      // In tables and quotes, a placeholder is put where the embed was written (or after the link); after the outside renders, it tells in which cell or quote the thumbnail goes
       const rest = mapProseLines(node.text, (line) => {
         let out = "";
         let at = 0;
@@ -152,18 +169,31 @@ export class NodeMedia implements ThumbsPort {
     return { rest: stripMedia(rest, refs.filter((ref) => ref.end > ref.start)), items };
   }
 
-  /** Draws a thumbnail. Videos (also those at YouTube) and gifs do not play; a ▶ is laid over them. */
+  /** Draws the thumbnails of a node. */
   draw(el: HTMLElement, items: MediaItem[]): void {
     el.textContent = "";
-    items.forEach((item, i) => this.makeThumb(el, item, i));
+    this.addRows(el, items, items.map((_item, i) => i));
   }
 
-  /** Swaps the placeholders inside tables and quotes for thumbnails. */
+  /** Takes the placeholders out of a rendered table or quote, and puts the thumbnails at the end of their cells, or of the quote. */
   placeIn(el: HTMLElement, items: MediaItem[]): void {
-    replaceMarks(el, THUMB_MARK, (n) => {
-      const item = items[n];
-      return item ? (at) => this.makeThumb(at, item, n) : null;
-    });
+    const marks: [HTMLElement, number][] = [];
+    replaceMarks(el, THUMB_MARK, (n) => (items[n] ? (at) => void marks.push([at.createSpan(), n]) : null));
+    const places = new Map<HTMLElement, number[]>();
+    for (const [mark, n] of marks) {
+      const place = placeOf(mark, el);
+      places.set(place, [...(places.get(place) ?? []), n]);
+    }
+    for (const [mark] of marks) takeOut(mark);
+    for (const [place, indexes] of places) this.addRows(place, items, indexes);
+  }
+
+  /** Draws these thumbnails of a node in rows, below what el holds. Videos (also those at YouTube) and gifs do not play; a ▶ is laid over them. */
+  private addRows(el: HTMLElement, items: MediaItem[], indexes: number[]): void {
+    for (let from = 0; from < indexes.length; from += ROW) {
+      const row = el.createDiv("mind-sweeper-thumbs");
+      for (const i of indexes.slice(from, from + ROW)) this.makeThumb(row, items[i], i);
+    }
   }
 
   /**

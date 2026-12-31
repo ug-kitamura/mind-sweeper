@@ -684,9 +684,18 @@ test("YouTube videos: an embed is read as media, a link and a pasted address are
   assert.deepEqual(findMedia(`話 ![](${address}) と ![講演](<${address}> "題")`).map((r) => [r.kind, r.link, r.alt]), [["youtube", address, ""], ["youtube", address, "講演"]]);
   assert.deepEqual(findMedia(`${address} [話](${address}) \`![](${address})\` \\![](${address}) ![](https://www.youtube.com/@channel)`), []);
   assert.equal(stripMedia(`話 ![](${address}) です`, findMedia(`話 ![](${address}) です`)), "話 です");
-  assert.equal(embedsToLinks(`![](${address})`), `![](${address})`);
+  assert.equal(embedsToLinks(`![](${address})`), `<${address}>`);
   // The text of an embed, without its size
   assert.deepEqual(["", "講演", "講演|300", "300", "講演\\|300", "a|b"].map(embedText), ["", "講演", "講演", "", "講演", "a|b"]);
+});
+
+test("YouTube videos: an embed is shown as a link, with its text or its address", () => {
+  const address = "https://youtu.be/abcdefghijk?t=5";
+  for (const [text, want] of [
+    [`話 ![](${address}) 後`, `話 <${address}> 後`], [`![講演|300](<${address}> "題")`, `[講演](<${address}> "題")`], [`![講演\\|300](${address})`, `[講演](${address})`],
+    [`![300](${address})`, `<${address}>`], [`![[${address}]]`, `<${address}>`], [`必見!![話](${address})`, `必見\\![話](${address})`],
+    ["![](https://example.com/badge)", "![](https://example.com/badge)"], ["![](https://www.youtube.com/@channel)", "![](https://www.youtube.com/@channel)"],
+  ]) assert.equal(embedsToLinks(text), want);
 });
 
 test("YouTube videos: the links to them, with their place and their text", () => {

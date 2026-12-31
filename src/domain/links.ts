@@ -122,21 +122,24 @@ function nameOf(link: string, target: string): string {
 }
 
 /**
- * Turns the embeds that are neither an image nor a video into links to their targets, so that the outside does not draw the content
- * of another file inside a node. Embeds of outside addresses stay as they are.
+ * Turns the embeds that are neither an image nor a video file into links to their targets, so that the outside does not draw the content
+ * of another file, or a player, inside a node. Of the embeds of outside addresses only those of YouTube videos are; the others stay as they are.
  * Used only for rendering. The text in the file is not changed.
  */
 export function embedsToLinks(text: string): string {
   let out = "";
   let at = 0;
   for (const { link, kind, start, end, alt } of findEmbeds(text)) {
-    if (kind) continue;
+    const youtube = kind === "youtube";
+    if (kind && !youtube) continue;
     let shown: string;
-    if (alt === null) {
+    if (youtube && !embedText(alt ?? "")) {
+      shown = "<" + link + ">";
+    } else if (alt === null) {
       shown = "[[" + withoutSizes(text.slice(start + 3, end - 2)) + "]]";
     } else {
       const target = text.slice(start + alt.length + 3, end);
-      if (OUTSIDE.test(target)) continue;
+      if (!youtube && OUTSIDE.test(target)) continue;
       shown = "[" + (embedText(alt) || nameOf(link, target)) + "]" + target;
     }
     let before = text.slice(at, start);

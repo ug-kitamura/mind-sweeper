@@ -1,19 +1,45 @@
 ## ADDED Requirements
 
-### Requirement: Thumbnails of links to YouTube videos
-Where the map shows a link to a YouTube video, written as the bare address, as `<address>` or as `[text](address)`, the link MUST stay as it is and the thumbnail of the video MUST be added, as for an embed: after the text of the node, and in a table or a quote right after the link. An address in code, in a comment or escaped is not a link and MUST NOT get one. The file MUST NOT change.
+### Requirement: Places of thumbnails
+The thumbnails of images, gifs, video files and YouTube videos MUST all stand by one rule. When a node has a text, they MUST be below it, starting at the left edge of the text; without a text they MUST take its place. In a table they MUST be at the end of the cell they are written in, below its text, and in a quote at the end of the quote.
+
+#### Scenario: With a text
+- **WHEN** the node `- Before ![[a.png]] and ![[b.png]] after` is shown
+- **THEN** the text reads "Before and after", and both thumbnails are side by side below it, the first starting where "Before" starts
+
+#### Scenario: Without a text
+- **WHEN** the node `- ![[a.png]]` is shown
+- **THEN** the thumbnail stands right after the bullet, with no empty line above it
+
+#### Scenario: A cell of a table
+- **WHEN** a cell holds `Above ![[a.png]] below`
+- **THEN** the cell reads "Above below", and the thumbnail is under that text at the left of the cell, also when the column is centered
+
+#### Scenario: A line of a quote that holds only an image
+- **WHEN** the second of three lines of a quote is `> ![[a.png]]`
+- **THEN** the quote shows the first and the third line with no empty line between them, and the thumbnail below them
+
+### Requirement: Rows of thumbnails
+Several thumbnails of one node, one cell or one quote MUST be side by side in the order written, at most four in a row, and more MUST go on in further rows. In a cell that is too narrow a row MAY wrap earlier.
+
+#### Scenario: More than four
+- **WHEN** a node holds nine images
+- **THEN** they are in rows of four, four and one, all rows starting at the same left edge
+
+### Requirement: Links beside the thumbnails of YouTube videos
+Where the map shows a link to a YouTube video, written as the bare address, as `<address>` or as `[text](address)`, the link MUST stay as it is and the thumbnail of the video MUST be added. An embed of a YouTube video (`![text](address)`) MUST be shown as a link too, with its text, or its address when it has none, so that every thumbnail of a YouTube video has its link in the text. An address in code, in a comment or escaped is not a link and MUST NOT get a thumbnail. The file MUST NOT change.
 
 #### Scenario: A bare address
 - **WHEN** the node `- https://www.youtube.com/watch?v=abcdefghijk` is shown
-- **THEN** the address is a link that opens the browser, and the picture of the video with a ▶ follows it
+- **THEN** the address is a link that opens the browser, and the picture of the video with a ▶ is below it
 
 #### Scenario: A link with a text
 - **WHEN** the node `- See [the talk](https://youtu.be/abcdefghijk) first` is shown
-- **THEN** the text is "See the talk first" with its link, and the thumbnail follows the text. A click on the thumbnail opens the viewer
+- **THEN** the text is "See the talk first" with its link, and the thumbnail is below the text. A click on the thumbnail opens the viewer
 
-#### Scenario: Inside a table
-- **WHEN** a cell of a table holds the address of a YouTube video
-- **THEN** the thumbnail is in that cell, right after the link
+#### Scenario: An embed
+- **WHEN** the nodes `- ![](https://youtu.be/abcdefghijk)` and `- ![The talk](https://youtu.be/abcdefghijk)` are shown
+- **THEN** the first shows the address and the second "The talk", each as a link with the thumbnail below it
 
 #### Scenario: Inside code
 - **WHEN** the address is written in inline code or in a code block
@@ -97,3 +123,29 @@ In place of a file name, the viewer MUST show the text of the embed or the link,
 #### Scenario: Without a text
 - **WHEN** the viewer shows the video of `![](https://youtu.be/abcdefghijk)`
 - **THEN** the name is "YouTube", and there is no button that a video of the vault does not have
+
+### Requirement: Thumbnails
+An embed that was read MUST be shown as a small thumbnail (72px high, at most 160px wide, keeping the aspect ratio), and the embed MUST be left out of the text shown. Thumbnails of videos and gifs MUST NOT move and MUST have a ▶ mark over them; images have no mark. While editing, the thumbnails MUST be hidden and the input MUST show the original text. Once the size of a thumbnail is known, the nodes MUST be laid out again.
+
+#### Scenario: Video
+- **WHEN** the node `- Demo ![[demo.mp4]]` is shown
+- **THEN** the thumbnail of the first frame of the video appears with a ▶ over it. It does not play
+
+#### Scenario: gif
+- **WHEN** the node `- Operation ![[operation.gif]]` is shown
+- **THEN** a still thumbnail appears with a ▶ over it
+
+#### Scenario: Start editing
+- **WHEN** the node `- Structure diagram ![[diagram.png]]` is selected and `F2` is pressed
+- **THEN** the input shows `- Structure diagram ![[diagram.png]]` and the thumbnail is hidden
+
+#### Scenario: Inside a quote
+- **WHEN** the quote node `> As in the figure ![[diagram.png]] shown here` is displayed
+- **THEN** the quote reads "As in the figure shown here" and the thumbnail is below that text, inside the quote
+
+### Requirement: Thumbnails of YouTube videos
+Beside the embeds whose path has the extension of an image, a gif or a video, an embed (`![text](address)`) whose address is a YouTube video (`youtube.com/watch?v=…`, `/shorts/…`, `/live/…`, `/embed/…`, `youtu.be/…`) MUST be shown as a thumbnail with a ▶ over it, wherever embeds of images and videos are read, and no player may appear in the node. A YouTube address that is not a video (a channel, a playlist) MUST be shown as before.
+
+#### Scenario: Embed of a YouTube video
+- **WHEN** the node `- Talk ![](https://www.youtube.com/watch?v=abcdefghijk)` is shown
+- **THEN** the text is "Talk" and the address as a link, the picture of the video is below it as a thumbnail with a ▶, and there is no player in the node

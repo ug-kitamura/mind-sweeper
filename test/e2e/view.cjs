@@ -653,7 +653,8 @@ module.exports = async ({
     }));
 
   await step("Fit: a very small map stops at 250%. When the pane's size changes, what was at the center stays at the center", async () => {
-    await load(PRESENT);
+    // Without thumbnails, which stand below the text and make the map too tall for the limit
+    await load(PRESENT.replace(/^- 図.*\n/gm, ""));
     await action("maximize").click();
     await settle();
     const small = await fitInfo();

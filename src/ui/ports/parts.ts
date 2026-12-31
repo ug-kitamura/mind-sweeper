@@ -189,7 +189,7 @@ export interface ThumbsPort {
   /** The displayable images and videos in a node's text. rest is the text without them. */
   mediaOf(node: ReadonlyNode): { rest: string; items: MediaItem[] };
   draw(el: HTMLElement, items: MediaItem[]): void;
-  /** Swaps the placeholders inside tables and quotes for thumbnails. */
+  /** Puts the thumbnails at the end of the cells of a table, or of a quote, by the placeholders in it. */
   placeIn(el: HTMLElement, items: MediaItem[]): void;
   /** Opens the index-th image or video of a node in the viewer. */
   openViewer(node: ReadonlyNode, index?: number): void;

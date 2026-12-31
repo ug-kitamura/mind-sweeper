@@ -8,7 +8,7 @@
 
 What the map shows as a link and leads to a video (`youtubeVideo`): a bare address, `<address>` and `[text](address)`, by the same rules as `autolink` (where the address ends, not right after a letter). Not in inline code, comments, code blocks, HTML tags, `[[…]]` and escaped links, which are not links on the map.
 
-`findYouTubeLinks` returns each as a `MediaRef` with an empty range right after the link. So nothing of the text is replaced, and the thumbnail falls into place by what is there for embeds: after the text of a node, and inside a table or a quote right after the link.
+`findYouTubeLinks` returns each as a `MediaRef` with an empty range right after the link. So nothing of the text is replaced, and the thumbnail falls into place by what is there for embeds (decision 5). An embed of a YouTube video is given an empty range too, and `embedsToLinks` turns it into a link.
 
 Two links to one video in a node give two thumbnails: each stands for what is written.
 
@@ -33,6 +33,17 @@ A pinch on a touchpad comes as a wheel with `Ctrl` that no key announced, so ove
 ### 4. The least size
 
 YouTube asks for at least 200 x 200 px. The limit of the viewer (320 x 144) would make a 16:9 video 256 x 144. So a YouTube video stops at 200px in height, also before it plays, so that it does not jump when it starts. Where the screen is lower than that, the screen decides.
+
+### 5. Where thumbnails stand
+
+The rules are the author's (2026-12-31): nothing but the thumbnails when there is no text, else a new line at the end; text and thumbnails to the left; in a table at the end of the cell; several side by side, four to a row; a YouTube video always with the text of its link.
+
+- Decided here: a quote is treated as one text, so its thumbnails are at the end of the whole quote (the outermost one), not of each line. Until now they stood in the sentence.
+- The thumbnails start where the text starts, not at the bullet or the icon.
+- A line of a table or a quote that held nothing but an image is taken away, or an empty line would be left.
+- In a cell too narrow for four, a row wraps earlier; a cut thumbnail would be worse.
+- The node becomes a CSS grid when it has thumbnails, so nodes without them, nearly all of a large map, stay as they are and no element is added to them.
+- Each row is an element of its own. One wrapping box could not be as wide as four thumbnails and no wider: its width would be that of all of them side by side.
 
 ## Risks
 

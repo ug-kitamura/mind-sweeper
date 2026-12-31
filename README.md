@@ -150,7 +150,7 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 - Type `[[` while editing to get suggestions of the notes and files (images, videos, PDFs and so on) in your vault. Choose with `↑` `↓` and insert with `Enter`. An image or a video is shown as a thumbnail, anything else becomes a link.
 - Click a link on the map to open that note. Text that starts with `https://…` can be opened with a click too.
 - A note or a file embedded with `![[name]]` that is not an image or a video is shown as a link. Its content is not shown on the map.
-- Drag a note or a file from Obsidian's file list and drop it on the right half of a node to add a child node with a link to that file (`[[name]]`), or on the left half to add it just above. Images and videos are shown as thumbnails. The file is not copied. This works on a phone and a tablet too.
+- Drag a note or a file from Obsidian's file list and drop it on the right half of a node to add a child node with a link to that file (`[[name]]`), or on the left half to add it just above. Images and videos are shown as thumbnails. The file is not copied. This works on a tablet too.
 
 ### Images and videos
 

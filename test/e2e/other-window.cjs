@@ -40,7 +40,7 @@ module.exports = async ({ step, shots, page, errors, __dirname, open, text, sett
   };
   /** The thumbnails, in document order: the kind, what shows it, the element around it, and the height at 100%. */
   const thumbs = () =>
-    inside(() => [...document.querySelectorAll(".mind-sweeper-thumb")].map((t) => [t.dataset.kind, t.firstElementChild.localName, t.parentElement.localName, t.offsetHeight]));
+    inside(() => [...document.querySelectorAll(".mind-sweeper-thumb")].map((t) => [t.dataset.kind, t.firstElementChild.localName, t.closest(".mind-sweeper-media, td").localName, t.offsetHeight]));
   const thumbsReady = () =>
     other.waitForFunction(() =>
       document.querySelectorAll(".mind-sweeper-thumb").length === 5 &&

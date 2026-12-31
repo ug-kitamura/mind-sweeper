@@ -1,11 +1,12 @@
-/** Links in a node's text: bare addresses (http, https, mailto) and embeds of notes and other files shown as links, and the text of a link to a file. */
+/** Links in a node's text: bare addresses (http, https, mailto) and embeds of notes and other files shown as links, those that lead to a YouTube video, and the text of a link to a file. */
 import { FENCE_CLOSE, colsOf, indentOf, isFenceOpen, parseItem } from "./markdown/line";
-import { decoded, findEmbeds, isEscaped, mediaName } from "./media";
+import { LINK_TARGET, LINK_TEXT, MediaRef, codeRanges, decoded, findEmbeds, findMedia, isEscaped, mediaName, stripMedia, youtubeVideo } from "./media";
 
 /** Left as they are: inline code, <…>, [[…]] (a single bracket may stand in it), [text](target). */
 const SKIP = /(`+)[^`]*?\1|<[^<>\n]*>|!?\[\[(?:[^[\]\n]|\[(?!\[)|\](?!\]))*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)/g;
 /** An address. It runs as long as ASCII characters other than whitespace, < > " \ ` | continue (so it ends before a Japanese character). */
-const ADDRESS = /(^|[^A-Za-z0-9])((https?:\/\/|mailto:)[!#-;=?-[\]-_a-{}~]+)/gi;
+const ADDRESS_CHARS = String.raw`[!#-;=?-[\]-_a-{}~]+`;
+const ADDRESS = new RegExp(String.raw`(^|[^A-Za-z0-9])((https?:\/\/|mailto:)${ADDRESS_CHARS})`, "gi");
 /** Characters that are not part of the address even at its end. */
 const TAIL = ".,;:!?'*_~=";
 
@@ -46,6 +47,54 @@ export function autolink(text: string): string {
   return out + wrap(text.slice(at));
 }
 
+/**
+ * What can be, or hold, a link to an outside address: comments, [[…]], [text](target) (with "!" an embed), <address>, other <…> and bare addresses.
+ * Each is read whole, so that an address inside one of them is not read again.
+ */
+const LINK = new RegExp(
+  String.raw`<!--[\s\S]*?-->|%%[\s\S]*?%%|!?\[\[(?:[^[\]\n]|\[(?!\[)|\](?!\]))*\]\]|(?<bang>!?)\[(?<text>${LINK_TEXT})\]${LINK_TARGET}` +
+    String.raw`|<(?<auto>https?:\/\/[^<>\s]+)>|<[^<>\n]*>|(?<bare>https?:\/\/${ADDRESS_CHARS})`,
+  "gi",
+);
+
+/** The text without the marks of inline formatting and of escaping. */
+export function withoutMarks(text: string): string {
+  return text
+    .replace(/(\*\*|__|==|~~|`)/g, "")
+    .replace(/\*([^*\s][^*]*)\*/g, "$1")
+    .replace(/\\([!-/:-@[-`{-~])/g, "$1");
+}
+
+/**
+ * Returns the links to YouTube videos in the text, in the order written: addresses as they are, <address> and [text](address), but no embeds.
+ * The range of each is empty and right after the link, where its thumbnail goes: nothing of the text is replaced. alt is the text of the link
+ * without formatting, or null for an address. Those in inline code and in comments are not links, and are not read.
+ */
+export function findYouTubeLinks(text: string): MediaRef[] {
+  if (!/youtu/i.test(text)) return [];
+  const code = codeRanges(text);
+  const refs: MediaRef[] = [];
+  for (const m of text.matchAll(LINK)) {
+    const { bang, text: label, angled, plain, auto, bare } = m.groups ?? {};
+    const start = m.index;
+    let link = angled ?? plain ?? auto ?? bare;
+    if (!link || code.some(([from, to]) => from <= start && start < to)) continue;
+    let end = start + m[0].length;
+    if (label !== undefined) {
+      // With the "!" it is an embed, unless the "!" is escaped: then a link follows it
+      if (bang ? !isEscaped(text, start) : isEscaped(text, start)) continue;
+      link = link.trim();
+    } else if (bare) {
+      // As in autolink. After "](" it is the target of a link that could not be read here, so its end is not the end of the link
+      if (/[A-Za-z0-9]/.test(text[start - 1] ?? "") || text.endsWith("](", start)) continue;
+      link = link.slice(0, trimmed(link));
+      end = start + link.length;
+    }
+    if (youtubeVideo(link)) refs.push({ link, kind: "youtube", start: end, end, alt: label === undefined ? null : withoutMarks(stripMedia(label, findMedia(label))) });
+  }
+  return refs;
+}
+
 /** A size for an embed, between two "|" (800, 600x400). In a table a "\" stands before the next "|". */
 const SIZE = /^\s*\d+(?:x\d+)?\s*\\?$/;
 /** An outside address (https:, data:, …). */
@@ -73,21 +122,24 @@ function nameOf(link: string, target: string): string {
 }
 
 /**
- * Turns the embeds that are neither an image nor a video into links to their targets, so that the outside does not draw the content
- * of another file inside a node. Embeds of outside addresses stay as they are.
+ * Turns the embeds that are neither an image nor a video file into links to their targets, so that the outside does not draw the content
+ * of another file, or a player, inside a node. Of the embeds of outside addresses only those of YouTube videos are; the others stay as they are.
  * Used only for rendering. The text in the file is not changed.
  */
 export function embedsToLinks(text: string): string {
   let out = "";
   let at = 0;
   for (const { link, kind, start, end, alt } of findEmbeds(text)) {
-    if (kind) continue;
+    const youtube = kind === "youtube";
+    if (kind && !youtube) continue;
     let shown: string;
-    if (alt === null) {
+    if (youtube && !embedText(alt ?? "")) {
+      shown = "<" + link + ">";
+    } else if (alt === null) {
       shown = "[[" + withoutSizes(text.slice(start + 3, end - 2)) + "]]";
     } else {
       const target = text.slice(start + alt.length + 3, end);
-      if (OUTSIDE.test(target)) continue;
+      if (!youtube && OUTSIDE.test(target)) continue;
       shown = "[" + (embedText(alt) || nameOf(link, target)) + "]" + target;
     }
     let before = text.slice(at, start);

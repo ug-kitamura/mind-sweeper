@@ -66,13 +66,21 @@ export function mediaKind(link: string): MediaKind | null {
   return (ext && KINDS[ext]) || null;
 }
 
+/** What stands between "[" and "]" in the form [text](target): it may hold a pair of brackets. */
+export const LINK_TEXT = String.raw`(?:\\.|[^\\[\]\n]|\[[^[\]\n]*\])*`;
+/**
+ * What follows it: (target) or (<target> "title"), with the target as the group angled or plain. The target may hold a pair of parentheses,
+ * and only the white space of Markdown ends it (\s is also the full-width space of a file name).
+ */
+export const LINK_TARGET = String.raw`\([ \t\r\n]*(?:<(?<angled>[^<>\n]+)>|(?<plain>(?:[^() \t\r\n]|\([^() \t\r\n]*\))+))(?:[ \t\r\n]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t\r\n]*\)`;
 /**
  * The only pattern for embeds: ![[target]], ![[target|text]], ![text](target), ![text](<target> "title").
- * Between [[ and ]] a single bracket may stand. In the other form the text may hold a pair of brackets and the target a pair of
- * parentheses, and only the white space of Markdown ends the target (\s is also the full-width space of a file name).
+ * Between [[ and ]] a single bracket may stand.
  */
-const EMBED =
-  /!\[\[((?:[^[\]|\n]|\[(?!\[)|\](?!\]))+)(?:\|(?:[^[\]\n]|\[(?!\[)|\](?!\]))*)?\]\]|!\[((?:\\.|[^\\[\]\n]|\[[^[\]\n]*\])*)\]\([ \t\r\n]*(?:<([^<>\n]+)>|((?:[^() \t\r\n]|\([^() \t\r\n]*\))+))(?:[ \t\r\n]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t\r\n]*\)/g;
+const EMBED = new RegExp(
+  String.raw`!\[\[((?:[^[\]|\n]|\[(?!\[)|\](?!\]))+)(?:\|(?:[^[\]\n]|\[(?!\[)|\](?!\]))*)?\]\]|!\[(${LINK_TEXT})\]${LINK_TARGET}`,
+  "g",
+);
 
 /** Whether the character at that place has an odd number of backslashes before it. */
 export function isEscaped(text: string, at: number): boolean {
@@ -82,7 +90,7 @@ export function isEscaped(text: string, at: number): boolean {
 }
 
 /** The ranges of inline code: from a run of backticks to the next run of the same length. An escaped backtick starts none. */
-function codeRanges(text: string): [number, number][] {
+export function codeRanges(text: string): [number, number][] {
   const runs = Array.from(text.matchAll(/`+/g), (m) => ({ at: m.index, length: m[0].length }));
   const ranges: [number, number][] = [];
   /** The lengths that no later run has, so that a long text is not looked through again for each. */
@@ -114,7 +122,7 @@ export function findEmbeds(text: string): EmbedRef[] {
     while (next < code.length && code[next][1] <= start) next++;
     if (isEscaped(text, start) || (next < code.length && code[next][0] <= start)) continue;
     // Inside a table "|" is written as "\|", so a trailing "\" of the path is dropped
-    const target = (m[1] ?? m[3] ?? m[4]).trim().replace(/\\$/, "");
+    const target = (m[1] ?? m.groups?.angled ?? m.groups?.plain ?? "").trim().replace(/\\$/, "");
     const link = /^https?:\/\//i.test(target) ? target : target.replace(/#.*$/, "").trimEnd();
     refs.push({ link, kind: mediaKind(link), start, end: start + m[0].length, alt: m[2] ?? null });
   }

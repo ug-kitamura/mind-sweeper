@@ -16,7 +16,7 @@ const FRAME_WAIT_MS = 100;
  * What does nothing on the map while the spinner shows. The end of a press is not here: a press that began before was dropped when the wait
  * started, and one that began under the spinner is unknown to the pointer part.
  */
-const INPUTS = ["keydown", "pointerdown", "wheel", "contextmenu", "copy", "cut", "paste", "dragover", "drop"] as const;
+const INPUTS = ["keydown", "pointerdown", "wheel", "contextmenu", "copy", "cut", "paste", "dragenter", "dragover", "drop"] as const;
 
 export class Busy implements BusyPort {
   /** The spinner, while it shows. */

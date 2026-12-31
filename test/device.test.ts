@@ -19,7 +19,7 @@ const EXPECTED: Record<Device, DeviceProfile> = {
   desktop: {
     touch: false,
     stopsSystemDrag: false,
-    acceptsDrops: true,
+    acceptsDrops: "all",
     mapButtons: [],
     panel: "remembered",
     screenKeyboard: false,
@@ -40,7 +40,7 @@ const EXPECTED: Record<Device, DeviceProfile> = {
   tablet: {
     touch: true,
     stopsSystemDrag: true,
-    acceptsDrops: false,
+    acceptsDrops: "vault",
     mapButtons: [
       { className: "mind-sweeper-history", buttonClass: "mind-sweeper-history-button", commands: ["undo", "redo"] },
       { className: "mind-sweeper-edit-buttons", buttonClass: "mind-sweeper-edit-button", commands: ["edit"] },
@@ -64,7 +64,7 @@ const EXPECTED: Record<Device, DeviceProfile> = {
   phone: {
     touch: true,
     stopsSystemDrag: true,
-    acceptsDrops: false,
+    acceptsDrops: "vault",
     mapButtons: [
       { className: "mind-sweeper-history", buttonClass: "mind-sweeper-history-button", commands: ["undo", "redo"] },
       { className: "mind-sweeper-edit-buttons", buttonClass: "mind-sweeper-edit-button", commands: ["edit"] },

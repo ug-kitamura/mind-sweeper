@@ -59,7 +59,7 @@ module.exports = async ({ step, withTouch, slide }) => {
     });
   });
 
-  await step("Phone: nothing in the map can be lifted by the system's drag and drop, and what is dropped is not taken. On desktop both work", async () => {
+  await step("Phone: nothing in the map can be lifted by the system's drag and drop, and what is dropped from outside Obsidian is not taken. On desktop both work", async () => {
     const lifted = (t) =>
       t.page.evaluate(() => {
         const event = new DragEvent("dragstart", { bubbles: true, cancelable: true });
@@ -73,7 +73,7 @@ module.exports = async ({ step, withTouch, slide }) => {
         const target = document.querySelector(".mind-sweeper-node");
         const r = target.getBoundingClientRect();
         for (const type of ["dragover", "drop"]) {
-          target.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+          target.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.right - 1, clientY: r.y + 4 }));
         }
         await new Promise((done) => setTimeout(done, 500));
         return window.h.log.created.slice();

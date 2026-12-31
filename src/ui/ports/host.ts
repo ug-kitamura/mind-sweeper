@@ -94,6 +94,8 @@ export interface FilePort {
    * null if nothing like that is being dragged. Nothing is copied.
    */
   draggedLinks(event: DragEvent): string[] | null;
+  /** The label the outside shows beside the pointer while something is dragged. null if there is none or it cannot be read. */
+  draggedLabel(): HTMLElement | null;
 }
 
 export interface MenuPort {

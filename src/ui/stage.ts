@@ -118,6 +118,11 @@ export class Stage {
     for (const fn of this.cleanups) fn();
   }
 
+  /** The frames of the nodes on screen. A node that is not drawn is far outside the pane, so it lies under nothing that is on the map. */
+  *frames(): Iterable<readonly [number, DOMRect]> {
+    for (const [id, view] of this.views) if (!view.outside) yield [id, view.el.getBoundingClientRect()];
+  }
+
   /** The node containing the element an event arrived at. null if it is not on a node. */
   nodeFrom(target: EventTarget | null): ReadonlyNode | null {
     const el = (target as HTMLElement | null)?.closest?.<HTMLElement>(".mind-sweeper-node");

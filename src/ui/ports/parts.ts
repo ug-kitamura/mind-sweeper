@@ -332,7 +332,8 @@ export interface CommandsPort {
   selection(): ReadonlyNode[];
   copyText(nodes?: ReadonlyNode[]): string;
   cutText(nodes?: ReadonlyNode[]): string;
-  pasteText(text: string, node?: ReadonlyNode): void;
+  /** Pastes the text as the last children of the node, or just above it. */
+  pasteText(text: string, node?: ReadonlyNode, zone?: "before" | "child"): void;
   /** Deletes the nodes with their children. Without nodes, all selected nodes. */
   deleteNodes(nodes?: ReadonlyNode[]): void;
   /** Moves the nodes that were dragged, together. When one node moved, selectAfter is selected; when several moved, they all stay selected. */

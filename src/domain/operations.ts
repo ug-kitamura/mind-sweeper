@@ -99,14 +99,15 @@ export function moveNode(root: MapNode, node: MapNode, target: MapNode, zone: Zo
 
 /**
  * Inserts a node detached from the tree "before", "after" or as the "last child" of target. Its kind is kept wherever it can be written at that place.
- * Move and paste use the same rule.
+ * Move and paste use the same rule. kind is for a node that has none of its own to keep.
  */
-function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): boolean {
+function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone, kind: NodeKind = node.kind): boolean {
   const parent = zone === "child" ? target : target.parent!;
   // A node added as a child always goes last. The place wins over keeping the kind (a bullet, numbered item or text that lands after a heading becomes a heading)
   const index = zone === "child" ? parent.children.length : parent.children.indexOf(target) + (zone === "after" ? 1 : 0);
   parent.children.splice(index, 0, node);
   node.parent = parent;
+  setKind(node, kind);
   if (node.kind === "heading") {
     const neighbour = [parent.children[index - 1], parent.children[index + 1]].find((s) => s && s.kind === "heading");
     node.skip = neighbour ? neighbour.skip : 0;
@@ -118,15 +119,18 @@ function attach(root: MapNode, node: MapNode, target: MapNode, zone: Zone): bool
 }
 
 /**
- * Adds copies of a list of nodes, in order, as the last children of target (paste). The result is the same as dropping them one by one on the right half.
+ * Adds copies of a list of nodes, in order, as the last children of target (paste) or just above it (files dropped on its left half).
+ * As the last children they keep their kinds, like nodes dropped one by one on the right half. Just above target, a line of text (what refers
+ * to a file) gets the kind of a new sibling of target.
  * Returns the added nodes. null when some node cannot be placed (the tree is partly changed, so the caller must restore it).
  */
-export function pasteNodes(root: MapNode, target: MapNode, nodes: MapNode[]): MapNode[] | null {
-  if (isBlock(target)) return null;
+export function pasteNodes(root: MapNode, target: MapNode, nodes: MapNode[], zone: "before" | "child" = "child"): MapNode[] | null {
+  if (zone === "child" ? isBlock(target) : !target.parent) return null;
   const added: MapNode[] = [];
   for (const source of nodes) {
     const node = freshCopy(source);
-    if (!attach(root, node, target, "child")) return null;
+    const kind = zone === "before" && node.kind === "text" ? kindForSibling(target) : node.kind;
+    if (!attach(root, node, target, zone, kind)) return null;
     added.push(node);
   }
   return added;

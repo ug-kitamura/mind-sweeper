@@ -3,7 +3,7 @@
 import { strict as assert } from "node:assert";
 import { parseMarkdown } from "../src/domain/markdown";
 import { MapNode, walk } from "../src/domain/tree";
-import { EDGE, EDGE_SPEED, dropTarget, edgeVelocity, labelHit, pointerZone } from "../src/ui/rules/carry";
+import { EDGE, EDGE_SPEED, dropTarget, edgeVelocity, fileDropTarget, labelHit, pointerZone } from "../src/ui/rules/carry";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -70,6 +70,17 @@ test("Of several nodes under the label, the one at its left end is chosen", () =
   assert.deepEqual(labelHit(label(210, 130, 200), nodes), { on: "second", zone: "before" });
   // On two children at once, further right
   assert.deepEqual(labelHit(label(330, 112, 200), nodes), { on: "first", zone: "child" });
+});
+
+test("Files go where a dragged node would, but the root takes them on both halves", () => {
+  const root = parseMarkdown("- a\n\n| t |\n| --- |\n", "t").root;
+  const [a, table] = root.children;
+  assert.deepEqual(fileDropTarget(a, "before"), { id: a.id, zone: "before" });
+  assert.deepEqual(fileDropTarget(a, "child"), { id: a.id, zone: "child" });
+  assert.deepEqual(fileDropTarget(table, "before"), { id: table.id, zone: "before" });
+  assert.equal(fileDropTarget(table, "child"), null);
+  assert.deepEqual(fileDropTarget(root, "before"), { id: root.id, zone: "child" });
+  assert.deepEqual(fileDropTarget(root, "child"), { id: root.id, zone: "child" });
 });
 
 test("The mouse on the left half of a node goes above it, on the right half it becomes its child; the middle belongs to the right half", () => {

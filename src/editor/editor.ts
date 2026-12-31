@@ -222,13 +222,13 @@ export class Editor extends EditorState implements EditorReader, InputSession {
   }
 
   /**
-   * Pastes the clipboard text as the last children of the node. Returns whether a paste was attempted.
+   * Pastes the clipboard text as the last children of the node, or just above it (files dropped on its left half). Returns whether a paste was attempted.
    * If anything cannot be placed (code, quote or table pasted into a heading that has child headings), nothing is pasted.
    */
-  paste(text: string, ref: NodeRef): boolean {
+  paste(text: string, ref: NodeRef, zone: "before" | "child" = "child"): boolean {
     this.settleInput("paste");
     const target = this.nodes.get(ref.id);
-    if (!target || !text.trim() || isBlock(target)) return false;
+    if (!target || !text.trim() || (zone === "child" ? isBlock(target) : !target.parent)) return false;
     // What was copied in this map is pasted as the tree was when copied
     const copied = lastCopy && sameText(lastCopy.text, text) ? lastCopy.nodes : null;
     const nodes = copied ?? parseClipboard(text);
@@ -242,10 +242,10 @@ export class Editor extends EditorState implements EditorReader, InputSession {
     };
     this.mutate(
       () => {
-        const added = ops.pasteNodes(this.doc.root, target, nodes);
+        const added = ops.pasteNodes(this.doc.root, target, nodes, zone);
         if (!added) return false;
         if (copied) added.forEach((copy, i) => record(nodes[i], copy));
-        target.collapsed = false;
+        if (zone === "child") target.collapsed = false;
         this.selId = target.id;
         return true;
       },

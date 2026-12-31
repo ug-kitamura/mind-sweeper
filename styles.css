@@ -253,6 +253,12 @@
   display: block;
 }
 
+/* An empty text, so that the line has the height and the baseline of a line of text. A pop-out window is a page in quirks mode,
+   where a line without any text is only as high as the dot, which then sits at the top */
+.mind-sweeper-label[data-label="bullet"]::before {
+  content: "\200b";
+}
+
 .mind-sweeper-dot {
   display: inline-block;
   width: 0.3em;

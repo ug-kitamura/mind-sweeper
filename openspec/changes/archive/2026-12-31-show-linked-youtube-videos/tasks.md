@@ -21,5 +21,5 @@
 
 ## 5. Finish
 
-- [ ] 5.1 Seen in Obsidian on a PC
-- [ ] 5.2 Archive
+- [x] 5.1 The points to look at in Obsidian are in `docs/verification.md` (59 and 60). The author chose to merge first and to look at them together with the other changes of 0.3.1
+- [x] 5.2 Archive

@@ -18,8 +18,17 @@ export interface Surroundings {
   recent: readonly string[];
 }
 
-/** How well a text matches what was typed (higher is better). null if it does not match. */
-export type Match = (text: string) => { score: number } | null;
+/** A part of a text: from its first character to the one after its last. */
+export type TextRange = readonly [from: number, to: number];
+
+/** How well a text matches what was typed (higher is better), and which parts of it do. null if it does not match. */
+export type Match = (text: string) => { score: number; matches: readonly TextRange[] } | null;
+
+/** A file to suggest, with the parts of its name (without the extension) that match what was typed. */
+export interface LinkTarget<F> {
+  file: F;
+  matches: TextRange[];
+}
 
 /** The most suggestions listed at once. */
 export const LINK_TARGETS = 200;
@@ -79,6 +88,23 @@ function firstOf<T>(items: Iterable<T>, compare: (a: T, b: T) => number): T[] {
 
 const byName = (a: LinkFile, b: LinkFile): number => names.compare(a.basename, b.basename) || names.compare(a.path, b.path);
 
+/**
+ * The matching parts of the name as it is shown (without the extension). start is where the name begins in the text that was compared.
+ * What matches in the folder or in the extension is left out. Parts that touch or overlap become one.
+ */
+function nameMatches(file: LinkFile, matches: readonly TextRange[], start: number): TextRange[] {
+  const parts: [number, number][] = [];
+  for (const [a, b] of [...matches].sort((x, y) => x[0] - y[0])) {
+    const from = Math.max(0, a - start);
+    const to = Math.min(file.basename.length, b - start);
+    const last = parts[parts.length - 1];
+    if (from >= to) continue;
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else parts.push([from, to]);
+  }
+  return parts;
+}
+
 /** The files to suggest while nothing is typed: the nearest first, and equally near ones in alphabetical order. */
 export function nearestTargets<F extends LinkFile>(files: readonly F[], around: Surroundings): F[] {
   const nearness = nearnessTo(around);
@@ -90,17 +116,17 @@ export function nearestTargets<F extends LinkFile>(files: readonly F[], around: 
  * The files to suggest for the typed text: the better match first, for the same score the nearer file, then the shorter name.
  * match is made from the same query; with a "/" in it, whole paths are compared.
  */
-export function matchingTargets<F extends LinkFile>(files: readonly F[], query: string, match: Match, around: Surroundings): F[] {
+export function matchingTargets<F extends LinkFile>(files: readonly F[], query: string, match: Match, around: Surroundings): LinkTarget<F>[] {
   const nearness = nearnessTo(around);
   const byPath = query.includes("/");
-  const hits: { file: F; score: number; near: number }[] = [];
+  const hits: { file: F; score: number; near: number; matches: readonly TextRange[] }[] = [];
   for (const file of files) {
     const hit = match(byPath ? file.path : targetName(file));
-    if (hit) hits.push({ file, score: hit.score, near: nearness(file) });
+    if (hit) hits.push({ file, score: hit.score, near: nearness(file), matches: hit.matches });
   }
   return firstOf(
     hits,
     (a, b) =>
       b.score - a.score || a.near - b.near || targetName(a.file).length - targetName(b.file).length || byName(a.file, b.file),
-  ).map((hit) => hit.file);
+  ).map(({ file, matches }) => ({ file, matches: nameMatches(file, matches, byPath ? file.path.length - file.name.length : 0) }));
 }

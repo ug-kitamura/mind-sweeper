@@ -111,10 +111,21 @@ export class LinkSuggest implements SuggestPort {
       const row = suggest.el.createDiv("mind-sweeper-suggest-item" + (i === suggest.index ? " is-selected" : ""));
       row.dataset.index = String(i);
       const text = row.createSpan("mind-sweeper-suggest-text");
-      text.createSpan({ text: item.title });
+      this.drawName(text.createSpan(), item);
       if (item.note) text.createSpan({ cls: "mind-sweeper-suggest-note", text: item.note });
       if (item.label) row.createSpan({ cls: "mind-sweeper-suggest-label", text: item.label });
     });
+  }
+
+  /** Writes the name into el, with the parts that match the typed text in bold. */
+  private drawName(el: HTMLElement, { title, matches }: LinkSuggestion): void {
+    let done = 0;
+    for (const [from, to] of matches) {
+      el.append(title.slice(done, from));
+      el.createSpan({ cls: "mind-sweeper-suggest-match", text: title.slice(from, to) });
+      done = to;
+    }
+    el.append(title.slice(done));
   }
 
   move(delta: number): void {

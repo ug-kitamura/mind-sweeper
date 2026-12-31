@@ -353,11 +353,11 @@ export function debounce<T extends (...args: any[]) => any>(fn: T): T {
   return fn;
 }
 /** A simple search that keeps only names containing the typed text. An earlier match scores higher. */
-export function prepareFuzzySearch(query: string): (text: string) => { score: number } | null {
+export function prepareFuzzySearch(query: string): (text: string) => { score: number; matches: [number, number][] } | null {
   const q = query.toLowerCase();
   return (text) => {
     const at = text.toLowerCase().indexOf(q);
-    return at < 0 ? null : { score: -at };
+    return at < 0 ? null : { score: -at, matches: [[at, at + q.length]] };
   };
 }
 export function normalizePath(path: string): string {

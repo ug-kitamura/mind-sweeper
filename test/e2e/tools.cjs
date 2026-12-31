@@ -432,6 +432,12 @@ module.exports = async ({ page, browser, errors, url }) => {
       };
       return {
         titles: rows.map((el) => el.querySelector(".mind-sweeper-suggest-text > span").textContent),
+        /** The names and the folders with [ ] around what is bold. */
+        marked: rows.map((el) =>
+          [...el.querySelectorAll(".mind-sweeper-suggest-text > span")].map((part) =>
+            [...part.childNodes].map((n) => (n.nodeType === 1 && Number(getComputedStyle(n).fontWeight) >= 600 ? `[${n.textContent}]` : n.textContent)).join(""),
+          ).join(" "),
+        ),
         notes: rows.map((el) => el.querySelector(".mind-sweeper-suggest-note")?.textContent ?? ""),
         labels: rows.map((el) => el.querySelector(".mind-sweeper-suggest-label")?.textContent ?? ""),
         /** The number of rows with a label that is not at the right end, not on the first line, or closer than 12px to the name and the folder. */

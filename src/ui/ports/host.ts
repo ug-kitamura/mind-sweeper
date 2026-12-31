@@ -59,6 +59,8 @@ export interface EditMenu {
 export interface LinkSuggestion {
   /** The name shown in the list (without the extension). */
   title: string;
+  /** The parts of the name that match the typed text (from a character to before another), in order and apart. Shown bold. */
+  matches: readonly (readonly [from: number, to: number])[];
   /** The dimmed note shown below the name (the folder, with a "/" at its end). Empty if none. */
   note: string;
   /** The small label at the top right of the row (the extension of a file that is not a note). Empty if none. */

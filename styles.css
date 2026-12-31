@@ -749,6 +749,11 @@ textarea.mind-sweeper-block-field:focus {
   min-width: 0;
 }
 
+/* What matches the typed text in the name */
+.mind-sweeper-suggest-match {
+  font-weight: var(--font-bold, 700);
+}
+
 .mind-sweeper-suggest-note {
   display: block;
   margin-top: 1px;

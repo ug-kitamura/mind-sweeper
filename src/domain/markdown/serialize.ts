@@ -1,6 +1,6 @@
 /** Writes the tree back to Markdown. Unchanged nodes use their original lines as they are. */
 import { IndentUnit, MapDoc, MapNode, isBlock, isContainer, isListItem } from "../tree";
-import { EMPTY_TEXT, colsOf, frontMatterEnd, parseItem, stripCols } from "./line";
+import { EMPTY_TEXT, colsOf, frontMatterEnd, isFenceOpen, parseItem, stripCols } from "./line";
 
 /** Whether this is a list whose sibling items are separated by blank lines. */
 function isLoose(parent: MapNode): boolean {
@@ -75,6 +75,20 @@ function write(doc: MapDoc, detached: boolean, starts?: [number, number][]): str
     return b.parent ? isLoose(b.parent) : false;
   };
 
+  /**
+   * The code that is written on the line of the item k, right after its marker (`` - ```js ``): the first child of an item with no text.
+   * Below a line with only a marker, Markdown would not read it as part of the item. Code that the note has on a line of its own there stays on it,
+   * and a checkbox keeps its line, unless the two were on one line already.
+   */
+  const codeOnLine = (k: MapNode): MapNode | null => {
+    const first = k.children[0];
+    if (!isListItem(k) || k.text !== "" || first?.kind !== "code" || !isFenceOpen(first.text.split("\n")[0])) return null;
+    if (k.raw?.shared && first.raw?.shared) return first;
+    if (k.checked !== null) return k.raw?.shared ? first : null;
+    const asRead = k.raw !== null && first.raw !== null && k.raw.nextKey === first.raw.key && inPlace(k) && inPlace(first);
+    return asRead ? null : first;
+  };
+
   /** Whether both kind and parent are as they were when read. */
   const inPlace = (n: MapNode): boolean => {
     if (!n.raw || n.kind !== n.raw.kind) return false;
@@ -117,7 +131,8 @@ function write(doc: MapDoc, detached: boolean, starts?: [number, number][]): str
     return [indent + (k.text || EMPTY_TEXT)];
   };
 
-  const emitKids = (parent: MapNode, level: number, ctx: { cols: number; indent: string }) => {
+  /** codeIndent: set when the first child is written on the line of its parent; the indent of its other lines. */
+  const emitKids = (parent: MapNode, level: number, ctx: { cols: number; indent: string; codeIndent?: string }) => {
     const kids = parent.children;
     const praw = parent.raw;
     const container = isContainer(parent);
@@ -128,7 +143,7 @@ function write(doc: MapDoc, detached: boolean, starts?: [number, number][]): str
     // so an indent that differs from the reference is kept only when "the link to the previous line is as in the original"
     let base = ctx.indent;
     if (!container) {
-      const lead = kids.find((k) => valid(k) && colsOf(k.raw!.indent) >= ctx.cols);
+      const lead = kids.find((k) => valid(k) && !k.raw!.shared && colsOf(k.raw!.indent) >= ctx.cols);
       if (lead) base = lead.raw!.indent;
     }
 
@@ -146,23 +161,35 @@ function write(doc: MapDoc, detached: boolean, starts?: [number, number][]): str
         emitKids(k, lv, { cols: 0, indent: "" });
         continue;
       }
+      if (ctx.codeIndent !== undefined && k === kids[0]) {
+        const [first, ...rest] = ownLines(k, ctx.codeIndent);
+        out[out.length - 1] += first.slice(ctx.codeIndent.length);
+        starts?.push([k.id, out.length - 1]);
+        out.push(...rest);
+        prev = k;
+        prevKept = k.raw !== null && k.raw.indent === ctx.codeIndent;
+        continue;
+      }
       let indent = base;
       if (valid(k) && k.raw!.indent !== base) {
         const a = prev;
         // When the previous line's indent was fixed, keeping the original indent on this line alone would change parents, so align it to the reference
         if (a.raw !== null && a.raw.nextKey === k.raw!.key && inPlace(a) && inPlace(k) && prevKept) indent = k.raw!.indent;
       }
-      const lines = ownLines(k, indent);
+      const lines = [...ownLines(k, indent)];
+      const code = codeOnLine(k);
+      if (code && !/[ \t]$/.test(lines[0])) lines[0] += " ";
+      else if (!code && k.raw?.shared && k.text === "") lines[0] = lines[0].trimEnd();
       put(k, separator(k), lines);
       prev = k;
       prevKept = k.raw !== null && k.raw.indent === indent;
       if (k.children.length) {
-        const item = parseItem(lines[0].slice(indent.length), colsOf(indent));
+        const item = parseItem(lines[0].slice(indent.length) + (code ? code.text.split("\n")[0] : ""), colsOf(indent));
         const cols = item ? item.contentCols : colsOf(indent) + 2;
         // Add one unit to the parent's indent. When that does not reach the parent's content column (2 spaces under a numbered item), add until it does
         let childIndent = indent + STEP[unit];
         while (colsOf(childIndent) < cols) childIndent += unit === "tab" ? "\t" : " ";
-        emitKids(k, 0, { cols, indent: childIndent });
+        emitKids(k, 0, { cols, indent: childIndent, codeIndent: code ? indent + " ".repeat(cols - colsOf(indent)) : undefined });
       }
     }
   };

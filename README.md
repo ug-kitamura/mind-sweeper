@@ -162,7 +162,7 @@ To add one on the map, write `---` in a node and confirm. A rule cannot have chi
 
 ### Code, quotes and tables
 
-A code block, a quote or a table becomes one node as a whole, and a table is shown as a table. `F2` edits it as Markdown; `Enter` confirms and `Alt+Enter` inserts a new line. Tall ones are shown only partway. `→`, or a click on the mark at the bottom, shows the whole.
+A code block, a quote or a table becomes one node as a whole, and a table is shown as a table. `F2` edits it as Markdown; `Enter` confirms and `Alt+Enter` inserts a new line. To write a new one, add a node and type ` ``` ` for code, `>` for a quote or `|` for a table at the start of the line: the input then takes several lines. The closing ` ``` ` of code is added for you, and so is the `| --- | --- |` line of a table when you leave it out. Tall ones are shown only partway. `→`, or a click on the mark at the bottom, shows the whole.
 
 <img src="assets/blocks.png" alt="One map with a table cut partway with a mark at the bottom that shows the whole, a quote shown whole, and a code block shown whole, each as one node" width="946">
 

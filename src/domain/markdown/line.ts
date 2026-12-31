@@ -135,9 +135,9 @@ export function parseItem(rest: string, cols: number): Item | null {
   return { ordered, marker, number, checked, text, contentCols };
 }
 
-/** The result of reading one line of the input field. */
+/** The result of reading one line of the input field. `parseLine` answers a line that opens a block as text; what commits it sets the kind of the block (`blocks.ts`). */
 export interface LineInfo {
-  kind: "heading" | "bullet" | "ordered" | "text" | "rule";
+  kind: NodeKind;
   /** Heading level. 0 for non-headings. */
   level: number;
   marker: string;
@@ -182,6 +182,34 @@ export function isFenceOpen(rest: string): RegExpExecArray | null {
   return m && !(m[1][0] === "`" && m[2].includes("`")) ? m : null;
 }
 
+/**
+ * The line after the last one of the code whose opening fence (the match of `isFenceOpen`) is lines[start].
+ * parentCols is where the text of the item that holds the code starts (0 when none does). Code that is not closed goes on to the end of that item, or of the note.
+ * A closing fence is accepted also where the lines are indented too little for the item. shared: the code starts on the item's own line, and there
+ * the search ends at the next item or heading, so that a text that merely starts with ``` does not take in the items below it.
+ */
+export function fenceEnd(
+  lines: readonly string[],
+  start: number,
+  fence: RegExpExecArray,
+  parentCols = 0,
+  shared = false,
+): { end: number; closed: boolean } {
+  let left = -1;
+  for (let i = start + 1; i < lines.length; i++) {
+    const rest = lines[i].trimStart();
+    const close = FENCE_CLOSE.exec(rest);
+    if (close && close[1][0] === fence[1][0] && close[1].length >= fence[1].length) return { end: i + 1, closed: true };
+    const cols = colsOf(indentOf(lines[i]));
+    if (rest === "" || cols >= parentCols) continue;
+    if (left < 0) left = i;
+    if (shared && (parseItem(rest, cols) || matchHeading(lines[i]))) break;
+  }
+  if (left < 0) return { end: lines.length, closed: false };
+  while (left > start + 1 && lines[left - 1].trim() === "") left--;
+  return { end: left, closed: false };
+}
+
 /** The opening and closing markers of comments: HTML comments and Obsidian comments. */
 const COMMENT_MARKS: readonly (readonly [string, string])[] = [
   ["<!--", "-->"],
@@ -194,11 +222,16 @@ const COMMENT_MARKS: readonly (readonly [string, string])[] = [
  * This keeps an unclosed comment from swallowing everything after it, and keeps text after a comment from being hidden.
  */
 export function commentEnd(lines: readonly string[], start: number, at: number): number {
+  return readComment(lines, start, at).end;
+}
+
+/** Like `commentEnd`, with the closing marker that is missing when a comment starts there and is not closed (open). */
+export function readComment(lines: readonly string[], start: number, at: number): { end: number; open: string | null } {
   let row = start;
   let col = at;
   for (;;) {
     const mark = COMMENT_MARKS.find(([open]) => lines[row].startsWith(open, col));
-    if (!mark) return 0;
+    if (!mark) return { end: 0, open: null };
     col += mark[0].length;
     for (;;) {
       const close = lines[row].indexOf(mark[1], col);
@@ -206,13 +239,18 @@ export function commentEnd(lines: readonly string[], start: number, at: number):
         col = close + mark[1].length;
         break;
       }
-      if (++row >= lines.length) return 0;
+      if (++row >= lines.length) return { end: 0, open: mark[1] };
       col = 0;
     }
     const after = lines[row].slice(col);
-    if (after.trim() === "") return row + 1;
+    if (after.trim() === "") return { end: row + 1, open: null };
     col += after.length - after.trimStart().length;
   }
+}
+
+/** The closing marker of the comment that the text starts with. null when it starts with none. */
+export function commentClose(text: string): string | null {
+  return COMMENT_MARKS.find(([open]) => text.startsWith(open))?.[1] ?? null;
 }
 
 /** Whether the whole text consists of comments only (to recognize a list item or heading whose text is only a comment). */

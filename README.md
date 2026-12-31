@@ -172,7 +172,7 @@ A comment cannot have children, formatting (such as bold) or icons (a bullet who
 
 ### Showing it to others (presentation mode)
 
-Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, search, and enlarge images. Tall code, quotes and tables open and close with a click, like a node with children: the first click selects, the next ones show the whole or cut it again. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
+Click ▶ at the top right of the map: the map alone fills the screen and is shown at the size where the whole map fits. When you finish, it also returns to the size where the whole map fits. During a presentation the map is view-only, so nothing is rewritten by accident. Comments (`<!-- -->` and `%% %%`) are hidden. You can still move with the arrow keys, fold and unfold, fit the view (`F5`), search, and enlarge images. Tall code, quotes and tables open and close with a click, like a node with children: the first click selects, the next ones show the whole or cut it again. On desktop, the note name and the buttons in the top bar become larger so that they can be seen from far seats. `Esc` or ⏸ ends it.
 
 ### Exporting as a picture (PNG, PDF)
 
@@ -181,7 +181,7 @@ Right-click a node and choose "Export branch (PNG)" or "Export branch (PDF)" to 
 ### The view of the whole map
 
 - Buttons at the top right of the map (from the left): Search / Presentation mode / Expand all / Collapse all / Fit to view / Open as Markdown / Keyboard shortcuts
-- "Fit to view" sets the size at which the whole map just fits. Small maps are enlarged (up to 250%) and large maps are shrunk (down to 20%).
+- "Fit to view" (`F5`) sets the size at which the whole map just fits. Small maps are enlarged (up to 250%) and large maps are shrunk (down to 20%).
 - Drag an empty area or use the wheel to move the view, and `Ctrl+wheel` to zoom.
 - The mouse's "back" and "forward" buttons work as Obsidian's "back" and "forward". You can return from a note opened through a link to the note you came from (`Ctrl+Alt+←` works too).
 - The folded state, and the zoom, position and selected node, are remembered per note. The next time you open the note, it opens with the same view.
@@ -235,6 +235,7 @@ Click the "?" button at the top right of the map to see the same list in the mid
 | `Ctrl+L` | Toggle the checkbox |
 | `Ctrl+B` / `Ctrl+I` | Bold / italic |
 | `Ctrl+F` | Search |
+| `F5` | Fit to view |
 | Menu key / `Shift+F10` | Menu of the selected node |
 
 Keys while editing:

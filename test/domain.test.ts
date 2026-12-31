@@ -494,13 +494,13 @@ test("Link targets: at most 200, the first ones of the whole vault", () => {
   const listed = nearestTargets([...mixed, vaultFile("near/b.md"), vaultFile("near/a.md")], around("near/a.md", ["far/n999.md"]));
   assert.equal(LINK_TARGETS, 200);
   assert.deepEqual(paths(listed), ["near/a.md", "near/b.md", "far/n999.md", ...all.slice(0, 197)]);
-  assert.deepEqual(paths(matchingTargets(mixed, "n", () => ({ score: 0 }), around("near/a.md"))), all.slice(0, 200));
+  assert.deepEqual(paths(matchingTargets(mixed, "n", () => ({ score: 0, matches: [] }), around("near/a.md")).map((t) => t.file)), all.slice(0, 200));
 });
 
 test("Link targets for a typed text: one ranking, and what is compared", () => {
   /** An earlier match scores higher. */
   const find = (files: string[], query: string, near = around("note.md")) =>
-    paths(matchingTargets(files.map(vaultFile), query, (text) => (text.includes(query) ? { score: -text.indexOf(query) } : null), near));
+    paths(matchingTargets(files.map(vaultFile), query, (text) => (text.includes(query) ? { score: -text.indexOf(query), matches: [] } : null), near).map((t) => t.file));
   // The better match first, whatever the kind of file and however far
   assert.deepEqual(find(["my photo.md", "other.md", "far/photo.png"], "photo"), ["far/photo.png", "my photo.md"]);
   // For the same score the nearer file, whatever its length, then the shorter name, then the alphabet
@@ -521,6 +521,32 @@ test("Link targets for a typed text: one ranking, and what is compared", () => {
   assert.deepEqual(find(inFolders, "img"), []);
   assert.equal(targetName(vaultFile("img/a.png")), "a.png");
   assert.equal(targetName(vaultFile("img/b.md")), "b");
+});
+
+test("Link targets for a typed text: the matching parts of the name, without the folder and the extension", () => {
+  /** The name with [ ] around each matching part. The match function finds every character of the query in turn, one range each. */
+  const marked = (path: string, query: string, ranges?: [number, number][]) => {
+    const byCharacter = (text: string) => {
+      let at = -1;
+      const matches = [...query].map((c): [number, number] => ((at = text.indexOf(c, at + 1)), [at, at + 1]));
+      return { score: 0, matches: ranges ?? matches };
+    };
+    const [{ file, matches }] = matchingTargets([vaultFile(path)], query, byCharacter, around("n.md"));
+    return matches.reduceRight((name, [from, to]) => `${name.slice(0, from)}[${name.slice(from, to)}]${name.slice(to)}`, file.basename);
+  };
+  // Characters next to each other are one part, the others are parts of their own
+  assert.equal(marked("Plans/Roadmap.md", "oad"), "R[oad]map");
+  assert.equal(marked("Plans/Roadmap.md", "Rmp"), "[R]oad[m]a[p]");
+  // The extension is no part of the name that is shown
+  assert.equal(marked("photo.png", "o.p"), "ph[o]to");
+  assert.equal(marked("photo.png", ".png"), "photo");
+  // With a "/" the path is compared, and only what lies in the name is left
+  assert.equal(marked("Plans/Roadmap.md", "ns/Roa"), "[Roa]dmap");
+  assert.equal(marked("img/photo.png", "img/"), "photo");
+  assert.equal(marked("img/photo.png", "/oo.png"), "ph[o]t[o]");
+  assert.equal(marked("top.md", "/", [[0, 2]]), "[to]p");
+  // In any order, overlapping, and across the edges of the name
+  assert.equal(marked("a/Roadmap.md", "/", [[6, 12], [0, 3], [3, 4], [2, 4]]), "[Ro]ad[map]");
 });
 
 console.log(`domain: ${passed} tests passed`);

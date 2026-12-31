@@ -69,14 +69,30 @@ When something is brought from inside Obsidian and there is no file to accept (o
 - **THEN** the file is not copied and a node `[[document.pdf]]` is added
 
 ### Requirement: Where file nodes are added
-The node added for a file brought in MUST go, for a drop, at the end of the children of the node it was dropped on (or of the selected node when dropped where there is no node), and for a paste, at the end of the children of the selected node. The kind rules are the same as for pasting text (paste in `keyboard-operations`). When the target is a code, quote or table node, nothing MUST happen (the file is not copied either). While a file is dragged over the map, the color of the target node MUST change (for outside files and for files dragged from inside Obsidian). When the clipboard has both files and text, the files MUST be used. During a presentation, no drop or paste of any file MUST do anything.
+The node added for a file brought in MUST go, for a drop, at the end of the children of the node when dropped on its right half, and just above the node at the same level when dropped on its left half (the same as a dragged node, `pointer-operations`). On the root both halves MUST mean the end of its children. When dropped where there is no node, and for a paste, it MUST go at the end of the children of the selected node. Several files MUST keep their order in either place. At the end of children the kind rules are the same as for pasting text (paste in `keyboard-operations`). Just above a node, the added node MUST have the kind of that node, like a sibling added with a key (a bullet above a bullet, a numbered item above a numbered item, a heading above a heading, text above text; above code, a quote, a table or a rule, what a new node gets there). The selection after it is the same as after a paste: the node dropped on. On the right half of a code, quote, table or rule node, and for a paste on one, nothing MUST happen (the file is not copied either). Where a scenario says only that a file is dropped on a node, the right half is meant. While a file is dragged over the map, the color of the target node MUST change (for outside files and for files dragged from inside Obsidian). When the clipboard has both files and text, the files MUST be used. During a presentation, no drop or paste of any file MUST do anything.
+
+#### Scenario: Drop on the left half
+- **WHEN** `Plan memo.md` is dropped from Obsidian's file list on the left half of the node `- Materials`, a child of `- Project`
+- **THEN** a node `[[Plan memo]]` is added just above `Materials`, as a child of `Project`
+
+#### Scenario: Drop several on the left half
+- **WHEN** `diagram.png` and `document.pdf` are dropped together on the left half of `- Materials`
+- **THEN** the nodes `![[diagram.png]]` and `[[document.pdf]]` are added just above `Materials` in this order, and one `Ctrl+Z` removes both
+
+#### Scenario: The kind of a node added above
+- **WHEN** `target.md` is dropped on the left half of `- second` in the top-level list `- first`, `- second`, `- third`
+- **THEN** the list is `- first`, `- [[target]]`, `- second`, `- third`, with no blank line between them
+
+#### Scenario: Drop on the root
+- **WHEN** a file is dropped on the left half of the root
+- **THEN** a node is added at the end of the children of the root
 
 #### Scenario: Drop where there is no node
 - **WHEN** `- Others` is selected and then a file is dropped where there is no node
 - **THEN** a node is added at the end of the children of `Others`
 
 #### Scenario: A target that cannot take it
-- **WHEN** a file is dropped onto a table node
+- **WHEN** a file is dropped on the right half of a table node
 - **THEN** nothing happens and the file is not copied
 
 #### Scenario: While dragging
@@ -136,21 +152,6 @@ When some files could not be imported, "Could not import: " and the name (for se
 - **WHEN** an unreadable file is dropped on a node
 - **THEN** no node is added, and "Could not import: " and the name appear at the bottom right. No Obsidian notice appears
 
-### Requirement: No drag and drop on mobile
-On Obsidian's mobile app, what is dropped on the map (files, and files of the vault) MUST NOT be imported or added to the note, and nothing inside the map MUST start the system's drag and drop (a long press that lifts a link, a picture or selected text). Bringing files in on mobile is left for a later change. On desktop, drag and drop MUST work as before.
-
-#### Scenario: A file dropped on a phone
-- **WHEN** on a phone a file is dropped on a node
-- **THEN** no file is created in the vault and the note is unchanged
-
-#### Scenario: Something in the map is lifted on a phone
-- **WHEN** on a phone the system starts a drag from a link inside a node
-- **THEN** the drag is cancelled
-
-#### Scenario: Desktop
-- **WHEN** on desktop a file is dropped on a node
-- **THEN** it is imported and a node for it is added, as before
-
 ### Requirement: Where images and videos are saved
 Where an image, a gif or a video (the extensions of `media`) from outside the vault is copied MUST follow the setting "Location for imported images and videos". The choices MUST be the three below, and the default MUST be "Same folder as the note".
 
@@ -183,3 +184,22 @@ The setting MUST NOT change where other files are copied (always the same folder
 #### Scenario: A vault file
 - **WHEN** the setting is "The assets folder beside the note" and `diagram.png` is dropped from Obsidian's file list
 - **THEN** no file is created and the node embeds `diagram.png` where it is
+
+### Requirement: Drag and drop on mobile
+On Obsidian's mobile app, files of the vault dragged inside Obsidian (from the file list, or a link) MUST be droppable on the map with the same result as on desktop. Files from outside Obsidian that are dropped on the map MUST NOT be imported there, and nothing inside the map MUST start the system's drag and drop (a long press that lifts a link, a picture or selected text). On desktop, both MUST work.
+
+#### Scenario: A note from the file list on a phone
+- **WHEN** on a phone `Plan memo.md` is dragged from Obsidian's file list and dropped on the node `- Materials`
+- **THEN** a node `[[Plan memo]]` is added at the end of the children of `Materials` and no file is created
+
+#### Scenario: An outside file dropped on a phone
+- **WHEN** on a phone a file from outside Obsidian is dropped on a node
+- **THEN** no file is created in the vault and the note is unchanged
+
+#### Scenario: Something in the map is lifted on a phone
+- **WHEN** on a phone the system starts a drag from a link inside a node
+- **THEN** the drag is cancelled
+
+#### Scenario: Desktop
+- **WHEN** on desktop a file is dropped on a node
+- **THEN** it is imported and a node for it is added

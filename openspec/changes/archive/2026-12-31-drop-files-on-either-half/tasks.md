@@ -8,6 +8,6 @@
 - [x] 6 Interaction tests: both halves, a selected node without the focus, the root, a table, several files, phone and tablet
 - [x] 7 Documents: `README.md`, `README.ja.md`, `docs/design-notes.md`, `docs/verification.md`, `docs/backlog.md`
 - [x] 8 The map accepts `dragenter` too, with a test
-- [ ] 9 Lint, build, structure check, unit tests and interaction tests pass
-- [ ] 10 Checked in the real Obsidian on a PC
-- [ ] 11 Sync the specs and archive this change
+- [x] 9 Lint, build, structure check, unit tests and interaction tests pass
+- [x] 10 Checked in the real Obsidian on a PC (the look of the pointer, an iPhone and an iPad are left to `docs/verification.md`, 56)
+- [x] 11 Sync the specs and archive this change

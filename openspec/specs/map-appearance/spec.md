@@ -40,7 +40,7 @@ Nodes other than headings MUST NOT be boxed and MUST be shown with a thin line u
 - **THEN** the lines, the text and the selection background change with the theme and stay readable
 
 ### Requirement: Kind labels
-A label that shows the kind MUST appear at the head of bullet and numbered nodes. A bullet has a circle and a numbered item has its actual number. Labels MUST be a gray paler than the text (between the theme's `--text-muted` and `--text-faint`, closer to `--text-muted`); the number MUST be about 90% of the text size and the circle 30% of the text height, with the gap to the text tightened to about 4px. The number, though smaller, MUST be vertically centered on the first line of the text. The circle MUST be drawn as a true circle regardless of the text size and the display scaling (drawn as an SVG circle; a CSS rounded square becomes an ellipse when its size has fractional pixels). The vertical position of the circle MUST be measured from the baseline of the text, not the center of the line box, with the center of the circle about 0.38 times the text size above the baseline (so that its height relative to the text does not change with the font). Heading, text, code, quote and table nodes and the root MUST NOT have a label. A bullet with a checkbox has no circle and shows only the checkbox mark. The label is hidden on a node being edited (because the marker appears in the input).
+A label that shows the kind MUST appear at the head of bullet and numbered nodes. A bullet has a circle and a numbered item has its actual number. Labels MUST be a gray paler than the text (between the theme's `--text-muted` and `--text-faint`, closer to `--text-muted`); the number MUST be about 90% of the text size and the circle 30% of the text height, with the gap to the text tightened to about 4px. The number, though smaller, MUST be vertically centered on the first line of the text. The circle MUST be drawn as a true circle regardless of the text size and the display scaling (drawn as an SVG circle; a CSS rounded square becomes an ellipse when its size has fractional pixels). The vertical position of the circle MUST be measured from the baseline of the text, not the center of the line box, with the center of the circle about 0.38 times the text size above the baseline (so that its height relative to the text does not change with the font). It MUST be the same in the main window and in a pop-out window. Heading, text, code, quote and table nodes and the root MUST NOT have a label. A bullet with a checkbox has no circle and shows only the checkbox mark. The label is hidden on a node being edited (because the marker appears in the input).
 
 #### Scenario: Bullet
 - **WHEN** a bullet node is shown
@@ -49,6 +49,10 @@ A label that shows the kind MUST appear at the head of bullet and numbered nodes
 #### Scenario: Shape and height of the circle
 - **WHEN** a bullet node is shown at a fractional zoom or display scaling
 - **THEN** the circle has equal height and width and sits at about the middle of the cap height of the first line of the text
+
+#### Scenario: The circle in a pop-out window
+- **WHEN** a map with a bullet is moved to a new window
+- **THEN** the circle stays at the middle of the first line of the text, where it was in the main window
 
 #### Scenario: Number
 - **WHEN** a numbered node is shown

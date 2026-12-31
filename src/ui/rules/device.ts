@@ -17,8 +17,11 @@ export interface DeviceProfile {
   touch: boolean;
   /** Nothing in the map can be lifted by the system's drag and drop. A long press makes the system lift a link, a picture or selected text and carry it; dropped on the map it would come back as a file to import. */
   stopsSystemDrag: boolean;
-  /** Files and links dropped on the map are taken. Not on a phone or a tablet, for now (see `No drag and drop on mobile` in the file-import spec). */
-  acceptsDrops: boolean;
+  /**
+   * What is taken when dropped on the map. `vault`: only files of the vault dragged inside Obsidian (from the file list, or a link). What
+   * comes from outside Obsidian is refused there (see `Drag and drop on mobile` in the file-import spec).
+   */
+  acceptsDrops: "all" | "vault";
   /** The buttons at the bottom left of the map: "Undo" and "Redo" (there is no Ctrl+Z) and "Edit" (there is no F2 key, and a finger on a node does not edit). */
   mapButtons: readonly ButtonBox[];
   /**
@@ -79,7 +82,7 @@ export const DEVICES: Record<Device, DeviceProfile> = {
   desktop: {
     touch: false,
     stopsSystemDrag: false,
-    acceptsDrops: true,
+    acceptsDrops: "all",
     mapButtons: [],
     panel: "remembered",
     screenKeyboard: false,
@@ -100,7 +103,7 @@ export const DEVICES: Record<Device, DeviceProfile> = {
   tablet: {
     touch: true,
     stopsSystemDrag: true,
-    acceptsDrops: false,
+    acceptsDrops: "vault",
     mapButtons: [HISTORY_BOX, EDIT_BOX],
     panel: "remembered",
     screenKeyboard: true,
@@ -121,7 +124,7 @@ export const DEVICES: Record<Device, DeviceProfile> = {
   phone: {
     touch: true,
     stopsSystemDrag: true,
-    acceptsDrops: false,
+    acceptsDrops: "vault",
     mapButtons: [HISTORY_BOX, EDIT_BOX],
     panel: "whileUsed",
     screenKeyboard: true,

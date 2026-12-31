@@ -100,7 +100,7 @@ export class MindMap implements MapPort {
     p.exporter = new Exporter(stage, p);
     p.buttons = new MapButtons(stage, p);
 
-    this.help = new HelpDialog(stage.root.ownerDocument, { profile, t: host.t, onClose: () => this.focus() });
+    this.help = new HelpDialog(stage.root, { profile, t: host.t, onClose: () => this.focus() });
 
     // Hand the root element's events to the parts
     stage.listen("keydown", (e) => {
@@ -121,9 +121,10 @@ export class MindMap implements MapPort {
     stage.listen("dragstart", (e) => {
       if (stage.profile.stopsSystemDrag) e.preventDefault();
     });
+    stage.listen("dragenter", (e) => void p.drop.accept(e));
     stage.listen("dragover", (e) => p.drop.dragOver(e));
     stage.listen("dragleave", (e) => {
-      if (!stage.root.contains(e.relatedTarget as Node | null)) p.drop.setFileDrop(null);
+      if (!stage.root.contains(e.relatedTarget as Node | null)) p.drop.leave();
     });
     stage.listen("drop", (e) => p.drop.drop(e));
     stage.listen("wheel", (e) => p.viewport.onWheel(e), { passive: false });
@@ -133,6 +134,7 @@ export class MindMap implements MapPort {
       e.preventDefault();
       e.stopPropagation();
     };
+    stage.onMoved(() => p.thumbs.repaint());
     stage.listen("click", blockLink, { capture: true });
     stage.listen("auxclick", blockLink, { capture: true });
   }
@@ -291,7 +293,7 @@ export class MindMap implements MapPort {
       this.parts.pointer.cancel();
       this.parts.keys.stopMenuKey();
       this.editor.clearPicked();
-      this.parts.drop.setFileDrop(null);
+      this.parts.drop.leave();
     }
     this.root.classList.toggle("is-presenting", on);
     this.editor.setReadOnly(on);

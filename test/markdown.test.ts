@@ -1307,6 +1307,23 @@ test("Paste gives the same result as dropping on the right half", () => {
   doc = parseMarkdown(src, "t");
   assert.equal(pasteNodes(doc.root, find(doc, "企画"), parseClipboard("```\ncode\n```")), null);
 
+  // Just above a node, in order: files dropped on its left half. They get the kind of that node
+  const above = (src: string, target: string, text: string) => {
+    const d = parseMarkdown(src, "t");
+    return pasteNodes(d.root, find(d, target), parseClipboard(text), "before") && serializeMarkdown(commit(d));
+  };
+  assert.equal(above("- 親\n  - 子 1\n  - 子 2\n", "子 2", "![[a.png]]\n[[b]]"), "- 親\n  - 子 1\n  - ![[a.png]]\n  - [[b]]\n  - 子 2\n");
+  assert.equal(above("# A\n\n- b\n", "b", "[[c]]"), "# A\n\n- [[c]]\n- b\n");
+  assert.equal(above("- first\n- second\n- third\n", "second", "[[target]]"), "- first\n- [[target]]\n- second\n- third\n");
+  assert.equal(above("* [ ] a\n", "a", "[[c]]"), "* [[c]]\n* [ ] a\n");
+  assert.equal(above("1. a\n2. b\n", "b", "[[c]]\n[[d]]"), "1. a\n2. [[c]]\n3. [[d]]\n4. b\n");
+  assert.equal(above("文\n\n# A\n", "文", "[[c]]"), "[[c]]\n文\n\n# A\n");
+  assert.equal(above("文\n\n## A\n", "A", "[[c]]"), "文\n\n## [[c]]\n\n## A\n");
+  assert.equal(above("# A\n\n# B\n", "B", "[[c]]"), "# A\n\n# [[c]]\n\n# B\n");
+  assert.equal(above("| a |\n| --- |\n", "| a |", "[[c]]"), "[[c]]\n\n| a |\n| --- |\n");
+  doc = parseMarkdown("- a\n", "t");
+  assert.equal(pasteNodes(doc.root, doc.root, parseClipboard("[[c]]"), "before"), null);
+
   // Pasted nodes get new ids and do not carry over the original lines
   doc = parseMarkdown("- a\n  - b\n", "t");
   const source = [find(doc, "a")];

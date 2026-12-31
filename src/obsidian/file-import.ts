@@ -128,6 +128,16 @@ interface DragManagerLike {
   draggable?: unknown;
   /** Since Obsidian 1.16.1. What that event's drag carries (a drag that has just ended is returned too). */
   getDraggable?(event: DragEvent): unknown;
+  /** The label shown at the pointer (on mobile, centered above the finger). Made for each drag, and moved after the map has seen the event. */
+  ghostEl?: unknown;
+}
+
+const dragManagerOf = (app: App) => (app as unknown as { dragManager?: DragManagerLike | null }).dragManager;
+
+/** The label Obsidian shows while something is dragged inside it. null if there is none on screen. */
+export function draggedLabel(app: App): HTMLElement | null {
+  const label = dragManagerOf(app)?.ghostEl as HTMLElement | null | undefined;
+  return label?.isConnected && typeof label.getBoundingClientRect === "function" ? label : null;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -140,7 +150,7 @@ function record(value: unknown): Record<string, unknown> | null {
  * sourcePath is the source note's location for resolving a link target (when the dragged item does not say).
  */
 function draggedVaultFiles(app: App, event: DragEvent, sourcePath: string): TFile[] | null {
-  const manager = (app as unknown as { dragManager?: DragManagerLike | null }).dragManager;
+  const manager = dragManagerOf(app);
   if (!manager) return null;
   const draggable = record(typeof manager.getDraggable === "function" ? manager.getDraggable(event) : manager.draggable);
   if (!draggable) return null;

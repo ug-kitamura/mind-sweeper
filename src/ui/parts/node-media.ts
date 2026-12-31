@@ -38,7 +38,7 @@ function itemOf(ref: MediaRef, url: string): MediaItem {
 }
 
 /** Paints a picture on a new canvas, in that size. One that stays empty is removed, and the answer is false. */
-function paint(canvas: HTMLCanvasElement, picture: HTMLImageElement | ImageBitmap, width: number, height: number): boolean {
+function paint(canvas: HTMLCanvasElement, picture: HTMLImageElement | HTMLCanvasElement | ImageBitmap, width: number, height: number): boolean {
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
@@ -52,6 +52,24 @@ function paint(canvas: HTMLCanvasElement, picture: HTMLImageElement | ImageBitma
   }
   canvas.remove();
   return false;
+}
+
+/**
+ * Loads a video or a gif of the vault so that what is painted from it can be read back, which the export needs: the vault's files have
+ * another origin than the app, so the file is asked for as one that may be read. When that is refused, it is loaded the plain way:
+ * it shows on the map, and is left out of an export.
+ */
+function loadReadable(el: HTMLVideoElement | HTMLImageElement, url: string): void {
+  el.crossOrigin = "anonymous";
+  el.addEventListener(
+    "error",
+    () => {
+      el.removeAttribute("crossorigin");
+      el.src = url;
+    },
+    { once: true },
+  );
+  el.src = url;
 }
 
 export class NodeMedia implements ThumbsPort {
@@ -69,7 +87,7 @@ export class NodeMedia implements ThumbsPort {
     private stage: Stage,
     private to: Needs,
   ) {
-    this.viewer = new MediaViewer(stage.root.ownerDocument, {
+    this.viewer = new MediaViewer(stage.root, {
       t: (key) => this.to.t(key),
       onSwitch: (item) => {
         const node = this.stage.editor.node(item.nodeId);
@@ -142,10 +160,25 @@ export class NodeMedia implements ThumbsPort {
     });
   }
 
+  /**
+   * Puts new canvases in the place of those on the map, with the same pictures. After a move to another window the browser can leave a
+   * canvas blank although what was painted on it is still there and can be read.
+   */
+  repaint(): void {
+    for (const { el, hasMedia } of this.stage.views.values()) {
+      if (!hasMedia) continue;
+      for (const old of Array.from(el.querySelectorAll<HTMLCanvasElement>(".mind-sweeper-thumb > canvas"))) {
+        if (paint(old.parentNode!.createEl("canvas", { prepend: true }), old, old.width, old.height)) old.remove();
+      }
+    }
+  }
+
   private makeThumb(parent: HTMLElement, item: MediaItem, i: number): void {
     const thumb = parent.createDiv({ cls: "mind-sweeper-thumb", attr: { "aria-label": item.name } });
     thumb.dataset.kind = item.kind;
     thumb.dataset.index = String(i);
+    // An outside address is shown as it is written; a file of the vault has another one for showing
+    const outside = item.url === item.link;
     if (this.paintCopy(thumb, item.url)) {
       // Nothing to load
     } else if (item.kind === "video") {
@@ -154,7 +187,9 @@ export class NodeMedia implements ThumbsPort {
       video.preload = "metadata";
       video.playsInline = true;
       // Show the first frame
-      video.src = item.url + (item.url.includes("#") ? "" : "#t=0.1");
+      const start = item.url + (item.url.includes("#") ? "" : "#t=0.1");
+      if (outside) video.src = start;
+      else loadReadable(video, start);
       video.addEventListener(
         "loadeddata",
         () => {
@@ -181,6 +216,7 @@ export class NodeMedia implements ThumbsPort {
       const video = item.kind === "youtube" ? youtubeVideo(item.link) : null;
       // Without its picture (offline, a video that was removed) the frame stays, which has a size of its own (styles.css)
       if (video) loadPicture(img, video, ["mqdefault"]);
+      else if (item.kind === "motion" && !outside) loadReadable(img, item.url);
       else img.src = item.url;
     }
     if (item.kind !== "image") setSvg(thumb.createSpan("mind-sweeper-thumb-play"), lineIcon(TOOL_SVG.play));

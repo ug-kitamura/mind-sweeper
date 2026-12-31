@@ -904,6 +904,78 @@ module.exports = async ({
     await open();
   });
 
+  await step("Export: a video and a gif of the vault, which has another origin than the page, are in the picture from the first time they are shown", async () => {
+    await open();
+    // Answered as the vault's files are: another origin, which allows reading to who asks for it
+    const VAULT = "https://vault.test/";
+    await page.route(VAULT + "**", (route) => route.fulfill({ path: path.join(__dirname, "../fixtures", path.basename(new URL(route.request().url()).pathname)) }));
+    const found = await page.evaluate(async (address) => {
+      const { vault } = window.h.app;
+      const resource = vault.getResourcePath;
+      vault.getResourcePath = (file) => address + resource(file);
+      window.h.view.setViewData("- 操作 ![[操作.gif]]\n- デモ ![[demo.mp4]]\n", true);
+      const { canvas } = await window.h.view.canvas.exportImage();
+      const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      // The square of the gif, and the square of the video
+      return [[217, 83, 79], [245, 194, 76]].map((color) => {
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) if (color.every((c, k) => Math.abs(data[i + k] - c) < 12)) count++;
+        return count > 400;
+      });
+    }, VAULT);
+    assert.deepEqual(found, [true, true]);
+    await page.unroute(VAULT + "**");
+    await open();
+  });
+
+  await step("Export: a formula is drawn in its own font, uncut. No other font and no style sheet with an address is asked for", async () => {
+    await open();
+    // As MathJax draws a formula: each character placed by the measures of the font. In box.ttf (made for this test) "E" is a black box
+    // of 0.7em on the baseline, and a line has hardly any height
+    const font = fs.readFileSync(path.join(__dirname, "../fixtures/box.ttf")).toString("base64");
+    const found = await page.evaluate(async (font) => {
+      const { canvas } = window.h.view;
+      const file = () => URL.createObjectURL(new Blob([Uint8Array.from(atob(font), (c) => c.charCodeAt(0))]));
+      const [formula, theme] = [file(), file()];
+      const style = document.head.appendChild(document.createElement("style"));
+      style.textContent = `
+        @font-face { font-family: MJXTEST; src: url("${formula}"); }
+        @font-face { font-family: ThemeFont; src: url("${theme}"); }
+        mjx-container { line-height: 0; }
+        mjx-c { display: inline-block; clip-path: padding-box polygon(-1em -2px, calc(100% + 1em) -2px, calc(100% + 1em) calc(100% + 2px), -1em calc(100% + 2px)); font-family: MJXTEST, ThemeFont; font-size: 40px; color: rgb(200,0,100); }
+        mjx-c::before { content: "E"; display: block; width: 0; padding: 28px 28px 0 0; }
+        .theme-text { font-family: ThemeFont; }`;
+      await Promise.all([document.fonts.load("40px MJXTEST"), document.fonts.load("40px ThemeFont")]);
+      const node = canvas.editor.root.children.find((n) => n.text === "操作");
+      const title = canvas.stage.views.get(node.id).titleEl;
+      title.innerHTML = '<span class="theme-text">E</span><mjx-container><mjx-math><mjx-c></mjx-c></mjx-math></mjx-container>';
+      canvas.parts.layout.schedule();
+      const asked = [];
+      const fetched = window.fetch;
+      window.fetch = (address, ...rest) => {
+        asked.push(String(address.url ?? address));
+        return fetched(address, ...rest);
+      };
+      const image = await canvas.exportImage(node);
+      window.fetch = fetched;
+      const at = image.canvas.getContext("2d");
+      const { data, width } = at.getImageData(0, 0, image.canvas.width, image.canvas.height);
+      const box = { left: Infinity, top: Infinity, right: -1, bottom: -1, count: 0 };
+      for (let i = 0; i < data.length; i += 4) {
+        if (![200, 0, 100].every((c, k) => Math.abs(data[i + k] - c) < 3)) continue;
+        const [x, y] = [(i / 4) % width, Math.floor(i / 4 / width)];
+        Object.assign(box, { left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x), bottom: Math.max(box.bottom, y), count: box.count + 1 });
+      }
+      style.remove();
+      return { asked: asked.map((address) => (address === formula ? "formula" : address)), w: box.right - box.left + 1, h: box.bottom - box.top + 1, count: box.count, left: canvas.stage.world.parentElement.parentElement.querySelectorAll(".mind-sweeper-export-copy").length };
+    }, font);
+    assert.deepEqual(found.asked, ["formula"]);
+    // 28px on a side at twice the resolution, give or take the edge
+    assert.ok(Math.abs(found.w - 56) <= 2 && Math.abs(found.h - 56) <= 2 && found.count > 54 * 54, JSON.stringify(found));
+    assert.equal(found.left, 0);
+    await open();
+  });
+
   await step("Messages: the progress of copying an imported file has the same spinner, and the result has none", async () => {
     await page.evaluate(() => {
       document.querySelectorAll(".mind-sweeper-toast").forEach((t) => t.remove());
@@ -918,7 +990,7 @@ module.exports = async ({
       data.items.add(new File([new Uint8Array(4)], "大きい.pdf"));
       const target = [...document.querySelectorAll(".mind-sweeper-node")].find((n) => n.children[3].textContent.trim() === "操作").children[3];
       const r = target.getBoundingClientRect();
-      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 }));
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: r.right - 1, clientY: r.y + 4 }));
     });
     const message = () =>
       page.evaluate(() => {

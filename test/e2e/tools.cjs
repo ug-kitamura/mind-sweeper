@@ -2,7 +2,7 @@
 // The runner (test/e2e.cjs) makes them once, for the page the areas share, and hands them to each area.
 const assert = require("node:assert/strict");
 
-module.exports = async ({ page, browser, errors, url }) => {
+module.exports = async ({ page, browser, errors, watchConsole, url }) => {
   const open = async (query = "") => {
     await page.goto(url + query);
     await page.waitForFunction(() => window.h && !document.querySelector(".mind-sweeper-root.is-loading"));
@@ -223,7 +223,7 @@ module.exports = async ({ page, browser, errors, url }) => {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true });
     const tp = await context.newPage();
     tp.on("pageerror", (e) => errors.push(String(e)));
-    tp.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    watchConsole(tp);
     const cdp = await context.newCDPSession(tp);
     await tp.goto(url + (device ? "?device=" + device : ""));
     await tp.waitForFunction(() => window.h && !document.querySelector(".mind-sweeper-root.is-loading"));
@@ -432,6 +432,12 @@ module.exports = async ({ page, browser, errors, url }) => {
       };
       return {
         titles: rows.map((el) => el.querySelector(".mind-sweeper-suggest-text > span").textContent),
+        /** The names and the folders with [ ] around what is bold. */
+        marked: rows.map((el) =>
+          [...el.querySelectorAll(".mind-sweeper-suggest-text > span")].map((part) =>
+            [...part.childNodes].map((n) => (n.nodeType === 1 && Number(getComputedStyle(n).fontWeight) >= 600 ? `[${n.textContent}]` : n.textContent)).join(""),
+          ).join(" "),
+        ),
         notes: rows.map((el) => el.querySelector(".mind-sweeper-suggest-note")?.textContent ?? ""),
         labels: rows.map((el) => el.querySelector(".mind-sweeper-suggest-label")?.textContent ?? ""),
         /** The number of rows with a label that is not at the right end, not on the first line, or closer than 12px to the name and the folder. */

@@ -22,16 +22,35 @@ function check(o: Options): void {
   }
 }
 
-/** Finishes a new element as Obsidian does: the options, then the callback, then into the parent. */
-function put<E extends Element>(parent: Node, el: E, options: Options | string = {}, callback?: (el: E) => void): E {
+/** Finishes a new element as Obsidian does: the options, then the callback, then into the parent. addClasses puts `cls` on it. */
+function put<E extends Element>(
+  parent: Node,
+  el: E,
+  addClasses: (el: E, cls: string) => void,
+  options: Options | string = {},
+  callback?: (el: E) => void,
+): E {
   const o = typeof options === "string" ? { cls: options } : options;
   check(o);
-  if (o.cls) el.setAttribute("class", o.cls);
+  if (o.cls) addClasses(el, o.cls);
   if (o.text) el.textContent = o.text;
   for (const [name, value] of Object.entries(o.attr ?? {})) el.setAttribute(name, value);
   callback?.(el);
   parent.insertBefore(el, o.prepend ? parent.firstChild : null);
   return el;
+}
+
+/** What waits for a move to another window: the element, the window it was in, and what to call. */
+const waiting = new Set<{ el: HTMLElement; win: Window | null; listener: (win: Window) => unknown }>();
+
+/** Tells the elements that were moved to another window, as Obsidian does once they are shown there. */
+export function tellMoved(): void {
+  for (const entry of waiting) {
+    const win = entry.el.ownerDocument.defaultView;
+    if (!win || !entry.el.isConnected || win === entry.win) continue;
+    entry.win = win;
+    entry.listener(win);
+  }
 }
 
 /**
@@ -40,7 +59,7 @@ function put<E extends Element>(parent: Node, el: E, options: Options | string =
  */
 export function installDomHelpers(win: Window & typeof globalThis): void {
   const createEl = function (this: Node, tag: string, o?: Options | string, callback?: (el: HTMLElement) => void) {
-    return put(this, document.createElement(tag), o, callback);
+    return put(this, document.createElement(tag), (el, cls) => (el.className = cls), o, callback);
   };
   const helpers = {
     createEl,
@@ -51,8 +70,17 @@ export function installDomHelpers(win: Window & typeof globalThis): void {
       return createEl.call(this, "span", o, callback);
     },
     createSvg(this: Node, tag: string, o?: Options | string, callback?: (el: SVGElement) => void) {
-      return put(this, document.createElementNS("http://www.w3.org/2000/svg", tag as "svg"), o, callback);
+      // Obsidian's createSvg sets no text, and hands the classes to `classList.add` as they are: a space in them throws, whatever `obsidian.d.ts` says
+      if (typeof o === "object" && o.text !== undefined) throw new Error("Obsidian's createSvg does not set a text");
+      return put(this, document.createElementNS("http://www.w3.org/2000/svg", tag as "svg"), (el, cls) => el.classList.add(cls), o, callback);
     },
   };
   Object.assign(win.Node.prototype, helpers);
+  Object.assign(win.HTMLElement.prototype, {
+    onWindowMigrated(this: HTMLElement, listener: (win: Window) => unknown) {
+      const entry = { el: this, win: this.ownerDocument.defaultView, listener };
+      waiting.add(entry);
+      return () => waiting.delete(entry);
+    },
+  });
 }

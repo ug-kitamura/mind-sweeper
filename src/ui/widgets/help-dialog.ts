@@ -14,8 +14,9 @@ export interface HelpHost {
 export class HelpDialog {
   private el: HTMLElement | null = null;
 
+  /** near: an element of the map. The help is shown in the window it is in when the help is opened. */
   constructor(
-    private doc: Document,
+    private near: Element,
     private host: HelpHost,
   ) {}
 
@@ -29,7 +30,7 @@ export class HelpDialog {
     const t = (key: StringKey): string => this.host.t(key);
     const { profile } = this.host;
     const name = t(profile.helpName);
-    const el = this.doc.body.createDiv("mind-sweeper-help");
+    const el = this.near.ownerDocument.body.createDiv("mind-sweeper-help");
     if (profile.touch) el.classList.add("is-touch");
     // A finger that moves on the table must not open Obsidian's sidebars
     if (profile.keepsSwipesOff) el.setAttribute(IGNORE_SWIPE, "true");

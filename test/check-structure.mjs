@@ -157,8 +157,26 @@ function callsGlobalHelper(node) {
 }
 
 /**
- * Reports the browser's own ways to make an element (also taken out of the document by name), a call of a global helper, and anything
- * declared or set by the name of a helper.
+ * The class handed to a call of `createSvg` when a text in it has a space. Obsidian gives it to `classList.add` as it is, which throws, whatever
+ * `obsidian.d.ts` says (the other helpers take several classes). null when there is none.
+ */
+function spacedSvgClass(node) {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== "createSvg") return null;
+  const options = node.arguments[1];
+  if (!options) return null;
+  const cls = ts.isObjectLiteralExpression(options) ? options.properties.find((p) => p.name?.text === "cls") : options;
+  let found = null;
+  const visit = (part) => {
+    if ((ts.isStringLiteralLike(part) || ts.isTemplateLiteralToken(part)) && /\s/.test(part.text)) found = part;
+    ts.forEachChild(part, visit);
+  };
+  if (cls) visit(cls);
+  return found;
+}
+
+/**
+ * Reports the browser's own ways to make an element (also taken out of the document by name), a call of a global helper, several classes
+ * for `createSvg` in one text, and anything declared or set by the name of a helper.
  */
 function reportDom(file, source) {
   const visit = (node) => {
@@ -167,6 +185,10 @@ function reportDom(file, source) {
     }
     if (callsGlobalHelper(node)) {
       report(file, lineIn(source, node), "dom", "a global helper is not used: in which window it makes the element is not known. Call it on the node the element goes into");
+    }
+    const spaced = spacedSvgClass(node);
+    if (spaced) {
+      report(file, lineIn(source, spaced), "dom", "Obsidian's createSvg throws on a class with a space. Give it one class and add the others with classList");
     }
     const reads = ts.isPropertyAccessExpression(node);
     const sets = ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left);

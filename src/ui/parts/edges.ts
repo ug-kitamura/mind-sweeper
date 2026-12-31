@@ -109,7 +109,9 @@ export class Edges implements EdgesPort {
       const box = branchBox(parentView, view);
       let edge = this.edges.get(id);
       if (!edge) {
-        const path = stage.svg.createSvg("path", "mind-sweeper-edge" + (later ? " is-outside" : ""));
+        // One class only: Obsidian's createSvg throws on a space (docs/design-notes.md, "How elements are made")
+        const path = stage.svg.createSvg("path", "mind-sweeper-edge");
+        path.classList.toggle("is-outside", later);
         path.dataset.id = String(id);
         edge = { path, shape, box, stale: true, outside: later };
         this.edges.set(id, edge);
